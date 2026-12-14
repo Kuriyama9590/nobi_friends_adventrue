@@ -4,3 +4,7 @@
 
 # 独立发布的素材包
 /*.zip
+
+# Godot 导入缓存和本地导出
+/game/.godot/
+/game/builds/
