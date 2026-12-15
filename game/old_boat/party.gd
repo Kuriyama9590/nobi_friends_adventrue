@@ -6,13 +6,13 @@ const Friend = preload("res://actor/actor.tscn")
 const Yard = preload("res://world/yard.gd")
 const Paths = preload("res://old_boat/footpaths.gd")
 const START := Vector2(1490,1062)
+const SHORE_OFFSETS := [Vector2.ZERO,Vector2(-96,6),Vector2(-185,-12),Vector2(-142,89),Vector2(-49,96)]
 const SIZE := 0.43
 const CABIN_FACTOR := 1.65
 const SPACE := [0,86,171,247,307]
 var actors: Array[Actor] = []
 var paths: Paths
 var trail := PackedVector2Array()
-var route := PackedVector2Array()
 var steps := PackedFloat32Array([0,0,0,0,0])
 var still := 0.0
 var walking := false
@@ -21,6 +21,8 @@ var leader: Actor
 var focus := true
 var posing := false
 var indoor := false
+var aboard: bool:
+	get: return paths.aboard
 var light_at := Vector2.INF
 var _factor := 1.0
 var _parking := PackedVector2Array()
@@ -36,7 +38,7 @@ func _ready() -> void:
 		var actor: Actor = Friend.instantiate()
 		actor.set_hero(Actor.HEROES[i])
 		actor.scale = Vector2.ONE*SIZE*Yard.RATIO[i]
-		actor.position = START+[Vector2.ZERO,Vector2(-96,6),Vector2(-185,-12),Vector2(-142,89),Vector2(-49,78)][i]
+		actor.position = START+SHORE_OFFSETS[i]
 		add_child(actor)
 		actors.append(actor)
 	leader = actors[0]
@@ -47,16 +49,29 @@ func _ready() -> void:
 	advance(Vector2.ZERO,0.01,false)
 
 
+func board(on_deck: bool) -> void:
+	paths.aboard = on_deck
+	if on_deck:
+		enter_room(false)
+	else:
+		indoor = false
+		_factor = 1.0
+		_arrive(START,SHORE_OFFSETS)
+
+
 func enter_room(inside: bool) -> void:
 	indoor = inside
 	_factor = CABIN_FACTOR if inside else 1.0
-	route.clear()
 	# 掀帘后伙伴在门两侧让开中间的路。窄甲板上沿着布墙站，领队靠前。
 	# 只记真实走过的路，等领队走出各自的间距再依次跟上。
 	var start := Paths.ROOM+Vector2(405,609) if inside else Paths.BOAT+Vector2(-55,71)
 	var offsets := [Vector2.ZERO, Vector2(-60,-150), Vector2(-145,160),
 		Vector2(112,-139), Vector2(74,157)] if inside else [
 		Vector2.ZERO, Vector2(-86,-78), Vector2(86,-78), Vector2(-165,-73), Vector2(165,-76)]
+	_arrive(start,offsets)
+
+
+func _arrive(start: Vector2,offsets: Array) -> void:
 	trail = PackedVector2Array([start])
 	_parking.clear()
 	for i in actors.size():
@@ -76,13 +91,16 @@ func _park() -> void:
 	_parking.append(p)
 	var center := p+Vector2(0,32)*_factor
 	var spots := PackedVector2Array()
-	for radius in [84,150]:
+	for radius in [84,150,215]:
 		for j in 12:
 			spots.append(p+Vector2.from_angle(j*PI/6)*radius*_factor)
-	# 窄跳板上不能围坐，允许伙伴继续排成一行。
+	# 窄桥上不能围坐，允许伙伴继续排成一行。
 	if not indoor:
 		for offset in [-246,246,-330,330]:
 			spots.append(p+Vector2.RIGHT*offset)
+		for x in [-246,246]:
+			for y in [-84,-168]:
+				spots.append(p+Vector2(x,y))
 	for i in range(1,5):
 		var ideal: Vector2 = p+_factor*[Vector2.ZERO,Vector2(-95,16),Vector2(95,11),Vector2(-54,84),Vector2(52,84)][i]
 		var current := actors[i].position
@@ -99,6 +117,7 @@ func _park() -> void:
 			if not paths.allows(q) or not paths.clear_line(current,q):
 				continue
 			var cost := ideal.distance_to(q)*0.55+current.distance_to(q)*0.31
+			if not indoor and paths.behind_site(q): cost += 400
 			# 伙伴的脚底比 Nobi 靠前时，给脸和左右手边的灯都留出空间。
 			var front := (q-p)/_factor
 			if front.y >= -1 and front.y < 95 and absf(front.x) < 76:
@@ -109,6 +128,10 @@ func _park() -> void:
 			for occupied in _parking:
 				var space := (q-occupied)*Vector2(1.0,0.91)
 				cost += maxf(0,74*_factor-space.length())*14.0
+				# 后排就近让开，不从先停下的伙伴身上穿过去抢前排。
+				var near := Geometry2D.get_closest_point_to_segment(occupied,current,q)
+				var clearance := minf(60*_factor,current.distance_to(occupied))
+				cost += maxf(0,clearance-near.distance_to(occupied))*5.0
 			if cost < best_cost:
 				best = q
 				best_cost = cost
@@ -127,9 +150,17 @@ func _behind(index: int) -> Vector2:
 	return actors[index].position
 
 
-func walk_to(at: Vector2) -> void:
-	route = paths.route(leader.position,at)
-	queue_redraw()
+func travel_speed(running: bool) -> float:
+	return (322.0 if running else 189.0)*sqrt(_factor)
+
+
+func _slide(from: Vector2,step: Vector2) -> Vector2:
+	var point := paths.slide(from,step)
+	# 撞岸时整帧的步幅可能放不下，下一帧步幅变短又会挤进去，反复触发走停。
+	# 用同一套碰撞规则补走到最后一个像素，停下时不再受帧长波动影响。
+	if point == from and step.length_squared() > 1.0:
+		return paths.slide(from,step.normalized())
+	return point
 
 
 func advance(direction: Vector2,delta: float,running: bool) -> void:
@@ -137,19 +168,10 @@ func advance(direction: Vector2,delta: float,running: bool) -> void:
 		return
 	elapsed += delta
 	var before := leader.position
-	var speed := (322.0 if running else 189.0)*sqrt(_factor)
+	var speed := travel_speed(running)
 	var step := direction.normalized()*speed*delta
-	if direction != Vector2.ZERO:
-		route.clear()
-	elif not route.is_empty():
-		step = before.move_toward(route[0],speed*delta)-before
-	leader.position = paths.slide(before,step)
+	leader.position = _slide(before,step)
 	var moved := leader.position.distance_to(before)
-	if not route.is_empty():
-		if leader.position.distance_to(route[0]) < 1.5:
-			route.remove_at(0)
-		elif moved < 0.001:
-			route.clear()
 	walking = moved > 0.001
 	if walking:
 		still = 0.0
@@ -175,7 +197,7 @@ func advance(direction: Vector2,delta: float,running: bool) -> void:
 					destination = point
 					break
 		var target := past.move_toward(destination,delta*chase_speed)
-		friend.position = paths.slide(past,target-past)
+		friend.position = _slide(past,target-past)
 		_animate(i,friend.position-past,running and walking)
 	queue_redraw()
 
@@ -186,20 +208,29 @@ func _animate(i: int,change: Vector2,running: bool) -> void:
 		var face := actor.facing if still < 0.45 or i == 0 else Vector2.DOWN
 		actor.sample("idle",fposmod(elapsed*0.49+i*0.13,1),false,false,false,face)
 		return
-	var direction := Vector2(signf(change.x),0) if absf(change.x) > absf(change.y) else Vector2(0,signf(change.y))
+	# 在八个扇区交界处保留约 4° 的余量，跟队拐弯时不因坐标舍入反复换脸。
+	# 斜向保留两个符号，移动速度仍按真实路程计算。
+	var direction := change.sign()
+	var axis := change.abs()
+	if axis.y < axis.x * (0.50 if actor.facing.y == 0 else 0.34):
+		direction.y = 0
+	elif axis.x < axis.y * (0.50 if actor.facing.x == 0 else 0.34):
+		direction.x = 0
 	steps[i] = fposmod(steps[i]+change.length()/(Actor.Gait.length_per_cycle(actor.hero,running)*actor.scale.x),1.0)
 	actor.sample("run" if running else "walk",steps[i],false,false,false,direction)
 
 
-# 提灯时只收住靠镜头的那只爪子。左右共用镜像骨架，转身后绳结仍在爪心。
+# 侧身用靠镜头的手，斜向用伸向行进方向的手。左右共用镜像骨架，绳结仍在爪心。
 func hold_lamp() -> Vector2:
-	var profile := leader.facing.x != 0
+	var profile := leader.facing.x != 0 and not leader.diagonal
 	var hand: Bone2D = leader.body.get_node("LeftHand" if profile else "RightHand")
 	var paw := hand.get_node("Paw")
 	paw.set_layer(7)
-	var center := Vector2.ZERO if walking or profile else Vector2(7,1)
+	var center := Vector2.ZERO if walking or leader.facing.x != 0 else Vector2(7,1)
 	var bob := clampf((leader.body.position.y+45)*0.46,-10,1.5)
 	var grip := Vector2(53 if profile else 68,-63+bob)
+	if leader.diagonal:
+		grip = Vector2(61,-63+bob+leader.facing.y*4)
 	hand.rotation_degrees = -12
 	hand.position = leader.body.transform.affine_inverse()*grip-center.rotated(hand.rotation)
 	return to_local(paw.to_global(center))
@@ -211,7 +242,6 @@ func pose(rotation_index: int,expression: int) -> void:
 		for actor in actors:
 			_stored.append(actor.position)
 	posing = true
-	route.clear()
 	var locations := [Vector2(530,606),Vector2(707,663),Vector2(1010,641),Vector2(1174,628),Vector2(862,723)]
 	var actions := [["cheer","heart","cheer","clap","wave"],["idle","idle","idle","idle","idle"],
 		["heart","cheer","nod","cheer","find"]]
@@ -247,7 +277,3 @@ func _draw() -> void:
 	if not posing and focus:
 		draw_set_transform(leader.position,0,Vector2(1,0.29)*_factor)
 		draw_arc(Vector2.ZERO,39,0,TAU,48,Color("ffefab"),3,true)
-		if not route.is_empty():
-			draw_set_transform(route[-1],0,Vector2(1,0.47))
-			draw_arc(Vector2.ZERO,16,0,TAU,32,Color.WHITE,3,true)
-			oval(0,0,6,6,Color("ffba56"))

@@ -1,8 +1,8 @@
 extends Control
 
-## 纸上的位置由河岸落脚点投影而来。选地点只交回目的地，走路仍由队伍寻路。
+## 纸面只标方位。抵达哪座桥、走哪条岔路都由玩家决定。
 signal closed
-signal selected(point: Vector2)
+signal selected(id: String,point: Vector2)
 
 const Trim = preload("res://old_boat/story_trim.gd")
 const Paths = preload("res://old_boat/footpaths.gd")
@@ -18,6 +18,14 @@ const LANDMARKS := {
 	"chime": "风铃架", "orchard": "苹果园", "press": "木刻摊",
 }
 const PAPER := Rect2(58,130,1164,528)
+const SHOALS := {"drift":"上游浅滩","rushes":"芦苇丛","bend":"东岸浅滩"}
+# 岸边落脚点很近。图标向两侧错开，保留落脚点与图标之间的引线。
+const OFFSETS := {
+	"enter":(Paths.RIVER_SKIFF-Paths.LANDING)/Bank.SIZE*PAPER.size,
+	"bag":Vector2(-50,2),"box":Vector2(-55,0),"picnic":Vector2(-53,0),
+	"drift":Vector2(76,-14),"rushes":Vector2(157,30),"bend":Vector2(42,15),
+	"sluice":Vector2(-45,10),"net":Vector2(-16,9),"press":Vector2(12,-10),
+}
 
 # 只借用手记的画笔，不绘制默认圆扣。
 class MapInk extends Trim:
@@ -31,6 +39,10 @@ var _indoor := false
 var _pin := MapInk.new()
 var _hint: Label
 var _count: Label
+var _cursor := ""
+var _trail := MapInk.new()
+var _target := Vector2.INF
+var _marked := ""
 
 
 static func project(point: Vector2) -> Vector2:
@@ -47,6 +59,8 @@ func _ready() -> void:
 	var sheet := MapInk.new()
 	sheet.draw.connect(_paint.bind(sheet))
 	add_child(sheet)
+	_trail.draw.connect(_paint_trail)
+	add_child(_trail)
 	var title := Trim.UI.label(self,"磨坊镇 · 河岸图",Rect2(410,48,460,67),37,Trim.TEAL,false,HORIZONTAL_ALIGNMENT_CENTER)
 	title.add_theme_font_override("font",ink)
 	_count = Trim.UI.label(self,"",Rect2(115,57,262,50),20,Trim.TEAL,true)
@@ -62,24 +76,97 @@ func _ready() -> void:
 	add_child(_pin)
 
 
-func open(foot: Vector2, indoor: bool, visited: Dictionary) -> void:
+func open(foot: Vector2, indoor: bool, visited: Dictionary, searching: bool, marked: String, point: Vector2) -> void:
 	_indoor = indoor
 	var seen := 0
-	for id in LANDMARKS:
-		if not spots.has(id): continue
+	_cursor = ""
+	_marked = marked
+	_target = point
+	for id in LANDMARKS.keys()+SHOALS.keys():
+		if SHOALS.has(id) and (not searching or visited.has(id)):
+			if _buttons.has(id): _buttons[id].hide()
+			continue
 		if not _buttons.has(id): _place(id)
 		var b: Button = _buttons[id]
-		b.position = project(spots[id])-Vector2(b.size.x*0.5,37)
+		b.show()
+		b.position = project(spots[id])-Vector2(b.size.x*0.5,37)+Vector2(OFFSETS.get(id,Vector2.ZERO))
 		b.disabled = indoor
 		b.mouse_default_cursor_shape = Control.CURSOR_ARROW if indoor else Control.CURSOR_POINTING_HAND
 		var tag: Trim = b.get_node("Tag")
 		tag.active = visited.has(id)
-		if tag.active: seen += 1
+		if tag.active and LANDMARKS.has(id): seen += 1
 		_hover(id,false)
-	_count.text = "沿途足迹   %d / %d" % [seen,_buttons.size()]
+	_count.text = "沿途足迹   %d / %d" % [seen,LANDMARKS.size()]
 	_pin.position = project(spots["enter"] if indoor else foot)
 	_pin.move_to_front()
+	_trail.queue_redraw()
 	show()
+
+
+func _paint_trail() -> void:
+	if _target.is_finite():
+		var mark := project(_target)
+		_trail.draw_circle(mark,36,Color("ed8a2e77"),true,-1,true)
+		_trail.draw_arc(mark,37,0,TAU,50,Trim.BRASS,4,true)
+		_trail.draw_arc(mark,37,0,TAU,50,Trim.GILT,2,true)
+		if _marked == "pin": _trail.sparkle(mark.x,mark.y,17,Trim.CORAL)
+	for id in OFFSETS:
+		if not _buttons.has(id) or not _buttons[id].visible: continue
+		var at := project(spots[id])
+		if id == "enter":
+			# 岸边只有一块搭到船尾的短木板，南北两座桥才横跨整条河。
+			_trail.draw_set_transform(at,-0.08)
+			_trail.box(Rect2(0,-3.5,19,7),Color("e4ac67"),1,1.1,Trim.COCOA)
+			for x in [4,9,14]:
+				_trail.draw_line(Vector2(x,-3),Vector2(x,3),Trim.BRASS,1,true)
+			_trail.draw_set_transform(Vector2.ZERO)
+		else:
+			_trail.line(at,at+OFFSETS[id],Trim.BRASS,1.8)
+		_trail.oval(at.x,at.y,3,3,Trim.IVORY,1.3,Trim.BRASS)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if _indoor or not event is InputEventMouseButton: return
+	if event.pressed and event.button_index == MOUSE_BUTTON_LEFT and PAPER.has_point(event.position):
+		accept_event()
+		var p: Vector2 = Bank.ORIGIN+(event.position-PAPER.position)/PAPER.size*Bank.SIZE
+		close()
+		selected.emit("pin",p)
+
+
+func key(code: Key) -> void:
+	if code in [KEY_ESCAPE,KEY_TAB]:
+		close()
+		return
+	if _indoor: return
+	if code in [KEY_DELETE,KEY_BACKSPACE]:
+		close()
+		selected.emit("",Vector2.INF)
+		return
+	if code in [KEY_E,KEY_SPACE,KEY_ENTER] and not _cursor.is_empty():
+		_select(_cursor)
+		return
+	var dirs := {KEY_A:Vector2.LEFT,KEY_LEFT:Vector2.LEFT,KEY_D:Vector2.RIGHT,KEY_RIGHT:Vector2.RIGHT,
+		KEY_W:Vector2.UP,KEY_UP:Vector2.UP,KEY_S:Vector2.DOWN,KEY_DOWN:Vector2.DOWN}
+	if not dirs.has(code): return
+	var from := _pin.position if _cursor.is_empty() else _center(_cursor)
+	var best := ""
+	var cost := INF
+	for id in _buttons:
+		if not _buttons[id].visible or id == _cursor: continue
+		var d := _center(id)-from
+		var along := d.dot(dirs[code])
+		if along <= 0: continue
+		var score := d.length_squared()/along
+		if score < cost:
+			best = id
+			cost = score
+	if best != "": _hover(best,true)
+
+
+func _center(id: String) -> Vector2:
+	var b: Button = _buttons[id]
+	return b.position+b.size*0.5
 
 
 func close() -> void:
@@ -90,18 +177,18 @@ func close() -> void:
 
 func _select(id: String) -> void:
 	if _indoor or not visible: return
-	var target: Vector2 = spots[id]
 	close()
-	selected.emit(target)
+	selected.emit(id,spots[id])
 
 
 func _place(id: String) -> void:
 	var b := Button.new()
 	_buttons[id] = b
 	b.name = id
-	b.size = Vector2(20+18*LANDMARKS[id].length(),75)
+	var title: String = LANDMARKS.get(id,SHOALS.get(id))
+	b.size = Vector2(20+18*title.length(),75)
 	b.focus_mode = Control.FOCUS_NONE
-	b.accessibility_name = "步行到"+LANDMARKS[id]
+	b.accessibility_name = "标记"+title
 	for state in ["normal","pressed","hover","disabled"]:
 		b.add_theme_stylebox_override(state,StyleBoxEmpty.new())
 	b.pressed.connect(_select.bind(id))
@@ -114,13 +201,13 @@ func _place(id: String) -> void:
 	tag.draw.connect(_tag.bind(tag,id,b.size.x))
 	b.add_child(tag)
 	match id:
-		"enter": _miniature(tag,Illustration.new("boat"),0.27,-8)
+		"enter": _miniature(tag,Illustration.new("boat"),0.17,-3)
 		"willow": _miniature(tag,Trail.new("tree"),0.16,8)
 		"picnic": _miniature(tag,Trail.new("picnic"),0.28,-6)
 		"box": _miniature(tag,Trail.new("basket"),0.44,7)
 		"bag": _miniature(tag,Props.new("bag"),0.36,-9)
 		"fish": _miniature(tag,Trail.new("rod"),0.39,5,-8)
-	var label := Trim.UI.label(b,LANDMARKS[id],Rect2(0,45,b.size.x,29),17,Trim.COCOA,true,HORIZONTAL_ALIGNMENT_CENTER)
+	var label := Trim.UI.label(b,title,Rect2(0,45,b.size.x,29),17,Trim.COCOA,true,HORIZONTAL_ALIGNMENT_CENTER)
 	label.name = "Caption"
 
 
@@ -131,14 +218,20 @@ func _miniature(tag: Trim,art: Node2D,factor: float,y: float,x := 0.0) -> void:
 
 
 func _hover(id: String, over: bool) -> void:
+	if over and not _indoor:
+		if _cursor != "" and _cursor != id: _hover(_cursor,false)
+		_cursor = id
+	elif id == _cursor:
+		_cursor = ""
 	var b: Button = _buttons[id]
 	var tag: Trim = b.get_node("Tag")
 	tag.hot = over and not _indoor
 	tag.queue_redraw()
 	b.get_node("Caption").add_theme_color_override("font_color",Trim.IVORY if tag.hot else Trim.COCOA)
-	if _indoor: _hint.text = "大家还在船舱里，先出舱再选目的地吧。"
-	elif over: _hint.text = "步行到"+LANDMARKS[id]
-	else: _hint.text = "点一下地标，五小只就会沿路走过去。"
+	if _indoor: _hint.text = "大家还在船上，下船后再做标记吧。"
+	elif over: _hint.text = "E  取消标记" if id == _marked else "E  "+b.accessibility_name
+	elif _cursor.is_empty():
+		_hint.text = "选择新位置，或按 Delete 清除标记。" if _target.is_finite() else "点击地图做标记，或用方向键选择、E 标记。"
 
 
 func _here(p: Trim,at: Vector2) -> void:
@@ -176,7 +269,7 @@ func _paint(p: Trim) -> void:
 		if i%6 == 0: p.oval(v.x-4,v.y-3,2,2,Trim.IVORY)
 	_roads(p)
 	_water(p)
-	for bridge in [Paths.NORTH,Paths.SOUTH,Paths.PLANK]:
+	for bridge in [Paths.NORTH,Paths.SOUTH]:
 		_bridge(p,project(bridge.get_center()),roundi(bridge.size.x*PAPER.size.x/Bank.SIZE.x))
 	for grove in [[120,200],[267,219],[340,288],[401,399],[353,569],[128,552],
 			[422,200],[532,574],[575,494],[941,361],[983,580],[1140,607],[1154,375]]:
@@ -184,7 +277,7 @@ func _paint(p: Trim) -> void:
 			var pos := Vector2(grove[0]+(i-2)*17,grove[1]+sin(7*i+grove[0])*18)
 			_tree(p,pos,0.6+fmod(i*0.41,0.58))
 	p.draw_set_transform(Vector2.ZERO)
-	p.draw_rect(PAPER,Color("ad804e"),1.8)
+	p.draw_rect(PAPER,Color("ad804e"),false,1.8)
 	_here(p,Vector2(97,711))
 	_footprint(p,Vector2(1034,711))
 	_footprint(p,Vector2(87,82))
@@ -256,6 +349,10 @@ func _tag(p: Trim,id: String,width: float) -> void:
 	p.box(Rect2(-width/2,8,width,29),Trim.TEAL if p.hot else Trim.IVORY,13,2,Trim.GOLD if p.hot else Color("c28a50"))
 	if p.active: _footprint(p,Vector2(-width/2+2,-20))
 	match id:
+		"drift","rushes","bend":
+			p.oval(0,-6,18,9,Trim.SEA,2,Trim.IVORY)
+			p.sparkle(0,-15,15,Trim.GOLD)
+			p.sparkle(0,-15,9,Trim.IVORY)
 		"camp":
 			p.poly([-22,5,-5,-28,12,-27,27,4,9,6],Trim.GOLD,2)
 			p.poly([-22,5,-5,-28,9,5],Trim.CORAL,2)

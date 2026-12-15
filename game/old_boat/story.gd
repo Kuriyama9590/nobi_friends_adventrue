@@ -1,27 +1,42 @@
 extends Node2D
 
+## 从镇上登船时保留原场景，靠岸后可就地返回磨坊镇。
+signal back_to_town
+
 ## 委托只保存做过哪些事。走到哪个地点、什么时候离开，由玩家决定。
 const River = preload("res://old_boat/riverside.gd")
 const Dialogue = preload("res://old_boat/dialogue.gd")
 const Sounds = preload("res://old_boat/sounds.gd")
+const Outing = preload("res://old_boat/outing.gd")
+const TownClock = preload("res://old_boat/town_clock.gd")
+const Map = Dialogue.RiverMap
 const PHOTO_PATH := "user://old_boat_river.png"
 enum Step { MEET, ORDER, CHANGE, FALL, LETTER, GATHER, TIE, MAGIC, CAST, READ, FIND, RECEIPT, HANG, PHOTO, DONE }
 const SPOTS := {
 	"kid": River.KID+Vector2(13,151), "gap": River.GAP-Vector2(61,0), "window": River.ROOM+Vector2(708,477),
-	"enter": River.BOAT+Vector2(-55,28), "exit": River.ROOM+Vector2(283,599),
+	"enter": River.Paths.LANDING, "leave": River.BOAT+Vector2(-212,36),
+	"door": River.BOAT+Vector2(-55,28), "exit": River.ROOM+Vector2(283,599),
 	"basin": River.ROOM+Vector2(411,478), "paper": River.ROOM+Vector2(1137,480),
 	"tools": River.ROOM+Vector2(1324,488), "blanket":River.ROOM+Vector2(1257,794),
 	"books": River.ROOM+Vector2(371,789),
 	"bag": River.KIT+Vector2(0,45), "box": River.BASKET+Vector2(0,47),
 	"sign": River.SIGN+Vector2(0,41), "mill": River.MILL+Vector2(230,62),
 	"willow": River.WILLOW+Vector2(0,60), "picnic": River.BLANKET,
-	"fish": River.PIER+Vector2(0,50)
+	"fish": River.PIER+Vector2(0,50),
+	"camp":Vector2(-1730,640),"spring":Vector2(-2070,1590),"lookout":Vector2(-1400,2410),
+	"bakery":Vector2(3390,680),"chime":Vector2(4680,630),"orchard":Vector2(4680,2120),
+	"press":Vector2(3310,1740),"sluice":Vector2(1640,2040),"net":Vector2(1725,2750),
+	"drift":Vector2(1690,1790),"rushes":Vector2(1660,2530),"bend":Vector2(2810,2110),
 }
-const LABELS := {"enter":"掀开门帘进船舱","exit":"回到船板上",
+const LABELS := {"enter":"登上小船","leave":"回到河岸","door":"掀开门帘进船舱","exit":"回到船板上",
 	"basin":"看接水盆","paper":"看冰市的画","tools":"翻看小木箱","blanket":"在毯子边坐会儿","books":"看纸船","kid":"和孩子说话","gap":"查看板缝","window":"看看帆布篷",
 	"bag":"翻 Yesbi 的布包","box":"检查木料箱","sign":"看路标","mill":"拨动水车",
 	"willow":"读树上的信","picnic":"坐下吃春饼","fish":"在岸边钓鱼"}
 var world := River.new()
+var outing := Outing.new(world)
+var footprints := {}
+var destination := ""
+var marker := Vector2.INF
 var party := world.party
 var ui := Dialogue.new()
 var step := Step.MEET
@@ -29,6 +44,7 @@ var has_jar := false
 var has_cord := false
 var checked := false
 var visits := {}
+var town_clock := TownClock.new()
 var clock := 0.0
 var photo_path := PHOTO_PATH
 var _keys := {}
@@ -42,7 +58,6 @@ var _face := 0
 var _places := 0
 var _line_time := 0.0
 var _talk_at := Vector2.ZERO
-var _pending := ""
 var _fishing := -1.0
 var _resting := false
 var _mode := ""
@@ -51,6 +66,7 @@ var _cast_sound := false
 var _flap := ColorRect.new()
 var _shut := ShaderMaterial.new()
 var transition := -1.0
+var _crossing := ""
 var _reading := false
 
 
@@ -74,6 +90,12 @@ func _ready() -> void:
 	curtain.add_child(_flap)
 	add_child(_river)
 	add_child(_fx)
+	_fx.max_polyphony = 4
+	outing.sound.connect(_sound)
+	ui.chart.spots = SPOTS
+	ui.chart.closed.connect(_on_folio_closed)
+	ui.chart.selected.connect(_mark)
+	ui.map_requested.connect(_open_map)
 	ui.chose.connect(_choose)
 	ui.acted.connect(interact)
 	ui.audio_requested.connect(_audio)
@@ -91,7 +113,9 @@ func _ready() -> void:
 	world.kid.sample("take",0.76)
 	world.kid.desk.show()
 	ui.panel.hide()
+	_sync_clock()
 	_refresh()
+	_navigation()
 
 
 func _audio() -> void:
@@ -100,8 +124,21 @@ func _audio() -> void:
 		_fx.stop()
 	else:
 		_river.stream = _stream("river")
+		_river.volume_db = _water_level()
 		_river.play()
 	ui.set_sound(_river.playing)
+
+
+func _water_level() -> float:
+	if party.indoor: return -15.0
+	if party.aboard: return 0.0
+	var foot := party.leader.position
+	var bank := River.Paths.Bank
+	var shore := maxf(0.0,maxf(bank.bank_x(foot.y)-foot.x,foot.x-bank.east_x(foot.y)))
+	var lake := maxf(0.0,((foot-bank.LAKE)/bank.RADII).length()-1.0)*bank.RADII.y
+	var wheel := foot.distance_to(River.MILL+Vector2(300,0))
+	var distance := minf(shore,minf(lake,wheel))
+	return lerpf(-1.0,-34.0,smoothstep(24,760,distance))
 
 
 func _stream(key: String) -> AudioStreamWAV:
@@ -134,10 +171,18 @@ func _dismiss() -> void:
 	ui.panel.hide()
 
 
+func _in_scene(key: String) -> bool:
+	if SPOTS[key].x >= River.ROOM.x: return party.indoor
+	if party.indoor: return false
+	return party.aboard == (key in ["door","leave","gap"])
+
+
 func _nearby() -> String:
 	var best := ""
 	var distance := INF
 	for key in SPOTS:
+		if not _in_scene(key): continue
+		if River.POOLS.has(key) and (not world.searching or world.inspected.has(key)): continue
 		var d := party.leader.position.distance_to(SPOTS[key])
 		var reach := 168.0 if key == "mill" else 131.0 if key == "gap" else 136.0 if party.indoor else 104.0
 		if d > reach:
@@ -157,6 +202,7 @@ func _can_pick_up() -> bool:
 
 func _action(key: String) -> String:
 	if key == "": return ""
+	if River.PLACES.has(key) or River.POOLS.has(key): return outing.action(key)
 	if key == "kid":
 		match step:
 			Step.ORDER: return "递一张春饼"
@@ -179,6 +225,13 @@ func _action(key: String) -> String:
 
 
 func _task() -> String:
+	if party.aboard and not party.indoor:
+		if step == Step.FIND: return "提灯往右走  ·  看看船头的板缝"
+		if step in [Step.GATHER,Step.TIE,Step.MAGIC,Step.DONE]: return "往左到船尾  ·  按 E 回到河岸"
+		return "掀帘进舱  ·  左侧船尾上岸"
+	if world.searching and not party.aboard and step in [Step.MEET,Step.DONE]:
+		if world.inspected.size() == 3: return "回到芦苇湾  ·  送还三颗玻璃珠"
+		return "找回纸船的玻璃珠  %d / 3  ·  Tab 查看浅滩" % world.inspected.size()
 	if step == Step.LETTER: return "回信落在了账桌旁  ·  按 B 读信"
 	if party.indoor:
 		if step in [Step.MEET,Step.ORDER,Step.CHANGE]: return "窗边的春饼摊  ·  去找孩子聊聊"
@@ -186,8 +239,7 @@ func _task() -> String:
 	elif step in [Step.ORDER,Step.CHANGE,Step.READ,Step.RECEIPT,Step.HANG,Step.PHOTO]:
 		return "上船掀开门帘  ·  回去找孩子"
 	match step:
-		Step.MEET: return "沿河自由走走，也可以上船掀开门帘"
-		Step.ORDER,Step.CHANGE: return "小船上的春饼摊  ·  陪孩子练习找零"
+		Step.MEET: return "沿河自由走走，或到岸边按 E 登船"
 		Step.FALL: return "一枚木片滚下了桌"
 		Step.GATHER:
 			if not has_jar: return "跳板北边  ·  翻翻 Yesbi 的布包"
@@ -203,25 +255,39 @@ func _task() -> String:
 	return "灯还亮着  ·  可以继续去河边逛逛"
 
 
+func _location(key: String) -> String:
+	if party.indoor: return "篷下小窝"
+	var p := party.leader.position
+	if Map.SHOALS.has(key): return Map.SHOALS[key]
+	if River.PLACES.has(key): return Map.LANDMARKS[key]
+	if River.Paths.NORTH.has_point(p): return "北桥"
+	if River.Paths.SOUTH.has_point(p): return "南桥"
+	if party.aboard: return "孩子的小船"
+	if key == "enter": return "浅滩渡口"
+	if p.x < 0: return "松林湖畔"
+	if p.x >= River.Paths.Bank.east_x(p.y): return "东岸"
+	if p.y > 2040: return "芦苇河岸"
+	return {"willow":"老柳树","picnic":"野餐地","mill":"磨坊","fish":"钓鱼处"}.get(key,"旧河岸")
+
+
 func _refresh() -> void:
 	var key := _nearby()
-	var place := "旧河道"
-	if party.indoor:
-		place = "篷下小窝"
-	elif party.leader.position.x >= 1860:
-		place = "孩子的小船"
-	elif party.leader.position.x >= 1650 and River.Paths.PLANK.has_point(party.leader.position):
-		place = "窄跳板"
-	elif key != "":
-		place = {"willow":"老柳树","picnic":"野餐地","mill":"磨坊","fish":"钓鱼处"}.get(key,"旧河岸")
-	ui.location(place)
+	if Map.LANDMARKS.has(key): footprints[key] = true
+	if not party.aboard and destination != "" and (key == destination or party.leader.position.distance_to(marker) < 40):
+		_clear_marker()
+	ui.location(_location(key))
 	ui.unread(step == Step.LETTER)
 	ui.memories.visible = not party.posing
-	ui.prompt("" if party.posing else _task(),_action(key))
+	ui.compass.visible = not party.posing
+	var tip := _task()
+	if back_to_town.has_connections() and not party.aboard:
+		if step in [Step.MEET,Step.DONE]: tip="E  登船，掀帘去找孩子"
+		tip+="    ·    T  返回磨坊镇"
+	ui.prompt("" if party.posing else tip,_action(key))
 
 
 func interact() -> void:
-	if _snapping or transition >= 0: return
+	if _snapping or transition >= 0 or ui.chart.visible: return
 	if ui.folio.visible:
 		ui.folio.key(KEY_E)
 		return
@@ -232,22 +298,24 @@ func interact() -> void:
 	if party.posing:
 		_choose(2)
 		return
-	if ui.panel.visible and _mode == "change":
+	if ui.panel.visible and _mode in ["change","bells"]:
 		return
-	_pending = ""
-	party.route.clear()
-	_dismiss()
 	_use(_nearby())
 
 
 func _use(key: String) -> void:
-	if key.is_empty(): return
 	_dismiss()
+	if key.is_empty(): return
 	visits[key] = true
+	if River.PLACES.has(key) or River.POOLS.has(key):
+		if key == "chime": _mode = "bells"
+		if River.POOLS.has(key): footprints[key] = true
+		_say.callv(outing.at_site(key))
+		_refresh()
+		return
 	match key:
-		"enter","exit":
-			_pending = ""
-			party.route.clear()
+		"enter","leave","door","exit":
+			_crossing = key
 			transition = 0
 			ui.hide()
 			_flap.show()
@@ -291,7 +359,7 @@ func _use(key: String) -> void:
 				_say("Bibi","绳结很牢。下回路过，也可以来这里写作业了。")
 			else:
 				_say("Bibi","帆布上有块星星补丁。窗框这么厚，正好能挂点东西。")
-		"sign": _say("木路标","往西去磨坊，往东是小船。","往北有棵挂信的老柳树，沿河向南能钓鱼。")
+		"sign": _say("木路标","向西过磨坊去松林，过北桥有春饼铺，南桥边是芦苇湾。","按 Tab 标记方向。两座桥都通东岸，想走哪边？")
 		"mill":
 			world.mill.interact()
 			_say("Bobo","转得好快，水花都溅到耳朵上了！" if world.mill.fast else "慢下来啦。听，木轮一圈一圈地响。")
@@ -299,7 +367,10 @@ func _use(key: String) -> void:
 		"willow": _say("树洞邮局","“明天来冰市找我。第一张饼，我给你留着。”","信纸背面画了个歪歪扭扭的棚子。")
 		"picnic":
 			_resting = true
-			_say("Yesbi","还剩两颗苹果。我们分一分，给船上的小朋友留半颗。","随时可以起身走走。")
+			if outing.apple_roll:
+				_say("Nobi","苹果脆脆的，饼皮软软的……Bobo，你那半张怎么这么小？","Bobo 把厚的那半张悄悄推了过来。")
+			else:
+				_say("Yesbi","还剩两颗苹果。我们分一分，给船上的小朋友留半颗。","随时可以起身走走。")
 		"fish": _fish()
 	_refresh()
 
@@ -368,6 +439,7 @@ func _materials() -> void:
 
 
 func _fish() -> void:
+	world.motion.ripple(River.PIER+Vector2(99,-11))
 	if _fishing < 0:
 		_fishing = 0
 		_say("Nobi","嘘。刚才河面上冒了个小泡泡。","等浮子一动，按 E 收线。")
@@ -381,8 +453,11 @@ func _fish() -> void:
 
 
 func _choose(index: int) -> void:
-	if _snapping or ui.folio.visible or not ui.panel.visible: return
+	if _snapping or ui.folio.visible or ui.chart.visible or not ui.panel.visible: return
 	match _mode:
+		"bells":
+			_say.callv(outing.strike(index))
+			if outing.notes.size() == 3: _mode = ""
 		"change":
 			if index == 1:
 				_advance(Step.FALL)
@@ -429,6 +504,10 @@ func _snap() -> void:
 
 func _journal_log() -> String:
 	var lines := PackedStringArray(["我们沿着旧河道散步。"])
+	if visits.has("press"): lines.append("拓了一张红红的芽纹。")
+	if outing.solved: lines.append("风铃也会唱泉水的曲子。")
+	if outing.returned: lines.append("纸船的三扇小窗又亮了。")
+	elif world.searching: lines.append("找回了 %d 颗玻璃珠。" % world.inspected.size())
 	if step >= Step.ORDER: lines.append("船上的孩子请我们当客人。")
 	if step >= Step.CHANGE: lines.append("一张春饼，一枚木片。")
 	if step >= Step.FALL: lines.append("该找两枚。咦，木片滚走了！")
@@ -449,8 +528,46 @@ func _journal_log() -> String:
 	return "\n".join(lines.slice(maxi(0,lines.size()-4)))
 
 
+func _open_map() -> void:
+	if ui.folio.visible or ui.chart.visible or _snapping or transition >= 0 or party.posing: return
+	_keys.clear()
+	ui.show()
+	ui.chart.open(party.leader.position,party.aboard,footprints,world.searching,destination,marker)
+
+
+func _clear_marker() -> void:
+	destination = ""
+	marker = Vector2.INF
+	ui.bearing.hide()
+
+
+func _mark(id: String,at: Vector2) -> void:
+	if party.aboard: return
+	_clean = false
+	ui.show()
+	party.focus = true
+	if id == "" or (id == destination and marker.distance_to(at) < 40):
+		_clear_marker()
+		return
+	destination = id
+	marker = at
+	_refresh()
+	_navigation()
+
+
+func _navigation() -> void:
+	ui.update_minimap(world,SPOTS,footprints,destination,marker)
+	if party.aboard or destination == "" or transition >= 0:
+		ui.bearing.hide()
+		return
+	var title: String = Map.LANDMARKS.get(destination,Map.SHOALS.get(destination,LABELS.get(destination,"标记")))
+	var stride: float = River.Party.Actor.Gait.length_per_cycle("Nobi",false)*River.Party.SIZE*0.5
+	var steps := ceili(party.leader.position.distance_to(marker)/stride)
+	ui.bearing.point(world.to_global(party.leader.position),world.to_global(marker),title,steps,world.time)
+
+
 func _open_folio(kind: String) -> void:
-	if ui.folio.visible or _snapping or transition >= 0 or party.posing: return
+	if ui.chart.visible or ui.folio.visible or _snapping or transition >= 0 or party.posing: return
 	if kind == "journal" and step == Step.LETTER: kind = "letter"
 	_keys.clear()
 	ui.show()
@@ -472,14 +589,21 @@ func _receive_letter() -> void:
 
 
 func _cancel() -> void:
+	if not ui.panel.visible and not party.posing: _clear_marker()
 	party.resume()
-	party.route.clear()
-	_pending = ""
 	_dismiss()
 	_refresh()
 
 
 func _input(event: InputEvent) -> void:
+	if ui.chart.visible:
+		if event is InputEventKey:
+			get_viewport().set_input_as_handled()
+			if event.pressed and not event.echo: ui.chart.key(event.keycode)
+		elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+			get_viewport().set_input_as_handled()
+			ui.chart.close()
+		return
 	# 书页会拦截鼠标事件，须在界面接管前处理右键。翻页键不能流入移动或互动。
 	if ui.folio.visible:
 		if event is InputEventKey:
@@ -490,12 +614,16 @@ func _input(event: InputEvent) -> void:
 			ui.folio.close()
 		return
 	if event is InputEventKey and not event.echo:
+		if event.keycode == KEY_TAB:
+			get_viewport().set_input_as_handled()
+			if event.pressed: _open_map()
+			return
 		if event.pressed: _keys[event.keycode] = true
 		else: _keys.erase(event.keycode)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _snapping or transition >= 0 or ui.folio.visible: return
+	if _snapping or transition >= 0 or ui.folio.visible or ui.chart.visible: return
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:
 			KEY_ESCAPE:
@@ -504,6 +632,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				party.focus = true
 				_cancel()
 			KEY_M: _audio()
+			KEY_T:
+				if not party.aboard and not party.posing and back_to_town.has_connections():
+					_cancel()
+					back_to_town.emit()
 			KEY_B: _open_folio("journal")
 			KEY_C: _open_folio("collection")
 			KEY_E,KEY_ENTER,KEY_SPACE: interact()
@@ -525,30 +657,43 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _target(point: Vector2) -> void:
-	var hotspots := {"enter":River.BOAT+Vector2(-55,-90),"exit":River.ROOM+Vector2(162,506),
+	var hotspots := {"enter":River.RIVER_SKIFF,"leave":River.BOAT+Vector2(-300,41),
+		"door":River.BOAT+Vector2(-55,-90),"exit":River.ROOM+Vector2(162,506),
 		"basin":River.ROOM+Vector2(395,383),"paper":River.ROOM+Vector2(1130,241),
 		"tools":River.ROOM+Vector2(1360,382),"books":River.ROOM+Vector2(349,916),
 		"blanket":River.ROOM+Vector2(1320,901),"kid":River.KID-Vector2(0,87),"window":River.HOOK,"gap":River.GAP,"box":River.BASKET-Vector2(0,36),
 		"bag":River.KIT-Vector2(0,18),"sign":River.SIGN-Vector2(0,65),"willow":River.WILLOW-Vector2(0,102),
 		"mill":River.MILL+Vector2(234,-132),"picnic":River.BLANKET,"fish":River.PIER-Vector2(0,35)}
-	_pending = ""
+	for id in River.PLACES:
+		var site: Array = River.PLACES[id]
+		hotspots[id] = site[0]+site[2]
+	if world.searching:
+		for id in River.POOLS:
+			if not world.inspected.has(id): hotspots[id] = River.POOLS[id]
 	if step == Step.LETTER and point.distance_to(world.letter.position) < 65:
-		party.route.clear()
-		_open_folio("letter")
+		if _nearby() == "kid": _open_folio("letter")
 		return
 	for key in hotspots:
-		var radius: float = {"mill":174,"willow":108,"gap":45,"window":82,"kid":124,"bag":67,
-			"enter":70,"exit":145,"blanket":136,"paper":98,"books":132,"tools":95}.get(key,61)
-		if point.distance_to(hotspots[key]) < radius:
-			var needs_light: bool = key == "gap" and step == Step.FIND and not _can_pick_up()
-			if not needs_light and party.leader.position.distance_to(SPOTS[key]) < 107:
-				party.route.clear()
+		if not _in_scene(key): continue
+		var hit: bool
+		if key in ["enter","leave"]:
+			var local := world.cover.transform.affine_inverse()*point
+			hit = River.Skiff.BOARDING.has_point(local) or (key == "enter" and Rect2(-295,-235,595,388).has_point(local))
+			if key == "leave" and point.distance_to(SPOTS.leave) < 49: hit = true
+		else:
+			var radius: float = {"mill":174,"willow":108,"gap":45,"window":82,"kid":124,"bag":67,
+				"door":70,"exit":145,"blanket":136,"paper":98,"books":132,"tools":95}.get(key,61)
+			if River.PLACES.has(key): radius = River.PLACES[key][3]
+			hit = point.distance_to(hotspots[key]) < radius
+		if hit:
+			if party.leader.position.distance_to(SPOTS[key]) < 107 or _nearby() == key:
 				_use(key)
-				return
-			_pending = key
-			point = SPOTS[key]
-			break
-	party.walk_to(point)
+			elif not party.aboard:
+				_mark(key,SPOTS[key])
+			return
+	if not party.aboard:
+		if world.paths.allows(point): _mark("pin",point)
+		else: world.motion.ripple(point,1.26)
 
 
 func _motion() -> Vector2:
@@ -557,17 +702,30 @@ func _motion() -> Vector2:
 	return Vector2(x,y)
 
 
+func _sync_clock() -> void:
+	var minute := town_clock.minute
+	ui.set_clock(minute)
+	world.night = town_clock.darkness
+	world.inside_art.night = minute < TownClock.SUNRISE or minute >= TownClock.SUNSET
+
+
 func _process(delta: float) -> void:
-	if ui.folio.visible: return
+	if ui.folio.visible or ui.chart.visible: return
+	# 镇上的一天按完整帧长流逝，限步只用于行走与表演。停下来阅读时对白和动作仍能演完。
+	if transition < 0 and not (ui.panel.visible or party.posing or _snapping):
+		town_clock.advance(delta)
+	_sync_clock()
 	delta = minf(0.08,delta)
+	if _river.playing:
+		_river.volume_db = lerpf(_river.volume_db,_water_level(),1.0-exp(-delta*4.0))
 	clock += delta
+	outing.advance(delta)
 	var direction := _motion()
 	if transition >= 0:
 		_cross_door(delta)
 		return
 	if not _snapping:
 		if direction != Vector2.ZERO:
-			_pending = ""
 			if party.posing: _cancel()
 		party.advance(direction,delta,_keys.has(KEY_SHIFT))
 		if party.walking:
@@ -578,12 +736,6 @@ func _process(delta: float) -> void:
 			_line_time -= delta
 			if _line_time <= 0 or party.leader.position.distance_to(_talk_at) > 66:
 				_dismiss()
-		if not _pending.is_empty() and party.route.is_empty():
-			var goal := _pending
-			_pending = ""
-			if party.leader.position.distance_to(SPOTS[goal]) < 109:
-				_use(goal)
-				if ui.folio.visible: return
 		_refresh()
 		if _resting:
 			party.leader.sample("nap" if party.indoor else "eat",fposmod(world.time*0.48,1),false,false,false)
@@ -597,6 +749,7 @@ func _process(delta: float) -> void:
 	_events(delta)
 	world.fishing = _fishing
 	world.advance(delta)
+	_navigation()
 
 
 # 帘子合拢的瞬间才切换比例。进出只挪脚底与镜头，手中道具和委托状态原样保留。
@@ -604,7 +757,10 @@ func _cross_door(delta: float) -> void:
 	var before := transition
 	transition += delta
 	if before < 0.38 and transition >= 0.38:
-		world.through_door()
+		if _crossing in ["enter","leave"]:
+			world.board(_crossing == "enter")
+		else:
+			world.through_door()
 	var closed := smoothstep(0,0.35,transition)*(1.0-smoothstep(0.41,0.94,transition))
 	_shut.set_shader_parameter("closure",closed)
 	world.threshold = closed
@@ -615,6 +771,7 @@ func _cross_door(delta: float) -> void:
 		_flap.hide()
 		ui.visible = not _clean
 		_refresh()
+		_navigation()
 
 
 func _events(delta: float) -> void:
@@ -628,14 +785,14 @@ func _events(delta: float) -> void:
 		world.chip.rotation = progress*8
 		if progress >= 1:
 			_advance(Step.LETTER)
-			world.evening = 0.94
 			world.tray.hide()
 			world.chip.position = River.GAP
 			world.chip.rotation = -0.18
 			world.chip.scale = Vector2.ONE*0.55
 			world.chip.modulate.a = 0
 			world.letter.show()
-			_say("Bibi","天要黑了，连账本都看不清。我问问书那头的姐姐。","回信就在孩子桌边。")
+			var shade := "天黑了" if world.inside_art.night else "篷下好暗"
+			_say("Bibi",shade+"，账本最后一行看不清。我问问书那头的姐姐。","回信就在孩子桌边。")
 			_refresh()
 	elif step <= Step.RECEIPT:
 		world.kid.sample("write",0.5-0.5*cos(t*2.2))
@@ -652,7 +809,6 @@ func _events(delta: float) -> void:
 		if t >= 2:
 			world.detach_lamp()
 			_advance(Step.READ)
-			world.evening = 1.0
 	if step in [Step.READ,Step.FIND,Step.RECEIPT,Step.HANG]:
 		if _reading:
 			world.set_down(River.KID+Vector2(-98,-31))
@@ -661,4 +817,4 @@ func _events(delta: float) -> void:
 		else:
 			world.carry_lamp(delta)
 		if step == Step.FIND:
-			world.chip.modulate.a = 1-smoothstep(113,162,world.lantern.position.distance_to(River.GAP))
+			world.chip.modulate.a = 1-smoothstep(113,162,world.lantern.position.distance_to(River.GAP)) if party.aboard else 0.0

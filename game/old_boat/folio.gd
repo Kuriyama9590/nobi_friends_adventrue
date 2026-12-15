@@ -169,7 +169,7 @@ func _journal() -> void:
 	_label(225,161,320,37,"✦    启 示 之 书    ✦",22,Trim.BRASS,true)
 	_label(222,203,326,60,"写给姐姐" if letter else "旧船的灯",40,Trim.TEAL,true)
 	_add(Illustration.new("boat"),385,355)
-	_label(202,447,366,112,"姐姐，船篷会漏雨，天又黑了。\n有什么灯，能让他看清最后一行？\n——  Bibi" if letter else "磨坊镇   ·   旧河道\n水车还在转。沿着河岸往东走，\n跳板那头有一间小小的屋子。",19,Trim.COCOA)
+	_label(202,447,366,112,"姐姐，船篷会漏雨，篷里好暗。\n有什么灯，能让他看清最后一行？\n——  Bibi" if letter else "磨坊镇   ·   旧河道\n水车还在转。沿着河岸往东走，\n跳板那头有一间小小的屋子。",19,Trim.COCOA)
 	_label(728,161,332,37,"书那头的姐姐" if letter else "五小只的手记",22,Trim.BRASS,true)
 	_label(725,202,338,60,"有光就够了" if letter else "今天的足迹",34,Trim.TEAL,true)
 	if letter:

@@ -120,9 +120,6 @@ func _camp() -> void:
 func _fire() -> void:
 	if not active: return
 	var p := _animation
-	var size := 8*sin(_time*9)
-	p.oval(91,-47,103+size,86,Color("ffae3026"))
-	p.oval(91,-47,68+size,59,Color("ffc23853"))
 	for j in 3:
 		var h := 41+15*sin(_time*7+j*3.4)+22*(j%2)
 		p.draw_set_transform(Vector2(72+j*19,-24),0.14*sin(_time*5+j))

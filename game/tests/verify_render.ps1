@@ -1,0 +1,105 @@
+﻿# 只在新建的非交互桌面运行 Godot，不连接或切换到用户的输入桌面。
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [ValidateSet('mill_town','mill_rooms','mill_moments','mill_landscape','mill_clearance','mill_focus','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
+    [string]$Test,
+    [ValidateSet('dressed','eat','nap','revised','movie','approach')]
+    [string]$Pose,
+    [string]$Godot = "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64.exe"
+)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw '没有可用的 Windows 隔离桌面，停止图形验证。' }
+if ($Pose) {
+    $valid = switch ($Pose) {
+        'movie'   { $Test -in @('battle_preview','showcase_preview','diagonal_poses') }
+        'approach' { $Test -eq 'battle_preview' }
+        'dressed' { $Test -in @('daily_poses','poses') }
+        default   { $Test -eq 'daily_poses' }
+    }
+    if (-not $valid) { throw "$Test 不支持 $Pose。" }
+}
+$exe = (Get-Item -LiteralPath $Godot).FullName
+if ($exe -like '*_console.exe') { throw '请指定 Godot 本体 .exe，避免通过控制台启动器派生窗口。' }
+$game = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
+$work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
+$log = Join-Path $work "$Test.log"
+$arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
+if ($Pose) { $arguments += " -- --$Pose" }
+
+if (-not ('Nobi.RenderTest' -as [type])) {
+    Add-Type -TypeDefinition @"
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Nobi {
+    public static class RenderTest {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct Startup {
+            public int size;
+            public string reserved, desktop, title;
+            public int x, y, width, height, cols, rows, attr, flags;
+            public short show, cb;
+            public IntPtr reserved2, stdin, stdout, stderr;
+        }
+        [StructLayout(LayoutKind.Sequential)]
+        struct ProcessInfo {
+            public IntPtr process, thread;
+            public int pid, tid;
+        }
+        [DllImport("user32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode,
+            int flags, uint access, IntPtr security);
+        [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr handle);
+        [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+        static extern bool CreateProcess(string exe, StringBuilder cmd, IntPtr ps, IntPtr ts,
+            bool inherit, uint flags, IntPtr env, string cwd, ref Startup start, out ProcessInfo pi);
+        [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
+        [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+        [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h, uint code);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+        public static uint Run(string exe, string args, string cwd) {
+            var start = new Startup { size = Marshal.SizeOf(typeof(Startup)),
+                desktop = "NobiTest_" + Guid.NewGuid().ToString("N") };
+            // DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS, no SWITCHDESKTOP.
+            IntPtr desktop = CreateDesktop(start.desktop, IntPtr.Zero, IntPtr.Zero, 0, 0x83, IntPtr.Zero);
+            if (desktop == IntPtr.Zero) throw new Win32Exception();
+            var pi = new ProcessInfo();
+            try {
+                if (!CreateProcess(exe, new StringBuilder(args), IntPtr.Zero, IntPtr.Zero, false,
+                    0x08000000, IntPtr.Zero, cwd, ref start, out pi)) throw new Win32Exception();
+                if (WaitForSingleObject(pi.process, 180000) != 0) {
+                    TerminateProcess(pi.process, 1);
+                    WaitForSingleObject(pi.process, 5000);
+                    throw new TimeoutException("Godot render test timed out");
+                }
+                uint status;
+                if (!GetExitCodeProcess(pi.process, out status)) throw new Win32Exception();
+                return status;
+            } finally {
+                if (pi.thread != IntPtr.Zero) CloseHandle(pi.thread);
+                if (pi.process != IntPtr.Zero) CloseHandle(pi.process);
+                CloseDesktop(desktop);
+            }
+        }
+    }
+}
+"@
+}
+
+$previous = $env:APPDATA
+try {
+    $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
+    [IO.File]::WriteAllText($log, '')
+    $status = [Nobi.RenderTest]::Run($exe, $arguments, $game)
+    $result = Get-Content -LiteralPath $log -Raw -Encoding UTF8
+    $result
+    if ($status -ne 0 -or -not $result -or $result -match '(?m)^(SCRIPT ERROR|SHADER ERROR|ERROR):') {
+        throw "隔离渲染检查未通过，退出码 $status。详见 $log"
+    }
+} finally {
+    $env:APPDATA = $previous
+}

@@ -139,6 +139,15 @@ func _draw() -> void:
 			draw_set_transform(Vector2(w/2,mid))
 			_medal(mid-1)
 			match motif:
+				"compass":
+					draw_arc(Vector2.ZERO,15,0,TAU,36,GILT,1.6,true)
+					for i in 4:
+						var d := Vector2.from_angle(i*PI/2)
+						line(d*13,d*17,IVORY,1.9)
+					draw_set_transform(Vector2(w/2,mid),0.57)
+					poly([-5,0,0,-18,5,0],CORAL,1.3,IVORY)
+					poly([-5,0,0,18,5,0],IVORY,1.3,GOLD)
+					jewel(Vector2.ZERO,3.4)
 				"plus","minus":
 					line(Vector2(-9,0),Vector2(9,0),IVORY,4.2)
 					if motif == "plus": line(Vector2(0,-9),Vector2(0,9),IVORY,4.2)

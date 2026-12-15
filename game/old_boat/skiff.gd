@@ -3,6 +3,7 @@ extends "res://old_boat/ink.gd"
 ## 船心是各层共同的原点。前舷从跳板下方开始，不挡住左边的登船口。
 const HOOK := Vector2(-158,-175)
 const GAP := Vector2(136,46)
+const BOARDING := Rect2(-462,0,218,104)
 const OAK := Color("a55d39")
 const PINE := Color("d99151")
 const GRAIN := Color("814634")
@@ -25,6 +26,9 @@ func _init(layer := "base") -> void:
 
 
 func _draw() -> void:
+	if part == "ramp":
+		_landing()
+		return
 	if part == "cover":
 		_cover()
 		return
@@ -36,6 +40,34 @@ func _draw() -> void:
 	_far_rail()
 	_oar()
 	_shelter()
+
+
+func _landing() -> void:
+	# 两块长板搭在船尾。岸端稍低，系缆的旧木桩斜插在湿沙里。
+	poly([-460,49,-277,14,-244,78,-444,121],Color("392b3952"),0)
+	for i in 2:
+		draw_set_transform(Vector2(-461+i*8,20+i*40),-0.121)
+		var end := 209-i*7
+		poly([0,1,end-5,0,end,35,7,40,0,29],Color("80553e"),3)
+		poly([1,-4,23,-3,30,0,41,-3,end-4,-5,end,28,11,31,0,21],Color("b88658") if i else Color("cc9962"),3)
+		line(Vector2(48,-1),Vector2(end-11,-2),Color("efd295"),2.5)
+		arc_line([9,16,58,13,88,28,132,12,158,4,166,14,end-7,11],Color("71442e88"),2)
+		oval(69+43*i,10,9,3,Color("996241"))
+		for x in [16,end-18]: _peg(x,15)
+	draw_set_transform(Vector2.ZERO)
+	oval(-422,8,27,9,Color("3d334c52"))
+	line(Vector2(-424,2),Vector2(-429,-42),WOOD,28)
+	line(Vector2(-424,2),Vector2(-429,-42),OAK,22)
+	line(Vector2(-429,-1),Vector2(-434,-41),Color("e4ac6c"),4)
+	oval(-429,-43,14,6,Color("efc183"),2,WOOD)
+	oval(-429,-43,7,3,Color("ca8950"))
+	var cord := [-427,-24,-386,-11,-333,1,-282,-37]
+	arc_line(cord,WOOD,8)
+	arc_line(cord,ROPE,4)
+	for i in 3:
+		var y := -30+6*i
+		arc_line([-441,y,-437,y+4,-424,y+6,-414,y+1],WOOD,7)
+		arc_line([-441,y,-437,y+4,-424,y+6,-414,y+1],ROPE,4)
 
 
 func _hull() -> void:

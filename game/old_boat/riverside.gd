@@ -1,8 +1,13 @@
 extends "res://old_boat/ink.gd"
 
-## 一张连续的可走地图。世界、角色、灯和互动位置采用同一套坐标。
+## 河岸自由探索。登船才切入甲板近景，船体、灯光、水面共用当前船的变换。
 const Paths = preload("res://old_boat/footpaths.gd")
 const Party = preload("res://old_boat/party.gd")
+const TrailOutfit = preload("res://old_boat/trail_outfit.gd")
+const Meadow = preload("res://old_boat/meadow.gd")
+const Motion = preload("res://old_boat/river_motion.gd")
+const LakeFish = preload("res://old_boat/lake_fish.gd")
+const FlowerBank = preload("res://old_boat/flower_bank.gd")
 const Mill = preload("res://world/mill.gd")
 const Scenery = preload("res://old_boat/trail_props.gd")
 const East = preload("res://old_boat/east_bank.gd")
@@ -15,7 +20,10 @@ const Props = preload("res://old_boat/props.gd")
 const Lamp = preload("res://old_boat/lamp_pose.gd")
 const BOAT := Paths.BOAT
 const ROOM := Paths.ROOM
-const EXTERIOR_LIGHT := BOAT+Skiff.HOOK+Vector2(0,43)
+const RIVER_SKIFF := Paths.RIVER_SKIFF
+const RIVER_SCALE := Paths.RIVER_SCALE
+const DECK_FOCUS := BOAT+Vector2(-15,-18)
+const DECK_ZOOM := 1.42
 const LAMP_SIZE := Party.SIZE*Lamp.JAR_SCALE
 const CABIN_LAMP_SIZE := LAMP_SIZE*Party.CABIN_FACTOR
 const HOOK := ROOM+Hideout.HOOK-Props.GRIP*CABIN_LAMP_SIZE
@@ -41,6 +49,8 @@ const PLACES := {
 	"lookout":[Vector2(-1400,2350),Rect2(-167,-108,334,119),Vector2(0,-119),183],
 }
 const POOLS := {"drift":Vector2(1761,1790),"rushes":Vector2(1744,2530),"bend":Vector2(2730,2110)}
+const BEADS := {"drift":Color("ffbf26"),"rushes":Color("f04b39"),"bend":Color("379ff1")}
+var pearls := {}
 var sites := {}
 var searching := false
 var inspected := {}
@@ -48,13 +58,22 @@ const VIEW := Vector2(1280,800)
 const MIN_ZOOM := 0.36
 const MAX_ZOOM := 2.16
 var cover := Skiff.new("cover")
+var _base := Skiff.new("base")
+var _bow := Skiff.new("front")
+var _ramp := Skiff.new("ramp")
 var inside_art := Hideout.new("base")
 var outside_zoom := 0.6
+var deck_zoom := DECK_ZOOM
 var room_zoom := 0.8
 var threshold := 0.0
 var fishing := -1.0
 var paths := Paths.new()
 var party := Party.new(paths)
+var outfit := TrailOutfit.new()
+var meadow := Meadow.new()
+var motion := Motion.new()
+var fish := LakeFish.new()
+var flowers := FlowerBank.new()
 var mill := Mill.new()
 var kid := Child.new()
 var magic := Lamp.new()
@@ -67,7 +86,6 @@ var letter := Props.new("letter")
 var strap := Props.new("cord")
 var bag := Props.new("bag")
 var night := 0.0
-var evening := 0.0
 var zoom := 0.6
 var zoom_goal := 0.6
 var focus := Party.START+Vector2(160,-42)
@@ -79,7 +97,7 @@ var _foliage: Array[Node2D] = []
 var _effects := Node2D.new()
 var _feet := Node2D.new()
 var _wind := 0.0
-var _trees := PackedVector3Array()
+var _finishes := {}
 
 
 func _ready() -> void:
@@ -87,19 +105,28 @@ func _ready() -> void:
 	lighting.set_shader_parameter("room",ROOM)
 	lighting.set_shader_parameter("mill",MILL+Vector2(243,-103))
 	_ground_cache()
+	add_child(meadow)
+	add_child(flowers)
+	flowers.seed_patch(meadow)
+	add_child(motion)
+	add_child(fish)
 	_feet.draw.connect(_ground)
 	add_child(_feet)
 	_districts()
 	_decorate()
-	_place(Skiff.new("base"),BOAT)
+	motion.setup(_foliage)
+	_place(_base,BOAT).material = _finishes.get("deck")
+	cover.material = _finishes.get("linen")
 	_place(cover,BOAT)
 	_place(inside_art,ROOM)
 	_place(Hideout.new("front"),ROOM).z_index = 3100
-	var ramp := Node2D.new()
-	ramp.draw.connect(_plank.bind(ramp))
-	add_child(ramp)
-	_place(Skiff.new("front"),BOAT).z_index = 3100
+	_ramp.material = _finishes.get("board")
+	add_child(_ramp)
+	_place(_bow,BOAT).material = _finishes.get("board")
+	_bow.z_index = 3100
+	_fit_skiff()
 	add_child(party)
+	outfit.attach(party)
 	for actor in party.actors:
 		_sorted.append(actor)
 	_place(kid,KID,0.82,true)
@@ -111,6 +138,7 @@ func _ready() -> void:
 	_place(strap,KIT+Vector2(-75,-13),0.69,true)
 	strap.hide()
 	_place(magic,KIT+Vector2(-100,-38),Party.SIZE,true)
+	outfit.attach_cast(magic.actor)
 	lantern = magic.jar
 	magic.hide()
 	_effects.draw.connect(_ambient)
@@ -139,6 +167,34 @@ func _ground_cache() -> void:
 	terrain.position = Paths.ORIGIN
 	add_child(terrain)
 	bank.shimmer.reparent(self,false)
+	motion.water = bank.shimmer.material
+	for finish in ["board","vertical","deck","linen"]:
+		var surface := ShaderMaterial.new()
+		surface.shader = preload("res://old_boat/timber.gdshader")
+		surface.set_shader_parameter("grain",motion.water.get_shader_parameter("grain"))
+		if finish != "board": surface.set_shader_parameter(finish,true)
+		_finishes[finish] = surface
+	_water_mirror()
+
+
+# 只渲染一次倒影所需的外轮廓。镜头靠近时，屏幕外的桥梁仍能映在水面上。
+func _water_mirror() -> void:
+	var mirror := SubViewport.new()
+	mirror.size = Vector2i(1280,1440)
+	mirror.transparent_bg = true
+	mirror.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(mirror)
+	for layer in ["base","cover","front"]:
+		var hull := Skiff.new(layer)
+		hull.position = Vector2(640,290)
+		mirror.add_child(hull)
+	for name_id in ["north","south"]:
+		for suffix in ["","_front"]:
+			var crossing := Crossing.new(name_id+suffix)
+			crossing.position = Vector2(640,758 if name_id == "north" else 1242)
+			mirror.add_child(crossing)
+			crossing.set_process(false)
+	motion.water.set_shader_parameter("reflection",mirror.get_texture())
 
 
 func _place(node: Node2D,at: Vector2,s := 1.0,sort_it := false) -> Node2D:
@@ -170,14 +226,15 @@ func _decoration(kind: String,at: Vector2,s := 1.0) -> void:
 		plant.material = wind
 		if kind != "bush":
 			_foliage.append(plant)
-			_trees.append(Vector3(at.x,at.y,s*(1.3 if kind == "tree" else 0.83)))
 
 
 func _districts() -> void:
 	for bridge in ["north","south"]:
 		var center := Paths.NORTH.get_center() if bridge == "north" else Paths.SOUTH.get_center()
-		_place(Crossing.new(bridge),center)
-		_place(Crossing.new(bridge+"_front"),center).z_index = 3100
+		_place(Crossing.new(bridge),center).material = _finishes.get("vertical")
+		var rails := _place(Crossing.new(bridge+"_front"),center)
+		rails.material = _finishes.get("board")
+		rails.z_index = 3100
 	for key in PLACES:
 		var place: Array = PLACES[key]
 		var site: Node2D
@@ -186,12 +243,18 @@ func _districts() -> void:
 			"net","sluice": site = Crossing.new(key)
 			_: site = East.new(key)
 		sites[key] = _place(site,place[0],1.0,true)
+		site.material = _finishes.get("linen" if key == "camp" else "board")
 		var bounds: Rect2 = place[1]
 		paths.block(Rect2(place[0]+bounds.position,bounds.size))
-	for p in POOLS.values():
+		paths.cover(place[0])
+	for id in POOLS:
 		var stones := Node2D.new()
 		stones.draw.connect(_pool.bind(stones))
-		_place(stones,p)
+		_place(stones,POOLS[id])
+		var bead := Node2D.new()
+		bead.draw.connect(_bead.bind(bead,BEADS[id]))
+		stones.add_child(bead)
+		pearls[id] = bead
 	# 林缘、湖边和集市之间保留大片开阔地，画面里能看见下一处路口。
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 703
@@ -217,9 +280,14 @@ func _pool(stones: Node2D) -> void:
 		stones.draw_colored_polygon(Art._oval(p.x,p.y,r*1.37,r*0.78),Color("375663"))
 		stones.draw_colored_polygon(Art._oval(p.x,p.y-3,r*1.29,r*0.69),Color("b79474") if i%2 else Color("759383"))
 		stones.draw_line(p+Vector2(-r/2,-6),p+Vector2(2,-8),Color("ffe7a3"),2,true)
-	# 抛光的碎物挂在石头之间，白天也能发现浅滩。
-	for offset in [Vector2(-22,3),Vector2(18,14),Vector2(13,-19)]:
-		stones.draw_colored_polygon(Art._oval(offset.x,offset.y,8,5),Color("e5a961"))
+
+
+func _bead(bead: Node2D,tint: Color) -> void:
+	bead.draw_colored_polygon(Art._oval(3,5,13,6),Color("203c4c75"))
+	bead.draw_circle(Vector2.ZERO,11,tint.darkened(0.57),true,-1,true)
+	bead.draw_circle(Vector2(-0.5,-0.5),9,tint,true,-1,true)
+	bead.draw_arc(Vector2.ZERO,7,0.26,1.81,14,tint.lightened(0.56),2.4,true)
+	bead.draw_circle(Vector2(-3,-4),3,Color("fffde5"),true,-1,true)
 
 
 func _decorate() -> void:
@@ -237,7 +305,7 @@ func _decorate() -> void:
 			Vector2(743,200),Vector2(962,247),Vector2(1089,160),Vector2(1520,274),Vector2(1624,315),
 			Vector2(1492,638),Vector2(1599,738),Vector2(983,703),Vector2(885,621),Vector2(74,1104),
 			Vector2(160,1240),Vector2(620,1082),Vector2(515,1041),Vector2(247,1472),Vector2(80,1642),
-			Vector2(667,1778),Vector2(794,1825),Vector2(901,1495),Vector2(1548,1372),Vector2(1448,1316),
+			Vector2(667,1778),Vector2(794,1825),Vector2(901,1495),Vector2(1548,1415),Vector2(1448,1376),
 			Vector2(1265,1757),Vector2(1447,1853),Vector2(1605,1806),Vector2(1195,1910),
 			Vector2(2985,352),Vector2(3004,864),Vector2(2780,1234),Vector2(2860,1360),Vector2(2791,1778)]:
 		_decoration("fir",p,rng.randf_range(0.69,1.24))
@@ -250,33 +318,8 @@ func _decorate() -> void:
 
 
 func _ground() -> void:
-	for t in _trees:
-		for i in 4:
-			_feet.draw_colored_polygon(Art._oval(t.x+(38+12*i)*t.z,t.y+21*t.z,
-				(90-i*7)*t.z,(38-i*4)*t.z),Color("1c38271b"))
 	_feet.draw_colored_polygon(Art._oval(MILL.x+212,MILL.y-23,243,67),Color("352a323c"))
 	_feet.draw_colored_polygon(Art._oval(KIT.x,KIT.y+7,56,14),Color("50373657"))
-
-
-func _plank(ramp: Node2D) -> void:
-	ramp.draw_rect(Rect2(1609,1029,259,99),Color("352d406a"))
-	for i in 8:
-		var x := 1610+32*i
-		var y := 1017+2*sin(i*7)
-		var color := Color("c8874c") if i%2 else Color("dca060")
-		ramp.draw_rect(Rect2(x,y,33,98),color)
-		ramp.draw_rect(Rect2(x,y,33,98),WOOD,false,2.5,true)
-		ramp.draw_line(Vector2(x+4,y+5),Vector2(x+5,y+94),Color("fcd885"),2.2,true)
-		ramp.draw_line(Vector2(x+21,y+25),Vector2(x+18,y+62),Color("97453188"),1.7,true)
-		for edge in [11,87]:
-			ramp.draw_circle(Vector2(x+16,y+edge),2.7,WOOD,true,-1,true)
-	for x in [1623,1848]:
-		for y in [1019,1114]:
-			ramp.draw_line(Vector2(x,y),Vector2(x,y-25),WOOD,20,true)
-			ramp.draw_line(Vector2(x,y-1),Vector2(x,y-25),Color("ae6240"),15,true)
-			ramp.draw_colored_polygon(Art._oval(x,y-25,10,4),Color("f6bc72"))
-			for k in 2:
-				ramp.draw_line(Vector2(x-10,y-18+5*k),Vector2(x+10,y-16+5*k),Color("ffdf91"),3,true)
 
 
 func frame(delta: float) -> void:
@@ -287,11 +330,15 @@ func frame(delta: float) -> void:
 		target.y -= table*minf(143,245/zoom_goal)
 	if _intro: target += Vector2(140,35)
 	var z := zoom_goal
+	if party.aboard and not party.indoor:
+		# 默认镜头从船尾到船头一次看全。主动拉近后再跟随脚步。
+		target = DECK_FOCUS.lerp(target,smoothstep(DECK_ZOOM,MAX_ZOOM,zoom_goal))
 	var origin := ROOM if party.indoor else Paths.ORIGIN
 	var bounds := Paths.CABIN_SIZE if party.indoor else Paths.SIZE
 	if threshold > 0:
 		z = lerpf(z,1.78,threshold)
-		target = target.lerp(ROOM+Vector2(239,561) if party.indoor else BOAT+Vector2(-55,-92),threshold)
+		var entrance := BOAT+Vector2(-55,-92) if party.aboard else RIVER_SKIFF
+		target = target.lerp(ROOM+Vector2(239,561) if party.indoor else entrance,threshold)
 	if party.posing:
 		target = ROOM+Vector2(832,443)
 		z = 1.0
@@ -305,16 +352,43 @@ func frame(delta: float) -> void:
 
 func magnify(multiplier: float) -> void:
 	_intro = false
-	zoom_goal = clampf(zoom_goal*multiplier,0.8 if party.indoor else MIN_ZOOM,MAX_ZOOM)
+	var minimum := 0.8 if party.indoor else 1.4 if party.aboard else MIN_ZOOM
+	zoom_goal = clampf(zoom_goal*multiplier,minimum,MAX_ZOOM)
+
+
+func _fit_skiff() -> void:
+	var at := BOAT if party.aboard else RIVER_SKIFF
+	var ratio := Vector2.ONE if party.aboard else RIVER_SCALE
+	for part in [_base,cover,_bow,_ramp]:
+		part.position = at
+		part.scale = ratio
+	motion.hull = cover.transform
+	if motion.water:
+		motion.water.set_shader_parameter("skiff",Vector4(at.x,at.y,ratio.x,ratio.y))
+
+
+func board(on_deck: bool) -> void:
+	_intro = false
+	if on_deck:
+		outside_zoom = zoom_goal
+		zoom_goal = deck_zoom
+	else:
+		deck_zoom = zoom_goal
+		zoom_goal = outside_zoom
+	party.board(on_deck)
+	_fit_skiff()
+	zoom = zoom_goal
+	focus = DECK_FOCUS if on_deck else party.leader.position+Vector2(0,-36)
+	frame(0)
 
 
 func through_door() -> void:
 	_intro = false
 	if party.indoor:
 		room_zoom = zoom_goal
-		zoom_goal = outside_zoom
+		zoom_goal = deck_zoom
 	else:
-		outside_zoom = zoom_goal
+		deck_zoom = zoom_goal
 		zoom_goal = room_zoom
 	party.enter_room(not party.indoor)
 	zoom = 1.78
@@ -352,10 +426,11 @@ func set_down(at: Vector2) -> void:
 
 func update_light() -> void:
 	lighting.set_shader_parameter("dusk",night)
+	lighting.set_shader_parameter("campfire",sites["camp"].active)
 	lighting.set_shader_parameter("burning",lantern.lit and lantern.is_visible_in_tree())
 	var source := to_local(lantern.global_position)
 	if cover.lit and not party.indoor:
-		source = EXTERIOR_LIGHT
+		source = cover.transform*(Skiff.HOOK+Vector2(0,43))
 	lighting.set_shader_parameter("indoors",party.indoor)
 	lighting.set_shader_parameter("lamp",source)
 	party.light_at = source if lantern.lit else Vector2.INF
@@ -363,9 +438,7 @@ func update_light() -> void:
 
 func advance(delta: float) -> void:
 	time += delta
-	night = move_toward(night,evening,delta*0.21)
-	if inside_art.night != (night >= 0.59):
-		inside_art.night = night >= 0.59
+	meadow.advance(delta,party.actors,party.indoor)
 	_wind += delta
 	if _wind > 0.04:
 		_wind = 0
@@ -388,7 +461,13 @@ func advance(delta: float) -> void:
 	chip.z_index = kid.z_index+2
 	lighting.set_shader_parameter("portrait",1.0 if party.posing else 0.0)
 	frame(delta)
+	var span := VIEW/zoom
+	var area := Rect2(focus-span*0.5,span)
+	motion.advance(delta,party,area,sites["sluice"].active)
+	fish.advance(delta,party,motion,area)
+	flowers.advance(delta,party,area)
 	update_light()
+	outfit.advance(delta,night,sites["camp"].active)
 
 
 func _ambient() -> void:
@@ -415,22 +494,16 @@ func _ambient() -> void:
 			_effects.draw_polyline(ripple,Color(1,1,0.92,0.85-cycle*0.83),2,true)
 		if fishing > 1.9:
 			_effects.draw_colored_polygon(Art.star(bobber-Vector2(0,31+6*sin(time*15)),13,4,0.34),Color("ffe187"))
-	# 白日被风卷起的嫩叶，入夜换成芦苇边的萤光。
-	for i in 138:
-		var x := Paths.ORIGIN.x+fposmod(i*421.32+time*24,Paths.SIZE.x)
-		var y := fposmod(i*91.7+time*10,Paths.SIZE.y)+22*sin(time+i)
-		var a := (0.5+0.4*sin(time*1.41+i))*(1-night)
-		_effects.draw_colored_polygon(Art._oval(x,y,1.8+3.4*absf(sin(time+i)),1.9),Color(1,0.92,0.53,a))
+	# 夜间芦苇边的萤光。
 	for i in 65:
 		var x := (1580 if i<40 else 2820)+146*sin(i*47.1)+21*sin(time*0.44+i)
 		var y := fposmod(i*78.0,Paths.SIZE.y)+29*cos(time*0.77+i*5)
 		var v := night*(0.65+0.34*sin(time*2.3+i))
 		_effects.draw_circle(Vector2(x,y),9,Color(0.94,1,0.52,0.22*v),true,-1,true)
 		_effects.draw_circle(Vector2(x,y),3,Color(1,0.99,0.58,v),true,-1,true)
-	if lantern.lit and lantern.get_parent() == self:
+	if lantern.lit and lantern.get_parent() == self and (cover.lit or (party.aboard and carrying)):
+		var local_x := Skiff.HOOK.x if cover.lit else lantern.position.x-BOAT.x
 		for i in 9:
-			var p := Vector2(EXTERIOR_LIGHT.x if cover.lit else lantern.position.x,1203+i*9)
-			if p.x < 1890 or p.x > 2340: continue
-			var offset := Vector2(15+8*sin(time*2.5+i*5),0)
-			p.x += 17*sin(time*1.9+i*4.1)
-			_effects.draw_line(p-offset,p+offset,Color("ffe993bb"),3,true)
+			var p := cover.transform*Vector2(local_x+17*sin(time*1.9+i*4.1),165+i*9)
+			var offset := Vector2((15+8*sin(time*2.5+i*5))*cover.scale.x,0)
+			_effects.draw_line(p-offset,p+offset,Color("ffe993bb"),3*cover.scale.y,true)

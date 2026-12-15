@@ -91,7 +91,7 @@ func update_feet() -> void:
 
 
 func _draw_rim() -> void:
-	if part == "fruit" and _view.x != 0:
+	if part == "fruit" and _view.x != 0 and _view.y == 0:
 		return
 	var path := _silhouette()
 	if path.is_empty():
@@ -103,7 +103,14 @@ func _draw_rim() -> void:
 
 func _draw() -> void:
 	if part in ["fruit", "face"] and _view.x != 0:
-		_profile()
+		if _view.y == 0:
+			_profile()
+		elif hero == "Yesbi":
+			_quarter_carrot()
+		elif part == "fruit":
+			_quarter_fur()
+		else:
+			_quarter_face()
 		return
 	match part:
 		"fruit":
@@ -183,6 +190,13 @@ func bottom_edge(basis: Transform2D) -> float:
 
 
 func _head_shape() -> PackedVector2Array:
+	if _view.x != 0 and _view.y != 0:
+		if hero == "Yesbi":
+			if _view.y < 0:
+				return _curve([-66,6, -70,-66,44,-83,64,-11, 75,37,39,95,-2,97, -35,98,-64,57,-66,6])
+			return _curve([-65,11, -73,-72,44,-85,64,-7, 76,43,43,97,9,98, -27,99,-61,55,-65,11])
+		var parts := _quarter_head()
+		return _curve(parts[0]+parts[1].slice(2)+parts[2].slice(2))
 	if _view.x != 0 and hero == "Yesbi":
 		return _curve([-61,8, -68,-73, 48,-80, 61,-11,
 			71,40, 43,96, 6,98, -32,100, -59,56, -61,8])
@@ -214,6 +228,7 @@ func _head_shape() -> PackedVector2Array:
 
 
 func _silhouette() -> PackedVector2Array:
+	var quarter := _view.x != 0 and _view.y != 0
 	match part:
 		"fruit":
 			return _round_cheeks(_head_shape())
@@ -227,6 +242,9 @@ func _silhouette() -> PackedVector2Array:
 					-76,-38, -41,-64, -15,-37, -14,-61, 34,-56, 24,-11,
 					24,-7, 23,-3, 22,3, 10,-3, -11,0, -25,9])
 		"scarf":
+			if quarter and _view.y < 0:
+				return _curve([-49,-8, -21,-2,14,-2,43,-12, 49,-13,55,1,45,8,
+					21,19,-23,19,-45,11, -53,8,-55,-8,-49,-8])
 			return _curve([-44,-9, -19,-1, 20,0, 43,-9, 51,-10, 53,5, 45,10,
 				25,20, 1,21, -24,18, -32,29, -49,34, -61,29, -58,20, -56,13, -45,9,
 				-53,4, -52,-11, -44,-9])
@@ -237,6 +255,12 @@ func _silhouette() -> PackedVector2Array:
 			return _curve([1,-12, 6,-19, 19,-16, 19,-9, 28,-6, 26,6, 20,7,
 				18,16, 7,17, 3,12, -10,18, -16,3, -10,-3, -12,-11, -5,-16, 1,-12])
 		"paw":
+			if quarter:
+				if hero == "Yesbi":
+					return _curve([-11,0, -11,-13,11,-13,11,0, 11,13,-11,13,-11,0])
+				# 提灯钩与爪心共用锚点，曲线关于原点对称，摆臂时仍居中。
+				return _curve([-16,-3, -15,-17,9,-18,16,-5, 18,-2,18,1,16,3,
+					15,17,-9,18,-16,5, -18,2,-18,-1,-16,-3])
 			if hero == "Yesbi":
 				return _oval(0, 0, 10.5, 9.7)
 			if _moving or _view.x != 0:
@@ -247,6 +271,12 @@ func _silhouette() -> PackedVector2Array:
 				22,6, 16,17, 6,16, -4,16, -9,0, -6,-9])
 		"belly":
 			if hero != "Yesbi":
+				if quarter:
+					if _view.y < 0:
+						return _curve([-50,-31, -61,-8,-56,21,-43,27, -21,37,31,36,45,26,
+							61,15,56,-16,49,-33, 23,-40,-24,-39,-50,-31])
+					return _curve([-48,-32, -56,-13,-61,15,-43,25, -24,37,24,38,44,28,
+						62,19,55,-15,48,-30, 25,-39,-23,-41,-48,-32])
 				if _view.x != 0:
 					return _curve([-43,-30, -49,-14, -61,10, -40,26, -24,38, 28,37, 42,24,
 						56,10, 51,-16, 46,-30, 25,-39, -19,-41, -43,-30])
@@ -268,11 +298,222 @@ func _silhouette() -> PackedVector2Array:
 					56 + reach,ry-21, 61 + reach,-8, 58 + reach * 0.6,-31,
 					19 + reach,-38 - reach * 0.5, -29,-36, -58,-31])
 		"foot":
+			if quarter:
+				if hero == "Yesbi":
+					return _curve([-11,1,-12,-12,10,-13,11,1, 12,11,-10,13,-11,1])
+				return _curve([-17,2,-18,-8,-8,-12,2,-11, 14,-10,22,2,15,8,
+					8,13,-16,13,-17,2])
 			if hero == "Yesbi":
 				return _oval(0, 0, 11.5, 9.6)
 			if _moving or _view.x != 0:
 				return _oval(0, 0, 18, 11.5)
 	return PackedVector2Array()
+
+
+# 斜向骨架朝局部右方。转身后近侧耳从左换到右，花色始终跟随角色本身。
+# 每个角度分别画左耳、右耳和下颌，共用接缝给外轮廓、色块及贴纸白边。
+func _quarter_head() -> Array:
+	if hero == "Banban":
+		if _view.y < 0:
+			return [
+				[-80,-5, -82,-39,-76,-72,-61,-86, -54,-92,-32,-78,-19,-65],
+				[-19,-65, 3,-81,38,-100,49,-93, 72,-78,84,-32,85,0],
+				[85,0, 99,20,89,40,67,46, 39,54,-21,56,-56,49, -84,43,-93,19,-80,-5]]
+		return [
+			[-82,0, -83,-36,-75,-70,-54,-91, -45,-100,-7,-82,19,-62],
+			[19,-62, 34,-78,53,-88,59,-82, 73,-65,79,-33,79,-3],
+			[79,-3, 101,22,88,47,68,51, 41,57,-11,55,-55,50, -83,47,-97,24,-82,0]]
+	if _view.y < 0:
+		var far_ear := [-79,-5, -88,-49,-61,-90,-35,-90, -23,-90,-16,-83,-11,-76]
+		var near_ear := [-11,-76, 2,-97,40,-106,65,-80, 84,-60,91,-25,84,1]
+		if hero == "Bibi":
+			if _view.x < 0:
+				near_ear = [-11,-76, 3,-99,41,-97,65,-75, 86,-55,96,-16,84,1]
+			else:
+				far_ear = [-79,-5, -89,-38,-69,-83,-43,-87, -29,-90,-18,-85,-11,-76]
+		return [
+			far_ear,near_ear,
+			[84,1, 99,24,90,46,65,50, 37,55,-28,54,-62,49, -91,44,-92,20,-79,-5]]
+	var near_ear := [-84,0, -96,-50,-58,-112,-13,-96, 0,-92,11,-84,15,-72]
+	var far_ear := [15,-72, 23,-85,35,-91,47,-86, 69,-78,91,-43,82,2]
+	if hero == "Bibi":
+		if _view.x < 0:
+			near_ear = [-84,0, -101,-41,-73,-99,-26,-94, -7,-93,9,-85,15,-72]
+		else:
+			far_ear = [15,-72, 29,-101,66,-97,81,-52, 87,-34,89,-9,82,2]
+	return [
+		near_ear,far_ear,
+		[82,2, 97,23,89,46,64,50, 33,55,-26,54,-63,50, -93,46,-98,21,-84,0]]
+
+
+func _quarter_fur() -> void:
+	var back := _view.y < 0
+	var left := _view.x < 0
+	var parts := _quarter_head()
+	var a: Array = parts[0]
+	var b: Array = parts[1]
+	var chin: Array = parts[2]
+	var crown := a+b.slice(2)
+	var outline: PackedVector2Array
+	var tint: Color = FUR[hero]
+	if hero == "Bibi":
+		# 白色的头只画到垂耳的两个接点。活动耳这一侧没有第二片白耳。
+		outline = _curve(b+chin.slice(2) if left != back else chin+a.slice(2))
+		var base := outline.duplicate()
+		base.append(Vector2(-54 if left != back else 54,-35))
+		_paint(base,Color.WHITE,0)
+	else:
+		outline = _curve(crown+chin.slice(2))
+		_paint(outline,Color.WHITE,0)
+	match hero:
+		"Nobi":
+			if back:
+				_paint(_curve(crown+[56,14,31,14,15,10, -11,18,-57,17,-79,-5]),tint,0)
+				_stroke(_curve([-11,-76,-14,-70,-16,-62,-16,-56]),INK,4.0)
+			else:
+				_paint(_curve(crown+[63,7,37,5,20,-13, 0,4,-54,8,-84,0]),tint,0)
+				_stroke(_curve([21,-59,20,-53,21,-42,22,-37]),INK,4.2)
+		"Bobo":
+			var brown_left := left != back
+			if back:
+				var edge := a+[-10,-24,-41,10,-79,-5] if brown_left else b+[37,19,-9,-24,-11,-76]
+				_paint(_curve(edge),tint,0)
+				_stroke(_curve([-11,-76,-14,-67,-15,-61,-14,-54]),INK,4.0)
+			else:
+				var edge := a+[17,-11,-34,19,-84,0] if brown_left else b+[53,13,22,-9,15,-72]
+				_paint(_curve(edge),tint,0)
+				_paint(_oval(50,5,16,18) if left else _oval(-17,5,19,19),tint,0)
+				_stroke(_curve([15,-72,10,-64,10,-55,11,-43]),INK,4.0)
+		"Bibi":
+			if not back:
+				_paint(_curve([-2,-9,8,-22,27,-19,36,-8, 43,2,33,20,23,21, 8,22,-12,16,-2,-9]),tint,0)
+		"Banban":
+			if back:
+				if left:
+					_paint(_curve(a+[-26,-15,-29,26,-30,52, -39,52,-49,51,-56,49, -84,43,-93,19,-80,-5]),tint,0)
+				else:
+					_paint(_curve(b+chin.slice(2,8)+[47,52,0,54,-30,52, -29,26,-26,-15,-19,-65]),tint,0)
+				# 眼罩在白色半脸一侧，后脑的带子从戴眼罩一侧的下缘斜向灰耳。
+				var strap := [-80,-19,-23,-13,52,3,90,17] if left else [-84,7,-34,-9,39,-21,83,-22]
+				_stroke(_curve(strap),INK,4.2)
+			elif left:
+				_paint(_curve(b+chin.slice(2,8)+[60,53,44,54,32,54, 32,29,28,-27,19,-62]),tint,0)
+			else:
+				_paint(_curve(a+[28,-27,32,29,32,54, 8,55,-28,54,-55,50, -83,47,-97,24,-82,0]),tint,0)
+	if hero == "Banban":
+		if back:
+			_quarter_cheek(78,14,9)
+		else:
+			_quarter_cheek(-54,25,17)
+			_quarter_cheek(76,24,11)
+	elif not back:
+		# 两侧腮红贴着脸颊的鼓点。远侧只压窄宽度，保留和近侧相同的高度。
+		_quarter_cheek(-69,23,16)
+		draw_set_transform(Vector2(76,24),0,Vector2(0.66,1))
+		_quarter_cheek(0,0,16)
+		draw_set_transform(Vector2.ZERO)
+	if hero != "Bibi": outline.append(outline[0])
+	draw_polyline(outline,INK,4.5,true)
+
+
+func _quarter_cheek(x: int,y: int,r: int) -> void:
+	_blush(x,y,Color("ff878f"),r)
+	for d in [-1,1]:
+		var p := Vector2(x+d*r*0.29,y)
+		var tip := Vector2(0.7,-r*0.45)
+		_stroke(PackedVector2Array([p-tip,p+tip]),Color("ff979aa0"),2.8)
+
+
+func _quarter_face() -> void:
+	var left := _view.x < 0
+	if _view.y < 0:
+		if hero == "Bibi": _quarter_ear()
+		return
+	if hero == "Banban":
+		if left:
+			_stroke(_curve([-83,23,-25,5,16,-22,52,-44]),INK,4.2)
+			_heart(Vector2(-8,1))
+		else:
+			_stroke(_curve([-12,-36,23,-21,60,1,89,21]),INK,4.2)
+			_eye(Vector2(-6,9),-1)
+		draw_set_transform(Vector2(58,9),0,Vector2(0.77,0.94))
+		if left:
+			_eye(Vector2.ZERO,1)
+		else:
+			_heart(Vector2(-1,-6))
+		draw_set_transform(Vector2(27,4),0,Vector2(0.9,1))
+	else:
+		_eye(Vector2(-17,6),-1)
+		draw_set_transform(Vector2(50,6),0,Vector2(0.84,0.97))
+		_eye(Vector2.ZERO,1)
+		draw_set_transform(Vector2(19,0),0,Vector2(0.95,1))
+	_mouth()
+	draw_set_transform(Vector2.ZERO)
+	if hero == "Bibi": _quarter_ear()
+
+
+func _quarter_ear() -> void:
+	# 耳根随头，耳尖沿用步态里延后的摆幅。每格独立采样，倒放也会回到同一笔。
+	var back := _view.y < 0
+	var near := _view.x < 0
+	var sag := _flop*(72.0 if cel == "go" else 43.0)
+	var drift := (3.0 if cel == "go" else 0.8 if _moving else 0.0) + sag*0.35
+	var top: Array = _quarter_head()[0 if near != back else 1]
+	var edge: PackedVector2Array
+	var inside: Array
+	if back:
+		# 从背后只见耳根和绕到脸侧的折边。远侧由后脑挡住大半。
+		if near:
+			var tip := -14+sag*0.62
+			edge = _curve(top.slice(0,8)+[86,-55,98+drift,-32,95,tip,
+				94,tip+9,89,0,84,1, 78,2,72,-1,67,-5])
+			inside = [67,-5, 36,-7,1,-36,-11,-76]
+		else:
+			top[2] -= drift*0.6
+			top[5] += sag*0.35
+			edge = _curve(top)
+			edge.reverse()
+			inside = [-79,-5, -51,-9+sag*0.2,-17,-34,-11,-76]
+	else:
+		# 近侧垂到眼角，远侧因透视缩窄。耳尖与眉眼分层，保留原画耳内的留白。
+		if near:
+			edge = _curve(top)
+			edge.reverse()
+			edge = _curve([19,-44,19,-54,18,-67,15,-72])+edge.slice(1)
+			edge.append_array(_curve([-84,0, -69-drift,21+sag,-35-drift,21+sag,-19-drift,-7+sag*0.3]).slice(1))
+			inside = [-19-drift,-7+sag*0.3, -4,-13,17,-23,19,-44]
+		else:
+			var corner := 49-drift*0.22
+			edge = _curve([8,-44,9,-55,11,-66,15,-72]+top.slice(2)+[
+				75-drift*0.35,18+sag,58-drift*0.45,22+sag,corner,-7+sag*0.3])
+			inside = [corner,-7+sag*0.3, 29,-14,10,-25,8,-44]
+	_paint(edge+_curve(inside).slice(1),FUR[hero],0)
+	_stroke(edge,INK,4.3)
+	if back:
+		_stroke(_curve(inside).slice(9),INK,4.1)
+
+
+func _quarter_carrot() -> void:
+	var back := _view.y < 0
+	if part == "fruit":
+		var outline := _silhouette()
+		_paint(outline,FUR[hero],0)
+		if back:
+			_stroke(_curve([-41,14,-27,18,-18,18,-12,17]),Color("ed8c15"),4)
+			_stroke(_curve([9,55,21,56,31,52,34,50]),Color("ed8c15"),4)
+			_blush(53,24,Color("ff7020"),9)
+		else:
+			_paint(_oval(13,8,46,48),Color("ffbf12"),0)
+			_blush(-21,33,Color("ff7020"),14)
+			_blush(52,31,Color("ff7020"),10)
+		outline.append(outline[0])
+		draw_polyline(outline,INK,4.6,true)
+	elif not back:
+		_eye(Vector2(-2,16),-1)
+		draw_set_transform(Vector2(43,16),0,Vector2(0.8,1))
+		_eye(Vector2.ZERO,1)
+		draw_set_transform(Vector2(22,4),0,Vector2(0.87,1))
+		_mouth()
 
 
 # 定稿的轻微转头。轮廓保留两颊宽度，通过眉眼位置和耳缝表现方向。
@@ -494,6 +735,10 @@ func _beret() -> void:
 
 
 func _scarf() -> void:
+	if _view.x != 0 and _view.y < 0:
+		_paint(_silhouette(),Color("ef4938"))
+		_stroke(_curve([-37,2,-20,7,8,6,25,0]),Color("ff8460"),3.5)
+		return
 	if _view == Vector2.UP:
 		_paint(_curve([-45,-10, -22,-5, 16,-5, 45,-10, 51,-9, 53,4, 44,8,
 			24,16, -19,16, -45,8, -52,4, -53,-9, -45,-10]), Color("ef4938"))

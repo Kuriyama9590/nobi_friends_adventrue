@@ -119,24 +119,6 @@ func arrange(index: int) -> void:
 	sample(0.56 if page == 2 else 0.93)
 
 
-# 切换镜位时沿用玩家组装的罐子，缩放和挂点由目标镜头提供。
-func bring_lamp(index: int) -> void:
-	var carried := jar
-	carried.get_parent().remove_child(carried)
-	arrange(index)
-	var anchor := jar.get_parent()
-	carried.transform = jar.transform
-	carried.z_index = jar.z_index
-	jar.free()
-	anchor.add_child(carried)
-	jar = carried
-	if bibi:
-		bibi.jar = carried
-	else:
-		pieces.jar = carried
-	sync_light()
-
-
 func _scenery(layer: Node2D,night: float) -> void:
 	layer.modulate = Color.WHITE.lerp(Color("666795"),night)
 	add_child(layer)

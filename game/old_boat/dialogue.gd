@@ -4,6 +4,11 @@ extends CanvasLayer
 const Trim = preload("res://old_boat/story_trim.gd")
 const UI = Trim.UI
 const Folio = preload("res://old_boat/folio.gd")
+const RiverMap = preload("res://old_boat/river_map.gd")
+const Minimap = preload("res://old_boat/minimap.gd")
+const ClockFace = preload("res://old_boat/river_clock_face.gd")
+const TownClock = preload("res://old_boat/town_clock.gd")
+const Bearing = preload("res://old_boat/bearing.gd")
 const Child = preload("res://old_boat/child.gd")
 const Props = preload("res://old_boat/props.gd")
 const Trail = preload("res://old_boat/trail_props.gd")
@@ -11,10 +16,15 @@ signal chose(index: int)
 signal audio_requested
 signal journal_requested
 signal album_requested
+signal map_requested
 signal acted
 signal zoom_changed(amount: float)
 var controls := Control.new()
 var folio := Folio.new()
+var chart := RiverMap.new()
+var bearing := Bearing.new()
+var minimap := Minimap.new()
+var compass: Button
 var panel: Control
 var message: Label
 var speaker: Label
@@ -23,10 +33,13 @@ var buttons: Array[Button] = []
 var sound: Button
 var memories: Button
 var journal: Button
+var clock: Label
 var objective: Label
 var help: Control
 var action: Button
 var _place: Label
+var _dial := ClockFace.new()
+var _minute := -1
 var _guide: Control
 var _portrait := Control.new()
 
@@ -40,23 +53,59 @@ func _ready() -> void:
 	controls.theme = Theme.new()
 	controls.theme.default_font = font
 	controls.theme.set_font("bold","Label",font)
+	controls.add_child(bearing)
+	controls.add_child(minimap)
+	minimap.hide()
+	minimap.requested.connect(map_requested.emit)
 	_header()
 	_hints()
 	_dialogue()
 	folio.theme = controls.theme
 	add_child(folio)
 	folio.visibility_changed.connect(func(): controls.visible = not folio.visible)
+	chart.theme = controls.theme
+	add_child(chart)
+	chart.visibility_changed.connect(func(): controls.visible = not chart.visible)
+
+
+func update_minimap(world,spots: Dictionary,footprints: Dictionary,destination: String,marker: Vector2) -> void:
+	minimap.visible = not (world.party.aboard or world.party.posing or panel.visible)
+	bearing.reserved = Rect2()
+	if minimap.is_visible_in_tree():
+		bearing.reserved = minimap.toggle.get_global_rect() if minimap.folded else minimap.get_rect()
+		minimap.update_view(world,spots,footprints,destination,marker)
 
 
 func _header() -> void:
 	journal = Trim.button(controls,Rect2(28,24,312,60),"title","",journal_requested.emit,"打开启示之书，查看手记与当前任务（B）")
 	UI.label(journal,"启示之书",Rect2(64,0,108,58),22,Trim.TEAL,true,HORIZONTAL_ALIGNMENT_CENTER)
 	_place = UI.label(journal,"",Rect2(184,0,114,58),18,Trim.BRASS,false,HORIZONTAL_ALIGNMENT_CENTER)
+	var plate := Control.new()
+	plate.name = "Clock"
+	plate.position = Vector2(354,29)
+	plate.size = Vector2(140,50)
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	controls.add_child(plate)
+	plate.add_child(_dial)
+	clock = UI.label(plate,"",Rect2(46,0,80,48),23,Trim.IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
+	set_clock(0)
+	compass = Trim.button(controls,Rect2(934,26,56,56),"compass","",map_requested.emit,"打开河岸图，标记想去的地方（Tab）")
 	Trim.button(controls,Rect2(1000,26,56,56),"minus","",zoom_changed.emit.bind(0.82),"拉远镜头，查看周围的路（－ 或滚轮向下）")
 	Trim.button(controls,Rect2(1066,26,56,56),"plus","",zoom_changed.emit.bind(1.22),"拉近镜头，看看身边的细节（＋ 或滚轮向上）")
 	memories = Trim.button(controls,Rect2(1132,26,56,56),"album","",album_requested.emit,"打开回忆收藏册，查看合影与羁绊卡（C）")
 	sound = Trim.button(controls,Rect2(1198,26,56,56),"sound","",audio_requested.emit)
 	set_sound(false)
+
+
+## 时间由场景传入，暂停、跨日和剧情跳时均只刷新显示。
+func set_clock(minutes: int) -> void:
+	var tick := posmod(minutes,TownClock.MINUTES_PER_DAY)
+	if tick == _minute: return
+	_minute = tick
+	var hour := floori(tick/60.0)
+	clock.text = "%02d:%02d" % [hour,tick%60]
+	clock.accessibility_name = "河岸时间 "+clock.text
+	_dial.night = tick < TownClock.SUNRISE or tick >= TownClock.SUNSET
 
 
 func set_sound(enabled: bool) -> void:
@@ -91,7 +140,7 @@ func _hints() -> void:
 	objective = UI.label(_guide,"",Rect2(37,0,0,40),17,Trim.IVORY)
 	_guide.hide()
 	help = _surface(Rect2(28,740,0,38),"help")
-	var keys := UI.label(help,"WASD / 方向键 移动    Shift 跑    滚轮 缩放    E 互动    B 书    C 收藏    F2 净屏",Rect2(18,0,0,38),16,Trim.IVORY)
+	var keys := UI.label(help,"WASD 移动    Shift 跑    滚轮 缩放    E 互动    Tab 地图    B 书    C 收藏    M 声音    F2 净屏",Rect2(18,0,0,38),16,Trim.IVORY)
 	help.size.x = keys.get_minimum_size().x+49
 	action = Trim.button(controls,Rect2(499,665,282,58),"action"," ",acted.emit)
 	UI.label(action,"E",Rect2(12,0,34,56),20,Trim.GILT,true,HORIZONTAL_ALIGNMENT_CENTER)

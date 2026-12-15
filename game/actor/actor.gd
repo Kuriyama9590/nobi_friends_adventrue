@@ -8,6 +8,7 @@ const Gait = preload("res://actor/gait.gd")
 const HEROES := ["Nobi", "Bobo", "Bibi", "Banban", "Yesbi"]
 const DIRECTIONS := [Vector2.DOWN, Vector2.LEFT, Vector2.UP, Vector2.RIGHT]
 const DIRECTIONS_TEXT := ["正面", "向左", "背面", "向右"]
+const DIAGONALS := [Vector2(-1,1), Vector2(-1,-1), Vector2(1,-1), Vector2(1,1)]
 
 const CLIPS := {
 	"idle": {"title": "待机", "frames": 48},
@@ -24,6 +25,8 @@ const SUPPORT := {
 const RUN := {"run": {"title": "跑步", "frames": Gait.RUN_FRAMES}}
 var hero := "Nobi"
 var facing := Vector2.DOWN
+var diagonal: bool:
+	get: return facing.x != 0 and facing.y != 0
 var gait := Gait.new()
 var daily := Daily.new()
 var _daily := false
@@ -113,9 +116,12 @@ func sample(clip: String, phase: float, hat: bool, scarf: bool, bones: bool,
 	if (hero == "Yesbi" and _clip in ["hit", "cast"]) or (hero != "Yesbi" and SUPPORT.has(_clip)):
 		_clip = "idle"
 	_stepping = _clip in ["walk", "run"]
-	facing = direction if (_stepping or _clip in ["idle", "jump"]) and direction in DIRECTIONS else Vector2.DOWN
+	if _stepping or _clip == "idle":
+		facing = direction if direction in DIRECTIONS or direction in DIAGONALS else Vector2.DOWN
+	else:
+		facing = direction if _clip == "jump" and direction in DIRECTIONS else Vector2.DOWN
 	# 侧视骨架统一沿局部 +X 运动，左右两面各自绘制眼斑、垂耳与眼罩。
-	rig.scale.x = -1.0 if facing == Vector2.LEFT else 1.0
+	rig.scale.x = -1.0 if facing.x < 0 else 1.0
 	for layer in _parts:
 		layer.set_view(facing, _stepping)
 	var t := clampf(phase, 0.0, 1.0)
@@ -155,6 +161,9 @@ func sample(clip: String, phase: float, hat: bool, scarf: bool, bones: bool,
 		"idle":
 			height = 1.0 + 0.021 * swing
 			tilt = 2.3 * swing
+			if diagonal:
+				lean = 4.0
+				tilt *= 0.72 * facing.y
 			left += 4 * swing
 			right -= 4 * swing
 		"walk", "run":
@@ -205,6 +214,7 @@ func sample(clip: String, phase: float, hat: bool, scarf: bool, bones: bool,
 	body.scale = Vector2(1.0 + (1.0 - height) * 0.57, height)
 	body.position = Vector2(shift, -12 - 33 * height - _lift)
 	head.position = Vector2(lean, -65) + (daily.offset if _daily else Vector2.ZERO)
+	if diagonal and hero == "Yesbi": head.position.y += 6.0
 	head.rotation_degrees = 0.0 if hero == "Bibi" and facing.x != 0.0 else tilt
 	head.scale = Vector2(1 + 0.016 * _rest, 1 - 0.045 * _rest) if hero != "Yesbi" else Vector2.ONE
 	var falling := hero == "Yesbi" and _clip == "nap"
@@ -217,7 +227,7 @@ func sample(clip: String, phase: float, hat: bool, scarf: bool, bones: bool,
 		head.position.y = -body.position.y - support
 	var trail := gait.trail if _stepping else swing
 	crown.rotation_degrees = -0.5 * tilt + (trail * 8 if hero == "Yesbi" else 0.0)
-	crown.position = Vector2(-7 if facing.x != 0 else 0, -57)
+	crown.position = Vector2(-4 if diagonal else -7 if facing.x != 0 else 0, -57)
 	crown.scale = Vector2.ONE
 	if falling:
 		crown.rotation_degrees = 8 * trail * (1 - _rest) - (6 if hat else 13) * _rest
@@ -234,9 +244,10 @@ func sample(clip: String, phase: float, hat: bool, scarf: bool, bones: bool,
 	var tail := $Skeleton2D/Body/Tail
 	tail.visible = hero != "Yesbi" and (hero == "Banban" or facing != Vector2.DOWN or _rest > 0)
 	if tail.visible:
-		tail.set_layer(3 if facing == Vector2.UP else 1)
+		tail.set_layer(3 if facing.y < 0 else 1)
 		var profile := facing.x != 0
 		tail.position = Vector2(-39 if profile else (14 if facing == Vector2.UP else 42), 16)
+		if diagonal: tail.position = Vector2(-29,4 if hero == "Banban" and facing.y < 0 else 16)
 		tail.scale.x = -1 if profile else 1
 		tail.rotation_degrees = (14 if _stepping else 6) * trail
 		if _rest > 0:
@@ -276,6 +287,14 @@ func _arm(bone: Bone2D, side: float, angle: float) -> void:
 	var paw := bone.get_node("Paw")
 	var small := hero == "Yesbi"
 	bone.set_length(8.0 if small else 15.0)
+	if diagonal:
+		var near := side * facing.y < 0
+		bone.position = gait.hand(side, small) if _stepping else Vector2(side * 42, 4 if near else -4)
+		if small:
+			bone.position = head.transform * (bone.position + Vector2(0, 58))
+		paw.set_layer(7 if near else 1)
+		bone.rotation_degrees = -side * gait.sway * 30 if _stepping else side * angle * 0.6
+		return
 	if _stepping:
 		bone.position = gait.hand(side, small)
 		if small:
@@ -325,9 +344,14 @@ func _foot(bone: Bone2D, side: float) -> void:
 	var tuck := _lift / 78.0
 	if _stepping:
 		bone.position = gait.foot(side, small)
-		if small:
+		if small and not diagonal:
 			bone.position.x += head.position.x - sin(head.rotation) * 88.0
 		bone.rotation_degrees = (side * gait.sway * (22 if gait.running else 12)) if profile else -side * 9.0
+		if diagonal:
+			bone.rotation_degrees = side * (gait.sway * (17 if gait.running else 10) - facing.y * 5)
+	elif diagonal:
+		bone.position = Vector2(side * (15 if small else 30) + (4 if small else 0), 34 - side * facing.y * 4)
+		bone.rotation_degrees = -side * facing.y * 7
 	elif profile:
 		bone.position = Vector2(side * 21, 34 - 4 * tuck)
 		bone.rotation_degrees = -side * 14 * tuck
@@ -346,6 +370,7 @@ func _foot(bone: Bone2D, side: float) -> void:
 			bone.position.x += 36 * _rest
 	if _stepping or profile:
 		var near := side < 0 if profile else bone.position.y < 30
+		if diagonal: near = side * facing.y < 0
 		shoe.set_layer(3 if near else 1)
 		shoe.set_cel("near" if near else "far")
 	elif small:

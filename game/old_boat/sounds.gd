@@ -1,7 +1,7 @@
 extends RefCounted
 
-## 旧船的四种原声音效。按需生成一次，多个播放器可以共用同一条音频。
-const KEYS := ["river", "token", "glass", "creak"]
+## 按需合成。河水逐簇起落，三只风铃共用相同的分音比例。
+const KEYS := ["river", "token", "glass", "creak","bell0","bell1","bell2"]
 const RATE := 24000
 
 
@@ -13,7 +13,7 @@ static func make(key: String) -> AudioStreamWAV:
 	match key:
 		"river":
 			_river(samples, rng)
-			peak = 0.14
+			peak = 0.13
 		"token":
 			_token(samples, rng)
 			peak = 0.62
@@ -23,6 +23,14 @@ static func make(key: String) -> AudioStreamWAV:
 		"creak":
 			_creak(samples, rng)
 			peak = 0.34
+		"bell0","bell1","bell2":
+			samples.resize(roundi(1.5*RATE))
+			var hz: float = [880.0,587.33,739.99][int(key.right(1))]
+			_tone(samples,0,hz,0.36,0.65)
+			_tone(samples,0,hz*2.003,0.18,0.24)
+			_tone(samples,0,hz*2.72,0.08,0.09)
+			_tone(samples,0.016,hz*0.997,0.29,0.3)
+			peak = 0.28
 		_:
 			push_error("未知的旧船音效 " + key)
 			return null
@@ -49,46 +57,58 @@ static func make(key: String) -> AudioStreamWAV:
 	return stream
 
 
-# 物体共振的一个分音。频率可随时间滑动，用于水泡破裂时短促的上扬。
-static func _tone(buffer: PackedFloat32Array, at: float, hz: float, decay: float,
-		level: float, slide := 0.0) -> void:
+# 物体共振的一个分音。木片、罐口和风铃的高频分音先消散。
+static func _tone(buffer: PackedFloat32Array, at: float, hz: float, decay: float, level: float) -> void:
 	var start := roundi(at * RATE)
 	var count := mini(buffer.size() - start, ceili(8.0 * decay * RATE))
 	for i in count:
 		var t := i / float(RATE)
-		var wave := sin(TAU * t * (hz + 0.5 * slide * t))
+		var wave := sin(TAU * t * hz)
 		buffer[start + i] += level * wave * exp(-t / decay) * minf(1.0, t * 1400)
 
 
 static func _river(buffer: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
-	var length := 7 * RATE
-	var overlap := roundi(0.6 * RATE)
-	buffer.resize(length + overlap)
-	# 同一股水流分成低处的涌动和拍过船帮的细碎水声，响度各自起伏。
-	var bass := 0.0
-	var mid := 0.0
-	var high := 0.0
-	for i in buffer.size():
-		var t := i / float(RATE)
-		var noise := rng.randf_range(-1.0, 1.0)
-		bass += (noise - bass) * 0.023
-		mid += (noise - mid) * 0.105
-		high += (noise - high) * 0.42
-		var swell := 0.83 + 0.17 * sin(t * 3.6) + 0.11 * sin(t * 5.7)
-		var ripple := 0.16 + 0.04 * sin(t * 6.7) + 0.04 * sin(t * 9.4)
-		buffer[i] = (mid - bass) * swell + (high - mid) * ripple
-	# 水泡大小不同，大泡偏低且余音稍长。
-	for i in 540:
-		var at := rng.randf_range(0.0, buffer.size() / float(RATE))
-		var hz := 310.0 + 1630.0 * pow(rng.randf(), 2.0)
-		var decay := 7.0 / hz
-		var level := rng.randf_range(0.025, 0.16) * (1.0 + 0.35 * sin(4.5 * at))
-		_tone(buffer, at, hz, decay, level, 0.08 * hz / decay)
-	# 用额外生成的尾段与开头等功率交叉淡化，循环点的前后取自连续的采样。
-	for i in overlap:
-		var angle := PI * 0.5 * i / overlap
-		buffer[i] = buffer[length + i] * cos(angle) + buffer[i] * sin(angle)
-	buffer.resize(length)
+	buffer.resize(16 * RATE)
+	# 相邻的波浪有时成对拍岸。留出较长的回落间隔，循环点放在最后一股水退尽之后。
+	for at: float in [0.12, 1.07, 2.84, 4.24, 4.98, 7.08, 8.23, 9.63, 11.85, 12.54, 14.51]:
+		var level := rng.randf_range(0.57, 1.0)
+		var duration := rng.randf_range(0.56, 0.94)
+		# 水涌上浅滩，由一群短促的低频共振叠出波头，随后逐渐散开。
+		for i in 86:
+			var u := rng.randf()
+			var swell := smoothstep(0.0, 0.32, u) * (1.0 - u * u)
+			var hz := rng.randf_range(108, 405) + 130 * u
+			var t := at + duration * u * (0.35 + 0.65 * u)
+			_bubble(buffer, t, hz, rng.randf_range(1.2, 2.8), level * swell)
+		# 薄水退回石缝，略迟一点才听见几小簇较轻的水珠。
+		for i in 6:
+			var start := at + duration * rng.randf_range(0.15, 0.95)
+			var pitch := rng.randf_range(390, 995)
+			for j in rng.randi_range(7, 12):
+				var t := rng.randf()
+				var hz := pitch * rng.randf_range(0.82, 1.55)
+				_bubble(buffer, start + t * t * 0.24, hz, rng.randf_range(3, 6), level * (0.56 - t * 0.39))
+	# 两波之间只剩零星涓流。水珠有各自的起止，不铺持续的噪声底。
+	for i in 560:
+		var at := rng.randf_range(0.03, 15.78)
+		var hz := 245 + 1180 * pow(rng.randf(), 2)
+		_bubble(buffer, at, hz, rng.randf_range(3, 6), rng.randf_range(0.04, 0.21))
+
+
+static func _bubble(buffer: PackedFloat32Array, at: float, hz: float, cycles: float, level: float) -> void:
+	# 越小的气泡音高越高，散得也越快。振幅先柔和升起，气泡收缩时频率略微上扬。
+	var start := roundi(at * RATE)
+	var life := cycles * RATE / hz
+	var loss := exp(-1.0 / life)
+	var phase := 0.0
+	var step := TAU * hz / RATE
+	var rise := 0.085 * step / life
+	var envelope := 1.0
+	for i in mini(ceili(6 * life), buffer.size() - start):
+		buffer[start + i] += level * envelope * (1.0 - envelope * envelope) * sin(phase)
+		phase += step
+		step += rise
+		envelope *= loss
 
 
 static func _token(buffer: PackedFloat32Array, rng: RandomNumberGenerator) -> void:

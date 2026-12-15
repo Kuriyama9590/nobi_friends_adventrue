@@ -52,8 +52,10 @@ func _draw() -> void:
 
 
 func _shadow(rx: float, ry: float) -> void:
-	oval(rx*0.11,-4,rx,ry,Color("34433534"))
-	oval(0,-2,rx*0.71,ry*0.68,Color("42333839"))
+	var key := Vector2(rx,ry)
+	if not _shadows.has(key):
+		_shadows[key] = Foliage.new(70).shade(key,kind == "fir" or kind == "tree")
+	draw_mesh(_shadows[key],null)
 
 
 func _leaf(at: Vector2, angle: float, size: float, fill: Color) -> void:
@@ -77,10 +79,14 @@ func _tree() -> void:
 		-6,-228,-36,-180,-9,-161, 8,-172,21,-197,20,-249,
 		50,-216,24,-178,22,-159, 60,-161,80,-169,86,-213,
 		108,-159,65,-142,39,-123, 15,-101,3,-46,47,-13,
-		71,-2,64,8,22,-3, 16,7,13,14,4,9, -17,-9,-38,10,-60,1],BARK,4,WOOD)
+		71,-2,64,8,22,-3, 16,7,13,14,4,9, -17,-9,-38,10,-60,1],Color("724432"),2.4,WOOD)
 	curve([-54,0,-14,-26,-15,-78,-50,-120, -12,-92,-41,-147,-31,-174,
 		-8,-114,31,-164,67,-156, 14,-123,2,-141,0,-81,
-		4,-33,-9,-36,10,5, -21,-14,-33,4,-54,0],OAK,0)
+		4,-33,-9,-36,10,5, -21,-14,-33,4,-54,0],Color("a26a42"),0)
+	for i in 10:
+		var x := -26+i*3
+		var a := -106+i%3*14
+		arc_line([x-5,a,x+9,a+13,x-8,-43,x+4,-12],Color("f3ba632e") if i%2 else Color("5c332829"),1.2+i%3*0.76)
 	for path in [[-43,-9,-19,-20,-26,-42,-24,-50],[-11,-27,-9,-15,-4,-7,3,3],
 			[21,-88,11,-54,22,-25,41,-10],[-53,-137,-34,-127,-34,-119,-23,-114],
 			[6,-108,9,-122,17,-127,37,-140],[-12,-146,-9,-131,-5,-128,-5,-120]]:
@@ -103,105 +109,238 @@ func _tree() -> void:
 		var base := Vector2(strand[0],strand[1])
 		var h: int = strand[2]
 		var path := Art._curve([0,0,10,20,-13,h-18,-6,h],base)
-		draw_polyline(path,MOSS,2,true)
+		draw_polyline(path,Color("527438"),1.7,true)
 		for k in range(2,13,2):
-			_leaf(path[k],2.45 if k%4 else -2.65,0.84,BUD if k%4 else SAGE)
+			var tip := path[k]+Vector2(8 if k%4 else -9,14)
+			var side := (tip-path[k]).orthogonal().normalized()*3.8
+			var p := path[k].lerp(tip,0.52)
+			draw_polygon([path[k],p+side,tip,p-side],[MOSS,BUD,SAGE,Color("54723e")])
 	arc_line([67,-158,66,-138,75,-130,75,-118],WOOD,4)
 	arc_line([67,-158,66,-138,75,-130,75,-118],ROPE,2)
 	poly([70,-135,60,-122,69,-125,77,-132,86,-122,85,-134,75,-139],RED,1.6)
 	oval(73,-134,5,4,RED,1.5,WOOD)
-	for crown in [[-72,-200,1.03,0.03],[62,-220,-1.13,0.17],[-17,-245,1.16,-0.08],
-			[-33,-202,-0.76,-0.16],[38,-196,0.73,0.09]]:
-		draw_set_transform(Vector2(crown[0],crown[1]),crown[3],Vector2(crown[2],absf(crown[2])))
-		_crown()
+	for crown in [[-72,-200,1.03,0.03],[62,-220,1.13,0.17],[-17,-245,1.16,-0.08],
+			[-33,-202,0.76,-0.16],[38,-196,0.73,0.09]]:
+		draw_set_transform(Vector2(crown[0],crown[1]),crown[3],Vector2.ONE*crown[2])
+		_crown(crown[0])
 	draw_set_transform(Vector2.ZERO)
-	_sprig(Vector2(-45,-269),1.25)
-	_sprig(Vector2(72,-239),1.08)
-	_leaf(Vector2(-99,-220),-0.85,1.08,BUD)
-	_leaf(Vector2(-95,-222),0.2,1.36,SAGE)
-	_leaf(Vector2(37,-214),0.9,0.92,BUD)
 
 
-func _crown() -> void:
-	curve([-55,18,-69,-2,-49,-17,-39,-17, -36,-31,-22,-35,-9,-31,
-		1,-47,30,-37,30,-23, 47,-26,55,-14,51,-6, 72,8,55,30,39,25,
-		32,45,14,39,9,33, 1,47,-26,44,-26,29, -42,38,-54,29,-55,18],MOSS,2.6,DEEP)
-	curve([-56,6,-58,-12,-40,-16,-37,-14, -32,-29,-21,-33,-8,-28,
-		2,-45,32,-31,28,-19, 44,-24,56,-8,44,6, 35,24,19,16,13,12,
-		4,29,-18,21,-21,9, -28,23,-52,19,-56,6],SAGE,0)
-	curve([-46,-8,-24,-14,-38,-29,-8,-24, 0,-38,23,-35,24,-21,
-		6,-28,7,-3,-10,-14, -19,-2,-34,-10,-46,-8],BUD,0)
-	for p in [Vector2(-35,2),Vector2(-11,9),Vector2(9,-5),Vector2(38,0)]:
-		line(p-Vector2(4,3),p,BUD,2.5)
-		line(p,p+Vector2(4,-4),BUD,2.5)
-	for p in [Vector2(-44,19),Vector2(-33,22),Vector2(-5,30),Vector2(24,22),Vector2(35,18)]:
-		arc_line([p.x-4,p.y,p.x-1,p.y+1,p.x-1,p.y+6,p.x+4,p.y-1],Color("445b395e"),2.2)
-	for p in [Vector2(-27,-15),Vector2(-17,-18),Vector2(13,-27),Vector2(-48,11)]:
-		oval(p.x,p.y,3,2,Color("f4e689"))
+# 共享同一组笔触网格。每棵松树的枝条与针叶合成一次绘制，风在顶点上吹动叶梢。
+class Foliage:
+	var rng := RandomNumberGenerator.new()
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+
+	func _init(seed_value: int) -> void:
+		rng.seed = seed_value
+
+	func _triangle(a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) -> void:
+		points.append(a)
+		points.append(b)
+		points.append(c)
+		colors.append(ca)
+		colors.append(cb)
+		colors.append(cc)
+
+	# 尖头笔触，从背光处往外挑出受光的叶尖。
+	func _stroke(base: Vector2,end: Vector2,width: float,root: Color,tip: Color) -> void:
+		var axis := end-base
+		var side := axis.orthogonal().normalized()*width
+		var center := base+axis*0.46
+		var left := root.lerp(tip,0.76)
+		var right := root.lerp(tip,0.33)
+		_triangle(base,center+side,center-side,root,left,right)
+		_triangle(center+side,end,center-side,left,tip,right)
+
+	func _tuft(p: Vector2,r: Vector2,inside: Color,edge: Color) -> void:
+		var last := p+r*Vector2.RIGHT
+		for i in range(1,13):
+			var next := p+Vector2.from_angle(TAU*i/12)*r*(1.0 if i == 12 else rng.randf_range(0.79,1.19))
+			_triangle(p,last,next,inside,edge,edge)
+			last = next
+
+	func _mesh(leaves := false,canopy := false) -> ArrayMesh:
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = points
+		arrays[Mesh.ARRAY_COLOR] = colors
+		if leaves:
+			# 标出笔触密集的区域供风着色器在玩家走到树后时修正透明度。
+			var uv := PackedVector2Array()
+			uv.resize(points.size())
+			uv.fill(Vector2(2.0,float(canopy)))
+			arrays[Mesh.ARRAY_TEX_UV] = uv
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		return mesh
+
+	func shade(size: Vector2,tall: bool) -> ArrayMesh:
+		var ink := Color("1b3536")
+		var clear := Color(ink,0)
+		_tuft(Vector2(5,0),size*1.2,Color(ink,0.49),clear)
+		_tuft(Vector2.ZERO,size*0.53,Color("1f2423a8"),clear)
+		if tall:
+			# 午后太阳偏西北，层层枝条向树的右下方投下破碎的影子。
+			for i in 7:
+				var center := Vector2(0.32+i*0.25,0.35+i*0.19)*size
+				var span := size*(1.24-0.13*i)
+				_tuft(center,span*1.33,Color(ink,0.17),clear)
+				for j in 7:
+					var p := center+Vector2.from_angle(j*2.4)*span*Vector2(0.39,1.0)
+					_tuft(p,span*Vector2(0.5,0.72),Color(ink,0.095),clear)
+		return _mesh()
+
+	func crown() -> ArrayMesh:
+		var deep := Color("294b3a")
+		var middle := Color("6f933f").lerp(Color("8caa4b"),rng.randf())
+		var sun := Color("d2d864")
+		_tuft(Vector2(0,3),Vector2(52,34),middle,deep)
+		for i in 13:
+			var center := Vector2.from_angle(i*2.41)*Vector2(42,25)*sqrt((i+1)/13.0)
+			var light := clampf(0.48-center.x*0.005-center.y*0.013,0.0,1.0)
+			var base := deep.lerp(middle,light*0.78)
+			var tip := middle.lerp(sun,light*0.94)
+			_tuft(center,Vector2(21,15),tip,base)
+			for j in 23:
+				var q := center+Vector2.from_angle(j*2.4)*sqrt(rng.randf())*Vector2(21,14)
+				var leaf := Vector2(rng.randf_range(-7,7)+q.x*0.08,rng.randf_range(-11,4)+q.y*0.12)
+				var tone := base.lerp(tip,rng.randf_range(0.1,1.0))
+				_stroke(q,q+leaf,rng.randf_range(1.3,3.3),tone,tone.lerp(Color("ffeb87"),0.24*light))
+		return _mesh(true,true)
+
+	func pine() -> ArrayMesh:
+		var lean := rng.randf_range(-11,11)
+		var shadow := Color("173f41")
+		var pine_green := Color("356e58").lerp(Color("547948"),rng.randf())
+		var sun := Color("b3c86a")
+		var snow := rng.randf_range(0.07,0.48)
+		_stroke(Vector2(1,-13),Vector2(lean,-237),13,Color("462f2c"),shadow)
+		# 侧枝向外下垂，朝向镜头的枝条更短。上层与下层错开，避免等距的伞形。
+		for tier in 10:
+			var h := 66.0+tier*18.4
+			var width := 78.0*(1.0-pow(tier/10.6,1.48))
+			var root := Vector2(lean*pow(h/244,1.8),-h)
+			var foliage := pine_green.lerp(Color("668b59"),tier*0.046)
+			for side in [-1.0,1.0,-0.42,0.45,0.08]:
+				var factor := rng.randf_range(0.77,1.11)
+				var angle := float(side)+rng.randf_range(-0.13,0.13)
+				var drop := rng.randf_range(21,36)+(1.0-absf(angle))*13
+				var branch := Vector2(width*factor*angle,drop*(1.0-0.045*tier))
+				var light := clampf(0.48-angle*0.28+tier*0.025+rng.randf_range(-0.15,0.15),0.0,1.0)
+				var end := root+branch
+				var tint := shadow.lerp(foliage,light)
+				_stroke(root-Vector2(0,14),end,15-tier*0.82,shadow,tint)
+				# 针叶在每个枝端成簇，末端抬起，靠近根部的枝条留在阴影里。
+				for j in 7:
+					var t := (j+1)/7.0
+					var p := root+branch*t
+					p.y += sin(t*PI)*6
+					var half_span := (1.0-0.041*tier)*rng.randf_range(0.78,1.14)
+					var tip := foliage.lerp(sun,light*(0.24+0.28*t))
+					var base := tint.lerp(shadow,0.43)
+					_tuft(p,Vector2(14,10)*half_span,tint,base)
+					for n in 6:
+						var offset := Vector2(rng.randf_range(-7,7),rng.randf_range(-8,7))*half_span
+						var point := p+offset
+						var dir := Vector2(angle*10+offset.x*0.87,offset.y*1.36+rng.randf_range(0,10))
+						var color := tint.lerp(tip,clampf(0.41-offset.y*0.11+rng.randf_range(-0.21,0.22),0,1))
+						_stroke(point-dir*0.55,point+dir,3.5*half_span,base,color)
+					if j > 3 and rng.randf() < snow*0.25:
+						_frost(p-Vector2(0,6),half_span)
+		for i in 15:
+			var p := Vector2(lean,-243+rng.randf_range(0,14))
+			_stroke(p,p+Vector2(rng.randf_range(-13,13),rng.randf_range(-7,14)),3,pine_green,sun)
+		_frost(Vector2(lean,-236),0.86)
+		return _mesh(true)
+
+	func _frost(at: Vector2,s: float) -> void:
+		for i in 4:
+			var offset := Vector2(i*4-6,rng.randf_range(-3,3))*s
+			var p := at+offset
+			var span := Vector2(8,4.7)*s
+			_tuft(p,span,Color("b2c9c5"),Color("779d9f"))
+			_tuft(p-Vector2(1,2.2)*s,span*0.94,Color("fdf7da"),Color("dbe9da"))
+
+	func stones() -> ArrayMesh:
+		for block: Vector3 in [Vector3(-10,-4,1.0),Vector3(28,0,0.6),Vector3(-39,2,0.38)]:
+			var p := Vector2(block.x,block.y)
+			var extent := Vector2(rng.randf_range(30,37),rng.randf_range(38,49))*block.z
+			var slate := Color("70605b").lerp(Color("525e60"),rng.randf())
+			var sun := Color("dfbf92")
+			var shade := slate.darkened(0.36)
+			_tuft(p+Vector2(9,0),extent*Vector2(1.41,0.43),Color("212a32ad"),Color("212a3200"))
+			# 顶面、向阳面、侧面沿同一圈棱线衔接。
+			var top := p-extent*Vector2(0.19,1.02)
+			var left := p-extent*Vector2(0.98,0.59)
+			var center := p+extent*Vector2(0.27,-0.45)
+			var right := p+extent*Vector2(0.91,-0.72)
+			var foot := p+extent*Vector2(0.32,0.078)
+			var ll := p+extent*Vector2(-1.08,-0.08)
+			var lr := p+extent*Vector2(1.04,-0.14)
+			_triangle(top,p+extent*Vector2(0.51,-0.93),right,sun,sun.darkened(0.15),slate)
+			_triangle(top,left,center,sun,sun.darkened(0.12),sun.darkened(0.21))
+			_triangle(top,center,right,sun,sun.darkened(0.21),slate)
+			_triangle(center,right,lr,slate,slate.darkened(0.1),shade)
+			_triangle(center,lr,foot,slate,shade,shade)
+			_triangle(left,center,foot,sun.darkened(0.12),slate.lightened(0.28),shade)
+			_triangle(left,ll,foot,sun.darkened(0.12),slate,shade)
+			for i in 17:
+				var stem := left.lerp(center,rng.randf())
+				var streak := stem+Vector2(-6,rng.randf_range(2,14))*block.z
+				_stroke(stem,streak,1.2*block.z,Color(sun,0.42),Color(slate,0.2))
+			for j in 26:
+				var pos := top+Vector2(rng.randf_range(-0.46,0.65),rng.randf_range(0.12,0.31))*extent
+				var r := Vector2(rng.randf_range(3,12),rng.randf_range(3,9))*block.z
+				_tuft(pos,r,Color("719650"),Color("414e38"))
+				_tuft(pos-0.27*r,r*0.82,Color("c3cf70"),Color("6e8c41"))
+		for i in 16:
+			var pos := Vector2(rng.randf_range(-13,12),rng.randf_range(2,6))
+			_stroke(pos,pos+Vector2(rng.randf_range(-12,10),rng.randf_range(-19,-4)),2.5,Color("415537"),Color("b7c654"))
+		return _mesh()
+
+
+static var _canopies := {}
+static var _pines := {}
+static var _shadows := {}
+static var _boulders := {}
+
+
+func _crown(offset := 0) -> void:
+	var index := posmod(hash(position)+offset,6)
+	if not _canopies.has(index):
+		_canopies[index] = Foliage.new(index+723).crown()
+	draw_mesh(_canopies[index],null)
 
 
 func _fir() -> void:
-	_shadow(64,19)
-	poly([-11,-92,11,-89,15,-7,25,0,8,-2,2,5,-19,-1,-10,-20],BARK,3)
-	arc_line([-4,-47,-5,-24,-2,-8,-10,-5],GOLD,2.4)
-	for tier in 4:
-		var s := 1.0 - tier * 0.15
-		draw_set_transform(Vector2(3*sin(tier*3.8),-32-tier*48),0,Vector2(s,1.0-0.085*tier))
-		var base := Color("34635c").lerp(Color("679359"),tier/4.0)
-		curve([0,-90,-13,-63,-41,-39,-76,-23, -74,-16,-64,-17,-57,-16,
-			-55,-13,-62,-7,-67,-4, -56,1,-35,-7,-32,-9, -32,-4,-32,-1,-36,5,
-			-26,4,-16,1,-11,-5, -12,0,-11,4,-8,9, 3,6,10,0,14,-4,
-			19,-2,22,3,22,6, 31,3,38,-5,39,-10, 46,-2,59,0,68,-4,
-			58,-12,56,-14,56,-18, 63,-16,70,-15,75,-20, 45,-36,21,-51,0,-90],base,2.7,DEEP)
-		curve([-65,-21,-55,-29,-20,-53,0,-88, -1,-50,27,-29,51,-20,
-			36,-16,24,-23,20,-27, 18,-20,10,-15,-2,-13, 1,-21,-6,-23,-8,-23,
-			-10,-18,-30,-13,-43,-14, -36,-19,-34,-22,-34,-25],base.lightened(0.18),0)
-		for x in [-43,-21,2,22,40]:
-			line(Vector2(x,-21),Vector2(x+x*0.24-4,-14),Color("add080"),2)
-			line(Vector2(x+3,-24),Vector2(x+x*0.12+5,-20),Color("add080"),1.6)
-			line(Vector2(x-1,-12),Vector2(x+x*0.11-3,-8),Color("253b414f"),2.2)
-		if tier == 0 or tier == 2:
-			draw_set_transform(Vector2(-29+tier*11,-57-tier*48),0,Vector2(s,0.86))
-			curve([-26,4,-24,-3,-15,1,-10,-6, -2,-13,14,-10,16,-6,
-				22,-6,27,-3,28,3, 15,0,13,12,3,5, -4,11,-18,3,-26,4],SNOW,1.8,DEEP)
-	draw_set_transform(Vector2.ZERO)
-	curve([-23,-204,-18,-211,-12,-217,-7,-237, -5,-246,2,-246,6,-236,
-		11,-218,15,-213,23,-208, 18,-205,12,-208,10,-206, 9,-199,1,-196,-4,-203,
-		-9,-201,-13,-205,-23,-204],SNOW,2.1,DEEP)
-	arc_line([1,-237,6,-227,4,-218,12,-212],Color("cddcc9"),3.2)
-	oval(30,-97,10,3.8,SNOW,1.5,DEEP)
-	oval(44,-94,3,2.3,SNOW)
+	_shadow(62,21)
+	poly([-11,-89,10,-89,13,-8,24,0,9,-2,2,4,-22,0,-11,-16],Color("654537"),1.5,Color("44362f"))
+	poly([-10,-55,3,-58,1,-19,-4,-5,-16,-1,-9,-12],Color("996743"),0)
+	for i in 4:
+		var x := -9+i*4
+		arc_line([x,-36,x+1,-24,x+3,-14,x*1.42,-6],Color("d9955d") if i<2 else Color("533934"),1.6)
+	var index := posmod(hash(position),7)
+	if not _pines.has(index):
+		_pines[index] = Foliage.new(index+4327).pine()
+	draw_mesh(_pines[index],null)
 
 
 func _bush() -> void:
 	_shadow(49,14)
-	draw_set_transform(Vector2(0,-30),0,Vector2(0.82,0.73))
+	draw_set_transform(Vector2(0,-28),0,Vector2(0.82,0.73))
 	_crown()
 	draw_set_transform(Vector2.ZERO)
-	for p in [Vector2(-32,-2),Vector2(24,-36),Vector2(-13,-48),Vector2(10,2)]:
-		_sprig(p,1)
 	for p in [Vector2(-15,-24),Vector2(26,-13),Vector2(-7,-17)]:
-		oval(p.x,p.y,4,4,Color("ffd16c"),1.6,WOOD)
-		oval(p.x-1,p.y-1,1.5,1.5,SNOW)
+		oval(p.x,p.y,3.8,4,Color("ef9755"),1.1,Color("984c37"))
+		oval(p.x-1,p.y-1,1.6,1.6,Color("ffe699"))
 
 
 func _rock() -> void:
-	_shadow(51,15)
-	for block in [[-12,-5,1.0],[29,-1,0.58],[-39,4,0.37]]:
-		draw_set_transform(Vector2(block[0],block[1]),0,Vector2.ONE*block[2])
-		poly([-32,-28,-20,-44,0,-50,22,-45,34,-26,33,-7,10,3,-23,0,-36,-9],Color("756967"),2.8,DEEP)
-		poly([-30,-28,-12,-23,7,-23,9,1,-22,-2,-34,-10],Color("ac9180"),0)
-		poly([-30,-30,-20,-43,0,-48,21,-44,28,-35,5,-25,-13,-25],Color("e1bb92"),0)
-		line(Vector2(-28,-29),Vector2(-15,-26),PAPER,2.2)
-		poly([7,-23,20,-31,17,-19,12,-15,11,-9],Color("867d74"),0)
-		curve([-28,-35,-28,-49,-17,-48,-11,-48, -9,-58,4,-56,9,-51,
-			20,-53,32,-45,28,-36, 24,-31,13,-38,9,-31, 0,-26,0,-39,-7,-36,
-			-11,-27,-16,-40,-28,-35],MOSS,2,DEEP)
-		arc_line([-20,-43,-16,-45,-9,-40,-5,-46, 1,-52,2,-46,10,-46],BUD,4)
-		oval(19,-22,4,3,SAGE)
-		oval(25,-18,2,1.6,BUD)
-	draw_set_transform(Vector2.ZERO)
-	_sprig(Vector2(12,3),0.92)
+	var index := posmod(hash(position),5)
+	if not _boulders.has(index):
+		_boulders[index] = Foliage.new(index+223).stones()
+	draw_mesh(_boulders[index],null)
 
 
 func _signpost() -> void:
@@ -278,6 +417,13 @@ func _picnic() -> void:
 
 
 func _fishing() -> void:
+	_stool()
+	_pole()
+	arc_line([101,-87,100,-68,94,-34,99,-12],DEEP,1.4)
+	_bobber()
+
+
+func _stool() -> void:
 	_shadow(49,13)
 	# 木凳、搪瓷桶和伸出岸边的细竿。
 	for x in [-32,0]:
@@ -298,13 +444,18 @@ func _fishing() -> void:
 	oval(22,-31,18,6,Color("386370"))
 	oval(22,-29,16,4,Color("8dd4ca"))
 	line(Vector2(18,-29),Vector2(26,-30),SNOW,2.2)
+
+
+func _pole() -> void:
 	arc_line([-36,-41,-4,-57,68,-105,102,-87],WOOD,5)
 	arc_line([-35,-42,-4,-58,68,-106,102,-88],GOLD,2.4)
 	line(Vector2(-36,-41),Vector2(-12,-54),WOOD,8)
 	line(Vector2(-36,-41),Vector2(-12,-54),RED,4)
 	for i in 4:
 		line(Vector2(-15+i*3,-55-i*1.55),Vector2(-12+i*3,-50-i*1.55),PAPER,1.7)
-	arc_line([101,-87,100,-68,94,-34,99,-12],DEEP,1.4)
+
+
+func _bobber() -> void:
 	oval(99,-12,6,8,PAPER,2,DEEP)
 	oval(99,-15,5.5,4.5,RED)
 	line(Vector2(99,-18),Vector2(99,-24),RED,2)

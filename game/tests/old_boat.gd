@@ -2,6 +2,7 @@ extends SceneTree
 
 ## 无窗口检查旧船素材的状态与采样。构图、表情和音色仍需实机查看、试听。
 const Sounds = preload("res://old_boat/sounds.gd")
+const Story = preload("res://old_boat/story.gd")
 const Props = preload("res://old_boat/props.gd")
 const Lamp = preload("res://old_boat/lamp_pose.gd")
 const Child = preload("res://old_boat/child.gd")
@@ -35,14 +36,14 @@ func _run() -> void:
 
 
 func _check_sounds() -> void:
-	for key in ["river", "token", "glass", "creak"]:
+	for key in ["river", "token", "glass", "creak","bell0","bell1","bell2"]:
 		var sound := Sounds.make(key)
 		check(sound != null and key in Sounds.KEYS, key + " 音效已登记且可生成")
 		if sound == null:
 			continue
 		var pcm := sound.data
-		check(sound.format == AudioStreamWAV.FORMAT_16_BITS and not sound.stereo,
-			key + " 使用 16 位单声道")
+		check(sound.format == AudioStreamWAV.FORMAT_16_BITS and not sound.stereo and sound.mix_rate == 24000,
+			key + " 使用 24 kHz、16 位单声道")
 		check(not pcm.is_empty() and pcm.size() % 2 == 0, key + " 采样数据完整")
 		var peak := 0
 		for offset in range(0, pcm.size() - 1, 2):
@@ -51,9 +52,84 @@ func _check_sounds() -> void:
 		if key == "river":
 			check(sound.loop_mode == AudioStreamWAV.LOOP_FORWARD and sound.loop_begin == 0
 				and sound.loop_end * 2 == pcm.size(), "河水从头到尾循环")
-			check(sound.get_length() >= 5.0 and sound.get_length() <= 8.0, "河水循环长度")
+			check(is_equal_approx(sound.get_length(),16.0), "河水循环 16 秒")
+			_check_river(pcm,sound.mix_rate)
+			_check_water_levels(sound)
 		else:
 			check(sound.loop_mode == AudioStreamWAV.LOOP_DISABLED, key + " 播放一次")
+
+
+func _check_river(pcm: PackedByteArray, rate: int) -> void:
+	# 直接读采样。相邻采样的差分对尖锐高频很敏感，持续沙沙响的旧水声比值约为 0.44。
+	var count := pcm.size() >> 1
+	if count < rate: return
+	var total := 0.0
+	var changes := 0.0
+	var previous := 0
+	var edge_peak := 0
+	var window := roundi(rate * 0.25)
+	var edge := roundi(rate * 0.01)
+	var energy := 0.0
+	var sections := PackedFloat64Array()
+	for i in count:
+		var value := pcm.decode_s16(2 * i)
+		var delta := value - previous
+		previous = value
+		changes += delta * delta
+		total += value * value
+		energy += value * value
+		if i < edge or i >= count - edge: edge_peak = maxi(edge_peak,absi(value))
+		if (i + 1) % window == 0:
+			sections.append(energy)
+			energy = 0.0
+	var rms_db := linear_to_db(sqrt(total / count) / 32768.0)
+	check(edge_peak < 8,"河水首尾各 10 毫秒平静，接缝不突跳")
+	check(rms_db > -45 and rms_db < -34,"河水整体响度适合作为背景")
+	check(changes < total * 0.05,"河水高频起伏受控")
+	sections.sort()
+	var tenth := floori(sections.size() * 0.1)
+	check(sections[-1-tenth] > 16 * sections[tenth] and sections[tenth] > 0,
+		"拍水与涓流的四分之一秒片段相差至少 12 dB")
+
+
+func _check_water_levels(sound: AudioStreamWAV) -> void:
+	var game := Story.new()
+	game.photo_path = "res://builds/音量检查-%d.png" % Time.get_ticks_usec()
+	root.add_child(game)
+	game.set_process(false)
+	var leader := game.party.leader
+	var origin := leader.position
+	check(not game._river.playing and not game._fx.playing,"河岸试玩默认静音")
+	# 同一位置只读目标分贝，确认两岸、湖边和水车都能听见近水声。
+	for point in [Story.SPOTS.enter,Story.SPOTS.bend,Vector2(-1270,1076),Story.SPOTS.mill]:
+		leader.position = point
+		var db := game._water_level()
+		check(db >= -3 and db <= -1,"近水处的河声 "+str(point))
+	leader.position = Story.SPOTS.orchard
+	check(is_equal_approx(game._water_level(),-34.0),"苹果园远离水面")
+	leader.position = origin
+	var shore := game._water_level()
+	check(shore > -10 and shore < -3,"出发点音量介于近岸和内陆之间")
+	# 在 Dummy 驱动下检查真实播放器的初始值和逐帧变化，不等待声卡回放。
+	game._sounds["river"] = sound
+	game._audio()
+	check(game._river.playing and is_equal_approx(game._river.volume_db,shore),"打开环境声即用所在地点的音量")
+	game.world.board(true)
+	check(is_zero_approx(game._water_level()),"甲板上不衰减")
+	game._process(0.05)
+	check(game._river.volume_db > shore and game._river.volume_db < 0,"登船后水声渐强")
+	for i in 36: game._process(0.05)
+	check(absf(game._river.volume_db) < 0.1,"甲板水声稳定")
+	game.world.through_door()
+	check(is_equal_approx(game._water_level(),-15.0),"进舱后隔着门帘听水声")
+	game._process(0.05)
+	check(game._river.volume_db > -15 and game._river.volume_db < -0.1,"进舱后水声渐弱")
+	for i in 36: game._process(0.05)
+	check(absf(game._river.volume_db + 15) < 0.1 and is_zero_approx(game._fx.volume_db),
+		"舱内水声稳定，剧情音量不变")
+	game._audio()
+	check(not game._river.playing and not game._fx.playing,"关闭河岸声音")
+	game.free()
 
 
 func _check_props() -> void:
@@ -148,6 +224,7 @@ func _move_lamp(point: Vector2) -> void:
 func _check_preview() -> void:
 	var panel = Preview.instantiate()
 	root.add_child(panel)
+	check(not panel._river.playing and not panel._effect.playing,"预览默认静音")
 	var stage = panel.stage
 	check(stage.valley != null and stage.valley.is_inside_tree(),"代码河岸可用")
 	check(stage.page == 4 and stage.jar.lit and stage.child.note.visible,"启动显示六人合影")
