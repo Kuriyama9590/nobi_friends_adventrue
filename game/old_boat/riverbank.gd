@@ -1,7 +1,11 @@
 extends "res://old_boat/ink.gd"
 
 ## 磨坊镇的春汛河滩。地表只在首次绘制时生成，水光另用一层。
-const SIZE := Vector2(2880, 1920)
+const ORIGIN := Vector2(-2528,0)
+const SIZE := Vector2(8032,3072)
+const END := ORIGIN+SIZE
+const LAKE := Vector2(-1320,1510)
+const RADII := Vector2(630,390)
 const WATERLINE := Color("f5f2c8")
 const PATH := Color("edcc92")
 const ROUTES := [
@@ -17,6 +21,21 @@ const ROUTES := [
 	[57, [490,1440, 732,1423,774,1634,1004,1624, 1175,1617,1198,1483,1410,1525,
 		1517,1544,1577,1518,1660,1502]],
 	[55, [1390,1080, 1308,1162,1166,1199,1196,1332, 1217,1426,1399,1418,1410,1525]],
+	# 松林的南北两条路都能绕湖一周。
+	[93, [-2070,1590, -2200,1140,-1970,648,-1730,640, -1190,615,-654,835,-25,794]],
+	[83, [-2070,1590, -2060,2010,-1840,2355,-1400,2410, -921,2470,-249,2258,152,1837]],
+	[63, [-822,730, -380,926,-430,1088,-399,1441, -362,1894,-631,2098,-838,2338]],
+	[70, [152,1837, 384,1921,541,2284,790,2340, 1041,2398,1193,2298,1660,2340]],
+	[60, [1410,1525, 1483,1759,1640,1782,1606,2035, 1576,2220,1488,2494,1710,2750]],
+	[54, [790,2340, 980,2795,1132,2858,1710,2750]],
+	[77, [1310,460, 1447,487,1462,552,1634,530]],
+	# 东岸两条纵路，一条通往木刻摊，另一条穿过果园。
+	[104, [2772,530, 3074,516,3224,701,3390,680, 3739,642,4132,508,4680,630,
+		4966,711,5158,930,4943,1196, 4749,1429,4527,1759,4680,2120]],
+	[89, [2770,2340, 2994,2326,3226,2143,3310,1740, 3371,1457,3264,1203,3390,680]],
+	[72, [3309,1740, 3746,1619,3924,1330,4145,1341, 4450,1349,4480,1588,4702,1515]],
+	[79, [2964,2310, 3312,2541,3486,2734,3992,2669, 4346,2626,4524,2214,4680,2120]],
+	[58, [4145,1341, 3932,1082,4028,896,3857,603]],
 ]
 
 var rng := RandomNumberGenerator.new()
@@ -32,7 +51,7 @@ static func bank_x(y: float) -> float:
 		+ 12*sin(0.041*y) + 5*sin(0.078*y))
 
 
-static func _far(y: float) -> float:
+static func east_x(y: float) -> float:
 	return 2700 + 67*sin(y*0.007) + 41*cos(y*0.016) + 14*sin(y*0.043)
 
 
@@ -47,6 +66,7 @@ func _draw() -> void:
 	_meadow()
 	_paths()
 	_water()
+	_lake()
 	_shoal()
 	_banks()
 
@@ -74,27 +94,30 @@ func _meadow() -> void:
 	var noise := FastNoiseLite.new()
 	noise.seed = 71
 	noise.frequency = 0.0038
-	for y in range(0,1921,32):
-		for x in range(0,2881,32):
+	for y in range(0,int(END.y)+1,32):
+		for x in range(int(ORIGIN.x),int(END.x)+1,32):
 			var n := noise.get_noise_2d(x,y*1.42)
 			var light := 0.52 + 0.55*n + 0.12*sin(x*0.006+y*0.004)
-			var shade := 1 - smoothstep(0,240,minf(minf(x,y),minf(2880-x,1920-y)))
+			var shade := 1 - smoothstep(0,240,minf(minf(x-ORIGIN.x,y),minf(END.x-x,END.y-y)))
 			points.append(Vector2(x,y))
-			colors.append(Color("73945b").lerp(Color("d3ce76"),light).lerp(Color("528267"),shade*0.45))
-	_sheet(points, colors, 91)
-	for i in 450:
-		var x := rng.randf_range(0, SIZE.x)
+			var grass := Color("73945b").lerp(Color("d3ce76"),light)
+			grass = grass.lerp(Color("4c856f").lerp(Color("99bf7c"),light),smoothstep(0,1020,-x))
+			grass = grass.lerp(Color("93a84d").lerp(Color("edd279"),light),smoothstep(3000,4700,x))
+			colors.append(grass.lerp(Color("477a63"),shade*0.56))
+	_sheet(points, colors, int(SIZE.x/32)+1)
+	for i in 1850:
+		var x := rng.randf_range(ORIGIN.x, END.x)
 		var y := rng.randf_range(0, SIZE.y)
 		var s := rng.randf_range(3,10)
-		if x < bank_x(y)-70 or x > _far(y)+30:
+		if x < bank_x(y)-70 or x > east_x(y)+30:
 			draw_polyline([Vector2(x-s,y-s*0.42),Vector2(x,y),Vector2(x+s*0.6,y-s*0.5)],
 				Color("4b70435a") if i%2 else Color("faf0a68d"),1.6,true)
 			draw_line(Vector2(x+s,y+3),Vector2(x+1.95*s,y),Color("4b704340"),1.8,true)
 	# 草叶按小片聚集，留出大片安静的底色。
-	for i in 530:
-		var x := rng.randf_range(0, SIZE.x)
+	for i in 1470:
+		var x := rng.randf_range(ORIGIN.x, END.x)
 		var y := rng.randf_range(0, SIZE.y)
-		if x > bank_x(y)-56 and x < _far(y)+20:
+		if x > bank_x(y)-56 and x < east_x(y)+20:
 			continue
 		var s := rng.randf_range(0.53,1.4)
 		var dark := i%3 == 0
@@ -200,9 +223,9 @@ func _paths() -> void:
 func _water() -> void:
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
-	for y in range(0,1921,8):
+	for y in range(0,int(SIZE.y)+1,8):
 		var x := bank_x(y)
-		var far := _far(y)
+		var far := east_x(y)
 		var beach := 120 + 43*sin(y*0.026) + 24*cos(y*0.007) + 7*sin(y*0.091)
 		var shallow := 123 + 35*sin(y*0.031) + 19*cos(y*0.009)
 		var center := (x+far)*0.5 + 30*cos(y*0.013)
@@ -215,14 +238,38 @@ func _water() -> void:
 			deep,deep,Color("65b3aa"),Color("aad6b8"),WATERLINE,Color("795c4e"),
 			Color("a57952"),Color("cdb16f"),Color("cdb16f00")])
 	_sheet(points, colors, 18)
-	for i in 680:
+	for i in 1100:
 		var y := rng.randf_range(0,SIZE.y)
-		var x := rng.randf_range(bank_x(y)+20,_far(y)-72)
+		var x := rng.randf_range(bank_x(y)+20,east_x(y)-72)
 		var w := rng.randf_range(9,70)
 		var c := Color("367b8939") if i%3 == 0 else Color("e0fff251")
 		poly([x,y, x+w*0.76,y-2, x+w,y-1, x+w*0.24,y+rng.randf_range(1,4)],c,0)
 		if i%5 == 0:
 			arc_line([x,y+3,x+8,y+8,x+13,y-1,x+20,y+4,x+28,y+7,x+31,y+2,x+40,y+5],Color("daf8d990"),1.6)
+
+
+func _lake() -> void:
+	# 湖岸内圈与脚底碰撞共用椭圆；外侧的卵石滩只做轻微扰动。
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 161:
+		var angle := TAU*i/160.0
+		var ray := Vector2.from_angle(angle)*RADII
+		var ripple := 0.025*sin(angle*13)+0.018*sin(angle*29)
+		for ratio in [0.0,0.58,0.84+ripple,0.952+ripple*0.6,0.996,1.006,1.02,1.061+ripple,1.11+ripple]:
+			points.append(LAKE+ray*ratio)
+		colors.append_array([Color("276780"),Color("317f90"),Color("49afa9"),Color("8cd2b6"),
+			WATERLINE,Color("b48d65"),Color("f7d492"),Color("d6b97aa5"),Color("64865400")])
+		if i%7 == 0:
+			var shore := LAKE+ray*1.04
+			_stone(shore.x,shore.y,rng.randf_range(6,21))
+	_sheet(points,colors,9)
+	for i in 184:
+		var p := LAKE+Vector2.from_angle(rng.randf()*TAU)*RADII*sqrt(rng.randf())*0.94
+		line(p,p+Vector2(rng.randf_range(6,67),-2),Color("baffe451"),rng.randf_range(1,4))
+	for i in 17:
+		var p := LAKE+RADII*Vector2.from_angle(i*2.4)
+		_reeds(p.x,p.y,0.89)
 
 
 func _shoal() -> void:
@@ -284,19 +331,19 @@ func _banks() -> void:
 		var y := rng.randf_range(0,SIZE.y)
 		var x := bank_x(y) + rng.randf_range(4,18)
 		line(Vector2(x-7,y),Vector2(x+9,y-1),Color("fffdcfad"),2)
-	for y in [88,272,535,797,909,1236,1355,1612,1805,1920]:
+	for y in [88,272,535,797,909,1236,1355,1612,1805,1920,2136,2485,2590,2662,2850,2944,3015]:
 		for i in 7:
 			var v: float = y+rng.randf_range(-38,38)
 			_stone(bank_x(v)+rng.randf_range(-48,29),v,rng.randf_range(5,21))
 		for i in 2:
 			_reeds(bank_x(y)+i*45-18,y+i*10,rng.randf_range(0.46,0.92))
-	for i in 16:
+	for i in 26:
 		var y := 45 + i*121 + rng.randf_range(-67,67)
 		for j in 4:
 			var v := y+rng.randf_range(-39,39)
-			_stone(_far(v)+rng.randf_range(-26,28),v,rng.randf_range(9,31))
+			_stone(east_x(v)+rng.randf_range(-26,28),v,rng.randf_range(9,31))
 		if i % 3 != 1:
-			_reeds(_far(y)+18,y,rng.randf_range(0.61,1.18))
+			_reeds(east_x(y)+18,y,rng.randf_range(0.61,1.18))
 
 
 func _process(delta: float) -> void:
@@ -308,10 +355,11 @@ func _process(delta: float) -> void:
 
 func _sparkle() -> void:
 	var t := Time.get_ticks_msec()*0.001
-	for i in 78:
+	for i in 134:
 		var y := fmod(87.31*i, SIZE.y)
 		var x := bank_x(y)+57+fmod(233.4*i,584)+11*sin(t+2.73*i)
 		var p := Vector2(x,y)
+		if i%4 == 0: p = LAKE+RADII*Vector2.from_angle(i*1.84)*(0.15+fmod(i*0.231,0.78))
 		var glow := 0.5+0.5*sin(t*1.7+1.9*i)
 		shimmer.draw_line(p,p+Vector2(7+31*glow,0),Color(1,1,0.85,glow*0.7),2.4,true)
 		if i%4 == 0 and glow > 0.3:

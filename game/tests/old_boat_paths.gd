@@ -2,6 +2,7 @@ extends SceneTree
 
 ## 无窗口开发自测。使用河道实景注册的障碍与五人队伍，不推进剧情。
 const Riverside = preload("res://old_boat/riverside.gd")
+const Paths = Riverside.Paths
 const STEP := 1.0 / 30.0
 var world := Riverside.new()
 var paths := world.paths
@@ -44,6 +45,7 @@ func _run() -> void:
 	_walk("船板缝", world.GAP)
 	_walk("起点", party.START)
 	_check_doors()
+	_check_districts()
 	world.free()
 	print("Old boat paths: ", checks, " checks, ", failed, " failed")
 	quit(1 if failed else 0)
@@ -52,9 +54,12 @@ func _run() -> void:
 func _check_feet(where: String) -> void:
 	for actor in party.actors:
 		var p := actor.position
-		# 水面中段唯一能走的地方是跳板，另行核对，避免完全依赖导航自身的判定。
+		# 分别核对船边、河心和湖心，不让寻路和脚底判定中相同的错误彼此掩盖。
 		var on_water := p.x > 1680 and p.x < 1870 and p.y > 940 and p.y < 1190
-		var valid := p.is_finite() and paths.allows(p) and (not on_water or paths.PLANK.has_point(p))
+		var in_river := p.x > 1870 and p.x < 2530 and (p.y < 970 or p.y > 1120)
+		var valid := p.is_finite() and paths.allows(p) and (not on_water or paths.PLANK.has_point(p)) \
+			and (not in_river or Paths.NORTH.has_point(p) or Paths.SOUTH.has_point(p)) \
+			and ((p-Paths.Bank.LAKE)/Paths.Bank.RADII).length_squared() >= 1
 		check(valid, "%s · %s 脚底越界 %s" % [where, actor.hero, p] if not valid else "")
 
 
@@ -102,21 +107,66 @@ func _check_boundaries() -> void:
 		check(paths.PLANK.has_point(party.leader.position) and not party.walking, "跳板边缘停步")
 	party.walk_to(Vector2(2550,1500))
 	check(party.route.is_empty(), "远处水面没有可走路线")
+	for bridge in [Paths.NORTH,Paths.SOUTH]:
+		var center: Vector2 = bridge.get_center()
+		check(paths.allows(center), "桥中央可以通行")
+		for side in [Vector2.UP,Vector2.DOWN]:
+			var edge: Vector2 = side*(bridge.size.y/2+45)
+			check(not paths.allows(center+edge) and not paths.clear_line(center,center+edge),
+				"桥两侧不能走到水上")
+			check(bridge.has_point(paths.slide(center,edge)), "越过栏杆时在桥面停住")
+	var lake := Paths.Bank.LAKE
+	check(not paths.allows(lake) and paths.route(party.START,lake).is_empty(), "点湖心不能穿进水里")
+	for direction in [Vector2.RIGHT,Vector2.DOWN]:
+		var radius: Vector2 = direction*(Paths.Bank.RADII+Vector2(68,68))
+		check(not paths.clear_line(lake-radius,lake+radius), "不能横穿湖面")
+	check(not paths.clear_line(Vector2(1690,1790),Vector2(2810,2110)), "两座桥之间不能直接涉水")
+	for point in [Vector2(Paths.ORIGIN.x-1,800),Vector2(Paths.Bank.END.x+1,800),
+			Vector2(100,Paths.ORIGIN.y-1),Vector2(100,Paths.Bank.END.y+1)]:
+		check(not paths.allows(point), "外景边界不可越过 %s" % point)
 
 
-func _walk(label: String, goal: Vector2, running := true) -> void:
+func _check_districts() -> void:
+	# 从湖的东北侧进松林，沿西岸往南，再从东侧绕回旧河道。
+	_walk("松林营地",Vector2(-1730,640),false)
+	_walk("泉眼",Vector2(-2070,1590))
+	_check_camera()
+	_walk("观星台",Vector2(-1400,2410))
+	_walk("老柳树",world.WILLOW+Vector2(0,60))
+	_walk("经北桥到春饼铺",Vector2(3390,680),false,Paths.NORTH)
+	_walk("风铃架",Vector2(4680,630))
+	_check_camera()
+	_walk("苹果园",Vector2(4680,2120))
+	_walk("木刻摊",Vector2(3310,1740))
+	_walk("东岸浅滩",Vector2(2810,2110))
+	_walk("经南桥到水闸",Vector2(1640,2040),false,Paths.SOUTH)
+	_walk("芦苇丛浅滩",Vector2(1660,2530))
+	_walk("芦苇湾",Vector2(1725,2750))
+	_walk("上游浅滩",Vector2(1690,1790))
+	_walk("绕行后回到起点",party.START)
+
+
+func _walk(label: String, goal: Vector2, running := true, bridge := Rect2()) -> void:
 	var from := party.leader.position
 	party.walk_to(goal)
 	check(paths.allows(goal) and not party.route.is_empty(), "能规划路线到" + label)
 	var crossed := false
-	for tick in 600:
+	var on_bridge := {}
+	for tick in 1800:
 		if party.route.is_empty():
 			break
 		party.advance(Vector2.ZERO, STEP, running)
 		_check_feet(label)
-		if absf(party.leader.position.x - paths.PLANK.get_center().x) < 7:
+		if paths.PLANK.has_point(party.leader.position) and absf(party.leader.position.x - paths.PLANK.get_center().x) < 7:
 			crossed = true
-	if (from.x < 1680 and goal.x >= 1870) or (from.x >= 1870 and goal.x < 1680):
+		if bridge.has_area():
+			for actor in party.actors:
+				if bridge.has_point(actor.position) and absf(actor.position.x-bridge.get_center().x) < 8:
+					on_bridge[actor.hero] = true
+	if bridge.has_area():
+		check(on_bridge.size()==5, "%s · 五人都应经过桥中央，实际经过 %s" % [label,on_bridge.keys()])
+	var deck := Rect2(1870,970,540,150)
+	if (from.x < 1680 and deck.has_point(goal)) or (deck.has_point(from) and goal.x < 1680):
 		check(crossed, "经跳板往返" + label)
 	check(party.route.is_empty() and party.leader.position.distance_to(goal) < 2,
 		"%s 未抵达，目标 %s，停在 %s" % [label, goal, party.leader.position])
@@ -201,5 +251,5 @@ func _check_camera() -> void:
 		check(Rect2(Vector2.ZERO, world.VIEW).has_point(party.leader.global_position), "缩放后领队仍在画面中")
 		var corner := world.to_local(Vector2.ZERO)
 		var end := world.to_local(world.VIEW)
-		check(corner.x >= -0.01 and corner.y >= -0.01 and end.x <= paths.SIZE.x + 0.01
-			and end.y <= paths.SIZE.y + 0.01, "缩放时画面不越出地图范围")
+		check(corner.x >= Paths.ORIGIN.x-0.01 and corner.y >= Paths.ORIGIN.y-0.01
+			and end.x <= Paths.Bank.END.x+0.01 and end.y <= Paths.Bank.END.y+0.01, "缩放时画面不越出地图范围")

@@ -6,6 +6,7 @@ uniform vec4 frame;
 uniform float dusk = 0.0;
 uniform vec2 lamp;
 uniform vec2 mill;
+uniform vec2 room;
 uniform bool burning = false;
 uniform sampler2D world_screen : hint_screen_texture, filter_linear, repeat_disable;
 
@@ -23,7 +24,7 @@ void fragment() {
 	day += vec3(0.066,0.026,0.0)*(1.0-cloud);
 	day *= vec3(1.0+gold*0.08,1.0-gold*0.16,1.0-gold*0.25);
 	vec3 night = color*vec3(0.39,0.475,0.66) + vec3(0.012,0.035,0.105);
-	vec2 local = p - vec2(3400.0,0.0);
+	vec2 local = p - room;
 	if (indoors) {
 		day = color*vec3(0.87,0.81,0.78);
 		night = color*vec3(0.55,0.49,0.59)+vec3(0.018,0.025,0.078);
