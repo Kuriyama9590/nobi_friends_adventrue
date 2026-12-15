@@ -39,6 +39,7 @@ func _click(at: Vector2, run := false) -> void:
 
 
 func _run() -> void:
+	lab.picker.settings_path = ""
 	root.add_child(lab)
 	lab.set_process(false)
 	await process_frame
@@ -157,8 +158,154 @@ func _run() -> void:
 	_check_daily()
 	_check_showcase()
 	_check_battle()
+	await _check_picker()
 	print("Training lab: ",checks," checks, ",failed," failed")
 	quit(1 if failed else 0)
+
+
+# 走视口的输入分发，覆盖文本框、菜单和训练场对同一按键的处理顺序。
+func _input_key(code: Key, unicode := 0, ctrl := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.unicode = unicode
+	event.pressed = true
+	event.ctrl_pressed = ctrl
+	root.push_input(event,true)
+	event.pressed = false
+	root.push_input(event,true)
+
+
+func _click_control(control: Control) -> void:
+	var point := control.get_global_rect().get_center()
+	_press_at(point,true)
+	_press_at(point,false)
+
+
+func _check_picker() -> void:
+	var menu = lab.picker
+	lab.reset()
+	menu.recent.clear()
+	for i in Actor.HEROES.size():
+		lab.select_hero(i)
+		for key in lab.choices:
+			var entry: Dictionary = menu.catalog.lookup(key,i,false)
+			check(entry.get("title") == lab.choices[key].title,"菜单与角色实际动作名称一致 " + key)
+		for key in ["hold","gesture","bump","relay"]:
+			var allowed: bool = i != 4 and (key != "bump" or i == 1)
+			check(menu.catalog.lookup(key,i,true).is_empty() != allowed,"战斗动作适用伙伴 " + key)
+	check(menu.catalog.search("DTS")[0].title == "倒头睡","拼音首字母忽略大小写")
+	check(menu.catalog.search("战斗 盾击").size() == 1,"多词限定动作类别")
+	check(menu.catalog.search("打欠")[0].key == "yawn","动作名可跳字检索")
+	lab.reset()
+	lab.seek(12)
+	_input_key(KEY_K,0,true)
+	check(menu.visible and menu.search_box.has_focus(),"快捷键打开并聚焦搜索框")
+	_input_key(KEY_F3)
+	_input_key(KEY_H,"h".unicode_at(0))
+	_input_key(KEY_1,"1".unicode_at(0))
+	_input_key(KEY_ENTER)
+	check(menu.search_box.text == "h1" and menu.rows.is_empty() and not lab.outfits[0].hat,"输入不触发换装和快捷键")
+	_input_key(KEY_ENTER)
+	check(menu.visible and not lab.in_battle and lab.clip == "cheer" and lab.frame == 12,"空结果不播放，搜索时不可切换模式")
+	_input_key(KEY_ESCAPE)
+	check(not menu.visible and not menu.search_box.has_focus() and not lab.playing,"关闭菜单保留暂停帧")
+	_click_control(lab.action_button)
+	_input_key(KEY_NONE,"睡".unicode_at(0))
+	await process_frame
+	check(menu.rows.size() == 3 and menu.rows.has("doze") and menu.rows.has("nap"),"搜睡可见打盹和两种睡姿")
+	if not menu.rows.has("nap"):
+		menu.close()
+		return
+	var side: String = menu.catalog.lookup("nap",4,false).id
+	check(menu.rows[side].disabled and not menu.rows.nap.disabled,"禁用其他角色专属睡姿")
+	_click_control(menu.rows[side])
+	check(menu.visible and lab.clip == "cheer","点击不可用动作不会播放")
+	_input_key(KEY_DOWN)
+	check(menu.rows.doze.get_meta("selected"),"方向键跳过不可用结果")
+	_input_key(KEY_UP)
+	_input_key(KEY_ENTER)
+	check(not menu.visible and lab.clip == "nap" and lab.playing and lab.frame == 0,"回车播放高亮动作")
+	_click_control(lab.action_button)
+	await process_frame
+	lab._process(0.5)
+	check(lab.frame == 0 and lab.playing,"菜单打开时冻结正在播放的动作")
+	for i in 10:
+		_input_key(KEY_DOWN)
+	check(menu._scroll.scroll_vertical > 0,"键盘选中列表下方时自动滚动")
+	_press_at(Vector2(441,510),true)
+	_press_at(Vector2(441,510),false)
+	check(not menu.visible and lab.yard.destination == Vector2.INF,"点空白收起，不穿透场地")
+	lab._process(0.1)
+	check(lab.frame > 0,"取消选择后继续播放")
+	lab.select_hero(4)
+	_input_key(KEY_K,0,true)
+	_click_control(menu.filter_buttons["战斗动作"])
+	_input_key(KEY_ENTER)
+	check(menu.visible and not lab.in_battle and menu.rows.values().all(func(b): return b.disabled),"Yesbi 不可从菜单进入战斗")
+	_click_control(menu.filter_buttons["全部动作"])
+	for letter in "dts":
+		_input_key(OS.find_keycode_from_string(letter),letter.unicode_at(0))
+	_input_key(KEY_ENTER)
+	check(menu.rows.keys() == [side] and not menu.rows[side].disabled,"输入拼音首字母后立即回车")
+	check(menu.current.id == side and menu.recent == [side,"nap"],"两种睡姿分别记入历史")
+	_key(KEY_9,true)
+	check(menu.recent == [side,"nap"],"最近使用去重")
+	lab.reset()
+	lab.select_hero(1)
+	var temp := FileAccess.create_temp(FileAccess.READ_WRITE,"training-picker","cfg")
+	menu.settings_path = temp.get_path_absolute()
+	_click_control(lab.action_button)
+	_click_control(menu.filter_buttons["战斗动作"])
+	await process_frame
+	var battle_id: String = menu.catalog.lookup("bump",1,true).id
+	check(menu.rows[battle_id].get_node("Info").text == "转到战斗预演","跨模式动作标明去向")
+	var favorite: Button = menu.rows[battle_id].get_parent().get_node("Star")
+	_click_control(favorite)
+	check(menu.visible and menu.favorites == [battle_id] and menu.rows.keys()[0] == battle_id,"收藏置顶且不触发播放")
+	_click_control(menu.rows[battle_id])
+	check(lab.in_battle and lab.battle.selected == 1 and lab.battle.action == "bump","跨到战斗预演沿用 Bobo")
+	lab.battle.seek(29)
+	_click_control(lab.battle.action_button)
+	lab._process(1.0)
+	_click_control(menu.filter_buttons["我的收藏"])
+	check(menu.rows.keys() == [battle_id] and lab.battle.frame == 29,"收藏区分两种盾击且不改变预演")
+	_input_key(KEY_ESCAPE)
+	check(lab.in_battle and not menu.visible and lab.battle.frame == 29,"Esc 仅关闭菜单")
+	_click_control(lab.battle.action_button)
+	_click_control(menu.filter_buttons["装备动作"])
+	menu.rows.bump.pressed.emit()
+	check(not lab.in_battle and lab.clip == "bump" and menu.current.id != battle_id,"装备动作返回近看")
+	var copy = lab.Picker.new()
+	copy.settings_path = menu.settings_path
+	lab.add_child(copy)
+	check(copy.favorites == [battle_id] and copy.recent == menu.recent,"重开后保留收藏和最近使用")
+	copy.free()
+	menu.settings_path = ""
+	_click_control(lab.action_button)
+	_click_control(menu.filter_buttons["最近使用"])
+	check(menu.rows.keys() == ["bump",battle_id,side,"nap"],"最新在前，重置不插入历史")
+	menu.rows[battle_id].get_parent().get_node("Star").pressed.emit()
+	check(menu.favorites.is_empty(),"取消收藏")
+	menu.close()
+	_click_control(lab.action_button.get_meta("star"))
+	check(menu.favorites == ["bump"],"直接收藏当前装备动作")
+	_click_control(lab.action_button.get_meta("star"))
+	check(menu.favorites.is_empty(),"直接取消收藏")
+	for i in 9:
+		_key(KEY_1+i,true)
+	_key(KEY_1)
+	check(menu.recent.size() == menu.LIMIT and menu.recent[0] == "idle" and menu.recent[-1] == "nod","最近使用只保留十个不同动作")
+	_key(KEY_F2)
+	_key(KEY_3)
+	check(not lab.overlay.visible and lab.clip == "jump","动作快捷键保留净屏")
+	_key(KEY_F2)
+	_key(KEY_F3)
+	_key(KEY_F2)
+	_key(KEY_4)
+	check(lab.battle.field.clean and lab.battle.action == "relay","轮流演示保留净屏")
+	_key(KEY_F2)
+	_key(KEY_F3)
+	lab.reset()
 
 
 func _finish_route() -> void:
@@ -186,13 +333,32 @@ func _check_stride() -> void:
 				check(absf(x - baseline) < 0.01,"支撑脚滑动")
 
 
+func _pick(key: String) -> void:
+	lab.action_button.pressed.emit()
+	var entry: Dictionary = lab.picker.catalog.lookup(key, lab.selected, false)
+	var button: Button = lab.picker.rows.get(entry.get("id", ""))
+	if button == null or button.disabled:
+		check(false, "动作菜单缺少可用项 " + key)
+		lab.picker.close()
+		return
+	button.pressed.emit()
+	check(not lab.picker.visible and lab.clip == key and lab.action_button.get_node("Text").text == entry.title,
+		"从菜单选择动作 " + key)
+
+
 func _check_daily() -> void:
 	lab.reset()
 	lab.seek(15)
-	lab.category_buttons[1].pressed.emit()
-	check(lab.daily_page and not lab.toggles.sync.visible and lab.daily_sync.visible, "日常页按钮")
-	check(lab.clip == "cheer" and lab.frame == 15 and not lab.playing, "翻页保留预览")
-	check(lab.daily_buttons.size() == Actor.Daily.CLIPS.size(), "日常页动作数量")
+	lab.action_button.pressed.emit()
+	lab.picker.filter_buttons["日常动作"].pressed.emit()
+	check(lab.picker.visible and lab.toggles.sync.visible, "日常动作菜单")
+	check(lab.clip == "cheer" and lab.frame == 15 and not lab.playing, "切换分类保留预览")
+	var available := 0
+	for button in lab.picker.rows.values():
+		if not button.disabled:
+			available += 1
+	check(available == Actor.Daily.CLIPS.size(), "当前伙伴可用的日常动作数量")
+	lab.picker.close()
 	check(lab.DAILY == ["nod","shake","wonder","clap","heart","yawn","doze","eat","nap"], "日常快捷键顺序")
 	for i in Actor.HEROES.size():
 		lab.select_hero(i)
@@ -203,9 +369,7 @@ func _check_daily() -> void:
 		var fruit = f.head.get_node("Fruit")
 		for j in lab.DAILY.size():
 			var action: String = lab.DAILY[j]
-			var button = lab.daily_buttons[j]
-			button.pressed.emit()
-			check(lab.clip == action and button.get_meta("selected"), "选择日常动作")
+			_pick(action)
 			check(lab.total() == Actor.Daily.CLIPS[action].frames, "日常帧数")
 			var hands := []
 			for n in lab.total():
@@ -229,13 +393,13 @@ func _check_daily() -> void:
 			for n in range(lab.total()-1,-1,-1):
 				lab.seek(n)
 				check(f.body.get_node("RightHand").transform.is_equal_approx(hands[n]), "反向拖动复现")
-	lab.daily_sync.pressed.emit()
+	lab.toggles.sync.pressed.emit()
 	check(lab.flags.sync and lab.toggles.sync.get_meta("selected"), "全员按钮同步")
 	for j in lab.DAILY.size():
 		_key(KEY_1)
 		_key(KEY_1 + j, true)
 		lab.seek(lab.total()/2)
-		check(lab.daily_page and lab.clip == lab.DAILY[j], "Shift 数字键")
+		check(lab.picker.current.category == "日常动作" and lab.clip == lab.DAILY[j], "Shift 数字键")
 		for f in lab.yard.actors:
 			check(f._clip == lab.clip and f.facing == Vector2.DOWN, "Yesbi 发起日常动作")
 	_check_nap()
@@ -248,7 +412,7 @@ func _check_daily() -> void:
 	_key(KEY_8)
 	check(lab.clip == "eat" and lab.frame == 29, "普通数字键不越界")
 	_key(KEY_6)
-	check(not lab.daily_page and lab.clip == "cast" and lab.yard.actors[4]._clip == "find", "基础快捷键和场外支援")
+	check(lab.picker.current.category == "基础动作" and lab.clip == "cast" and lab.yard.actors[4]._clip == "find", "基础快捷键和场外支援")
 	for f in lab.yard.actors:
 		check(not f.prop.visible and is_zero_approx(f.head.get_node("Fruit")._puff), "切换清除食物和鼓腮")
 	lab.route(Vector2.ZERO, "mill")
@@ -261,7 +425,7 @@ func _check_daily() -> void:
 	lab._process(4)
 	check(not lab.playing and lab.frame == 71, "打盹单次播放")
 	lab.reset()
-	check(not lab.daily_page and not lab.flags.sync and not lab.daily_sync.get_meta("selected"), "重置动作页")
+	check(lab.picker.current.key == "cheer" and not lab.flags.sync and not lab.toggles.sync.get_meta("selected"), "重置动作选择")
 
 
 func _paw_center(f, hand: String) -> Vector2:
@@ -288,7 +452,7 @@ func _check_nap() -> void:
 		for part in [f.head, f.body.get_node("LeftHand"), f.body.get_node("RightHand")]:
 			standing[part] = part.global_transform
 	_key(KEY_9, true)
-	check(lab.daily_page and lab.clip == "nap" and lab.total() == 96, "Shift+9 趴睡")
+	check(lab.picker.current.key == "nap" and lab.clip == "nap" and lab.total() == 96, "Shift+9 趴睡")
 	lab.seek(48)
 	var resting := {}
 	for part in standing:
@@ -298,7 +462,7 @@ func _check_nap() -> void:
 		check(f.head.global_position.y > standing[f.head].origin.y and absf(head_y + 60) < 24, "趴睡时头部降低")
 		if f.hero == "Yesbi":
 			check(absf(f.head.rotation_degrees + 86) < 4, "Yesbi 侧卧")
-			check(lab.choices.nap.title == "倒头睡" and lab.daily_buttons[-1].get_node("Text").text == "倒头睡", "Yesbi 专属动作名")
+			check(lab.choices.nap.title == "倒头睡" and lab.action_button.get_node("Text").text == "倒头睡", "Yesbi 专属动作名")
 			for hand in ["LeftHand","RightHand"]:
 				var p: Vector2 = f.head.to_local(f.to_global(_paw_center(f, hand)))
 				check(absf(p.x) <= 24 and p.y > 36 and p.y < 64, "Yesbi 侧卧时双爪收在胸前")
@@ -306,10 +470,14 @@ func _check_nap() -> void:
 			for hand in ["LeftHand","RightHand"]:
 				check(absf(_paw_center(f, hand).y + 12) < 8, "趴睡时双爪贴地")
 		check(f.crown.get_node("Headwear").cel == "hat" and f.neck.get_node("Scarf").visible, "全员趴睡保持穿搭")
-	lab.category_buttons[0].pressed.emit()
-	check(not lab.daily_page and lab.clip == "nap" and lab.frame == 48 and not lab.playing, "趴睡翻页不跳帧")
-	lab.category_buttons[1].pressed.emit()
-	check(lab.daily_buttons[-1].get_meta("selected") and lab.daily_sync.get_meta("selected"), "翻回日常保留选择")
+	lab.action_button.pressed.emit()
+	lab.picker.filter_buttons["基础动作"].pressed.emit()
+	check(not lab.picker.rows.has(lab.picker.current.id) and lab.clip == "nap" and lab.frame == 48 and not lab.playing,
+		"趴睡切换分类不跳帧")
+	lab.picker.filter_buttons["日常动作"].pressed.emit()
+	check(lab.picker.rows.has(lab.picker.current.id) and lab.picker.current.title == "倒头睡" and lab.toggles.sync.get_meta("selected"),
+		"返回日常保留动作与同步选择")
+	lab.picker.close()
 	_key(KEY_9)
 	check(lab.clip == "nap" and lab.frame == 48, "普通 9 不重播趴睡")
 	var yesbi = lab.yard.actors[4]
@@ -331,21 +499,24 @@ func _check_nap() -> void:
 
 func _check_showcase() -> void:
 	lab.reset()
-	lab.category_buttons[2].pressed.emit()
 	var show = lab.showcase
-	check(lab.extra_page and not lab.turn_controls.visible, "互动装备页")
 	for i in Actor.HEROES.size():
 		lab.hero_buttons[i].pressed.emit()
 		_key(KEY_H)
 		_key(KEY_F)
-		check(lab.extra_buttons.bump.visible == (i == 1) and lab.choices.has("bump") == (i == 1), "盾击专属")
+		lab.action_button.pressed.emit()
+		lab.picker.filter_buttons["装备动作"].pressed.emit()
+		check(lab.picker.rows["bump"].disabled == (i != 1) and lab.choices.has("bump") == (i == 1), "盾击专属")
+		lab.picker.close()
+		_pick("five")
+		check(lab.extra_controls.visible and not lab.turn_controls.visible, "双人动作显示伙伴选择")
 		check(not lab.partner_buttons[i].visible, "不可与自己配对")
 		for j in Actor.HEROES.size():
 			if i == j:
 				continue
 			lab.partner_buttons[j].pressed.emit()
 			for key in show.PAIRS:
-				lab.extra_buttons[key].pressed.emit()
+				_pick(key)
 				check(show.visible and show.partner.visible and not lab.yard.visible and not lab.pivot.visible, "双人舞台")
 				check(show.lead.hero == Actor.HEROES[i] and show.partner.hero == Actor.HEROES[j], "双人角色")
 				check(is_equal_approx(show.lead.scale.y,Yard.RATIO[i]) and is_equal_approx(show.partner.scale.y,Yard.RATIO[j]), "保持身高")
@@ -364,8 +535,8 @@ func _check_showcase() -> void:
 				lab.seek(21 if key == "five" else 39)
 				check(items == show.props.items and a.is_equal_approx(show.lead.transform * _paw_center(show.lead,"RightHand")), "倒拖同一帧")
 		for key in show.SOLO + (["bump"] if i == 1 else []):
-			lab.extra_buttons[key].pressed.emit()
-			check(not show.partner.visible and lab.clip == key, "独立装备预览")
+			_pick(key)
+			check(not lab.extra_controls.visible and not show.partner.visible and lab.clip == key, "独立装备预览")
 			for n in lab.total():
 				lab.seek(n)
 				check(show.lead.head.global_transform.is_finite() and show.lead.neck.get_node("Scarf").visible and
@@ -394,10 +565,10 @@ func _check_showcase() -> void:
 	check(lab.yard.visible and not show.visible and lab.clip == "idle", "回训练场")
 	lab.choose("give")
 	_key(KEY_9,true)
-	check(lab.daily_page and lab.clip == "nap" and not show.visible, "还原日常页")
+	check(lab.turn_controls.visible and lab.clip == "nap" and not show.visible, "还原日常动作")
 	lab.choose("snuggle")
 	lab.reset()
-	check(not lab.extra_page and not show.visible and lab.partner_index == 1 and lab.yard.visible, "重置互动")
+	check(not lab.extra_controls.visible and not show.visible and lab.partner_index == 1 and lab.yard.visible, "重置互动")
 
 
 func _press_at(point: Vector2, pressed: bool) -> void:

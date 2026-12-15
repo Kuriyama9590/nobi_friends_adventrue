@@ -1,10 +1,13 @@
 # 本地工具、工作数据和解压后的参考资料
 /.wx_sticker_tools/
 /参考资料/
+/训练场演示/
+/旧船的灯-河岸试玩/
 
 # 独立发布的素材包
 /*.zip
 
 # Godot 导入缓存和本地导出
 /game/.godot/
-/game/builds/
+/game/builds/*
+!/game/builds/.gdignore

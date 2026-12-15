@@ -20,6 +20,7 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://builds"))
 	root.size = Vector2i(1280,800)
 	var lab = Lab.instantiate()
+	lab.picker.settings_path = ""
 	root.add_child(lab)
 	lab.set_process(false)
 	await process_frame
@@ -43,10 +44,14 @@ func _capture() -> void:
 	test.headings[1].pressed.emit()
 	test.heroes[1].pressed.emit()
 	test.amounts[0].pressed.emit()
-	test.quick.bump.pressed.emit()
+	test.choose("bump")
 	var bump = test._segments[0]
 	test.seek(bump.travel + bump.beat)
 	await _save("近身盾击")
+	test.action_button.pressed.emit()
+	lab.picker.filter_buttons["战斗动作"].pressed.emit()
+	await _save("战斗动作菜单")
+	lab.picker.close()
 	test.guides.pressed.emit()
 	await _save("站位线")
 	test.toggle_clean()
@@ -54,7 +59,7 @@ func _capture() -> void:
 	test.toggle_clean()
 	test.guides.pressed.emit()
 	test.amounts[1].pressed.emit()
-	test.quick.relay.pressed.emit()
+	test.choose("relay")
 	test.seek(test._segments[3].start+21)
 	await _save("轮流演示")
 	quit()

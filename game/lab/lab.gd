@@ -14,10 +14,8 @@ const FIELD_ZOOMS := [1.0, 1.25, 1.65, 2.1]
 const SPEEDS := [0.25, 0.5, 1.0, 2.0]
 const ORIGIN := Vector2(425, 382)
 const STAGE := Rect2(30,86,850,508)
-# 顺序对应数字快捷键。跑步在界面上紧挨走路，仍用 7 键。
-const BASIC := ["idle","walk","jump","cheer","hit","cast","run"]
-const BASIC_ORDER := [0,1,6,2,3,4,5]
-const DAILY := ["nod","shake","wonder","clap","heart","yawn","doze","eat","nap"]
+const Picker = preload("res://lab/action_picker.gd")
+const DAILY := Picker.Catalog.DAILY
 
 @onready var stage := $Stage
 @onready var pivot := $Stage/Pivot
@@ -30,19 +28,15 @@ var help_rows := []
 var lab_keys := []
 var yard := Yard.new()
 var timeline := Timeline.new()
-var clip_buttons: Array[Button] = []
-var daily_buttons: Array[Button] = []
-var category_buttons: Array[Button] = []
+var picker := Picker.new()
+var action_button: Button
 var showcase := Showcase.new()
 var extra_controls := Control.new()
+var gear_controls := Control.new()
 var turn_controls := Control.new()
-var extra_buttons := {}
 var partner_buttons: Array[Button] = []
 var partner_index := 1
 var gear_title: Label
-var extra_page := false
-var daily_sync: Button
-var daily_page := false
 var hero_buttons: Array[Button] = []
 var speed_buttons: Array[Button] = []
 var direction_buttons: Array[Button] = []
@@ -106,7 +100,36 @@ func _ready() -> void:
 	_build_inspector()
 	_build_player()
 	_build_help()
+	add_child(picker)
+	picker.opened.connect(_pause_for_search)
+	picker.chosen.connect(_play_entry)
 	reset()
+
+
+func _pause_for_search() -> void:
+	dragging = false
+	if in_battle:
+		battle.field.cancel_drag()
+
+
+func _play_entry(entry: Dictionary) -> void:
+	# 跨模式点选时沿用打开菜单的伙伴。单按 F3 仍恢复各自的进度。
+	var index := picker.hero
+	var switching: bool = entry.battle != in_battle
+	_switch_mode(entry.battle)
+	if in_battle:
+		if switching and battle.field.clean:
+			battle.toggle_clean()
+		if battle.selected != index:
+			battle.select_hero(index)
+		battle.choose(entry.key)
+	else:
+		if switching and fullscreen_preview:
+			fullscreen_preview = false
+			_refresh_view()
+		if selected != index:
+			select_hero(index)
+		choose(entry.key)
 
 
 func _build_navigation() -> void:
@@ -128,6 +151,7 @@ func _switch_mode(value: bool) -> void:
 	in_battle = value
 	if battle == null:
 		battle = Battle.new()
+		battle.picker = picker
 		battle.outfits = outfits
 		battle.help_requested.connect(_help_toggle)
 		battle.clean_changed.connect(func(clean: bool): navigation.visible = not clean)
@@ -146,6 +170,7 @@ func _switch_mode(value: bool) -> void:
 		battle.refresh()
 	else:
 		_refresh_view()
+		_refresh_buttons()
 		_show_frame()
 
 
@@ -188,31 +213,17 @@ func _build_stage() -> void:
 
 func _build_inspector() -> void:
 	var panel := UI.card(overlay, Rect2(900,86,350,508))
-	for i in 3:
-		category_buttons.append(UI.button(panel,Rect2(19 + 106*i,11,100,36),
-			["基础动作","日常动作","互动装备"][i],"",_show_category.bind(i==1,i==2),
-			"speed",["数字键 1 – 7","Shift + 1 – 9","双人互动和新手装备"][i]))
+	UI.label(panel,"当前动作",Rect2(21,13,140,40),20,UI.INK,true)
+	UI.button(panel,Rect2(183,13,148,40),"搜索  Ctrl + K","search",picker.open,"plain")
+	action_button = picker.make_selector(panel,Rect2(19,63,312,54))
 	_build_showcase(panel)
-	for i in 8:
-		var rect := Rect2(19 + i % 4 * 80,57 + 81 * floori(i / 4.0),72,72)
-		if i == 7:
-			toggles.sync = UI.button(panel,rect,"一起","sync",_toggle.bind("sync"),
-				"clip","全员一起预览动作  G")
-		else:
-			clip_buttons.append(UI.button(panel,rect,"动作","idle",_choose_number.bind(BASIC_ORDER[i]),"clip"))
-	daily_sync = UI.button(overlay, Rect2(582,536,142,42), "一起", "sync", _toggle.bind("sync"),
-		"outlined", "全员一起预览动作  G")
-	for i in DAILY.size():
-		var rect := Rect2(19 + i % 3 * 106, 57 + 54 * floori(i / 3.0), 100, 45)
-		var key: String = DAILY[i]
-		var title: String = Actor.Daily.CLIPS[key].title
-		daily_buttons.append(UI.button(panel, rect, title, key, choose.bind(key), "daily",
-			"%s  Shift + %d" % [title, i + 1]))
+	toggles.sync = UI.button(panel,Rect2(19,145,312,53),"全员一起预览","sync",
+		_toggle.bind("sync"),"switch","一起预览基础或日常动作  G")
 	turn_controls.size = panel.size
 	turn_controls.mouse_filter = MOUSE_FILTER_IGNORE
 	panel.add_child(turn_controls)
 	UI.label(turn_controls, "朝向", Rect2(21,222,125,38), 20, UI.INK,true)
-	UI.label(turn_controls,"走路、跑步、跳跃",Rect2(134,224,194,36),14,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
+	UI.label(turn_controls,"待机、走路、跑步、跳跃",Rect2(125,224,203,36),14,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Actor.DIRECTIONS.size():
 		var b := UI.button(turn_controls,Rect2(19 + i * 80,268,72,42),Actor.DIRECTIONS_TEXT[i],"",
 			turn.bind(Actor.DIRECTIONS[i]),"speed")
@@ -230,51 +241,33 @@ func _build_inspector() -> void:
 
 
 func _build_showcase(panel: Control) -> void:
-	extra_controls.size = panel.size
-	extra_controls.mouse_filter = MOUSE_FILTER_IGNORE
-	panel.add_child(extra_controls)
-	UI.label(extra_controls, "双人互动", Rect2(21,55,148,33), 19,UI.INK,true)
-	UI.label(extra_controls,"顶部选择发起人", Rect2(169,55,160,33),14,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in Showcase.PAIRS.size():
-		var key: String = Showcase.PAIRS[i]
-		extra_buttons[key] = UI.button(extra_controls, Rect2(19 + i*106,94,100,41),
-			Showcase.CLIPS[key].title, "", choose.bind(key), "speed")
-	UI.label(extra_controls, "和谁一起", Rect2(21,143,160,33), 19,UI.INK,true)
+	for group in [extra_controls,gear_controls]:
+		group.size = panel.size
+		group.mouse_filter = MOUSE_FILTER_IGNORE
+		panel.add_child(group)
+	UI.label(extra_controls,"和谁一起",Rect2(21,143,160,33),19,UI.INK,true)
+	UI.label(extra_controls,"顶部选择发起人",Rect2(169,143,160,33),14,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in Actor.HEROES.size():
-		var b := UI.button(extra_controls, Rect2(19,181,74,41), Actor.HEROES[i], "",
+		var b := UI.button(extra_controls, Rect2(19,187,74,44), Actor.HEROES[i], "",
 			_select_partner.bind(i), "outlined")
 		b.get_node("Text").add_theme_font_size_override("font_size",15)
 		partner_buttons.append(b)
-	gear_title = UI.label(extra_controls, "", Rect2(21,233,310,33), 19,UI.INK,true)
-	for key in Showcase.SOLO + [Showcase.SHIELD_MOVE]:
-		extra_buttons[key] = UI.button(extra_controls, Rect2(19,271,56,41), Showcase.CLIPS[key].title,
-			"", choose.bind(key), "speed")
+	UI.label(extra_controls,"点顶部的搭档名字可交换角色",Rect2(21,249,310,36),15,UI.MUTED)
+	UI.label(gear_controls,"随身物品",Rect2(21,143,310,33),19,UI.INK,true)
+	gear_title = UI.label(gear_controls,"",Rect2(21,187,310,44),18,UI.TEAL,true)
+	UI.label(gear_controls,"按 V 回到训练场",Rect2(21,249,310,36),15,UI.MUTED)
 
 
 func _select_partner(index: int) -> void:
 	if index == selected:
 		return
 	partner_index = index
-	if clip in Showcase.PAIRS:
-		_refresh_buttons()
-		_show_frame()
-	else:
-		choose("five")
+	_refresh_buttons()
+	_show_frame()
 
 
 func _update_showcase() -> void:
 	gear_title.text = "%s 的%s" % [actor.hero, Showcase.GEAR[selected]]
-	var gesture: Button = extra_buttons.gesture
-	gesture.get_node("Text").text = Showcase.MOVES[selected]
-	gesture.accessibility_name = Showcase.MOVES[selected]
-	var shield := selected == 1
-	extra_buttons.bump.visible = shield
-	var row := ["equip","hold","gesture","bump","pack"] if shield else Showcase.SOLO
-	for i in row.size():
-		var button: Button = extra_buttons[row[i]]
-		button.position.x = 19 + i * 64 if shield else [19,95,171,262][i]
-		button.size.x = 56 if shield else [69,69,84,69][i]
-		button.get_node("Text").size.x = button.size.x
 	var column := 0
 	for i in partner_buttons.size():
 		var b := partner_buttons[i]
@@ -322,14 +315,14 @@ func _build_help() -> void:
 		["Tab", "换伙伴，也可以直接点击名字或角色"],
 		["1 / 2 / 3 / 4", "待机、走路、跳跃、欢呼"],
 		["5 / 6 / 7", "受击、施法、跑步。Yesbi 用招手和找星星"],
-		["Shift + 1 – 9", "日常动作，按面板顺序从点头到趴睡"],
+		["Shift + 1 – 9", "日常动作，从点头到趴睡。Yesbi 用倒头睡"],
 		["W A S D", "走路，按住 Shift 跑步。点击地面也能移动"],
 		["E", "走近并使用水车或练习靶，也可点击它们"],
 		["G / V", "全员一起预览，或切换单人近看"],
 		["空格 / ← →", "暂停或继续，逐帧查看。可拖动时间轴"],
 		["B / M", "骨骼、镜像。朝向按钮可直接切换侧面"],
-		["H / F", "为当前角色换帽子或围巾"],
-		["L / R", "切换循环或重置训练场"],
+		["H / F · L / R", "换帽子、围巾 · 切换循环、重置训练场"],
+		["Ctrl + K", "搜索动作，↑ ↓ 选择，回车播放，Esc 关闭"],
 		["滚轮 / F2 / F3", "缩放、隐藏面板、切换战斗预演"]]
 	for i in lab_keys.size():
 		help_rows.append([UI.label(box,"",Rect2(42,86+40*i,145,36),17,UI.TEAL,true),
@@ -358,8 +351,6 @@ func reset() -> void:
 		outfits.append({"hat": false, "scarf": false, "mirror": false})
 		directions.append(Vector2.DOWN)
 	flags = {"bones": false, "loop": true, "sync": false}
-	UI.select(daily_sync, false)
-	_show_category(false)
 	for key in flags:
 		UI.select(toggles[key], flags[key])
 	zoom = 2
@@ -390,23 +381,10 @@ func select_hero(index: int) -> void:
 	choices = actor.clips()
 	choices.merge(Showcase.clips(index))
 	_update_showcase()
-	for i in daily_buttons.size():
-		var b := daily_buttons[i]
-		var title: String = choices[DAILY[i]].title
-		b.get_node("Text").text = title
-		b.accessibility_name = title
-		b.tooltip_text = "%s  Shift + %d" % [title, i+1]
 	for i in Actor.HEROES.size():
 		UI.select(hero_buttons[i], i == index)
 	for key in outfits[selected]:
 		UI.select(toggles[key], outfits[selected][key])
-	for i in BASIC_ORDER.size():
-		var key := _basic_key(BASIC_ORDER[i])
-		var b := clip_buttons[i]
-		b.get_node("Text").text = choices[key].title
-		b.get_node("Icon").symbol = key
-		b.accessibility_name = choices[key].title
-		b.tooltip_text = "%s  %d" % [choices[key].title, BASIC_ORDER[i]+1]
 	if clip == "bump" and index != 1:
 		choose("gesture")
 	elif travelling or not choices.has(clip):
@@ -423,13 +401,12 @@ func _set_speed(index: int) -> void:
 
 
 func _toggle(key: String) -> void:
-	if key == "sync" and showcase.visible and extra_page:
+	if key == "sync" and showcase.visible:
 		return
 	var values: Dictionary = flags if flags.has(key) else outfits[selected]
 	values[key] = not values[key]
 	UI.select(toggles[key],values[key])
 	if key == "sync":
-		UI.select(daily_sync, values[key])
 		if values[key] and close_up and not showcase.visible:
 			_toggle_view()
 	_show_frame()
@@ -464,7 +441,6 @@ func _refresh_view() -> void:
 	view_button.get_node("Text").text = "回训练场" if floor_grid.visible else "单人近看"
 	view_button.tooltip_text = "回训练场  V" if floor_grid.visible else "单人近看  V"
 	hint.text = "拖动调整位置　·　滚轮缩放　·　方向键逐帧" if floor_grid.visible else "WASD 移动　·　Shift 跑步　·　E 互动"
-	daily_sync.visible = daily_page
 	_position_actor()
 
 
@@ -513,37 +489,6 @@ func turn(direction: Vector2) -> void:
 		_show_frame()
 
 
-func _show_category(daily: bool, extra := false) -> void:
-	daily_page = daily
-	extra_page = extra
-	extra_controls.visible = extra
-	turn_controls.visible = not extra
-	var basic := not daily and not extra
-	UI.select(category_buttons[0], basic)
-	UI.select(category_buttons[1], daily)
-	UI.select(category_buttons[2], extra)
-	for b in clip_buttons:
-		b.visible = basic
-	toggles.sync.visible = basic
-	for b in daily_buttons:
-		b.visible = daily
-	daily_sync.visible = daily
-
-
-func _basic_key(index: int) -> String:
-	var key: String = BASIC[index]
-	if actor.hero == "Yesbi":
-		if key == "hit":
-			return "wave"
-		if key == "cast":
-			return "find"
-	return key
-
-
-func _choose_number(index: int) -> void:
-	choose(_basic_key(index))
-
-
 func choose(key: String) -> void:
 	_cancel_route()
 	_start(key)
@@ -553,8 +498,6 @@ func _start(key: String, phase := 0.0) -> void:
 	clip = key if choices.has(key) else "idle"
 	changes.clear()
 	var extra := clip in Showcase.CLIPS
-	if daily_page != (clip in DAILY) or extra_page != extra:
-		_show_category(clip in DAILY,extra)
 	if extra != showcase.visible:
 		offset = Vector2.ZERO
 		_refresh_view()
@@ -573,14 +516,13 @@ func _facing() -> Vector2:
 
 
 func _refresh_buttons() -> void:
-	for key in extra_buttons:
-		UI.select(extra_buttons[key],clip == key)
+	picker.display(action_button,clip,selected,false)
+	toggles.sync.visible = not showcase.visible
+	turn_controls.visible = not showcase.visible
+	extra_controls.visible = clip in Showcase.PAIRS
+	gear_controls.visible = showcase.visible and not extra_controls.visible
 	for i in partner_buttons.size():
 		UI.select(partner_buttons[i], partner_index == i)
-	for i in clip_buttons.size():
-		UI.select(clip_buttons[i], _basic_key(BASIC_ORDER[i]) == clip)
-	for i in daily_buttons.size():
-		UI.select(daily_buttons[i], DAILY[i] == clip)
 	for i in direction_buttons.size():
 		UI.select(direction_buttons[i],Actor.DIRECTIONS[i] == _facing())
 
@@ -715,7 +657,7 @@ func _walk(direction: Vector2, run: bool, dt: float, distance: float) -> float:
 
 
 func _process(delta: float) -> void:
-	if help.visible:
+	if help.visible or picker.visible:
 		return
 	if in_battle:
 		battle.advance(delta)
@@ -778,11 +720,15 @@ func _stage_input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.pressed or (event.echo and event.keycode not in [KEY_LEFT, KEY_RIGHT]):
+	if picker.visible or not event.pressed or (event.echo and event.keycode not in [KEY_LEFT, KEY_RIGHT]):
 		return
 	if help.visible:
 		if event.keycode in [KEY_ESCAPE, KEY_F1]:
 			_help_toggle()
+		return
+	if event.keycode == KEY_K and event.is_command_or_control_pressed():
+		if navigation.visible and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			picker.open()
 		return
 	if event.keycode == KEY_F3:
 		_switch_mode(not in_battle)
@@ -800,10 +746,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var digit: int = event.keycode - KEY_1
 	if event.shift_pressed and digit >= 0 and digit < DAILY.size():
-		choose(DAILY[digit])
+		picker.play(picker.catalog.lookup(DAILY[digit],selected,false))
 		return
-	if digit >= 0 and digit < BASIC.size():
-		_choose_number(digit)
+	if digit >= 0 and digit < Picker.Catalog.BASIC.size():
+		var key := Picker.Catalog.basic_key(digit,selected)
+		picker.play(picker.catalog.lookup(key,selected,false))
 		return
 	match event.keycode:
 		KEY_SPACE: toggle_play()

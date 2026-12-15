@@ -25,6 +25,32 @@ func stroke(coords: Array, width := 1.85) -> void:
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, size / 24.0)
 	match symbol:
+		"search":
+			draw_circle(Vector2(10,10), 6.8, ink, false, 2, true)
+			stroke([15,15, 21,21], 2.2)
+		"expand":
+			stroke([6,9, 12,15, 18,9], 2.3)
+		"star", "starred":
+			var points := PackedVector2Array()
+			for i in 10:
+				points.append(Vector2(12,12.6) + Vector2.UP.rotated(i*PI/5) * (10 if i%2==0 else 5.2))
+			if symbol == "starred":
+				draw_colored_polygon(points,GOLD)
+			points.append(points[0])
+			draw_polyline(points,ink,1.65,true)
+		"recent":
+			draw_arc(Vector2(12,12),9, -2.8, 2.52, 32, ink, 1.9, true)
+			stroke([3,3, 3,9, 9,9])
+			stroke([12,7, 12,12, 16,14])
+		"bag":
+			stroke([3,9, 4,5, 20,5, 21,9, 20,20, 4,20, 3,9])
+			stroke([8,5, 9,2, 15,2, 16,5])
+			stroke([3,9, 8,12, 16,12, 21,9])
+			stroke([12,11, 12,14], 3)
+		"list":
+			for y in [6,12,18]:
+				draw_circle(Vector2(4,y),1.45,ink,true,-1,true)
+				stroke([9,y, 21,y])
 		"logo":
 			var box := StyleBoxFlat.new()
 			box.bg_color = ink

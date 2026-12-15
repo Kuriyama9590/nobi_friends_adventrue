@@ -21,12 +21,22 @@ func _capture() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://builds"))
 	root.size = Vector2i(1280,800)
 	var lab := Lab.instantiate()
+	lab.picker.settings_path = ""
 	root.add_child(lab)
 	lab.set_process(false)
 	await process_frame
 	await process_frame
 	lab.seek(23)
 	await _save("训练场")
+	lab.action_button.pressed.emit()
+	await _save("训练场动作菜单")
+	var input := InputEventKey.new()
+	input.pressed = true
+	input.unicode = "睡".unicode_at(0)
+	root.push_input(input,true)
+	await process_frame
+	await _save("训练场搜索")
+	lab.picker.close()
 	lab.turn(Vector2.RIGHT)
 	lab.choose("run")
 	lab._toggle("sync")
@@ -45,9 +55,8 @@ func _capture() -> void:
 	lab.select_hero(4)
 	await _save("Yesbi")
 	lab.reset()
-	lab.category_buttons[1].pressed.emit()
-	lab.daily_sync.pressed.emit()
-	lab.daily_buttons[7].pressed.emit()
+	lab.toggles.sync.pressed.emit()
+	lab.choose("eat")
 	lab.seek(14)
 	await _save("训练场日常")
 	lab._toggle_view()

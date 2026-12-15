@@ -88,17 +88,8 @@ static func button(parent: Control, rect: Rect2, title: String, symbol: String, 
 	var side := 21
 	var pixels := 17
 	match variant:
-		"daily":
-			icon_pos.x = 18
-			side = 21
-			pixels = 16
-			text_rect = Rect2(29, 0, b.size.x - 33, b.size.y)
-		"clip":
-			icon_pos.y = 22
-			side = 25
-			pixels = 16
-			text_rect = Rect2(0, 36, b.size.x, 30)
 		"switch":
+			icon_pos.x = 23
 			text_rect = Rect2(44, 0, b.size.x - 90, b.size.y)
 			pixels = 16
 			b.draw.connect(_draw_switch.bind(b))
@@ -117,7 +108,7 @@ static func button(parent: Control, rect: Rect2, title: String, symbol: String, 
 		icon(b, symbol, icon_pos, side).name = "Icon"
 	if title:
 		var align := HORIZONTAL_ALIGNMENT_LEFT if variant == "switch" else HORIZONTAL_ALIGNMENT_CENTER
-		label(b, title, text_rect, pixels, INK, variant in ["clip", "daily", "speed"], align).name = "Text"
+		label(b, title, text_rect, pixels, INK, variant == "speed", align).name = "Text"
 	select(b, false)
 	return b
 
@@ -133,10 +124,6 @@ static func select(b: Button, active: bool) -> void:
 			rounding = 30
 			bg = TEAL
 			fg = Color.WHITE
-		"clip", "daily":
-			bg = TEAL if active else Color("f6f7f2")
-			fg = Color.WHITE if active else INK
-			rounding = 13
 		"switch":
 			bg = Color("f6f7f2")
 			fg = INK
