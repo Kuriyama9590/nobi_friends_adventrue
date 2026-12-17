@@ -1,10 +1,10 @@
 extends SceneTree
 
 ## 近景用镇上同一套文字与按钮。无窗口只走逻辑，渲染帧由隔离桌面脚本导出。
-const Moments = preload("res://mill_town/moments.gd")
-const Town = preload("res://mill_town/town.gd")
+const Moments = preload("res://mill_3d/town/moments.gd")
+const Town = preload("res://mill_3d/street.gd")
 const Sounds = preload("res://old_boat/sounds.gd")
-const OUT := "res://builds/磨坊镇/户外近景/"
+const OUT := "res://builds/立体小镇/户外近景/"
 var town := Town.new()
 var m: Moments
 var flags := {}
@@ -34,8 +34,9 @@ func _begin(id: String) -> void:
 	town._update_field(0)
 	town.open_place(id)
 	town._pan(2.)
+	town._present(0.)
 	m=town.active
-	_check(town.field.visible and town.sun.visible and not m.visible,"户外原景 "+id)
+	_check(town.stage.visible and not m.visible,"户外原景 "+id)
 	m.finished.connect(func(): ended = true)
 	m.sound.connect(func(key: String):
 		_check(key in Sounds.KEYS,"声音键 "+key)
@@ -238,7 +239,7 @@ func _run() -> void:
 	m._process(0.82)
 	_pick()
 	m._process(3.6)
-	_check(m.scene.scarves.size()==5 and town.sun.visible and town.clock.darkness>.1 and town.sun.light.get_shader_parameter("dark")>.1,"夜色与穿搭带入近景")
+	_check(m.scene.scarves.size()==5 and town.stage.visible and town.clock.darkness>.1 and town.sky.ambient_light_energy<.55,"夜色与穿搭带入近景")
 	_seats()
 	await _shot("17-苹果饼与风巾")
 	_close()

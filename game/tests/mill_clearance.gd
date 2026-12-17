@@ -1,9 +1,9 @@
 extends SceneTree
 
 ## 从实际镇场景读碰撞和美术，无窗口测行走；截图只交给隔离桌面的 verify_render.ps1。
-const Town = preload("res://mill_town/town.gd")
-const OUT := "res://builds/磨坊镇/建筑独立验收/"
-var town: Town = preload("res://mill_town/town.tscn").instantiate()
+const Town = preload("res://mill_3d/street.gd")
+var output_dir := "res://builds/立体小镇/建筑独立验收/"
+var town: Town
 var render := false
 var failed := 0
 var checks := 0
@@ -34,6 +34,7 @@ var log_rows := PackedStringArray(["位置\t方向\t起点\t领队停点\t互动
 
 
 func _initialize() -> void:
+	town = preload("res://mill_3d/street.tscn").instantiate()
 	_run.call_deferred()
 
 
@@ -55,10 +56,14 @@ func _shot(label: String) -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	_check(image.save_png(OUT+label+".png") == OK,"写图 "+label)
+	_check(image.save_png(output_dir+label+".png") == OK,"写图 "+label)
 
 
-func _crop(col: int,row: int) -> void:
+func _leader_screen() -> Vector2:
+	return town.view.unproject_position(town.friends.leader)
+
+
+func _inspect_side(_id: String,col: int,row: int) -> void:
 	if not render: return
 	await process_frame
 	await RenderingServer.frame_post_draw
@@ -66,7 +71,7 @@ func _crop(col: int,row: int) -> void:
 	if sheet == null:
 		sheet = Image.create_empty(CROP.x*8,CROP.y*4,false,image.get_format())
 		sheet.fill(Color("293138"))
-	var at := Vector2i(town.party.leader.global_position*Vector2(image.get_size())/Town.VIEW)
+	var at := Vector2i(_leader_screen()*Vector2(image.get_size())/Town.VIEW)
 	var pos := (at-CROP/2).clamp(Vector2i.ZERO,image.get_size()-CROP)
 	sheet.blit_rect(image,Rect2i(pos,CROP).grow(-1),CROP*Vector2i(col,row)+Vector2i.ONE)
 
@@ -277,9 +282,8 @@ func _surface() -> void:
 	for at in town.land.lanterns:
 		for y in [-34,0,92]:
 			_check(not town.plan.allows(at+Vector2(0,y)),"路灯 "+str(at))
-	for child in town.land.yard.get_children():
-		if child.position!=Vector2.ZERO:
-			_check(not town.plan.allows(child.position),"街具底座 "+str(child.position))
+	for prop in town.land.yard.placed:
+		_check(not town.plan.allows(prop.point),"街具底座 "+str(prop.point))
 	_check(not town.plan.allows(Vector2(624,749)),"泉眼北石")
 	for at in [Vector2(1406,6164),Vector2(1787,6181),Vector2(1483,6054),Vector2(4697,3222)]:
 		_check(not town.plan.allows(at),"野餐林木、提篮、钓竿 "+str(at))
@@ -406,7 +410,7 @@ func _transition(id: String,forward: bool) -> void:
 		var next := town.focus_move.phase
 		_check((next-phase)*step>0,id+" 推镜没有推进")
 		if not closer and next>0.48 and next<0.61:
-			_check(town.field.scale.x>town.zoom,id+" 镜头未靠近实景")
+			_check(town.view.size<town._start_span,id+" 镜头未靠近实景")
 			closer = true
 			if id in ["05","07"]:
 				await _shot(id+("-推近南门" if forward else "-退出南门"))
@@ -428,17 +432,20 @@ func _interact(id: String,front: bool) -> void:
 	if front:
 		_check(town.active!=null and town.location==id and town.focus_move.running(),id+" 正门按 E 未响应")
 		var rect: Rect2 = town.plan.places[id].rect
-		_check(town.focus_move.aim.y>rect.get_center().y and rect.has_point(town.focus_move.aim),id+" 推镜目标偏离南门")
+		if id in ["14","15","16"]:
+			_check(rect.has_point(town.focus_move.aim),id+" 推镜目标偏离摊位")
+		else:
+			_check(town.focus_move.aim.y>rect.get_center().y and rect.has_point(town.focus_move.aim),id+" 推镜目标偏离南门")
 	else:
 		_check(town.location!=id,id+" 后墙按 E 误入")
 	if town.focus_move.running(): await _transition(id,true)
 	if front:
-		_check(town.active!=null and town.active.visible==town._room and town.field.visible!=town._room and town.ui.panel.visible,id+" 进屋与门前交互分流")
+		_check(town.active!=null and town.active.visible==town._room and town.stage.visible!=town._room and town.ui.panel.visible,id+" 进屋与门前交互分流")
 	if town.active or town._talking:
 		town._close()
 		if front: _check(town.focus_move.running(),id+" 缺少离场退镜")
 		if town.focus_move.running(): await _transition(id,false)
-	_check(town.location=="" and not town.active and town.field.visible,id+" 退镜后没有回街道")
+	_check(town.location=="" and not town.active and town.stage.visible,id+" 退镜后没有回街道")
 	_check(town.party.leader.position==start and is_equal_approx(town.zoom,zoom),id+" 推拉后落脚点或缩放漂移")
 	_check(town.party.modulate.a==1.0 and town.land.people.modulate.a==1.0,id+" 退镜后人物仍不可见")
 	_check(not town.ui.panel.visible and town.ui.field.visible and town.clock.minute==clock,id+" 退镜后界面或时钟未恢复")
@@ -520,10 +527,10 @@ func _sides() -> void:
 				_check(town.nearby==id,id+" 正门未触发 "+str(foot))
 			log_rows.append("%s %s\t%s\t%s\t%s\t%s\t%s"%[id,site.title,HEADINGS[j],
 				start,foot,town.nearby,town.speaker])
-			await _crop(j,n%4)
+			await _inspect_side(id,j,n%4)
 		if render and (n%4==3 or n==keys.size()-1):
 			if n%4!=3: sheet.crop(8*CROP.x,(n%4+1)*CROP.y)
-			_check(sheet.save_png(OUT+"八向-"+group+"-"+id+".png")==OK,"八向图 "+group)
+			_check(sheet.save_png(output_dir+"八向-"+group+"-"+id+".png")==OK,"八向图 "+group)
 			sheet = null
 	_check(checked_doors==25 and checked_old==FORMER_NORTH.size(),"房屋或历史北门数量")
 	print("房屋正反面 ",checked_doors," 处，历史北门 ",checked_old," 处")
@@ -531,7 +538,7 @@ func _sides() -> void:
 
 func _run() -> void:
 	render = DisplayServer.get_name() != "headless"
-	if render: DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
+	if render: DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output_dir))
 	root.add_child(town)
 	town.set_process(false)
 	town.goal = 1.52
@@ -567,7 +574,7 @@ func _run() -> void:
 	town.zoom = 1.05
 	await _sides()
 	if render:
-		var log_file := FileAccess.open(OUT+"八向落脚点.tsv",FileAccess.WRITE)
+		var log_file := FileAccess.open(output_dir+"八向落脚点.tsv",FileAccess.WRITE)
 		log_file.store_string("\n".join(log_rows))
 		log_file.close()
 	print("八向实走 ",swept,"，水面、边界或硬物无可站起点 ",blocked)

@@ -1,7 +1,7 @@
 extends SceneTree
 ## 在地景加载之后检查实际通路。只在测试中搜索连通区域，游戏端不会自动行走。
-const Plan = preload("res://mill_town/plan.gd")
-const Landscape = preload("res://mill_town/landscape.gd")
+const Plan = preload("res://mill_3d/town/plan.gd")
+const Landscape = preload("res://mill_3d/town/landscape.gd")
 
 func _initialize() -> void:
 	var plan := Plan.new()

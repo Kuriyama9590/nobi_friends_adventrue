@@ -1,7 +1,8 @@
 extends Node2D
 
-## 从镇上登船时保留原场景，靠岸后可就地返回磨坊镇。
+## 从镇上登船时由 08 的镜头接回原跳板。单独试玩仍在旧河岸上下船。
 signal back_to_town
+signal town_map_requested
 
 ## 委托只保存做过哪些事。走到哪个地点、什么时候离开，由玩家决定。
 const River = preload("res://old_boat/riverside.gd")
@@ -202,6 +203,7 @@ func _can_pick_up() -> bool:
 
 func _action(key: String) -> String:
 	if key == "": return ""
+	if key == "leave" and back_to_town.has_connections(): return "下船回磨坊镇"
 	if River.PLACES.has(key) or River.POOLS.has(key): return outing.action(key)
 	if key == "kid":
 		match step:
@@ -227,6 +229,9 @@ func _action(key: String) -> String:
 func _task() -> String:
 	if party.aboard and not party.indoor:
 		if step == Step.FIND: return "提灯往右走  ·  看看船头的板缝"
+		if back_to_town.has_connections():
+			if step in [Step.GATHER,Step.TIE,Step.MAGIC]: return "左侧船尾下船  ·  在跳板边按 E 做灯"
+			return "掀帘进舱  ·  左侧船尾按 E 回磨坊镇"
 		if step in [Step.GATHER,Step.TIE,Step.MAGIC,Step.DONE]: return "往左到船尾  ·  按 E 回到河岸"
 		return "掀帘进舱  ·  左侧船尾上岸"
 	if world.searching and not party.aboard and step in [Step.MEET,Step.DONE]:
@@ -279,11 +284,7 @@ func _refresh() -> void:
 	ui.unread(step == Step.LETTER)
 	ui.memories.visible = not party.posing
 	ui.compass.visible = not party.posing
-	var tip := _task()
-	if back_to_town.has_connections() and not party.aboard:
-		if step in [Step.MEET,Step.DONE]: tip="E  登船，掀帘去找孩子"
-		tip+="    ·    T  返回磨坊镇"
-	ui.prompt("" if party.posing else tip,_action(key))
+	ui.prompt("" if party.posing else _task(),_action(key))
 
 
 func interact() -> void:
@@ -315,6 +316,11 @@ func _use(key: String) -> void:
 		return
 	match key:
 		"enter","leave","door","exit":
+			if key == "leave" and back_to_town.has_connections():
+				_keys.clear()
+				_sound("creak")
+				back_to_town.emit()
+				return
 			_crossing = key
 			transition = 0
 			ui.hide()
@@ -531,6 +537,9 @@ func _journal_log() -> String:
 func _open_map() -> void:
 	if ui.folio.visible or ui.chart.visible or _snapping or transition >= 0 or party.posing: return
 	_keys.clear()
+	if town_map_requested.has_connections():
+		town_map_requested.emit()
+		return
 	ui.show()
 	ui.chart.open(party.leader.position,party.aboard,footprints,world.searching,destination,marker)
 
@@ -583,7 +592,8 @@ func _receive_letter() -> void:
 	if step != Step.LETTER: return
 	world.letter.hide()
 	_advance(Step.GATHER)
-	_say("Bibi","原来光也能提着走！","布包在跳板北边，木料箱在路标西南边。")
+	var hint := "下船回到磨坊镇，在跳板边按 E 翻布包、找木料箱。" if back_to_town.has_connections() else "布包在跳板北边，木料箱在路标西南边。"
+	_say("Bibi","原来光也能提着走！",hint)
 	_materials()
 	_refresh()
 
@@ -632,10 +642,6 @@ func _unhandled_input(event: InputEvent) -> void:
 				party.focus = true
 				_cancel()
 			KEY_M: _audio()
-			KEY_T:
-				if not party.aboard and not party.posing and back_to_town.has_connections():
-					_cancel()
-					back_to_town.emit()
 			KEY_B: _open_folio("journal")
 			KEY_C: _open_folio("collection")
 			KEY_E,KEY_ENTER,KEY_SPACE: interact()

@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## 隔离桌面每秒采样 30 帧。逻辑模式同样检查机位、按键和场景对象。
-const Town=preload("res://mill_town/town.gd")
-const OUT:="res://builds/磨坊镇/推镜逐帧/"
+const Town=preload("res://mill_3d/street.gd")
+const OUT:="res://builds/立体小镇/推镜逐帧/"
 const STEP:=1./30.
 var town:=Town.new()
 var frame:=0
@@ -24,8 +24,11 @@ func _frames(count: int) -> void:
 	for i in count:
 		town._process(STEP)
 		if town.location=="21":
-			_check(town.field.visible and town.sun.visible and not town.focus_move._mix.visible and not town.active.visible,"钓台全程保留原场")
+			_check(town.stage.visible and not town.focus_move._mix.visible and not town.active.visible,"钓台全程保留原场")
 			_check(town.party.modulate.a==1 and town.land.people.modulate.a==1,"人物不消失")
+			if town.fishing.time>0:
+				var actor:=town.friends._actors[0]
+				_check(actor.head.global_position.y>110,"钓台跳跃时头顶超出透明画布")
 			if town.fishing.ready():
 				var rod: Node=town.focus_move.site.fishing.tackle
 				for side in [-1,1]:
@@ -48,32 +51,30 @@ func _shot(id: String) -> void:
 	town._update_field(0)
 	await _frames(15)
 	_check(town.nearby==id,"焦点前的落脚点 "+id)
-	var camera:=town.field.transform
+	var camera:=town.view.transform
 	town._choose(0)
 	var minute:=town.clock.minute
 	await _frames(15)
-	_check(town.focus_move.running() and town.field.scale.x>1.4 and town.field.visible,"连续推近")
+	_check(town.focus_move.running() and town.view.size<town._start_span and town.stage.visible,"连续推近")
 	_check(town.clock.minute==minute and not town.ui.panel.visible,"推近时不抢时钟、对白")
-	if id=="03":
-		_check(town.focus_move.site.get_node("Joinery").modulate.a>.5,"木纹逐步显现")
-	else:
+	if id=="19":
 		await _frames(8)
-		var aim:=town.field.to_global(town.focus_move.aim)
-		_check(aim.distance_to(town.focus_move._center)<1,"推镜对准原餐盘，为气泡留出头顶空间")
+		_check(town.mat._mat.visible,"餐布留在原地")
 	await _frames(31)
 	_check(not town.focus_move.running() and town.ui.panel.visible,"操作面板显现")
 	if id=="19":
-		_check(town.field.visible and not town.active.visible and town.focus_move.site.picnic.visible,"餐布和树荫保留")
-		_check(town.ui.speech.speaker==town.active.scene.cast[1],"开场是 Bobo 在说话")
+		_check(town.view.unproject_position(town.mat.target).distance_to(Town.VIEW*.5)<1,"推镜对准原餐盘")
+		_check(town.stage.visible and not town.active.visible and town.focus_move.site.picnic.visible,"餐布和树荫保留")
+		_check(town.ui.speech.speaker==town._pins[1],"开场是 Bobo 在说话")
 		town._choose(0)
 		await _frames(111)
 		_check(town.active.scene.mode=="served","递给伙伴")
-		_check(town.ui.speech.speaker==town.active.scene.cast[0],"分饼后是 Nobi 在说话")
+		_check(town.ui.speech.speaker==town._pins[0],"分饼后是 Nobi 在说话")
 	else:
 		await _frames(12)
 	town._command("cancel")
 	await _frames(32)
-	_check(not town.active and not town.focus_move.running() and town.field.transform.is_equal_approx(camera),"原位拉回")
+	_check(not town.active and not town.focus_move.running() and town.view.transform.is_equal_approx(camera),"原位拉回")
 
 
 func _press(down: bool) -> void:
@@ -91,7 +92,7 @@ func _fish() -> void:
 	town._map_time=0
 	town._update_field(0)
 	await _frames(21)
-	var camera:=town.field.transform
+	var camera:=town.view.transform
 	var feet:=town.party.actors.map(func(a): return a.position)
 	_check(town.nearby=="21","站上钓台能直接操作")
 	_press(true)
@@ -125,7 +126,7 @@ func _fish() -> void:
 	town._command("cancel")
 	await _frames(55)
 	_check(town.party.leader.position==feet[0] and not town.fishing.grasped,"放下竿回到原地")
-	_check(town.field.transform.is_equal_approx(camera) and not town.active and not rod.action and not town.meter.visible,"退镜后恢复倍率及钓具")
+	_check(town.view.transform.is_equal_approx(camera) and not town.active and not rod.action and not town.meter.visible,"退镜后恢复倍率及钓具")
 	print("Fishing frames: ",frame)
 
 

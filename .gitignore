@@ -11,3 +11,18 @@
 /game/.godot/
 /game/builds/*
 !/game/builds/.gdignore
+
+# 小队工作台仅跟踪源码、图标、测试和依赖清单
+/.nobi_team/*
+!/.nobi_team/*.py
+!/.nobi_team/pi_extension.ts
+!/.nobi_team/team.ico
+!/.nobi_team/lessons.json
+!/.nobi_team/requirements.txt
+!/.nobi_team/runtime/
+/.nobi_team/runtime/*
+!/.nobi_team/runtime/package.json
+!/.nobi_team/runtime/package-lock.json
+/小队工作台.lnk
+*.nobivault
+__pycache__/

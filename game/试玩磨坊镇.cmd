@@ -10,4 +10,4 @@ if not exist "%engine%" (
     pause
     exit /b 1
 )
-start "" "%engine%" --path "%~dp0." res://mill_town/town.tscn
+start "" "%engine%" --path "%~dp0." res://mill_3d/street.tscn

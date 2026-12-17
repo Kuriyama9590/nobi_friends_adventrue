@@ -10,14 +10,22 @@
 
 | 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
 |---|---|---|
-| 磨坊镇、居民与野餐近景 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [town.tscn](game/mill_town/town.tscn) 按 `F6` |
+| [3D 磨坊镇](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
+| [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
 | 《旧船的灯》河岸试玩 | [试玩旧船的灯.cmd](game/试玩旧船的灯.cmd) | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |
 | 五小只的动作和战斗预演 | [启动训练场.cmd](game/启动训练场.cmd) | 按 `F5` |
 | 旧船八页素材对照 | [预览旧船素材.cmd](game/预览旧船素材.cmd) | 打开 [preview.tscn](game/old_boat/preview.tscn) 按 `F6` |
 
 ## 试玩磨坊镇
 
-早上九点，从面包房前出发。按 `Tab` 打开镇图，选 **19 松荫野餐地**，按 `E` 标记。沿指引自己走到西南的松林，在餐布旁按 `E` 围坐吃春饼。也能先去果园，采一颗苹果带给春饼铺。详见[试玩路线与操作](docs/磨坊镇/试玩.md)和[逐栋平面图](docs/磨坊镇/平面设计.md)。
+早上九点，从面包房前出发。按住鼠标右键拖动可转动视角，滚轮缩放，按 V 鸟瞰全镇，Home 复位。按 `Tab` 打开镇图，选 **19 松荫野餐地**，按 `E` 标记。沿指引自己走到西南的松林，在餐布旁按 `E` 围坐吃春饼。也能先去果园，采一颗苹果带给春饼铺。详见[试玩路线与操作](docs/磨坊镇/试玩.md)和[逐栋平面图](docs/磨坊镇/平面设计.md)。
+
+[下载磨坊镇与河岸素材包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-3d-2026-12-18/nobi-mill-assets-2026-12-18.zip) · [发布说明与校验值](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/mill-3d-2026-12-18)。包里有整镇和河岸实机画面、水磨坊与织工家试样、短片、图集和图纸。想查看规划中的坡道与街巷，请打开[第三版图纸](docs/磨坊镇/三版/README.md)。游戏仍使用第二版布局。
+
+## 开发工具
+
+- [小队工作台 Windows x64 便携包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-3d-2026-12-18/nobi-team-win64-2026-12-18.zip) 解压到仓库根目录，双击[启动小队工作台.cmd](启动小队工作台.cmd)。可离线试跑，外部模型需自行配置连接。另见[安装与换机](docs/小队工作台.md#安装与换机)。
+- [镇心导览](docs/磨坊镇/镇心生活图.svg)依据[坐标导出](game/tests/mill_survey.gd)和[绘制脚本](docs/磨坊镇/绘制导览.mjs)生成。[量尺](docs/磨坊镇/三版/量尺.py)与[制图](docs/磨坊镇/三版/制图.py)用于检查新图纸。开发自测遵守[后台验证规范](SPEC.md#后台验证)。
 
 ## 试玩旧船的灯
 

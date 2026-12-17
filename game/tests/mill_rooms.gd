@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## 不直接挪动角色，按实际步速走近所有点。无图形驱动时只做逻辑验证。
-const Rooms = preload("res://mill_town/rooms.gd")
+const Rooms = preload("res://mill_3d/town/rooms.gd")
 const OUT := "res://builds/磨坊镇室内/"
 var rooms := Rooms.new()
 var stage := SubViewport.new()
@@ -103,14 +103,57 @@ func _use(key: String) -> void:
 	for actor in rooms.party.actors:
 		_check(rooms.party.paths.allows(actor.position),"伙伴卡入家具")
 	rooms.choose(0)
-	if key in ["up","down","exit"]: return
+	if key in ["up","down"]:
+		_finish_stairs()
+		return
+	if key=="exit": return
 	_check(rooms.paused and rooms.mode!="","未打开 "+key)
 	var start := rooms.party.leader.position
 	rooms.walk(Vector2.RIGHT,true,0.1)
 	_check(rooms.party.leader.position==start,"特写时仍能走路")
 
 
+func _finish_stairs() -> void:
+	var src := rooms.level
+	var where := rooms.party.leader.position
+	var original := state.duplicate(true)
+	_check(rooms.crossing_stairs() and rooms.paused and rooms._stair_cover.visible,"开始切层即暂停探索")
+	rooms.walk(Vector2.RIGHT,true,Rooms.STAIR_TIME*.35)
+	rooms.choose(0)
+	_check(rooms.level==src and rooms.party.leader.position==where and rooms.crossing_stairs(),"楼板遮住前不切层，按键不连跳")
+	rooms.walk(Vector2.ZERO,false,Rooms.STAIR_TIME*.17)
+	_check(rooms.level==3-src and rooms.crossing_stairs() and rooms.paused,"只在遮挡期间更换楼层")
+	rooms.walk(Vector2.LEFT,true,Rooms.STAIR_TIME*.5)
+	_check(not rooms.crossing_stairs() and not rooms.paused and not rooms._stair_cover.visible,"落脚后恢复探索")
+	_check(rooms.party.leader.position==Rooms.PADS[3] and rooms.nearby==("up" if src==2 else "down"),"楼梯口落点和方向一致")
+	_check(rooms._props[3].key==rooms.nearby and rooms._room.upper==(src==1),"楼梯、楼洞和楼板对应")
+	_check(state==original,"切层保留步行前的随身物品、时钟与委托")
+
+
+func _stair_interruptions() -> void:
+	_start("05")
+	_move(Vector2(1110,354))
+	_check(rooms._stair_group.self_modulate.a<.5 and not rooms.crossing_stairs(),"从楼梯后方路过时让出角色，不能触发上楼")
+	await _shot("05-楼梯背后")
+	_move(Vector2(640,320))
+	_move(rooms.spots.up)
+	_check(is_equal_approx(rooms._stair_group.self_modulate.a,1.),"离开楼梯背后，扶手与踏板同时恢复")
+	rooms.choose(0)
+	rooms.walk(Vector2.ZERO,false,Rooms.STAIR_TIME*.22)
+	await _shot("05-上楼-过梁前")
+	rooms.cancel()
+	_check(not rooms.paused and rooms.level==1 and rooms.nearby=="up","过梁前可回原层")
+	rooms.choose(0)
+	rooms.walk(Vector2.ZERO,false,Rooms.STAIR_TIME*.77)
+	await _shot("05-上楼-过梁后")
+	rooms.cancel()
+	_check(not rooms.paused and rooms.level==2 and rooms.nearby=="down","过梁后不重复切层")
+	rooms.cancel()
+	_finish_stairs()
+
+
 func _tour() -> void:
+	await _stair_interruptions()
 	for id in Rooms.HOUSES:
 		_start(id)
 		var house: Array = Rooms.HOUSES[id]
@@ -120,6 +163,17 @@ func _tour() -> void:
 		rooms.cancel()
 		for level in range(1,house.size()):
 			_check(rooms.level==level,"楼层错误")
+			var has_clock: bool = (id=="02" and level==1) or (id=="06" and level==2) or id=="17"
+			_check((rooms._clock_minute>=0)==has_clock,"挂钟与房间用途不对应")
+			if has_clock:
+				var before: int = state.minute
+				state.minute=1145
+				rooms.walk(Vector2.ZERO,false,.016)
+				_check(rooms._room.lit and rooms._clock_minute==1145,"天黑时挂钟与游戏时间不一致")
+				if id=="06": await _shot("06-阁楼-晚间")
+				state.minute=before
+				rooms.walk(Vector2.ZERO,false,.016)
+				_check(not rooms._room.lit and rooms._clock_minute==before,"白天恢复房间与挂钟")
 			for i in 5:
 				var ratio: float = Rooms.Party.Yard.RATIO[i]
 				_check(is_equal_approx(rooms.party.actors[i].scale.x,rooms.party.leader.scale.x*ratio),"走动时角色比例不一致")
@@ -210,6 +264,7 @@ func _tasks() -> void:
 	rooms.choose(0)
 	rooms.cancel()
 	rooms.cancel()
+	_finish_stairs()
 	_check(rooms.level==1 and not rooms.paused,"二层退回错误")
 	_start("03")
 	state.scarf = true
