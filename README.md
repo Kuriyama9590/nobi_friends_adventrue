@@ -12,6 +12,7 @@
 
 | 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
 |---|---|---|
+| [今晚，挤一挤 · 圣诞小屋 3D](docs/圣诞小屋/README.md) · 冻结后新增 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
 | [磨坊镇山城白模](docs/冻结-2026-12-18.md#山镇白模) · 新街巷与扩建预演 | 直接在编辑器里运行 | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
 | [3D 磨坊镇](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
 | [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
