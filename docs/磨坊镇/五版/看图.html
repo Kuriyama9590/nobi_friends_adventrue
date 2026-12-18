@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磨坊镇 · 第五版查图</title>
+<style>
+:root{
+  --sans:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",system-ui,sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --mono:"Cascadia Mono","SFMono-Regular","Consolas","Menlo",monospace;
+  --bg:#e7e0cc;
+  --panel:#fffaed;
+  --card:#fffdf7;
+  --ink:#173f3b;
+  --muted:#5f7268;
+  --line:#d8d2bd;
+  --line-strong:#b8bda9;
+  --teal:#20574f;
+  --teal-dark:#17443e;
+  --accent:#b45134;
+  --accent-dark:#964029;
+  --gold:#ffe36e;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;
+  overflow:hidden;
+  background:var(--panel);
+  color:var(--ink);
+  font:14px/1.6 var(--sans);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+main{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 368px;
+  height:100vh;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+}
+
+/* 地图区 */
+#map{
+  position:relative;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  background-color:var(--bg);
+  background-image:radial-gradient(rgba(34,68,58,.13) 1.1px,transparent 1.4px);
+  background-size:24px 24px;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+#map.over{cursor:pointer}
+#map.dragging{cursor:grabbing}
+#paper{
+  position:absolute;
+  left:0;
+  top:0;
+  width:2840px;
+  height:2400px;
+  transform-origin:0 0;
+  will-change:transform;
+  overflow:hidden;
+  border-radius:2px;
+  background:#fbf7ec;
+  box-shadow:0 22px 56px rgba(31,46,38,.22),0 3px 10px rgba(31,46,38,.15);
+}
+#picture{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:fill;
+  pointer-events:none;
+  user-select:none;
+  -webkit-user-drag:none;
+}
+#overlay{
+  position:absolute;
+  left:0;
+  top:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.parcel{
+  position:absolute;
+  border-style:solid;
+  border-width:var(--sw,1.2px);
+  border-color:rgba(22,63,60,.55);
+  border-radius:6px;
+  background:rgba(22,63,60,.055);
+  pointer-events:none;
+  transition:background-color .15s ease,border-color .15s ease;
+}
+.parcel.new{
+  border-width:var(--sw-new,1.4px);
+  border-color:rgba(177,79,51,.88);
+  background:rgba(177,79,51,.10);
+}
+.parcel.hover{
+  border-width:var(--sw-hover,2.2px);
+  border-color:var(--teal);
+  background:rgba(255,255,255,.34);
+}
+.parcel.new.hover{
+  border-color:var(--accent);
+  background:rgba(177,79,51,.17);
+}
+.parcel.sel{background:rgba(255,224,102,.27)}
+#flag{
+  position:absolute;
+  display:none;
+  border-style:solid;
+  border-width:var(--flag,2.4px);
+  border-color:var(--gold);
+  border-radius:7px;
+  box-shadow:0 0 0 var(--flag-edge,1.5px) #7c3f20,0 0 var(--flag-glow,8px) rgba(124,63,32,.26);
+  pointer-events:none;
+}
+.map-hint,.legend{
+  position:absolute;
+  z-index:3;
+  pointer-events:none;
+  padding:6px 12px;
+  border:1px solid rgba(184,188,166,.6);
+  border-radius:999px;
+  background:rgba(255,250,237,.9);
+  box-shadow:0 2px 8px rgba(43,53,42,.08);
+  color:#476059;
+  font-size:12px;
+  line-height:1.4;
+  white-space:nowrap;
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+}
+.map-hint{left:14px;top:14px}
+.legend{right:14px;top:14px;display:flex;align-items:center;gap:12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{
+  display:inline-block;
+  width:11px;
+  height:11px;
+  border:1.5px solid rgba(22,63,60,.65);
+  border-radius:3px;
+  background:rgba(22,63,60,.10);
+}
+.legend i.new{border-color:var(--accent);background:rgba(177,79,51,.18)}
+.map-tools{
+  position:absolute;
+  right:14px;
+  bottom:14px;
+  z-index:4;
+  display:flex;
+  align-items:center;
+  gap:2px;
+  padding:4px;
+  border:1px solid rgba(176,181,160,.72);
+  border-radius:11px;
+  background:rgba(255,250,237,.94);
+  box-shadow:0 6px 18px rgba(36,47,38,.14);
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+}
+.map-tools button{
+  appearance:none;
+  -webkit-appearance:none;
+  min-width:34px;
+  height:32px;
+  padding:0 9px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:var(--ink);
+  font:700 13px/1 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease;
+}
+.map-tools button:hover{background:var(--teal);color:#fffaed}
+.map-tools button:active{transform:translateY(1px)}
+.tool-sep{width:1px;height:18px;margin:0 2px;background:var(--line)}
+
+/* 侧栏 */
+aside{
+  min-width:0;
+  padding:24px 22px 22px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-left:1px solid var(--line);
+  background:var(--panel);
+  scrollbar-width:thin;
+  scrollbar-color:#c9c2aa transparent;
+}
+.head{margin-bottom:16px}
+.kicker{
+  margin:0 0 6px;
+  color:var(--accent);
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.18em;
+  line-height:1.4;
+}
+h1{
+  margin:0 0 8px;
+  color:var(--ink);
+  font:700 28px/1.28 var(--serif);
+  letter-spacing:.05em;
+}
+.lead{margin:0;color:var(--muted);font-size:12.8px;line-height:1.65}
+
+.views{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:3px;
+  margin-bottom:12px;
+  padding:3px;
+  border:1px solid #e0d9c5;
+  border-radius:10px;
+  background:#ede6d4;
+}
+.views button{
+  appearance:none;
+  -webkit-appearance:none;
+  padding:7px 10px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:#566d64;
+  font:600 13.5px/1.4 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;
+}
+.views button:hover{color:var(--ink);background:rgba(255,255,255,.46)}
+.views button.on{background:var(--teal);color:#fffaed;box-shadow:0 2px 6px rgba(23,68,62,.25)}
+
+.search-wrap{position:relative;margin-bottom:9px}
+.search-wrap input{
+  width:100%;
+  height:41px;
+  padding:0 38px 0 36px;
+  border:1px solid var(--line-strong);
+  border-radius:10px;
+  outline:none;
+  background:var(--card);
+  color:var(--ink);
+  font:13.5px/1.4 var(--sans);
+  transition:border-color .15s ease,box-shadow .15s ease;
+}
+.search-wrap input::placeholder{color:#87958c}
+.search-wrap input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(32,87,79,.12)}
+.search-wrap input[type="search"]::-webkit-search-cancel-button,
+.search-wrap input[type="search"]::-webkit-search-decoration{
+  -webkit-appearance:none;
+  appearance:none;
+}
+.search-icon{
+  position:absolute;
+  left:12px;
+  top:50%;
+  width:16px;
+  height:16px;
+  transform:translateY(-50%);
+  color:#74877c;
+  pointer-events:none;
+}
+#clearSearch{
+  position:absolute;
+  right:6px;
+  top:50%;
+  width:29px;
+  height:29px;
+  padding:0;
+  transform:translateY(-50%);
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#6d8177;
+  font-size:18px;
+  line-height:1;
+  cursor:pointer;
+}
+#clearSearch:hover{background:#ece5d4;color:var(--ink)}
+
+.filters{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+.chip{
+  appearance:none;
+  -webkit-appearance:none;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:5px 11px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--card);
+  color:#50675e;
+  font:600 12.8px/1.4 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,border-color .14s ease,color .14s ease;
+}
+.chip:hover{border-color:#9bae9f;color:var(--ink)}
+.chip.on{border-color:var(--teal);background:var(--teal);color:#fffaed}
+.chip-new span{
+  display:inline-grid;
+  place-items:center;
+  min-width:20px;
+  height:19px;
+  padding:0 5px;
+  border-radius:999px;
+  background:#f3e3d6;
+  color:#9e442b;
+  font-size:11.5px;
+  font-weight:700;
+}
+.chip-new.on{border-color:var(--accent);background:var(--accent);color:#fffaed}
+.chip-new.on span{background:rgba(255,255,255,.2);color:#fff}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+
+.count{margin:0 0 7px;min-height:18px;color:var(--muted);font-size:12px;letter-spacing:.02em}
+
+.results{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  max-height:clamp(132px,22dvh,224px);
+  margin-bottom:6px;
+  padding:2px 4px 2px 0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#cdc6ae transparent;
+}
+.empty{
+  margin:0;
+  padding:14px 10px;
+  border:1px dashed var(--line-strong);
+  border-radius:9px;
+  color:var(--muted);
+  font-size:12.8px;
+  line-height:1.65;
+  text-align:center;
+}
+.result{
+  appearance:none;
+  -webkit-appearance:none;
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  padding:7px 9px;
+  border:1px solid transparent;
+  border-radius:9px;
+  background:transparent;
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  transition:background-color .13s ease,border-color .13s ease,color .13s ease;
+}
+.result:hover{background:#f3eddd}
+.result .rid{
+  flex:none;
+  min-width:37px;
+  padding:5px 6px;
+  border-radius:6px;
+  background:#e9e4d4;
+  color:#3d6057;
+  font:700 11.5px/1 var(--mono);
+  letter-spacing:.02em;
+  text-align:center;
+}
+.result.new .rid{background:#f7e4d9;color:#9e442b}
+.result .rtext{display:flex;flex:1;flex-direction:column;gap:1px;min-width:0}
+.result .rname{
+  overflow:hidden;
+  font-size:13.5px;
+  font-weight:700;
+  line-height:1.35;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.result .rmeta{
+  overflow:hidden;
+  color:var(--muted);
+  font-size:11.5px;
+  line-height:1.35;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.result .rtag{
+  flex:none;
+  padding:1px 6px;
+  border:1px solid #edc9b6;
+  border-radius:999px;
+  background:#f9e9df;
+  color:var(--accent);
+  font-size:10.5px;
+  font-weight:700;
+}
+.result.sel{border-color:var(--teal);background:var(--teal);color:#fffaed}
+.result.sel:hover{background:var(--teal-dark)}
+.result.sel .rid{background:rgba(255,255,255,.16);color:#ffe38a}
+.result.sel .rmeta{color:#c9dbd2}
+.result.sel .rtag{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.16);color:#ffe38a}
+
+#detail{padding:14px 0 2px;border-top:1px solid var(--line)}
+.detail-empty{padding:2px 0 4px}
+.detail-empty b{display:block;font-size:14px;margin-bottom:3px}
+.detail-empty p{margin:0;color:var(--muted);font-size:12.8px;line-height:1.65}
+.detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.detail-id{
+  flex:none;
+  padding:5px 7px;
+  border-radius:6px;
+  background:#f7e6dc;
+  color:var(--accent-dark);
+  font:700 12px/1 var(--mono);
+  letter-spacing:.04em;
+}
+#detail h2{
+  margin:0;
+  color:var(--ink);
+  font:700 21px/1.35 var(--serif);
+  letter-spacing:.02em;
+  overflow-wrap:anywhere;
+}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.badge{
+  padding:2px 8px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:#ede7d6;
+  color:#4e665d;
+  font-size:12px;
+  line-height:1.55;
+}
+.badge-new{border-color:#ecc6b3;background:#f9e9df;color:#9e442b}
+.specs{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px 14px;
+  margin:0 0 12px;
+}
+.specs>div{min-width:0}
+.specs .wide{grid-column:1/-1}
+.specs dt{margin-bottom:1px;color:var(--muted);font-size:11.5px;letter-spacing:.08em;line-height:1.5}
+.specs dd{margin:0;color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.55;overflow-wrap:anywhere}
+.action{
+  margin:0 0 12px;
+  padding:9px 11px;
+  border-left:3px solid #d6b88c;
+  border-radius:0 8px 8px 0;
+  background:#f7f2e5;
+  color:#3e5850;
+  font-size:13.3px;
+  line-height:1.68;
+  overflow-wrap:anywhere;
+}
+.action p{margin:0}
+.layer-row{margin:0}
+.layer-link{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding-bottom:2px;
+  border-bottom:1px solid rgba(32,87,79,.32);
+  color:var(--teal);
+  font-size:13.5px;
+  font-weight:700;
+  text-decoration:none;
+}
+.layer-link:hover{border-color:var(--accent);color:var(--accent)}
+
+footer{
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:12.4px;
+  line-height:1.65;
+}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 8px}
+.links a{
+  padding-bottom:1px;
+  border-bottom:1px solid rgba(32,87,79,.25);
+  color:var(--teal);
+  font-weight:700;
+  text-decoration:none;
+}
+.links a:hover{border-color:currentColor;color:var(--accent)}
+footer p{margin:0}
+
+@media (max-width:860px){
+  main{
+    grid-template-columns:100%;
+    grid-template-rows:minmax(220px,54dvh) minmax(0,1fr);
+  }
+  aside{border-top:1px solid var(--line);border-left:0;padding:18px 16px 20px}
+  h1{font-size:25px}
+  .head{margin-bottom:14px}
+  .results{max-height:190px}
+}
+@media (max-width:560px){
+  .map-hint{display:none}
+  .legend{top:10px;right:10px;padding:5px 10px;font-size:11.5px}
+  .map-tools{right:10px;bottom:10px}
+  aside{padding:16px 14px 18px}
+  .lead{font-size:12.5px}
+}
+</style>
+</head>
+<body>
+<main>
+  <section id="map" aria-label="磨坊镇交互地图">
+    <div id="paper">
+      <img id="picture" width="2840" height="2400" draggable="false" alt="磨坊镇顺街试排" src="顺街.png">
+      <div id="overlay" aria-hidden="true"></div>
+      <div id="flag" aria-hidden="true"></div>
+    </div>
+    <div class="map-hint">拖动平移 · 滚轮缩放 · 点击建筑</div>
+    <div class="legend" aria-hidden="true"><span><i class="new"></i>新增提案</span><span><i></i>现有建筑</span></div>
+    <div class="map-tools" role="group" aria-label="地图缩放">
+      <button id="zoomOut" type="button" title="缩小" aria-label="缩小">－</button>
+      <button id="zoomIn" type="button" title="放大" aria-label="放大">＋</button>
+      <span class="tool-sep" aria-hidden="true"></span>
+      <button id="reset" type="button" title="重置缩放与位置，看全图">重置</button>
+    </div>
+  </section>
+
+  <aside>
+    <header class="head">
+      <p class="kicker">第五版 · 布局提案</p>
+      <h1>磨坊镇查图</h1>
+      <p class="lead">全镇 272 × 214 米，每米 10 像素。14 处新增建筑均为可进提案。</p>
+    </header>
+
+    <div class="views" id="tabs" role="group" aria-label="底图切换">
+      <button type="button" data-view="0" class="on" aria-pressed="true">顺街试排</button>
+      <button type="button" data-view="1" aria-pressed="false">原朝向</button>
+      <button type="button" data-view="2" aria-pressed="false">原图量尺</button>
+    </div>
+
+    <div class="search-wrap">
+      <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="M13 13l4.2 4.2" stroke-linecap="round"></path></svg>
+      <input id="search" type="search" placeholder="搜索编号、名称或用途" aria-label="搜索建筑" autocomplete="off" spellcheck="false">
+      <button id="clearSearch" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+    </div>
+
+    <div class="filters" role="group" aria-label="筛选建筑">
+      <button type="button" data-filter="all" class="chip on" aria-pressed="true">全部</button>
+      <button type="button" data-filter="new" class="chip chip-new" id="onlyNew" aria-pressed="false">只看新增 <span id="newCount">14</span></button>
+    </div>
+
+    <p id="count" class="count" aria-live="polite"></p>
+    <div id="results" class="results" role="listbox" aria-label="查找建筑"></div>
+    <article id="detail" aria-live="polite"></article>
+
+    <footer>
+      <nav class="links" aria-label="图纸链接">
+        <a href="新建筑分层.svg" target="_blank" rel="noopener">新建筑分层图 ↗</a>
+        <a href="../关键建筑与船舱.svg" target="_blank" rel="noopener">关键建筑与船舱 ↗</a>
+        <a href="量尺.svg" target="_blank" rel="noopener">量尺原图 ↗</a>
+      </nav>
+      <p>滚轮缩放，拖动地图。黄色高亮为当前选中建筑。尺寸、标高与坐标均以米计。</p>
+    </footer>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const data=[{"id": "01", "name": "水磨坊", "x": 43, "y": 48, "w": 15, "h": 12, "road": "磨坊街", "floors": "2 层", "kind": "可进", "z": 8.3, "direction": "南", "door": "50.5，61.65", "action": "接粮、操作进水柄", "trial": {"id": "01", "name": "水磨坊", "center": [50.5, 54.0], "w": 15, "h": 12, "angle": 0, "corners": [[58.0, 48.0], [58.0, 60.0], [43.0, 60.0], [43.0, 48.0]], "door": [50.5, 60.0], "stop": [50.5, 61.65], "link": [[50.5, 61.65], [50.5, 66.0]], "road": "磨坊街", "floors": 2, "z": 8.3}}, {"id": "02", "name": "双钟楼", "x": 37, "y": 11, "w": 10, "h": 10, "road": "泉坡", "floors": "2 层", "kind": "可进", "z": 12.0, "direction": "南", "door": "42，22.65", "action": "辨钟绳、登楼回望", "trial": {"id": "02", "name": "双钟楼", "center": [42.0, 16.0], "w": 10, "h": 10, "angle": -16, "corners": [[45.4281, 9.8155], [48.1845, 19.4281], [38.5719, 22.1845], [35.8155, 12.5719]], "door": [43.3782, 20.8063], "stop": [43.833, 22.3924], "link": [[43.833, 22.3924], [45.332, 26.8893]], "road": "泉坡", "floors": 2, "z": 12.0}}, {"id": "03", "name": "冒险者公会", "x": 32.3, "y": 85.2, "w": 15, "h": 12, "road": "邮路", "floors": "1 层", "kind": "可进", "z": 5.62, "direction": "南", "door": "39.8，98.85", "action": "登记小队、合影", "trial": {"id": "03", "name": "冒险者公会", "center": [39.8, 91.2], "w": 15, "h": 12, "angle": 0, "corners": [[47.3, 85.2], [47.3, 97.2], [32.3, 97.2], [32.3, 85.2]], "door": [39.8, 97.2], "stop": [39.8, 98.85], "link": [[39.8, 98.85], [38.7011, 102.8059]], "road": "邮路", "floors": 1, "z": 5.62}}, {"id": "04", "name": "失物接待处", "x": 48, "y": 89, "w": 8, "h": 8, "road": "邮路", "floors": "1 层", "kind": "外景近看", "z": 5.41, "direction": "南", "door": "52，98.65", "action": "认领围巾", "trial": {"id": "04", "name": "失物接待处", "center": [52.0, 93.0], "w": 8, "h": 8, "angle": 0, "corners": [[56.0, 89.0], [56.0, 97.0], [48.0, 97.0], [48.0, 89.0]], "door": [52.0, 97.0], "stop": [52.0, 98.65], "link": [[52.0, 98.65], [52.2338, 103.5603]], "road": "邮路", "floors": 1, "z": 5.41}}, {"id": "05", "name": "面包房", "x": 111, "y": 17, "w": 16, "h": 12, "road": "花巷", "floors": "2 层", "kind": "可进", "z": 9.2, "direction": "南", "door": "119，30.65", "action": "试吃、起名、上阁楼看信", "trial": {"id": "05", "name": "面包房", "center": [119.0, 23.0], "w": 16, "h": 12, "angle": 0, "corners": [[127.0, 17.0], [127.0, 29.0], [111.0, 29.0], [111.0, 17.0]], "door": [119.0, 29.0], "stop": [119.0, 30.65], "link": [[119.0, 30.65], [119.0, 36.0]], "road": "花巷", "floors": 2, "z": 9.2}}, {"id": "06", "name": "河谷驿站", "x": 202, "y": 12, "w": 18, "h": 11, "road": "车马巷", "floors": "2 层", "kind": "可进", "z": 2.72, "direction": "南", "door": "211，24.65", "action": "旅客名册、驿站回铃", "trial": {"id": "06", "name": "河谷驿站", "center": [211.0, 17.5], "w": 18, "h": 11, "angle": 11, "corners": [[220.8841, 13.8183], [218.7852, 24.6162], [201.1159, 21.1817], [203.2148, 10.3838]], "door": [209.9506, 22.8989], "stop": [209.6357, 24.5186], "link": [[209.6357, 24.5186], [208.3385, 30.5725]], "road": "车马巷", "floors": 2, "z": 2.7}}, {"id": "07", "name": "船娘家", "x": 126, "y": 147, "w": 14, "h": 8, "road": "旧渠巷", "floors": "1 层", "kind": "可进", "z": 2.3, "direction": "南", "door": "133，156.65", "action": "两侧木廊入户、学绳结", "trial": {"id": "07", "name": "船娘家", "center": [133.0, 151.0], "w": 14, "h": 8, "angle": 0, "corners": [[140.0, 147.0], [140.0, 155.0], [126.0, 155.0], [126.0, 147.0]], "door": [133.0, 155.0], "stop": [133.0, 156.65], "link": [[133.0, 156.65], [123.0, 156.65], [123.0, 145.0]], "road": "旧渠巷", "floors": 1, "z": 2.3}}, {"id": "09", "name": "粮仓", "x": 23, "y": 49, "w": 11, "h": 9, "road": "磨坊街", "floors": "1 层", "kind": "外景近看", "z": 8.3, "direction": "南", "door": "28.5，59.65", "action": "称麦、接货", "trial": {"id": "09", "name": "粮仓", "center": [28.5, 53.5], "w": 11, "h": 9, "angle": -19, "corners": [[32.2353, 47.4545], [35.1654, 55.9642], [24.7647, 59.5455], [21.8346, 51.0358]], "door": [29.9651, 57.7548], "stop": [30.5022, 59.3149], "link": [[30.5022, 59.3149], [31.0, 66.0]], "road": "磨坊街", "floors": 1, "z": 8.3}}, {"id": "10", "name": "邮车棚", "x": 242, "y": 12, "w": 12, "h": 9, "road": "车马巷", "floors": "1 层", "kind": "外景近看", "z": 3.23, "direction": "南", "door": "248，22.65", "action": "换马装车", "trial": {"id": "10", "name": "邮车棚", "center": [248.0, 16.5], "w": 12, "h": 9, "angle": -8, "corners": [[253.3153, 11.2088], [254.5679, 20.1212], [242.6847, 21.7912], [241.4321, 12.8788]], "door": [248.6263, 20.9562], "stop": [248.8559, 22.5901], "link": [[248.8559, 22.5901], [250.0557, 28.5889]], "road": "车马巷", "floors": 1, "z": 3.25}}, {"id": "11", "name": "春饼铺", "x": 216, "y": 82, "w": 11, "h": 7, "road": "邮路", "floors": "1 层", "kind": "外景近看", "z": 2.05, "direction": "南", "door": "221.5，90.65", "action": "摊春饼", "trial": {"id": "11", "name": "春饼铺", "center": [221.5, 85.5], "w": 11, "h": 7, "angle": 9, "corners": [[227.4798, 82.9035], [226.3848, 89.8173], [215.5202, 88.0965], [216.6152, 81.1827]], "door": [220.9525, 88.9569], "stop": [220.6944, 90.5866], "link": [[220.6944, 90.5866], [219.8629, 96.1294]], "road": "邮路", "floors": 1, "z": 2.03}}, {"id": "12", "name": "木刻坊", "x": 208, "y": 103, "w": 12, "h": 9, "road": "木刻街", "floors": "1 层", "kind": "可进", "z": 1.77, "direction": "南", "door": "214，113.65", "action": "拓印芽纹", "trial": {"id": "12", "name": "木刻坊", "center": [214.0, 107.5], "w": 12, "h": 9, "angle": 0, "corners": [[220.0, 103.0], [220.0, 112.0], [208.0, 112.0], [208.0, 103.0]], "door": [214.0, 112.0], "stop": [214.0, 113.65], "link": [[214.0, 113.65], [213.3912, 117.7087]], "road": "木刻街", "floors": 1, "z": 1.77}}, {"id": "17", "name": "冰市管事房", "x": 213, "y": 143, "w": 11, "h": 7, "road": "管事房街", "floors": "1 层", "kind": "可进", "z": 1.68, "direction": "南", "door": "218.5，151.65", "action": "冰市名册、独立回铃", "trial": {"id": "17", "name": "冰市管事房", "center": [218.5, 146.5], "w": 11, "h": 7, "angle": 0, "corners": [[224.0, 143.0], [224.0, 150.0], [213.0, 150.0], [213.0, 143.0]], "door": [218.5, 150.0], "stop": [218.5, 151.65], "link": [[218.5, 151.65], [218.2814, 155.8043]], "road": "管事房街", "floors": 1, "z": 1.68}}, {"id": "18", "name": "果园棚", "x": 235, "y": 180.7, "w": 10, "h": 7, "road": "果园路", "floors": "1 层", "kind": "外景近看", "z": 1.95, "direction": "南", "door": "240，189.35", "action": "捡落果", "trial": {"id": "18", "name": "果园棚", "center": [240.0, 184.2], "w": 10, "h": 7, "angle": 0, "corners": [[245.0, 180.7], [245.0, 187.7], [235.0, 187.7], [235.0, 180.7]], "door": [240.0, 187.7], "stop": [240.0, 189.35], "link": [[240.0, 189.35], [239.76, 192.23]], "road": "果园路", "floors": 1, "z": 1.95}}, {"id": "H01", "name": "磨坊工家", "x": 9, "y": 69, "w": 9, "h": 8, "road": "磨坊街", "floors": "1 层", "kind": "门前互动", "z": 7.45, "direction": "南", "door": "13.5，78.65", "action": "敲门送春饼", "trial": {"id": "H01", "name": "磨坊工家", "center": [13.5, 73.0], "w": 9, "h": 8, "angle": -25, "corners": [[15.8879, 67.473], [19.2689, 74.7234], [11.1121, 78.527], [7.7311, 71.2766]], "door": [15.1905, 76.6252], "stop": [15.8878, 78.1206], "link": [[15.8878, 78.1206], [23.2258, 74.4516]], "road": "磨坊街", "floors": 1, "z": 7.72}}, {"id": "H02", "name": "织工家", "x": 82, "y": 33, "w": 10, "h": 9, "road": "织工巷", "floors": "2 层", "kind": "门前互动", "z": 8.01, "direction": "南", "door": "87，43.65", "action": "敲门送春饼", "trial": {"id": "H02", "name": "织工家", "center": [87.0, 37.5], "w": 10, "h": 9, "angle": 6, "corners": [[92.443, 33.5473], [91.5022, 42.498], [81.557, 41.4527], [82.4978, 32.502]], "door": [86.5296, 41.9753], "stop": [86.3571, 43.6163], "link": [[86.3571, 43.6163], [85.7741, 48.8638]], "road": "织工巷", "floors": 2, "z": 8.01}}, {"id": "H03", "name": "邮车夫家", "x": 254, "y": 48, "w": 9, "h": 8, "road": "风铃街", "floors": "2 层", "kind": "门前互动", "z": 3.7, "direction": "南", "door": "258.5，57.65", "action": "敲门送春饼", "trial": {"id": "H03", "name": "邮车夫家", "center": [258.5, 52.0], "w": 9, "h": 8, "angle": 14, "corners": [[263.834, 49.2075], [261.8986, 56.9698], [253.166, 54.7925], [255.1014, 47.0302]], "door": [257.5323, 55.8812], "stop": [257.1331, 57.4822], "link": [[257.1331, 57.4822], [255.5074, 63.6599]], "road": "风铃街", "floors": 2, "z": 3.67}}, {"id": "H04", "name": "守钟人家", "x": 77, "y": 9, "w": 9, "h": 8, "road": "花巷", "floors": "1 层", "kind": "门前互动", "z": 9.8, "direction": "南", "door": "81.5，18.65", "action": "敲门送春饼", "trial": {"id": "H04", "name": "守钟人家", "center": [81.5, 13.0], "w": 9, "h": 8, "angle": 0, "corners": [[86.0, 9.0], [86.0, 17.0], [77.0, 17.0], [77.0, 9.0]], "door": [81.5, 17.0], "stop": [81.5, 18.65], "link": [[81.5, 18.65], [81.5, 23.0]], "road": "花巷", "floors": 1, "z": 9.8}}, {"id": "H05", "name": "送货人家", "x": 44, "y": 32, "w": 10, "h": 8, "road": "钟楼阶", "floors": "2 层", "kind": "门前互动", "z": 10.72, "direction": "南", "door": "49，41.65", "action": "敲门送春饼", "trial": {"id": "H05", "name": "送货人家", "center": [49.0, 36.0], "w": 10, "h": 8, "angle": 19, "corners": [[55.0299, 33.8458], [52.4253, 41.4099], [42.9701, 38.1542], [45.5747, 30.5901]], "door": [47.6977, 39.7821], "stop": [47.1605, 41.3422], "link": [[47.1605, 41.3422], [39.8303, 40.5277]], "road": "钟楼阶", "floors": 2, "z": 10.83}}, {"id": "H06", "name": "修渠人家", "x": 83, "y": 154, "w": 9, "h": 8, "road": "麦田街", "floors": "2 层", "kind": "门前互动", "z": 2.9, "direction": "南", "door": "87.5，163.65", "action": "敲门送春饼", "trial": {"id": "H06", "name": "修渠人家", "center": [87.5, 158.0], "w": 9, "h": 8, "angle": 12, "corners": [[92.7333, 155.023], [91.07, 162.8482], [82.2667, 160.977], [83.93, 153.1518]], "door": [86.6684, 161.9126], "stop": [86.3253, 163.5265], "link": [[86.3253, 163.5265], [85.3507, 166.4502]], "road": "麦田街", "floors": 2, "z": 2.94}}, {"id": "H07", "name": "木匠家", "x": 148, "y": 17, "w": 8, "h": 9, "road": "花巷", "floors": "1 层", "kind": "门前互动", "z": 9.15, "direction": "南", "door": "152，27.65", "action": "敲门送春饼", "trial": {"id": "H07", "name": "木匠家", "center": [152.0, 21.5], "w": 8, "h": 9, "angle": 20, "corners": [[157.2979, 18.6395], [154.2197, 27.0967], [146.7021, 24.3605], [149.7803, 15.9033]], "door": [150.4609, 25.7286], "stop": [149.8966, 27.2791], "link": [[149.8966, 27.2791], [148.4217, 31.3351]], "road": "花巷", "floors": 1, "z": 9.18}}, {"id": "H08", "name": "奶奶家", "x": 94, "y": 11, "w": 10, "h": 8, "road": "花巷", "floors": "2 层", "kind": "门前互动", "z": 9.57, "direction": "南", "door": "99，20.65", "action": "敲门送春饼", "trial": {"id": "H08", "name": "奶奶家", "center": [99.0, 15.0], "w": 10, "h": 8, "angle": 27, "corners": [[105.271, 13.7059], [101.6391, 20.834], [92.729, 16.2941], [96.3609, 9.166]], "door": [97.184, 18.564], "stop": [96.435, 20.0342], "link": [[96.435, 20.0342], [93.9134, 26.9685]], "road": "花巷", "floors": 2, "z": 9.6}}, {"id": "H09", "name": "花农家", "x": 132, "y": 13, "w": 10, "h": 8, "road": "花巷", "floors": "2 层", "kind": "门前互动", "z": 9.29, "direction": "南", "door": "137，22.65", "action": "敲门送春饼", "trial": {"id": "H09", "name": "花农家", "center": [137.0, 17.0], "w": 10, "h": 8, "angle": -24, "corners": [[139.9408, 11.3121], [143.1947, 18.6205], [134.0592, 22.6879], [130.8053, 15.3795]], "door": [138.6269, 20.6542], "stop": [139.2981, 22.1615], "link": [[139.2981, 22.1615], [142.0, 29.0]], "road": "花巷", "floors": 2, "z": 9.3}}, {"id": "H10", "name": "摊主家", "x": 235.75, "y": 159, "w": 9, "h": 8, "road": "麦田街", "floors": "1 层", "kind": "门前互动", "z": 1.92, "direction": "南", "door": "240.25，168.65", "action": "敲门送春饼", "trial": {"id": "H10", "name": "摊主家", "center": [240.25, 163.0], "w": 9, "h": 8, "angle": 0, "corners": [[244.75, 159.0], [244.75, 167.0], [235.75, 167.0], [235.75, 159.0]], "door": [240.25, 167.0], "stop": [240.25, 168.65], "link": [[240.25, 168.65], [238.6824, 174.9206]], "road": "麦田街", "floors": 1, "z": 1.92}}, {"id": "H11", "name": "果农家", "x": 253, "y": 159, "w": 9, "h": 8, "road": "麦田街", "floors": "2 层", "kind": "门前互动", "z": 2.18, "direction": "南", "door": "257.5，168.65", "action": "敲门送春饼", "trial": {"id": "H11", "name": "果农家", "center": [257.5, 163.0], "w": 9, "h": 8, "angle": 0, "corners": [[262.0, 159.0], [262.0, 167.0], [253.0, 167.0], [253.0, 159.0]], "door": [257.5, 167.0], "stop": [257.5, 168.65], "link": [[257.5, 168.65], [258.097, 176.1122]], "road": "麦田街", "floors": 2, "z": 2.18}}, {"id": "H12", "name": "船户家", "x": 252, "y": 140, "w": 9, "h": 8, "road": "管事房街", "floors": "2 层", "kind": "门前互动", "z": 2.2, "direction": "南", "door": "256.5，149.65", "action": "敲门送春饼", "trial": {"id": "H12", "name": "船户家", "center": [256.5, 144.0], "w": 9, "h": 8, "angle": 18, "corners": [[262.0158, 141.5864], [259.5437, 149.1948], [250.9842, 146.4136], [253.4563, 138.8052]], "door": [255.2639, 147.8042], "stop": [254.7541, 149.3735], "link": [[254.7541, 149.3735], [247.0, 154.0]], "road": "管事房街", "floors": 2, "z": 2.2}}, {"id": "N01", "name": "石匠铺", "x": 24, "y": 34, "w": 9, "h": 7, "road": "泉坡", "floors": "1 层", "kind": "外景近看", "z": 10.4, "direction": "南", "door": "28.5，42.65", "action": "看招牌与陈列", "trial": {"id": "N01", "name": "石匠铺", "center": [28.5, 37.5], "w": 9, "h": 7, "angle": 22, "corners": [[33.9835, 35.9406], [31.3612, 42.4309], [23.0165, 39.0594], [25.6388, 32.5691]], "door": [27.1889, 40.7451], "stop": [26.5708, 42.275], "link": [[26.5708, 42.275], [13.558, 36.6981]], "road": "泉坡", "floors": 1, "z": 10.51}}, {"id": "N02", "name": "染坊", "x": 44, "y": 68.6, "w": 10, "h": 5, "road": "公会后巷", "floors": "1 层", "kind": "外景近看", "z": 7.0, "direction": "南", "door": "49，75.25", "action": "看招牌与陈列", "trial": {"id": "N02", "name": "染坊", "center": [49.0, 71.1], "w": 10, "h": 5, "angle": 0, "corners": [[54.0, 68.6], [54.0, 73.6], [44.0, 73.6], [44.0, 68.6]], "door": [49.0, 73.6], "stop": [49.0, 75.25], "link": [[49.0, 75.25], [49.0, 78.0]], "road": "公会后巷", "floors": 1, "z": 7.0}}, {"id": "N03", "name": "麦粉铺", "x": 29.6, "y": 70, "w": 10, "h": 7, "road": "公会后巷", "floors": "2 层", "kind": "外景近看", "z": 7.0, "direction": "南", "door": "34.6，78.65", "action": "看招牌与陈列", "trial": {"id": "N03", "name": "麦粉铺", "center": [34.6, 73.5], "w": 10, "h": 7, "angle": -10, "corners": [[38.9163, 69.1849], [40.1318, 76.0786], [30.2837, 77.8151], [29.0682, 70.9214]], "door": [35.2078, 76.9468], "stop": [35.4943, 78.5718], "link": [[35.4943, 78.5718], [36.3626, 81.6107]], "road": "公会后巷", "floors": 2, "z": 7.0}}, {"id": "N04", "name": "编篮屋", "x": 69.7, "y": 148.5, "w": 10, "h": 9, "road": "麦田街", "floors": "1 层", "kind": "外景近看", "z": 3.43, "direction": "南", "door": "74.7，159.15", "action": "看招牌与陈列", "trial": {"id": "N04", "name": "编篮屋", "center": [74.7, 153.0], "w": 10, "h": 9, "angle": 0, "corners": [[79.7, 148.5], [79.7, 157.5], [69.7, 157.5], [69.7, 148.5]], "door": [74.7, 157.5], "stop": [74.7, 159.15], "link": [[74.7, 159.15], [73.575, 162.525]], "road": "麦田街", "floors": 1, "z": 3.43}}, {"id": "N05", "name": "细木铺", "x": 2, "y": 101, "w": 9, "h": 8, "road": "麦田街", "floors": "2 层", "kind": "外景近看", "z": 5.65, "direction": "南", "door": "6.5，110.65", "action": "看招牌与陈列", "trial": {"id": "N05", "name": "细木铺", "center": [6.5, 105.0], "w": 9, "h": 8, "angle": -11, "corners": [[10.1541, 100.2149], [11.6806, 108.0679], [2.8459, 109.7851], [1.3194, 101.9321]], "door": [7.2632, 108.9265], "stop": [7.5781, 110.5462], "link": [[7.5781, 110.5462], [14.0, 110.5462]], "road": "麦田街", "floors": 2, "z": 5.66}}, {"id": "N06", "name": "花店", "x": 162.3, "y": 42, "w": 9, "h": 8, "road": "东坡径", "floors": "1 层", "kind": "外景近看", "z": 7.5, "direction": "南", "door": "166.8，51.65", "action": "看招牌与陈列", "trial": {"id": "N06", "name": "花店", "center": [166.8, 46.0], "w": 9, "h": 8, "angle": 21, "corners": [[172.4346, 43.8783], [169.5676, 51.347], [161.1654, 48.1217], [164.0324, 40.653]], "door": [165.3665, 49.7343], "stop": [164.7752, 51.2747], "link": [[164.7752, 51.2747], [158.4452, 48.1097]], "road": "东坡径", "floors": 1, "z": 7.79}}, {"id": "N07", "name": "小餐馆", "x": 138, "y": 87, "w": 10, "h": 6, "road": "邮路", "floors": "2 层", "kind": "外景近看", "z": 3.66, "direction": "南", "door": "143，94.65", "action": "看招牌与陈列", "trial": {"id": "N07", "name": "小餐馆", "center": [143.0, 90.0], "w": 10, "h": 6, "angle": -8, "corners": [[147.5338, 86.3333], [148.3689, 92.2749], [138.4662, 93.6667], [137.6311, 87.7251]], "door": [143.4175, 92.9708], "stop": [143.6472, 94.6047], "link": [[143.6472, 94.6047], [144.3421, 98.3109]], "road": "邮路", "floors": 2, "z": 3.64}}, {"id": "N08", "name": "茶叶铺", "x": 150, "y": 84, "w": 9, "h": 9, "road": "邮路", "floors": "2 层", "kind": "外景近看", "z": 3.08, "direction": "南", "door": "154.5，94.65", "action": "看招牌与陈列", "trial": {"id": "N08", "name": "茶叶铺", "center": [154.5, 88.5], "w": 9, "h": 9, "angle": 10, "corners": [[159.7131, 84.8498], [158.1502, 93.7131], [149.2869, 92.1502], [150.8498, 83.2869]], "door": [153.7186, 92.9316], "stop": [153.4321, 94.5566], "link": [[153.4321, 94.5566], [152.931, 98.8154]], "road": "邮路", "floors": 2, "z": 3.15}}, {"id": "N09", "name": "风车", "x": 6, "y": 119, "w": 7, "h": 8, "road": "麦田街", "floors": "1 层", "kind": "外景近看", "z": 5.0, "direction": "南", "door": "9.5，128.65", "action": "看招牌与陈列", "trial": {"id": "N09", "name": "风车", "center": [9.5, 123.0], "w": 7, "h": 8, "angle": -26, "corners": [[10.8923, 117.8705], [14.3993, 125.0609], [8.1077, 128.1295], [4.6007, 120.9391]], "door": [11.2535, 126.5952], "stop": [11.9768, 128.0782], "link": [[11.9768, 128.0782], [20.3485, 123.4273]], "road": "麦田街", "floors": 1, "z": 5.22}}, {"id": "N10", "name": "麦农家", "x": 5, "y": 169, "w": 10, "h": 9, "road": "牧场路", "floors": "1 层", "kind": "门前互动", "z": 4.12, "direction": "南", "door": "10，179.65", "action": "敲门送春饼", "trial": {"id": "N10", "name": "麦农家", "center": [10.0, 173.5], "w": 10, "h": 9, "angle": 0, "corners": [[15.0, 169.0], [15.0, 178.0], [5.0, 178.0], [5.0, 169.0]], "door": [10.0, 178.0], "stop": [10.0, 179.65], "link": [[10.0, 179.65], [14.0, 181.0], [17.1829, 181.3537]], "road": "牧场路", "floors": 1, "z": 4.12}}, {"id": "N11", "name": "马具铺", "x": 2, "y": 132, "w": 10, "h": 9, "road": "麦田街", "floors": "2 层", "kind": "外景近看", "z": 4.64, "direction": "南", "door": "7，142.65", "action": "看招牌与陈列", "trial": {"id": "N11", "name": "马具铺", "center": [7.0, 136.5], "w": 10, "h": 9, "angle": -18, "corners": [[10.3647, 130.6752], [13.1459, 139.2347], [3.6353, 142.3248], [0.8541, 133.7653]], "door": [8.3906, 140.7798], "stop": [8.9005, 142.349], "link": [[8.9005, 142.349], [22.2478, 144.0174]], "road": "麦田街", "floors": 2, "z": 4.65}}, {"id": "N12", "name": "旅馆", "x": 59, "y": 110, "w": 9, "h": 10, "road": "集会街", "floors": "2 层", "kind": "外景近看", "z": 4.41, "direction": "南", "door": "63.5，121.65", "action": "看招牌与陈列", "trial": {"id": "N12", "name": "旅馆", "center": [63.5, 115.0], "w": 9, "h": 10, "angle": 0, "corners": [[68.0, 110.0], [68.0, 120.0], [59.0, 120.0], [59.0, 110.0]], "door": [63.5, 120.0], "stop": [63.5, 121.65], "link": [[63.5, 121.65], [64.279, 127.103]], "road": "集会街", "floors": 2, "z": 4.41}}, {"id": "N13", "name": "铁匠铺", "x": 48, "y": 109, "w": 9, "h": 8, "road": "集会街", "floors": "1 层", "kind": "外景近看", "z": 4.51, "direction": "南", "door": "52.5，118.65", "action": "看招牌与陈列", "trial": {"id": "N13", "name": "铁匠铺", "center": [52.5, 113.0], "w": 9, "h": 8, "angle": 0, "corners": [[57.0, 109.0], [57.0, 117.0], [48.0, 117.0], [48.0, 109.0]], "door": [52.5, 117.0], "stop": [52.5, 118.65], "link": [[52.5, 118.65], [53.919, 128.583]], "road": "集会街", "floors": 1, "z": 4.51}}, {"id": "N14", "name": "药草铺", "x": 76, "y": 107, "w": 11, "h": 10, "road": "集会街", "floors": "2 层", "kind": "外景近看", "z": 4.4, "direction": "南", "door": "81.5，118.65", "action": "看招牌与陈列", "trial": {"id": "N14", "name": "药草铺", "center": [81.5, 112.0], "w": 11, "h": 10, "angle": 0, "corners": [[87.0, 107.0], [87.0, 117.0], [76.0, 117.0], [76.0, 107.0]], "door": [81.5, 117.0], "stop": [81.5, 118.65], "link": [[81.5, 118.65], [81.5, 127.0]], "road": "集会街", "floors": 2, "z": 4.4}}, {"id": "N15", "name": "钟表铺", "x": 116.7, "y": 131.55, "w": 7, "h": 9, "road": "旧渠巷", "floors": "2 层", "kind": "外景近看", "z": 2.37, "direction": "南", "door": "120.2，142.2", "action": "看招牌与陈列", "trial": {"id": "N15", "name": "钟表铺", "center": [120.2, 136.05], "w": 7, "h": 9, "angle": 0, "corners": [[123.7, 131.55], [123.7, 140.55], [116.7, 140.55], [116.7, 131.55]], "door": [120.2, 140.55], "stop": [120.2, 142.2], "link": [[120.2, 142.2], [120.2, 145.0]], "road": "旧渠巷", "floors": 2, "z": 2.37}}, {"id": "N16", "name": "旧书店", "x": 127, "y": 130.3, "w": 7, "h": 10, "road": "旧渠巷", "floors": "2 层", "kind": "外景近看", "z": 2.16, "direction": "南", "door": "130.5，141.95", "action": "看招牌与陈列", "trial": {"id": "N16", "name": "旧书店", "center": [130.5, 135.3], "w": 7, "h": 10, "angle": 0, "corners": [[134.0, 130.3], [134.0, 140.3], [127.0, 140.3], [127.0, 130.3]], "door": [130.5, 140.3], "stop": [130.5, 141.95], "link": [[130.5, 141.95], [130.6529, 144.5498]], "road": "旧渠巷", "floors": 2, "z": 2.16}}, {"id": "N17", "name": "瓦匠家", "x": 26, "y": 134, "w": 10, "h": 8, "road": "风车街", "floors": "1 层", "kind": "门前互动", "z": 4.3, "direction": "南", "door": "31，143.65", "action": "敲门送春饼", "trial": {"id": "N17", "name": "瓦匠家", "center": [31.0, 138.0], "w": 10, "h": 8, "angle": 0, "corners": [[36.0, 134.0], [36.0, 142.0], [26.0, 142.0], [26.0, 134.0]], "door": [31.0, 142.0], "stop": [31.0, 143.65], "link": [[31.0, 143.65], [41.0, 144.0], [50.0, 143.0]], "road": "风车街", "floors": 1, "z": 4.3}}, {"id": "N18", "name": "木鞋铺", "x": 55, "y": 133, "w": 9, "h": 7, "road": "纸坊巷", "floors": "1 层", "kind": "外景近看", "z": 3.99, "direction": "南", "door": "59.5，141.65", "action": "看招牌与陈列", "trial": {"id": "N18", "name": "木鞋铺", "center": [59.5, 136.5], "w": 9, "h": 7, "angle": 8, "corners": [[64.4433, 133.6603], [63.4691, 140.5922], [54.5567, 139.3397], [55.5309, 132.4078]], "door": [59.0129, 139.9659], "stop": [58.7833, 141.5999], "link": [[58.7833, 141.5999], [57.089, 145.8356]], "road": "纸坊巷", "floors": 1, "z": 4.02}}, {"id": "N19", "name": "纸坊", "x": 66, "y": 133, "w": 9, "h": 7, "road": "纸坊巷", "floors": "1 层", "kind": "外景近看", "z": 3.64, "direction": "南", "door": "70.5，141.65", "action": "看招牌与陈列", "trial": {"id": "N19", "name": "纸坊", "center": [70.5, 136.5], "w": 9, "h": 7, "angle": -8, "corners": [[74.4691, 132.4078], [75.4433, 139.3397], [66.5309, 140.5922], [65.5567, 133.6603]], "door": [70.9871, 139.9659], "stop": [71.2167, 141.5999], "link": [[71.2167, 141.5999], [72.8592, 144.4155]], "road": "纸坊巷", "floors": 1, "z": 3.63}}, {"id": "N20", "name": "杂货铺", "x": 221, "y": 104, "w": 8, "h": 7, "road": "木刻街", "floors": "2 层", "kind": "外景近看", "z": 1.99, "direction": "南", "door": "225，112.65", "action": "看招牌与陈列", "trial": {"id": "N20", "name": "杂货铺", "center": [225.0, 107.5], "w": 8, "h": 7, "angle": 0, "corners": [[229.0, 104.0], [229.0, 111.0], [221.0, 111.0], [221.0, 104.0]], "door": [225.0, 111.0], "stop": [225.0, 112.65], "link": [[225.0, 112.65], [225.9961, 118.2948]], "road": "木刻街", "floors": 2, "z": 1.99}}, {"id": "N21", "name": "绣坊", "x": 240, "y": 196, "w": 10, "h": 8, "road": "果市巷", "floors": "2 层", "kind": "外景近看", "z": 2.14, "direction": "南", "door": "245，205.65", "action": "看招牌与陈列", "trial": {"id": "N21", "name": "绣坊", "center": [245.0, 200.0], "w": 10, "h": 8, "angle": 0, "corners": [[250.0, 196.0], [250.0, 204.0], [240.0, 204.0], [240.0, 196.0]], "door": [245.0, 204.0], "stop": [245.0, 205.65], "link": [[245.0, 205.65], [245.2021, 209.8951]], "road": "果市巷", "floors": 2, "z": 2.14}}, {"id": "N22", "name": "渔具店", "x": 210, "y": 159, "w": 9, "h": 7, "road": "麦田街", "floors": "1 层", "kind": "外景近看", "z": 1.74, "direction": "南", "door": "214.5，167.65", "action": "看招牌与陈列", "trial": {"id": "N22", "name": "渔具店", "center": [214.5, 162.5], "w": 9, "h": 7, "angle": 0, "corners": [[219.0, 159.0], [219.0, 166.0], [210.0, 166.0], [210.0, 159.0]], "door": [214.5, 166.0], "stop": [214.5, 167.65], "link": [[214.5, 167.65], [214.7231, 172.558]], "road": "麦田街", "floors": 1, "z": 1.74}}, {"id": "N23", "name": "养蜂人家", "x": 33, "y": 147, "w": 10, "h": 8, "road": "麦田街", "floors": "1 层", "kind": "门前互动", "z": 4.11, "direction": "南", "door": "38，156.65", "action": "敲门送春饼", "trial": {"id": "N23", "name": "养蜂人家", "center": [38.0, 151.0], "w": 10, "h": 8, "angle": 24, "corners": [[44.1947, 149.3795], [40.9408, 156.6879], [31.8053, 152.6205], [35.0592, 145.3121]], "door": [36.3731, 154.6542], "stop": [35.7019, 156.1615], "link": [[35.7019, 156.1615], [30.9059, 159.3589]], "road": "麦田街", "floors": 1, "z": 4.15}}, {"id": "N24", "name": "农舍", "x": 55, "y": 151, "w": 11, "h": 9, "road": "麦田街", "floors": "2 层", "kind": "门前互动", "z": 3.64, "direction": "南", "door": "60.5，161.65", "action": "敲门送春饼", "trial": {"id": "N24", "name": "农舍", "center": [60.5, 155.5], "w": 11, "h": 9, "angle": 0, "corners": [[66.0, 151.0], [66.0, 160.0], [55.0, 160.0], [55.0, 151.0]], "door": [60.5, 160.0], "stop": [60.5, 161.65], "link": [[60.5, 161.65], [61.385, 164.895]], "road": "麦田街", "floors": 2, "z": 3.64}}, {"id": "N25", "name": "牧羊人家", "x": 65, "y": 172, "w": 9, "h": 8, "road": "松林小径", "floors": "1 层", "kind": "门前互动", "z": 3.57, "direction": "南", "door": "69.5，181.65", "action": "敲门送春饼", "trial": {"id": "N25", "name": "牧羊人家", "center": [69.5, 176.0], "w": 9, "h": 8, "angle": -12, "corners": [[73.07, 171.1518], [74.7333, 178.977], [65.93, 180.8482], [64.2667, 173.023]], "door": [70.3316, 179.9126], "stop": [70.6747, 181.5265], "link": [[70.6747, 181.5265], [71.9651, 191.2047]], "road": "松林小径", "floors": 1, "z": 3.54}}, {"id": "N26", "name": "洗衣房", "x": 114, "y": 162, "w": 9, "h": 6, "road": "麦田街", "floors": "1 层", "kind": "外景近看", "z": 2.13, "direction": "南", "door": "118.5，169.65", "action": "看招牌与陈列", "trial": {"id": "N26", "name": "洗衣房", "center": [118.5, 165.0], "w": 9, "h": 6, "angle": 6, "corners": [[123.2889, 162.4868], [122.6618, 168.4539], [113.7111, 167.5132], [114.3382, 161.5461]], "door": [118.1864, 167.9836], "stop": [118.0139, 169.6245], "link": [[118.0139, 169.6245], [117.5802, 172.8774]], "road": "麦田街", "floors": 1, "z": 2.14}}, {"id": "N27", "name": "修网人家", "x": 150, "y": 161, "w": 9, "h": 6, "road": "麦田街", "floors": "1 层", "kind": "门前互动", "z": 1.76, "direction": "南", "door": "154.5，168.65", "action": "敲门送春饼", "trial": {"id": "N27", "name": "修网人家", "center": [154.5, 164.0], "w": 9, "h": 6, "angle": 6, "corners": [[159.2889, 161.4868], [158.6618, 167.4539], [149.7111, 166.5132], [150.3382, 160.5461]], "door": [154.1864, 166.9836], "stop": [154.0139, 168.6245], "link": [[154.0139, 168.6245], [153.7087, 171.8294]], "road": "麦田街", "floors": 1, "z": 1.76}}, {"id": "N28", "name": "花匠家", "x": 127, "y": 188, "w": 10, "h": 8, "road": "南岸小径", "floors": "1 层", "kind": "门前互动", "z": 1.95, "direction": "南", "door": "132，197.65", "action": "敲门送春饼", "trial": {"id": "N28", "name": "花匠家", "center": [132.0, 192.0], "w": 10, "h": 8, "angle": 0, "corners": [[137.0, 188.0], [137.0, 196.0], [127.0, 196.0], [127.0, 188.0]], "door": [132.0, 196.0], "stop": [132.0, 197.65], "link": [[132.0, 197.65], [141.0, 199.0], [141.0, 186.0]], "road": "南岸小径", "floors": 1, "z": 1.95}}, {"id": "N29", "name": "信使家", "x": 258, "y": 12, "w": 9, "h": 8, "road": "车马巷", "floors": "1 层", "kind": "门前互动", "z": 3.6, "direction": "南", "door": "262.5，21.65", "action": "敲门送春饼", "trial": {"id": "N29", "name": "信使家", "center": [262.5, 16.0], "w": 9, "h": 8, "angle": -7, "corners": [[266.479, 11.4814], [267.4539, 19.4218], [258.521, 20.5186], [257.5461, 12.5782]], "door": [262.9875, 19.9702], "stop": [263.1886, 21.6079], "link": [[263.1886, 21.6079], [263.0, 26.0]], "road": "车马巷", "floors": 1, "z": 3.6}}, {"id": "N30", "name": "驿卒家", "x": 202, "y": 50, "w": 10, "h": 8, "road": "驿道", "floors": "1 层", "kind": "门前互动", "z": 2.7, "direction": "南", "door": "207，59.65", "action": "敲门送春饼", "trial": {"id": "N30", "name": "驿卒家", "center": [207.0, 54.0], "w": 10, "h": 8, "angle": -17, "corners": [[210.612, 48.7129], [212.951, 56.3634], [203.388, 59.2871], [201.049, 51.6366]], "door": [208.1695, 57.8252], "stop": [208.6519, 59.4031], "link": [[208.6519, 59.4031], [216.0, 65.0]], "road": "驿道", "floors": 1, "z": 2.7}}, {"id": "N31", "name": "果酱铺", "x": 231, "y": 51, "w": 8, "h": 8, "road": "风铃街", "floors": "2 层", "kind": "外景近看", "z": 3.14, "direction": "南", "door": "235，60.65", "action": "看招牌与陈列", "trial": {"id": "N31", "name": "果酱铺", "center": [235.0, 55.0], "w": 8, "h": 8, "angle": 7, "corners": [[239.4577, 51.5173], [238.4827, 59.4577], [230.5423, 58.4827], [231.5173, 50.5423]], "door": [234.5125, 58.9702], "stop": [234.3114, 60.6079], "link": [[234.3114, 60.6079], [233.7323, 66.6888]], "road": "风铃街", "floors": 2, "z": 3.12}}, {"id": "N32", "name": "铜器店", "x": 221, "y": 70, "w": 9, "h": 7, "road": "东岸坡", "floors": "1 层", "kind": "外景近看", "z": 2.97, "direction": "南", "door": "225.5，78.65", "action": "看招牌与陈列", "trial": {"id": "N32", "name": "铜器店", "center": [225.5, 73.5], "w": 9, "h": 7, "angle": -14, "corners": [[229.0196, 69.0153], [230.7131, 75.8074], [221.9804, 77.9847], [220.2869, 71.1926]], "door": [226.3467, 76.896], "stop": [226.7459, 78.497], "link": [[226.7459, 78.497], [234.0828, 80.1274]], "road": "东岸坡", "floors": 1, "z": 2.98}}, {"id": "N33", "name": "制帽铺", "x": 257, "y": 71, "w": 8, "h": 9, "road": "邮路", "floors": "2 层", "kind": "外景近看", "z": 3.38, "direction": "南", "door": "261，81.65", "action": "看招牌与陈列", "trial": {"id": "N33", "name": "制帽铺", "center": [261.0, 75.5], "w": 8, "h": 9, "angle": -8, "corners": [[264.3348, 70.4871], [265.5874, 79.3995], [257.6652, 80.5129], [256.4126, 71.6005]], "door": [261.6263, 79.9562], "stop": [261.8559, 81.5901], "link": [[261.8559, 81.5901], [262.9467, 91.953]], "road": "邮路", "floors": 2, "z": 3.42}}, {"id": "N34", "name": "裁缝铺", "x": 228, "y": 195, "w": 9, "h": 8, "road": "果市巷", "floors": "2 层", "kind": "外景近看", "z": 2.05, "direction": "南", "door": "232.5，204.65", "action": "看招牌与陈列", "trial": {"id": "N34", "name": "裁缝铺", "center": [232.5, 199.0], "w": 9, "h": 8, "angle": 0, "corners": [[237.0, 195.0], [237.0, 203.0], [228.0, 203.0], [228.0, 195.0]], "door": [232.5, 203.0], "stop": [232.5, 204.65], "link": [[232.5, 204.65], [232.7643, 210.4653]], "road": "果市巷", "floors": 2, "z": 2.05}}, {"id": "N35", "name": "守桥人家", "x": 201.8, "y": 66.8, "w": 9, "h": 8, "road": "驿道", "floors": "1 层", "kind": "门前互动", "z": 2.37, "direction": "南", "door": "206.3，76.45", "action": "敲门送春饼", "trial": {"id": "N35", "name": "守桥人家", "center": [206.3, 70.8], "w": 9, "h": 8, "angle": 0, "corners": [[210.8, 66.8], [210.8, 74.8], [201.8, 74.8], [201.8, 66.8]], "door": [206.3, 74.8], "stop": [206.3, 76.45], "link": [[206.3, 76.45], [212.7353, 78.0588]], "road": "驿道", "floors": 1, "z": 2.37}}, {"id": "N36", "name": "陶器铺", "x": 251, "y": 197, "w": 10, "h": 8, "road": "果市巷", "floors": "1 层", "kind": "外景近看", "z": 2.35, "direction": "南", "door": "256，206.65", "action": "看招牌与陈列", "trial": {"id": "N36", "name": "陶器铺", "center": [256.0, 201.0], "w": 10, "h": 8, "angle": 0, "corners": [[261.0, 197.0], [261.0, 205.0], [251.0, 205.0], [251.0, 197.0]], "door": [256.0, 205.0], "stop": [256.0, 206.65], "link": [[256.0, 206.65], [256.1298, 209.3748]], "road": "果市巷", "floors": 1, "z": 2.35}}, {"id": "N37", "name": "冰窖", "x": 256, "y": 115, "w": 9, "h": 9, "road": "高地路", "floors": "1 层", "kind": "外景近看", "z": 3.4, "direction": "南", "door": "260.5，125.65", "action": "看招牌与陈列", "trial": {"id": "N37", "name": "冰窖", "center": [260.5, 119.5], "w": 9, "h": 9, "angle": -6, "corners": [[264.505, 114.5543], [265.4457, 123.505], [256.495, 124.4457], [255.5543, 115.495]], "door": [260.9704, 123.9753], "stop": [261.1429, 125.6163], "link": [[261.1429, 125.6163], [261.7227, 133.7341]], "road": "高地路", "floors": 1, "z": 3.44}}, {"id": "N38", "name": "船篷工家", "x": 210, "y": 198, "w": 10, "h": 7, "road": "果市巷", "floors": "1 层", "kind": "门前互动", "z": 1.97, "direction": "南", "door": "215，206.65", "action": "敲门送春饼", "trial": {"id": "N38", "name": "船篷工家", "center": [215.0, 201.5], "w": 10, "h": 7, "angle": -12, "corners": [[219.163, 197.0369], [220.6184, 203.884], [210.837, 205.9631], [209.3816, 199.116]], "door": [215.7277, 204.9235], "stop": [216.0707, 206.5375], "link": [[216.0707, 206.5375], [221.8431, 209.103]], "road": "果市巷", "floors": 1, "z": 1.96}}, {"id": "N39", "name": "梨农家", "x": 252, "y": 178.94, "w": 9, "h": 6, "road": "果园路", "floors": "1 层", "kind": "门前互动", "z": 2.22, "direction": "南", "door": "256.5，186.59", "action": "敲门送春饼", "trial": {"id": "N39", "name": "梨农家", "center": [256.5, 181.94], "w": 9, "h": 6, "angle": -5, "corners": [[260.7214, 178.5592], [261.2443, 184.5364], [252.2786, 185.3208], [251.7557, 179.3436]], "door": [256.7615, 184.9286], "stop": [256.9053, 186.5723], "link": [[256.9053, 186.5723], [258.0313, 189.3875]], "road": "果园路", "floors": 1, "z": 2.22}}, {"id": "N40", "name": "蜂蜜铺", "x": 212, "y": 178, "w": 9, "h": 7, "road": "果园路", "floors": "1 层", "kind": "外景近看", "z": 1.72, "direction": "南", "door": "216.5，186.65", "action": "看招牌与陈列", "trial": {"id": "N40", "name": "蜂蜜铺", "center": [216.5, 181.5], "w": 9, "h": 7, "angle": -17, "corners": [[219.7801, 176.8373], [221.8267, 183.5314], [213.2199, 186.1627], [211.1733, 179.4686]], "door": [217.5233, 184.8471], "stop": [218.0057, 186.425], "link": [[218.0057, 186.425], [225.3997, 187.2033]], "road": "果园路", "floors": 1, "z": 1.72}}, {"id": "N41", "name": "看林人家", "x": 8, "y": 151, "w": 9, "h": 8, "road": "麦田街", "floors": "1 层", "kind": "门前互动", "z": 4.25, "direction": "南", "door": "12.5，160.65", "action": "敲门送春饼", "trial": {"id": "N41", "name": "看林人家", "center": [12.5, 155.0], "w": 9, "h": 8, "angle": 0, "corners": [[17.0, 151.0], [17.0, 159.0], [8.0, 159.0], [8.0, 151.0]], "door": [12.5, 159.0], "stop": [12.5, 160.65], "link": [[12.5, 160.65], [21.0, 161.0], [29.0, 156.5]], "road": "麦田街", "floors": 1, "z": 4.25}}, {"id": "N42", "name": "画师家", "x": 79, "y": 51.2, "w": 9, "h": 5, "road": "磨坊街", "floors": "1 层", "kind": "门前互动", "z": 7.64, "direction": "南", "door": "83.5，57.85", "action": "敲门送春饼", "trial": {"id": "N42", "name": "画师家", "center": [83.5, 53.7], "w": 9, "h": 5, "angle": -2, "corners": [[87.91, 51.0445], [88.0845, 56.0414], [79.09, 56.3555], [78.9155, 51.3586]], "door": [83.5872, 56.1985], "stop": [83.6448, 57.8475], "link": [[83.6448, 57.8475], [83.6448, 61.0]], "road": "磨坊街", "floors": 1, "z": 7.63}}, {"id": "C01", "name": "小学校", "x": 76, "y": 66, "w": 16, "h": 11, "road": "面粉坡", "floors": "2 层", "kind": "可进", "z": 6.22, "direction": "南", "door": "84，78.65", "action": "放学前做小水轮，放学后和孩子去公园试水", "trial": {"id": "C01", "name": "小学校", "center": [84.0, 71.5], "w": 16, "h": 11, "angle": -9, "corners": [[91.0411, 64.8162], [92.7619, 75.6808], [76.9589, 78.1838], [75.2381, 67.3192]], "door": [84.8604, 76.9323], "stop": [85.1185, 78.562], "link": [[85.1185, 78.562], [95.7763, 78.0775]], "road": "面粉坡", "floors": 2, "z": 6.22}}, {"id": "C02", "name": "公共浴场", "x": 88, "y": 133.4, "w": 14, "h": 10, "road": "广场西街", "floors": "1 层", "kind": "可进", "z": 2.59, "direction": "南", "door": "95，145.05", "action": "泡脚、换洗衣物，在休息间听街坊聊天", "trial": {"id": "C02", "name": "公共浴场", "center": [95.0, 138.4], "w": 14, "h": 10, "angle": -8, "corners": [[101.236, 132.4744], [102.6277, 142.3771], [88.764, 144.3256], [87.3723, 134.4229]], "door": [95.6959, 143.3513], "stop": [95.9255, 144.9853], "link": [[95.9255, 144.9853], [110.1167, 148.5331]], "road": "广场西街", "floors": 1, "z": 2.58}}, {"id": "C03", "name": "诊所", "x": 98, "y": 107, "w": 11, "h": 9, "road": "集会街", "floors": "1 层", "kind": "可进", "z": 3.9, "direction": "南", "door": "103.5，117.65", "action": "把药材配成回复药，交给 Yesbi 放进背包", "trial": {"id": "C03", "name": "诊所", "center": [103.5, 111.5], "w": 11, "h": 9, "angle": 9, "corners": [[109.6362, 107.9158], [108.2283, 116.805], [97.3638, 115.0842], [98.7717, 106.195]], "door": [102.796, 115.9446], "stop": [102.5379, 117.5743], "link": [[102.5379, 117.5743], [100.4319, 129.6838]], "road": "集会街", "floors": 1, "z": 3.93}}, {"id": "C04", "name": "图书馆", "x": 149, "y": 107, "w": 14, "h": 10, "road": "集会街", "floors": "2 层", "kind": "可进", "z": 2.2, "direction": "南", "door": "156，118.65", "action": "借阅童话，登楼对照旧地图和旅行笔记", "trial": {"id": "C04", "name": "图书馆", "center": [156.0, 112.0], "w": 14, "h": 10, "angle": 0, "corners": [[163.0, 107.0], [163.0, 117.0], [149.0, 117.0], [149.0, 107.0]], "door": [156.0, 117.0], "stop": [156.0, 118.65], "link": [[156.0, 118.65], [155.6999, 125.5522]], "road": "集会街", "floors": 2, "z": 2.2}}, {"id": "L01", "name": "甜品店", "x": 111, "y": 87, "w": 9, "h": 7, "road": "邮路", "floors": "1 层", "kind": "可进", "z": 4.31, "direction": "南", "door": "115.5，95.65", "action": "五人轮流挑配料，合做一份水果圣代", "trial": {"id": "L01", "name": "甜品店", "center": [115.5, 90.5], "w": 9, "h": 7, "angle": 0, "corners": [[120.0, 87.0], [120.0, 94.0], [111.0, 94.0], [111.0, 87.0]], "door": [115.5, 94.0], "stop": [115.5, 95.65], "link": [[115.5, 95.65], [115.5, 101.0]], "road": "邮路", "floors": 1, "z": 4.31}}, {"id": "L02", "name": "玩具店", "x": 100, "y": 86, "w": 9, "h": 7, "road": "邮路", "floors": "1 层", "kind": "可进", "z": 4.64, "direction": "南", "door": "104.5，94.65", "action": "铺一段弯轨，让发条小车绕过木头小镇", "trial": {"id": "L02", "name": "玩具店", "center": [104.5, 89.5], "w": 9, "h": 7, "angle": 0, "corners": [[109.0, 86.0], [109.0, 93.0], [100.0, 93.0], [100.0, 86.0]], "door": [104.5, 93.0], "stop": [104.5, 94.65], "link": [[104.5, 94.65], [103.8823, 100.2091]], "road": "邮路", "floors": 1, "z": 4.64}}, {"id": "L03", "name": "照相馆", "x": 154, "y": 129, "w": 9, "h": 8, "road": "旧渠巷", "floors": "1 层", "kind": "可进", "z": 1.81, "direction": "南", "door": "158.5，138.65", "action": "选布景、换站位、冲洗五人合照", "trial": {"id": "L03", "name": "照相馆", "center": [158.5, 133.0], "w": 9, "h": 8, "angle": 10, "corners": [[163.6262, 129.8422], [162.237, 137.7206], [153.3738, 136.1578], [154.763, 128.2794]], "door": [157.8054, 136.9392], "stop": [157.5189, 138.5642], "link": [[157.5189, 138.5642], [156.0226, 143.9507]], "road": "旧渠巷", "floors": 1, "z": 1.82}}, {"id": "L04", "name": "音乐屋", "x": 237.75, "y": 74, "w": 10, "h": 8, "road": "邮路", "floors": "1 层", "kind": "可进", "z": 2.85, "direction": "南", "door": "242.75，83.65", "action": "挑一件乐器，接上伙伴演奏的旋律", "trial": {"id": "L04", "name": "音乐屋", "center": [242.75, 78.0], "w": 10, "h": 8, "angle": 0, "corners": [[247.75, 74.0], [247.75, 82.0], [237.75, 82.0], [237.75, 74.0]], "door": [242.75, 82.0], "stop": [242.75, 83.65], "link": [[242.75, 83.65], [247.7259, 95.2603]], "road": "邮路", "floors": 1, "z": 2.85}}, {"id": "L05", "name": "小剧场", "x": 255, "y": 100, "w": 15, "h": 11, "road": "东门街", "floors": "1 层", "kind": "可进", "z": 2.85, "direction": "南", "door": "262.5，112.65", "action": "看木偶戏，去幕后试拉一段提线", "trial": {"id": "L05", "name": "小剧场", "center": [262.5, 105.5], "w": 15, "h": 11, "angle": 0, "corners": [[270.0, 100.0], [270.0, 111.0], [255.0, 111.0], [255.0, 100.0]], "door": [262.5, 111.0], "stop": [262.5, 112.65], "link": [[262.5, 112.65], [252.2304, 112.2392]], "road": "东门街", "floors": 1, "z": 2.85}}, {"id": "L06", "name": "魔法道具店", "x": 79, "y": 86, "w": 10, "h": 8, "road": "邮路", "floors": "1 层", "kind": "可进", "z": 5.15, "direction": "南", "door": "84，95.65", "action": "和 Yesbi 试用桌上会认路的小物件", "trial": {"id": "L06", "name": "魔法道具店", "center": [84.0, 90.0], "w": 10, "h": 8, "angle": -12, "corners": [[88.0591, 85.0479], [89.7224, 92.873], [79.9409, 94.9521], [78.2776, 87.127]], "door": [84.8316, 93.9126], "stop": [85.1747, 95.5265], "link": [[85.1747, 95.5265], [86.559, 100.7176]], "road": "邮路", "floors": 1, "z": 5.13}}, {"id": "L07", "name": "冒险者训练场", "x": 20, "y": 106, "w": 16, "h": 11, "road": "集会街", "floors": "1 层", "kind": "可进", "z": 4.92, "direction": "南", "door": "28，118.65", "action": "演练四人牌组，Yesbi 在场边管理道具", "trial": {"id": "L07", "name": "冒险者训练场", "center": [28.0, 111.5], "w": 16, "h": 11, "angle": 8, "corners": [[36.6876, 107.1669], [35.1567, 118.0599], [19.3124, 115.8331], [20.8433, 104.9401]], "door": [27.2345, 116.9465], "stop": [27.0049, 118.5804], "link": [[27.0049, 118.5804], [27.0049, 130.0]], "road": "集会街", "floors": 1, "z": 4.94}}, {"id": "L08", "name": "牧场", "x": 22, "y": 177, "w": 13, "h": 9, "road": "牧场路", "floors": "1 层", "kind": "可进", "z": 4.0, "direction": "南", "door": "28.5，187.65", "action": "从畜舍领饲料到围栏边，帮走散的羊回群", "trial": {"id": "L08", "name": "牧场", "center": [28.5, 181.5], "w": 13, "h": 9, "angle": -10, "corners": [[34.1198, 175.9397], [35.6827, 184.8029], [22.8802, 187.0603], [21.3173, 178.1971]], "door": [29.2814, 185.9316], "stop": [29.5679, 187.5566], "link": [[29.5679, 187.5566], [29.875, 191.5481]], "road": "牧场路", "floors": 1, "z": 4.0}}, {"id": "L09", "name": "玻璃花房", "x": 161, "y": 64, "w": 12, "h": 8, "road": "石匠阶", "floors": "1 层", "kind": "可进", "z": 6.17, "direction": "南", "door": "167，73.65", "action": "和花农挑幼苗，给花盆挂牌，隔日回来看看", "trial": {"id": "L09", "name": "玻璃花房", "center": [167.0, 68.0], "w": 12, "h": 8, "angle": 27, "corners": [[174.162, 67.1599], [170.5301, 74.288], [159.838, 68.8401], [163.4699, 61.712]], "door": [165.184, 71.564], "stop": [164.435, 73.0342], "link": [[164.435, 73.0342], [160.0, 78.0]], "road": "石匠阶", "floors": 1, "z": 6.2}}, {"id": "L10", "name": "桌游屋", "x": 238, "y": 103, "w": 10, "h": 8, "road": "木刻街", "floors": "1 层", "kind": "可进", "z": 2.43, "direction": "南", "door": "243，112.65", "action": "选同桌伙伴，和收摊的街坊玩一局棋", "trial": {"id": "L10", "name": "桌游屋", "center": [243.0, 107.0], "w": 10, "h": 8, "angle": 10, "corners": [[248.6186, 103.929], [247.2294, 111.8075], [237.3814, 110.071], [238.7706, 102.1925]], "door": [242.3054, 110.9392], "stop": [242.0189, 112.5642], "link": [[242.0189, 112.5642], [241.4327, 116.3743]], "road": "木刻街", "floors": 1, "z": 2.39}}];
+
+  const MAP = { w: 2840, h: 2400, ox: 60, oy: 160, ppm: 10 };
+  const NEW_IDS = new Set(['C01', 'C02', 'C03', 'C04', 'L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07', 'L08', 'L09', 'L10']);
+  const VIEWS = [
+    { src: '顺街.png', alt: '磨坊镇顺街试排' },
+    { src: '全镇.png', alt: '磨坊镇第五版全镇图' },
+    { src: '量尺.svg', alt: '磨坊镇第五版量尺图' }
+  ];
+  const MAX_ZOOM = 16;
+
+  const $ = id => document.getElementById(id);
+  const map = $('map'), paper = $('paper'), picture = $('picture');
+  const overlay = $('overlay'), flag = $('flag');
+  const results = $('results'), detail = $('detail'), search = $('search'), clearSearch = $('clearSearch');
+  const countEl = $('count'), onlyNew = $('onlyNew'), newCountEl = $('newCount'), tabs = $('tabs');
+
+  const items = (Array.isArray(data) ? data : [])
+    .filter(raw => raw && raw.id !== undefined && raw.id !== null)
+    .map(raw => Object.assign({}, raw, { id: String(raw.id), _new: NEW_IDS.has(String(raw.id)) }));
+  const newCount = items.filter(b => b._new).length;
+  const itemById = new Map(items.map(b => [b.id, b]));
+
+  const num = value => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const fmt = value => {
+    if (value === undefined || value === null || value === '') return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : String(value);
+  };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+  const rectOf = b => ({
+    x: MAP.ox + num(b.x) * MAP.ppm,
+    y: MAP.oy + num(b.y) * MAP.ppm,
+    w: Math.max(0.1, num(b.w) * MAP.ppm),
+    h: Math.max(0.1, num(b.h) * MAP.ppm)
+  });
+
+  let viewIdx = 0;
+  const bearing = b => viewIdx === 0 ? b.trial.angle : 0;
+  let filterMode = 'all';
+  let query = '';
+  let selectedId = (items.find(b => b._new) || items[0] || {}).id ?? null;
+  let visible = [];
+  let parcelEls = new Map();
+  let rowEls = new Map();
+  let tx = 0, ty = 0, scale = 1, fit = 1;
+  let lastW = 0, lastH = 0;
+  let styledScale = -1;
+  let drag = null;
+  let hoverId = null;
+  let composing = false;
+
+  /* ---------- 视图变换 ---------- */
+  function fitBase() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const pad = Math.min(28, Math.max(10, Math.min(mw, mh) * 0.04));
+    return Math.max(0.01, Math.min((mw - pad * 2) / MAP.w, (mh - pad * 2) / MAP.h));
+  }
+  function constrain() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const sw = MAP.w * scale, sh = MAP.h * scale;
+    // 底图小于视口时允许在视口内滑动，大于视口时不留空白
+    tx = Math.min(Math.max(tx, Math.min(0, mw - sw)), Math.max(0, mw - sw));
+    ty = Math.min(Math.max(ty, Math.min(0, mh - sh)), Math.max(0, mh - sh));
+  }
+  function applyView() {
+    paper.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    if (styledScale !== scale) {
+      styledScale = scale;
+      const inv = 1 / scale;
+      paper.style.setProperty('--sw', (1.2 * inv) + 'px');
+      paper.style.setProperty('--sw-new', (1.4 * inv) + 'px');
+      paper.style.setProperty('--sw-hover', (2.2 * inv) + 'px');
+      paper.style.setProperty('--flag', (2.5 * inv) + 'px');
+      paper.style.setProperty('--flag-edge', (1.5 * inv) + 'px');
+      paper.style.setProperty('--flag-glow', (8 * inv) + 'px');
+    }
+  }
+  function resetView() {
+    fit = fitBase();
+    scale = fit;
+    lastW = map.clientWidth || 1;
+    lastH = map.clientHeight || 1;
+    tx = (lastW - MAP.w * scale) / 2;
+    ty = (lastH - MAP.h * scale) / 2;
+    constrain();
+    applyView();
+  }
+  function handleResize() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    if (!lastW || !lastH) { resetView(); return; }
+    if (mw === lastW && mh === lastH) return;
+    const oldFit = fit;
+    const wasFit = Math.abs(scale - oldFit) <= Math.max(oldFit * 0.002, 1e-6);
+    const centerX = (lastW / 2 - tx) / scale;
+    const centerY = (lastH / 2 - ty) / scale;
+    fit = fitBase();
+    if (wasFit) {
+      scale = fit;
+      tx = (mw - MAP.w * scale) / 2;
+      ty = (mh - MAP.h * scale) / 2;
+    } else {
+      const prevK = oldFit ? scale / oldFit : 1;
+      scale = Math.max(fit, Math.min(fit * MAX_ZOOM, fit * prevK));
+      tx = mw / 2 - centerX * scale;
+      ty = mh / 2 - centerY * scale;
+    }
+    lastW = mw;
+    lastH = mh;
+    constrain();
+    applyView();
+  }
+  function zoomAt(factor, cx, cy) {
+    const next = Math.max(fit, Math.min(fit * MAX_ZOOM, scale * factor));
+    if (!Number.isFinite(next) || next === scale) return;
+    const px = (cx - tx) / scale, py = (cy - ty) / scale;
+    scale = next;
+    tx = cx - px * scale;
+    ty = cy - py * scale;
+    constrain();
+    applyView();
+  }
+  function focusOn(b) {
+    const r = rectOf(b), mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const want = Math.min((mw * 0.56) / r.w, (mh * 0.5) / r.h);
+    scale = Math.max(fit, Math.min(fit * 8, want));
+    tx = mw / 2 - (r.x + r.w / 2) * scale;
+    ty = mh / 2 - (r.y + r.h / 2) * scale;
+    constrain();
+    applyView();
+  }
+
+  /* ---------- 数据筛选 ---------- */
+  function matches(b, tokens) {
+    if (!tokens.length) return true;
+    const hay = [b.id, b.name, b.kind, b.floors, b.road, b.direction, b.door, b.z, b.action, b._new ? '新增 提案 可进' : '']
+      .map(v => String(v ?? '')).join(' ').toLowerCase();
+    return tokens.every(t => hay.includes(t));
+  }
+  function computeVisible() {
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    visible = items.filter(b => (filterMode !== 'new' || b._new) && matches(b, tokens));
+  }
+
+  /* ---------- 地图图层 ---------- */
+  function setHover(id) {
+    if (id === hoverId) return;
+    if (hoverId && parcelEls.has(hoverId)) parcelEls.get(hoverId).classList.remove('hover');
+    hoverId = id;
+    if (hoverId && parcelEls.has(hoverId)) parcelEls.get(hoverId).classList.add('hover');
+    map.classList.toggle('over', !!hoverId);
+  }
+  function renderParcels() {
+    setHover(null);
+    overlay.replaceChildren();
+    parcelEls = new Map();
+    for (const b of visible) {
+      const r = rectOf(b);
+      const el = document.createElement('div');
+      el.className = 'parcel ' + (b._new ? 'new' : 'old');
+      el.style.left = r.x + 'px';
+      el.style.top = r.y + 'px';
+      el.style.width = r.w + 'px';
+      el.style.height = r.h + 'px';
+      el.style.transform = 'rotate(' + bearing(b) + 'deg)';
+      overlay.appendChild(el);
+      parcelEls.set(b.id, el);
+    }
+  }
+  function hitTest(clientX, clientY) {
+    const box = map.getBoundingClientRect();
+    const mapX = (clientX - box.left - tx) / scale;
+    const mapY = (clientY - box.top - ty) / scale;
+    const wx = (mapX - MAP.ox) / MAP.ppm, wy = (mapY - MAP.oy) / MAP.ppm;
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const b = visible[i];
+      const bx = num(b.x), by = num(b.y), bw = num(b.w), bh = num(b.h);
+      const theta = bearing(b) * Math.PI / 180;
+      const dx = wx-bx-bw/2, dy = wy-by-bh/2;
+      const u = Math.cos(theta)*dx + Math.sin(theta)*dy;
+      const v = Math.cos(theta)*dy - Math.sin(theta)*dx;
+      if (Math.abs(u) <= bw/2 && Math.abs(v) <= bh/2) return b;
+    }
+    return null;
+  }
+
+  /* ---------- 侧栏列表与详情 ---------- */
+  function renderCount() {
+    if (!items.length) { countEl.textContent = '暂无建筑数据'; return; }
+    const active = query.trim() !== '' || filterMode === 'new';
+    countEl.textContent = active
+      ? `显示 ${visible.length} / ${items.length} 处`
+      : `共 ${items.length} 处建筑 · 新增 ${newCount} 处可进提案`;
+  }
+  function renderList() {
+    results.replaceChildren();
+    rowEls = new Map();
+    results.scrollTop = 0;
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = items.length
+        ? '没有符合条件的建筑。换个关键词，或切回「全部」。'
+        : '建筑数据尚未载入。';
+      results.appendChild(empty);
+      return;
+    }
+    for (const b of visible) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'result' + (b._new ? ' new' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      row.dataset.id = b.id;
+      row.title = b.name || b.id;
+
+      const rid = document.createElement('span');
+      rid.className = 'rid';
+      rid.textContent = b.id;
+
+      const text = document.createElement('span');
+      text.className = 'rtext';
+      const name = document.createElement('span');
+      name.className = 'rname';
+      name.textContent = b.name || '未命名';
+      const meta = document.createElement('span');
+      meta.className = 'rmeta';
+      meta.textContent = [b.kind, b.floors].filter(v => v !== undefined && v !== null && v !== '').join(' · ') || '—';
+      text.append(name, meta);
+      row.append(rid, text);
+
+      if (b._new) {
+        const tag = document.createElement('span');
+        tag.className = 'rtag';
+        tag.textContent = '新增';
+        row.append(tag);
+      }
+      row.addEventListener('click', () => selectItem(b, { focus: true }));
+      rowEls.set(b.id, row);
+      results.appendChild(row);
+    }
+  }
+  function renderDetail(b) {
+    if (b && viewIdx === 0) {
+      const a = b.trial;
+      const direction = a.angle ? '南偏' + (a.angle > 0 ? '西' : '东') + Math.abs(a.angle) + '°' : '南';
+      b = {...b, door:a.stop.map(v=>fmt(v)).join('，'),direction,z:a.z};
+    }
+    if (!b) {
+      const loaded = items.length > 0;
+      detail.innerHTML = `<div class="detail-empty"><b>${loaded ? '点击建筑查看详情' : '尚未载入建筑数据'}</b><p>${loaded ? '可以点地图上的建筑，或从上方列表选择；搜索与「只看新增」会同步筛选地图。' : ''}</p></div>`;
+      return;
+    }
+    const kind = String(b.kind ?? '—');
+    const zNum = num(b.z);
+    const zText = (zNum >= 0 ? '+' : '') + fmt(b.z ?? 0);
+    const badges = [];
+    if (b._new) badges.push('<span class="badge badge-new">新增 · 可进提案</span>');
+    if (kind !== '—' && (!b._new || !['可进', '可进提案', '可进（提案）'].includes(kind))) {
+      badges.push(`<span class="badge">${esc(kind)}</span>`);
+    }
+    let layerLink = '';
+    if (b._new) {
+      layerLink = '<a class="layer-link" href="新建筑分层.svg" target="_blank" rel="noopener">查看新建筑分层图 <span aria-hidden="true">↗</span></a>';
+    } else if (['可进', '甲板与船舱'].includes(String(b.kind ?? ''))) {
+      layerLink = '<a class="layer-link" href="../关键建筑与船舱.svg" target="_blank" rel="noopener">查看分层与入口 <span aria-hidden="true">↗</span></a>';
+    }
+    detail.innerHTML = `
+      <div class="detail-head">
+        <span class="detail-id">${esc(b.id)}</span>
+        <h2>${esc(b.name || '未命名建筑')}</h2>
+      </div>
+      <div class="badges">${badges.join('')}</div>
+      <dl class="specs">
+        <div><dt>占地</dt><dd>${esc(fmt(b.w))} × ${esc(fmt(b.h))} 米</dd></div>
+        <div><dt>层数</dt><dd>${esc(b.floors ?? '—')}</dd></div>
+        <div><dt>标高</dt><dd>${esc(zText)} 米</dd></div>
+        <div><dt>接入</dt><dd>${esc(b.road ?? '—')}</dd></div>
+        <div class="wide"><dt>停靠 / 入口</dt><dd>${esc(b.direction ?? '—')}（${esc(b.door ?? '—')}）</dd></div>
+      </dl>
+      ${b.action ? `<div class="action">${b.action}</div>` : ''}
+      ${layerLink ? `<p class="layer-row">${layerLink}</p>` : ''}
+    `;
+  }
+  function revealRow(el) {
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    const viewTop = results.scrollTop, viewBottom = viewTop + results.clientHeight;
+    if (top < viewTop) results.scrollTop = top;
+    else if (bottom > viewBottom) results.scrollTop = bottom - results.clientHeight;
+  }
+  function syncSelection(reveal) {
+    const b = selectedId ? (itemById.get(selectedId) || null) : null;
+    const active = b && parcelEls.has(b.id) ? b : null;
+    for (const [id, el] of parcelEls) el.classList.toggle('sel', !!active && id === active.id);
+    if (active) {
+      const r = rectOf(active), grow = 2;
+      flag.style.left = (r.x - grow) + 'px';
+      flag.style.top = (r.y - grow) + 'px';
+      flag.style.width = (r.w + grow * 2) + 'px';
+      flag.style.height = (r.h + grow * 2) + 'px';
+      flag.style.display = 'block';
+        flag.style.transform = 'rotate(' + bearing(active) + 'deg)';
+    } else {
+      flag.style.display = 'none';
+    }
+    for (const [id, el] of rowEls) {
+      const on = !!active && id === active.id;
+      el.classList.toggle('sel', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on && reveal) revealRow(el);
+    }
+    renderDetail(active);
+  }
+  function selectItem(b, opts = {}) {
+    if (!b) return;
+    selectedId = b.id;
+    if (opts.focus) focusOn(b);
+    syncSelection(true);
+  }
+  function refreshCriteria() {
+    computeVisible();
+    if (!selectedId || !visible.some(b => b.id === selectedId)) {
+      selectedId = visible.length ? visible[0].id : null;
+    }
+    renderParcels();
+    renderList();
+    renderCount();
+    syncSelection(true);
+  }
+
+  /* ---------- 交互事件 ---------- */
+  function onQueryChange() {
+    query = search.value;
+    clearSearch.hidden = query.length === 0;
+    refreshCriteria();
+  }
+  function setFilter(mode) {
+    if (mode === filterMode) return;
+    filterMode = mode;
+    for (const btn of document.querySelectorAll('[data-filter]')) {
+      const on = btn.dataset.filter === mode;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    refreshCriteria();
+  }
+  const viewBtns = Array.from(tabs.querySelectorAll('button'));
+  function setView(i) {
+    if (i === viewIdx || !VIEWS[i]) return;
+    viewIdx = i;
+    renderParcels();
+    syncSelection(false);
+    picture.setAttribute('src', VIEWS[i].src);
+    picture.setAttribute('alt', VIEWS[i].alt);
+    viewBtns.forEach((btn, j) => {
+      const on = j === i;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function endDrag(e, cancelled) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    map.classList.remove('dragging');
+    try {
+      if (map.hasPointerCapture && map.hasPointerCapture(e.pointerId)) map.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+    if (cancelled || d.moved) return;
+    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) return;
+    const hit = hitTest(e.clientX, e.clientY);
+    if (hit) selectItem(hit, { focus: false });
+    if (e.pointerType === 'mouse') setHover(hit ? hit.id : null);
+  }
+
+  viewBtns.forEach((btn, i) => btn.addEventListener('click', () => setView(i)));
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+  });
+  $('zoomIn').addEventListener('click', () => zoomAt(1.4, (map.clientWidth || 1) / 2, (map.clientHeight || 1) / 2));
+  $('zoomOut').addEventListener('click', () => zoomAt(1 / 1.4, (map.clientWidth || 1) / 2, (map.clientHeight || 1) / 2));
+  $('reset').addEventListener('click', resetView);
+
+  search.addEventListener('compositionstart', () => { composing = true; });
+  search.addEventListener('compositionend', () => { composing = false; onQueryChange(); });
+  search.addEventListener('input', e => {
+    if (composing || e.isComposing) return;
+    onQueryChange();
+  });
+  search.addEventListener('keydown', e => {
+    if (e.isComposing || composing) return;
+    if (e.key === 'Enter') {
+      if (visible.length) {
+        e.preventDefault();
+        selectItem(visible[0], { focus: true });
+      }
+    } else if (e.key === 'Escape' && search.value) {
+      e.preventDefault();
+      search.value = '';
+      onQueryChange();
+    }
+  });
+  clearSearch.addEventListener('click', () => {
+    search.value = '';
+    onQueryChange();
+    search.focus();
+  });
+
+  map.addEventListener('wheel', e => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (map.clientHeight || 1) : 1);
+    const delta = Math.max(-320, Math.min(320, e.deltaY * unit));
+    if (!delta) return;
+    const factor = Math.exp(-delta * 0.0016);
+    const box = map.getBoundingClientRect();
+    zoomAt(factor, e.clientX - box.left, e.clientY - box.top);
+  }, { passive: false });
+
+  map.addEventListener('pointerdown', e => {
+    if (e.target && e.target.closest && e.target.closest('button, .map-tools')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (drag) return;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, tx, ty, moved: false };
+    try { map.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  map.addEventListener('pointermove', e => {
+    if (drag && e.pointerId === drag.id) {
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) > 3) {
+        drag.moved = true;
+        map.classList.add('dragging');
+        setHover(null);
+      }
+      if (drag.moved) {
+        tx = drag.tx + dx;
+        ty = drag.ty + dy;
+        constrain();
+        applyView();
+      }
+      return;
+    }
+    if (!drag && e.pointerType === 'mouse') {
+      const hit = hitTest(e.clientX, e.clientY);
+      setHover(hit ? hit.id : null);
+    }
+  });
+  map.addEventListener('pointerup', e => endDrag(e, false));
+  map.addEventListener('pointercancel', e => endDrag(e, true));
+  map.addEventListener('lostpointercapture', e => {
+    if (drag && drag.id === e.pointerId) {
+      drag = null;
+      map.classList.remove('dragging');
+    }
+  });
+  map.addEventListener('pointerleave', () => { if (!drag) setHover(null); });
+  window.addEventListener('blur', () => {
+    if (drag) { drag = null; map.classList.remove('dragging'); }
+    setHover(null);
+  });
+  window.addEventListener('resize', handleResize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).observe(map);
+
+  /* ---------- 启动 ---------- */
+  newCountEl.textContent = String(newCount);
+  onlyNew.disabled = newCount === 0;
+  resetView();
+  refreshCriteria();
+})();
+</script>
+</body>
+</html>

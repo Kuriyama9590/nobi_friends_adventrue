@@ -1,0 +1,1057 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磨坊镇 · 第五版查图</title>
+<style>
+:root{
+  --sans:"Microsoft YaHei","PingFang SC","Hiragino Sans GB","Noto Sans CJK SC",system-ui,sans-serif;
+  --serif:"Noto Serif SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif;
+  --mono:"Cascadia Mono","SFMono-Regular","Consolas","Menlo",monospace;
+  --bg:#e7e0cc;
+  --panel:#fffaed;
+  --card:#fffdf7;
+  --ink:#173f3b;
+  --muted:#5f7268;
+  --line:#d8d2bd;
+  --line-strong:#b8bda9;
+  --teal:#20574f;
+  --teal-dark:#17443e;
+  --accent:#b45134;
+  --accent-dark:#964029;
+  --gold:#ffe36e;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  margin:0;
+  overflow:hidden;
+  background:var(--panel);
+  color:var(--ink);
+  font:14px/1.6 var(--sans);
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+button{font:inherit;color:inherit;-webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+main{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 368px;
+  height:100vh;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+}
+
+/* 地图区 */
+#map{
+  position:relative;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  background-color:var(--bg);
+  background-image:radial-gradient(rgba(34,68,58,.13) 1.1px,transparent 1.4px);
+  background-size:24px 24px;
+  cursor:grab;
+  touch-action:none;
+  user-select:none;
+  -webkit-user-select:none;
+}
+#map.over{cursor:pointer}
+#map.dragging{cursor:grabbing}
+#paper{
+  position:absolute;
+  left:0;
+  top:0;
+  width:2840px;
+  height:2400px;
+  transform-origin:0 0;
+  will-change:transform;
+  overflow:hidden;
+  border-radius:2px;
+  background:#fbf7ec;
+  box-shadow:0 22px 56px rgba(31,46,38,.22),0 3px 10px rgba(31,46,38,.15);
+}
+#picture{
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:fill;
+  pointer-events:none;
+  user-select:none;
+  -webkit-user-drag:none;
+}
+#overlay{
+  position:absolute;
+  left:0;
+  top:0;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+}
+.parcel{
+  position:absolute;
+  border-style:solid;
+  border-width:var(--sw,1.2px);
+  border-color:rgba(22,63,60,.55);
+  border-radius:6px;
+  background:rgba(22,63,60,.055);
+  pointer-events:none;
+  transition:background-color .15s ease,border-color .15s ease;
+}
+.parcel.new{
+  border-width:var(--sw-new,1.4px);
+  border-color:rgba(177,79,51,.88);
+  background:rgba(177,79,51,.10);
+}
+.parcel.hover{
+  border-width:var(--sw-hover,2.2px);
+  border-color:var(--teal);
+  background:rgba(255,255,255,.34);
+}
+.parcel.new.hover{
+  border-color:var(--accent);
+  background:rgba(177,79,51,.17);
+}
+.parcel.sel{background:rgba(255,224,102,.27)}
+#flag{
+  position:absolute;
+  display:none;
+  border-style:solid;
+  border-width:var(--flag,2.4px);
+  border-color:var(--gold);
+  border-radius:7px;
+  box-shadow:0 0 0 var(--flag-edge,1.5px) #7c3f20,0 0 var(--flag-glow,8px) rgba(124,63,32,.26);
+  pointer-events:none;
+}
+.map-hint,.legend{
+  position:absolute;
+  z-index:3;
+  pointer-events:none;
+  padding:6px 12px;
+  border:1px solid rgba(184,188,166,.6);
+  border-radius:999px;
+  background:rgba(255,250,237,.9);
+  box-shadow:0 2px 8px rgba(43,53,42,.08);
+  color:#476059;
+  font-size:12px;
+  line-height:1.4;
+  white-space:nowrap;
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+}
+.map-hint{left:14px;top:14px}
+.legend{right:14px;top:14px;display:flex;align-items:center;gap:12px}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{
+  display:inline-block;
+  width:11px;
+  height:11px;
+  border:1.5px solid rgba(22,63,60,.65);
+  border-radius:3px;
+  background:rgba(22,63,60,.10);
+}
+.legend i.new{border-color:var(--accent);background:rgba(177,79,51,.18)}
+.map-tools{
+  position:absolute;
+  right:14px;
+  bottom:14px;
+  z-index:4;
+  display:flex;
+  align-items:center;
+  gap:2px;
+  padding:4px;
+  border:1px solid rgba(176,181,160,.72);
+  border-radius:11px;
+  background:rgba(255,250,237,.94);
+  box-shadow:0 6px 18px rgba(36,47,38,.14);
+  -webkit-backdrop-filter:blur(6px);
+  backdrop-filter:blur(6px);
+}
+.map-tools button{
+  appearance:none;
+  -webkit-appearance:none;
+  min-width:34px;
+  height:32px;
+  padding:0 9px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:var(--ink);
+  font:700 13px/1 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease;
+}
+.map-tools button:hover{background:var(--teal);color:#fffaed}
+.map-tools button:active{transform:translateY(1px)}
+.tool-sep{width:1px;height:18px;margin:0 2px;background:var(--line)}
+
+/* 侧栏 */
+aside{
+  min-width:0;
+  padding:24px 22px 22px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  border-left:1px solid var(--line);
+  background:var(--panel);
+  scrollbar-width:thin;
+  scrollbar-color:#c9c2aa transparent;
+}
+.head{margin-bottom:16px}
+.kicker{
+  margin:0 0 6px;
+  color:var(--accent);
+  font-size:11.5px;
+  font-weight:700;
+  letter-spacing:.18em;
+  line-height:1.4;
+}
+h1{
+  margin:0 0 8px;
+  color:var(--ink);
+  font:700 28px/1.28 var(--serif);
+  letter-spacing:.05em;
+}
+.lead{margin:0;color:var(--muted);font-size:12.8px;line-height:1.65}
+
+.views{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:3px;
+  margin-bottom:12px;
+  padding:3px;
+  border:1px solid #e0d9c5;
+  border-radius:10px;
+  background:#ede6d4;
+}
+.views button{
+  appearance:none;
+  -webkit-appearance:none;
+  padding:7px 10px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:#566d64;
+  font:600 13.5px/1.4 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,color .14s ease,box-shadow .14s ease;
+}
+.views button:hover{color:var(--ink);background:rgba(255,255,255,.46)}
+.views button.on{background:var(--teal);color:#fffaed;box-shadow:0 2px 6px rgba(23,68,62,.25)}
+
+.search-wrap{position:relative;margin-bottom:9px}
+.search-wrap input{
+  width:100%;
+  height:41px;
+  padding:0 38px 0 36px;
+  border:1px solid var(--line-strong);
+  border-radius:10px;
+  outline:none;
+  background:var(--card);
+  color:var(--ink);
+  font:13.5px/1.4 var(--sans);
+  transition:border-color .15s ease,box-shadow .15s ease;
+}
+.search-wrap input::placeholder{color:#87958c}
+.search-wrap input:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(32,87,79,.12)}
+.search-wrap input[type="search"]::-webkit-search-cancel-button,
+.search-wrap input[type="search"]::-webkit-search-decoration{
+  -webkit-appearance:none;
+  appearance:none;
+}
+.search-icon{
+  position:absolute;
+  left:12px;
+  top:50%;
+  width:16px;
+  height:16px;
+  transform:translateY(-50%);
+  color:#74877c;
+  pointer-events:none;
+}
+#clearSearch{
+  position:absolute;
+  right:6px;
+  top:50%;
+  width:29px;
+  height:29px;
+  padding:0;
+  transform:translateY(-50%);
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#6d8177;
+  font-size:18px;
+  line-height:1;
+  cursor:pointer;
+}
+#clearSearch:hover{background:#ece5d4;color:var(--ink)}
+
+.filters{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:9px}
+.chip{
+  appearance:none;
+  -webkit-appearance:none;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:5px 11px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:var(--card);
+  color:#50675e;
+  font:600 12.8px/1.4 var(--sans);
+  cursor:pointer;
+  transition:background-color .14s ease,border-color .14s ease,color .14s ease;
+}
+.chip:hover{border-color:#9bae9f;color:var(--ink)}
+.chip.on{border-color:var(--teal);background:var(--teal);color:#fffaed}
+.chip-new span{
+  display:inline-grid;
+  place-items:center;
+  min-width:20px;
+  height:19px;
+  padding:0 5px;
+  border-radius:999px;
+  background:#f3e3d6;
+  color:#9e442b;
+  font-size:11.5px;
+  font-weight:700;
+}
+.chip-new.on{border-color:var(--accent);background:var(--accent);color:#fffaed}
+.chip-new.on span{background:rgba(255,255,255,.2);color:#fff}
+.chip:disabled{opacity:.45;cursor:not-allowed}
+
+.count{margin:0 0 7px;min-height:18px;color:var(--muted);font-size:12px;letter-spacing:.02em}
+
+.results{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  gap:4px;
+  max-height:clamp(132px,22dvh,224px);
+  margin-bottom:6px;
+  padding:2px 4px 2px 0;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:#cdc6ae transparent;
+}
+.empty{
+  margin:0;
+  padding:14px 10px;
+  border:1px dashed var(--line-strong);
+  border-radius:9px;
+  color:var(--muted);
+  font-size:12.8px;
+  line-height:1.65;
+  text-align:center;
+}
+.result{
+  appearance:none;
+  -webkit-appearance:none;
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  padding:7px 9px;
+  border:1px solid transparent;
+  border-radius:9px;
+  background:transparent;
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+  transition:background-color .13s ease,border-color .13s ease,color .13s ease;
+}
+.result:hover{background:#f3eddd}
+.result .rid{
+  flex:none;
+  min-width:37px;
+  padding:5px 6px;
+  border-radius:6px;
+  background:#e9e4d4;
+  color:#3d6057;
+  font:700 11.5px/1 var(--mono);
+  letter-spacing:.02em;
+  text-align:center;
+}
+.result.new .rid{background:#f7e4d9;color:#9e442b}
+.result .rtext{display:flex;flex:1;flex-direction:column;gap:1px;min-width:0}
+.result .rname{
+  overflow:hidden;
+  font-size:13.5px;
+  font-weight:700;
+  line-height:1.35;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.result .rmeta{
+  overflow:hidden;
+  color:var(--muted);
+  font-size:11.5px;
+  line-height:1.35;
+  white-space:nowrap;
+  text-overflow:ellipsis;
+}
+.result .rtag{
+  flex:none;
+  padding:1px 6px;
+  border:1px solid #edc9b6;
+  border-radius:999px;
+  background:#f9e9df;
+  color:var(--accent);
+  font-size:10.5px;
+  font-weight:700;
+}
+.result.sel{border-color:var(--teal);background:var(--teal);color:#fffaed}
+.result.sel:hover{background:var(--teal-dark)}
+.result.sel .rid{background:rgba(255,255,255,.16);color:#ffe38a}
+.result.sel .rmeta{color:#c9dbd2}
+.result.sel .rtag{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.16);color:#ffe38a}
+
+#detail{padding:14px 0 2px;border-top:1px solid var(--line)}
+.detail-empty{padding:2px 0 4px}
+.detail-empty b{display:block;font-size:14px;margin-bottom:3px}
+.detail-empty p{margin:0;color:var(--muted);font-size:12.8px;line-height:1.65}
+.detail-head{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.detail-id{
+  flex:none;
+  padding:5px 7px;
+  border-radius:6px;
+  background:#f7e6dc;
+  color:var(--accent-dark);
+  font:700 12px/1 var(--mono);
+  letter-spacing:.04em;
+}
+#detail h2{
+  margin:0;
+  color:var(--ink);
+  font:700 21px/1.35 var(--serif);
+  letter-spacing:.02em;
+  overflow-wrap:anywhere;
+}
+.badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.badge{
+  padding:2px 8px;
+  border:1px solid var(--line);
+  border-radius:999px;
+  background:#ede7d6;
+  color:#4e665d;
+  font-size:12px;
+  line-height:1.55;
+}
+.badge-new{border-color:#ecc6b3;background:#f9e9df;color:#9e442b}
+.specs{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px 14px;
+  margin:0 0 12px;
+}
+.specs>div{min-width:0}
+.specs .wide{grid-column:1/-1}
+.specs dt{margin-bottom:1px;color:var(--muted);font-size:11.5px;letter-spacing:.08em;line-height:1.5}
+.specs dd{margin:0;color:var(--ink);font-size:13.5px;font-weight:600;line-height:1.55;overflow-wrap:anywhere}
+.action{
+  margin:0 0 12px;
+  padding:9px 11px;
+  border-left:3px solid #d6b88c;
+  border-radius:0 8px 8px 0;
+  background:#f7f2e5;
+  color:#3e5850;
+  font-size:13.3px;
+  line-height:1.68;
+  overflow-wrap:anywhere;
+}
+.action p{margin:0}
+.layer-row{margin:0}
+.layer-link{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding-bottom:2px;
+  border-bottom:1px solid rgba(32,87,79,.32);
+  color:var(--teal);
+  font-size:13.5px;
+  font-weight:700;
+  text-decoration:none;
+}
+.layer-link:hover{border-color:var(--accent);color:var(--accent)}
+
+footer{
+  margin-top:16px;
+  padding-top:14px;
+  border-top:1px solid var(--line);
+  color:var(--muted);
+  font-size:12.4px;
+  line-height:1.65;
+}
+.links{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 8px}
+.links a{
+  padding-bottom:1px;
+  border-bottom:1px solid rgba(32,87,79,.25);
+  color:var(--teal);
+  font-weight:700;
+  text-decoration:none;
+}
+.links a:hover{border-color:currentColor;color:var(--accent)}
+footer p{margin:0}
+
+@media (max-width:860px){
+  main{
+    grid-template-columns:100%;
+    grid-template-rows:minmax(220px,54dvh) minmax(0,1fr);
+  }
+  aside{border-top:1px solid var(--line);border-left:0;padding:18px 16px 20px}
+  h1{font-size:25px}
+  .head{margin-bottom:14px}
+  .results{max-height:190px}
+}
+@media (max-width:560px){
+  .map-hint{display:none}
+  .legend{top:10px;right:10px;padding:5px 10px;font-size:11.5px}
+  .map-tools{right:10px;bottom:10px}
+  aside{padding:16px 14px 18px}
+  .lead{font-size:12.5px}
+}
+</style>
+</head>
+<body>
+<main>
+  <section id="map" aria-label="磨坊镇交互地图">
+    <div id="paper">
+      <img id="picture" width="2840" height="2400" draggable="false" alt="磨坊镇顺街试排" src="顺街.png">
+      <div id="overlay" aria-hidden="true"></div>
+      <div id="flag" aria-hidden="true"></div>
+    </div>
+    <div class="map-hint">拖动平移 · 滚轮缩放 · 点击建筑</div>
+    <div class="legend" aria-hidden="true"><span><i class="new"></i>新增提案</span><span><i></i>现有建筑</span></div>
+    <div class="map-tools" role="group" aria-label="地图缩放">
+      <button id="zoomOut" type="button" title="缩小" aria-label="缩小">－</button>
+      <button id="zoomIn" type="button" title="放大" aria-label="放大">＋</button>
+      <span class="tool-sep" aria-hidden="true"></span>
+      <button id="reset" type="button" title="重置缩放与位置，看全图">重置</button>
+    </div>
+  </section>
+
+  <aside>
+    <header class="head">
+      <p class="kicker">第五版 · 布局提案</p>
+      <h1>磨坊镇查图</h1>
+      <p class="lead">全镇 272 × 214 米，每米 10 像素。14 处新增建筑均为可进提案。</p>
+    </header>
+
+    <div class="views" id="tabs" role="group" aria-label="底图切换">
+      <button type="button" data-view="0" class="on" aria-pressed="true">顺街试排</button>
+      <button type="button" data-view="1" aria-pressed="false">原朝向</button>
+      <button type="button" data-view="2" aria-pressed="false">原图量尺</button>
+    </div>
+
+    <div class="search-wrap">
+      <svg class="search-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"></circle><path d="M13 13l4.2 4.2" stroke-linecap="round"></path></svg>
+      <input id="search" type="search" placeholder="搜索编号、名称或用途" aria-label="搜索建筑" autocomplete="off" spellcheck="false">
+      <button id="clearSearch" type="button" aria-label="清空搜索" title="清空搜索" hidden>×</button>
+    </div>
+
+    <div class="filters" role="group" aria-label="筛选建筑">
+      <button type="button" data-filter="all" class="chip on" aria-pressed="true">全部</button>
+      <button type="button" data-filter="new" class="chip chip-new" id="onlyNew" aria-pressed="false">只看新增 <span id="newCount">14</span></button>
+    </div>
+
+    <p id="count" class="count" aria-live="polite"></p>
+    <div id="results" class="results" role="listbox" aria-label="查找建筑"></div>
+    <article id="detail" aria-live="polite"></article>
+
+    <footer>
+      <nav class="links" aria-label="图纸链接">
+        <a href="新建筑分层.svg" target="_blank" rel="noopener">新建筑分层图 ↗</a>
+        <a href="../关键建筑与船舱.svg" target="_blank" rel="noopener">关键建筑与船舱 ↗</a>
+        <a href="量尺.svg" target="_blank" rel="noopener">量尺原图 ↗</a>
+      </nav>
+      <p>滚轮缩放，拖动地图。黄色高亮为当前选中建筑。尺寸、标高与坐标均以米计。</p>
+    </footer>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const data=/*DATA*/[];
+
+  const MAP = { w: 2840, h: 2400, ox: 60, oy: 160, ppm: 10 };
+  const NEW_IDS = new Set(['C01', 'C02', 'C03', 'C04', 'L01', 'L02', 'L03', 'L04', 'L05', 'L06', 'L07', 'L08', 'L09', 'L10']);
+  const VIEWS = [
+    { src: '顺街.png', alt: '磨坊镇顺街试排' },
+    { src: '全镇.png', alt: '磨坊镇第五版全镇图' },
+    { src: '量尺.svg', alt: '磨坊镇第五版量尺图' }
+  ];
+  const MAX_ZOOM = 16;
+
+  const $ = id => document.getElementById(id);
+  const map = $('map'), paper = $('paper'), picture = $('picture');
+  const overlay = $('overlay'), flag = $('flag');
+  const results = $('results'), detail = $('detail'), search = $('search'), clearSearch = $('clearSearch');
+  const countEl = $('count'), onlyNew = $('onlyNew'), newCountEl = $('newCount'), tabs = $('tabs');
+
+  const items = (Array.isArray(data) ? data : [])
+    .filter(raw => raw && raw.id !== undefined && raw.id !== null)
+    .map(raw => Object.assign({}, raw, { id: String(raw.id), _new: NEW_IDS.has(String(raw.id)) }));
+  const newCount = items.filter(b => b._new).length;
+  const itemById = new Map(items.map(b => [b.id, b]));
+
+  const num = value => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  };
+  const fmt = value => {
+    if (value === undefined || value === null || value === '') return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? String(Math.round(n * 100) / 100) : String(value);
+  };
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => (
+    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]
+  ));
+  const rectOf = b => ({
+    x: MAP.ox + num(b.x) * MAP.ppm,
+    y: MAP.oy + num(b.y) * MAP.ppm,
+    w: Math.max(0.1, num(b.w) * MAP.ppm),
+    h: Math.max(0.1, num(b.h) * MAP.ppm)
+  });
+
+  let viewIdx = 0;
+  const bearing = b => viewIdx === 0 ? b.trial.angle : 0;
+  let filterMode = 'all';
+  let query = '';
+  let selectedId = (items.find(b => b._new) || items[0] || {}).id ?? null;
+  let visible = [];
+  let parcelEls = new Map();
+  let rowEls = new Map();
+  let tx = 0, ty = 0, scale = 1, fit = 1;
+  let lastW = 0, lastH = 0;
+  let styledScale = -1;
+  let drag = null;
+  let hoverId = null;
+  let composing = false;
+
+  /* ---------- 视图变换 ---------- */
+  function fitBase() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const pad = Math.min(28, Math.max(10, Math.min(mw, mh) * 0.04));
+    return Math.max(0.01, Math.min((mw - pad * 2) / MAP.w, (mh - pad * 2) / MAP.h));
+  }
+  function constrain() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const sw = MAP.w * scale, sh = MAP.h * scale;
+    // 底图小于视口时允许在视口内滑动，大于视口时不留空白
+    tx = Math.min(Math.max(tx, Math.min(0, mw - sw)), Math.max(0, mw - sw));
+    ty = Math.min(Math.max(ty, Math.min(0, mh - sh)), Math.max(0, mh - sh));
+  }
+  function applyView() {
+    paper.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    if (styledScale !== scale) {
+      styledScale = scale;
+      const inv = 1 / scale;
+      paper.style.setProperty('--sw', (1.2 * inv) + 'px');
+      paper.style.setProperty('--sw-new', (1.4 * inv) + 'px');
+      paper.style.setProperty('--sw-hover', (2.2 * inv) + 'px');
+      paper.style.setProperty('--flag', (2.5 * inv) + 'px');
+      paper.style.setProperty('--flag-edge', (1.5 * inv) + 'px');
+      paper.style.setProperty('--flag-glow', (8 * inv) + 'px');
+    }
+  }
+  function resetView() {
+    fit = fitBase();
+    scale = fit;
+    lastW = map.clientWidth || 1;
+    lastH = map.clientHeight || 1;
+    tx = (lastW - MAP.w * scale) / 2;
+    ty = (lastH - MAP.h * scale) / 2;
+    constrain();
+    applyView();
+  }
+  function handleResize() {
+    const mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    if (!lastW || !lastH) { resetView(); return; }
+    if (mw === lastW && mh === lastH) return;
+    const oldFit = fit;
+    const wasFit = Math.abs(scale - oldFit) <= Math.max(oldFit * 0.002, 1e-6);
+    const centerX = (lastW / 2 - tx) / scale;
+    const centerY = (lastH / 2 - ty) / scale;
+    fit = fitBase();
+    if (wasFit) {
+      scale = fit;
+      tx = (mw - MAP.w * scale) / 2;
+      ty = (mh - MAP.h * scale) / 2;
+    } else {
+      const prevK = oldFit ? scale / oldFit : 1;
+      scale = Math.max(fit, Math.min(fit * MAX_ZOOM, fit * prevK));
+      tx = mw / 2 - centerX * scale;
+      ty = mh / 2 - centerY * scale;
+    }
+    lastW = mw;
+    lastH = mh;
+    constrain();
+    applyView();
+  }
+  function zoomAt(factor, cx, cy) {
+    const next = Math.max(fit, Math.min(fit * MAX_ZOOM, scale * factor));
+    if (!Number.isFinite(next) || next === scale) return;
+    const px = (cx - tx) / scale, py = (cy - ty) / scale;
+    scale = next;
+    tx = cx - px * scale;
+    ty = cy - py * scale;
+    constrain();
+    applyView();
+  }
+  function focusOn(b) {
+    const r = rectOf(b), mw = map.clientWidth || 1, mh = map.clientHeight || 1;
+    const want = Math.min((mw * 0.56) / r.w, (mh * 0.5) / r.h);
+    scale = Math.max(fit, Math.min(fit * 8, want));
+    tx = mw / 2 - (r.x + r.w / 2) * scale;
+    ty = mh / 2 - (r.y + r.h / 2) * scale;
+    constrain();
+    applyView();
+  }
+
+  /* ---------- 数据筛选 ---------- */
+  function matches(b, tokens) {
+    if (!tokens.length) return true;
+    const hay = [b.id, b.name, b.kind, b.floors, b.road, b.direction, b.door, b.z, b.action, b._new ? '新增 提案 可进' : '']
+      .map(v => String(v ?? '')).join(' ').toLowerCase();
+    return tokens.every(t => hay.includes(t));
+  }
+  function computeVisible() {
+    const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    visible = items.filter(b => (filterMode !== 'new' || b._new) && matches(b, tokens));
+  }
+
+  /* ---------- 地图图层 ---------- */
+  function setHover(id) {
+    if (id === hoverId) return;
+    if (hoverId && parcelEls.has(hoverId)) parcelEls.get(hoverId).classList.remove('hover');
+    hoverId = id;
+    if (hoverId && parcelEls.has(hoverId)) parcelEls.get(hoverId).classList.add('hover');
+    map.classList.toggle('over', !!hoverId);
+  }
+  function renderParcels() {
+    setHover(null);
+    overlay.replaceChildren();
+    parcelEls = new Map();
+    for (const b of visible) {
+      const r = rectOf(b);
+      const el = document.createElement('div');
+      el.className = 'parcel ' + (b._new ? 'new' : 'old');
+      el.style.left = r.x + 'px';
+      el.style.top = r.y + 'px';
+      el.style.width = r.w + 'px';
+      el.style.height = r.h + 'px';
+      el.style.transform = 'rotate(' + bearing(b) + 'deg)';
+      overlay.appendChild(el);
+      parcelEls.set(b.id, el);
+    }
+  }
+  function hitTest(clientX, clientY) {
+    const box = map.getBoundingClientRect();
+    const mapX = (clientX - box.left - tx) / scale;
+    const mapY = (clientY - box.top - ty) / scale;
+    const wx = (mapX - MAP.ox) / MAP.ppm, wy = (mapY - MAP.oy) / MAP.ppm;
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const b = visible[i];
+      const bx = num(b.x), by = num(b.y), bw = num(b.w), bh = num(b.h);
+      const theta = bearing(b) * Math.PI / 180;
+      const dx = wx-bx-bw/2, dy = wy-by-bh/2;
+      const u = Math.cos(theta)*dx + Math.sin(theta)*dy;
+      const v = Math.cos(theta)*dy - Math.sin(theta)*dx;
+      if (Math.abs(u) <= bw/2 && Math.abs(v) <= bh/2) return b;
+    }
+    return null;
+  }
+
+  /* ---------- 侧栏列表与详情 ---------- */
+  function renderCount() {
+    if (!items.length) { countEl.textContent = '暂无建筑数据'; return; }
+    const active = query.trim() !== '' || filterMode === 'new';
+    countEl.textContent = active
+      ? `显示 ${visible.length} / ${items.length} 处`
+      : `共 ${items.length} 处建筑 · 新增 ${newCount} 处可进提案`;
+  }
+  function renderList() {
+    results.replaceChildren();
+    rowEls = new Map();
+    results.scrollTop = 0;
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'empty';
+      empty.textContent = items.length
+        ? '没有符合条件的建筑。换个关键词，或切回「全部」。'
+        : '建筑数据尚未载入。';
+      results.appendChild(empty);
+      return;
+    }
+    for (const b of visible) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'result' + (b._new ? ' new' : '');
+      row.setAttribute('role', 'option');
+      row.setAttribute('aria-selected', 'false');
+      row.dataset.id = b.id;
+      row.title = b.name || b.id;
+
+      const rid = document.createElement('span');
+      rid.className = 'rid';
+      rid.textContent = b.id;
+
+      const text = document.createElement('span');
+      text.className = 'rtext';
+      const name = document.createElement('span');
+      name.className = 'rname';
+      name.textContent = b.name || '未命名';
+      const meta = document.createElement('span');
+      meta.className = 'rmeta';
+      meta.textContent = [b.kind, b.floors].filter(v => v !== undefined && v !== null && v !== '').join(' · ') || '—';
+      text.append(name, meta);
+      row.append(rid, text);
+
+      if (b._new) {
+        const tag = document.createElement('span');
+        tag.className = 'rtag';
+        tag.textContent = '新增';
+        row.append(tag);
+      }
+      row.addEventListener('click', () => selectItem(b, { focus: true }));
+      rowEls.set(b.id, row);
+      results.appendChild(row);
+    }
+  }
+  function renderDetail(b) {
+    if (b && viewIdx === 0) {
+      const a = b.trial;
+      const direction = a.angle ? '南偏' + (a.angle > 0 ? '西' : '东') + Math.abs(a.angle) + '°' : '南';
+      b = {...b, door:a.stop.map(v=>fmt(v)).join('，'),direction,z:a.z};
+    }
+    if (!b) {
+      const loaded = items.length > 0;
+      detail.innerHTML = `<div class="detail-empty"><b>${loaded ? '点击建筑查看详情' : '尚未载入建筑数据'}</b><p>${loaded ? '可以点地图上的建筑，或从上方列表选择；搜索与「只看新增」会同步筛选地图。' : ''}</p></div>`;
+      return;
+    }
+    const kind = String(b.kind ?? '—');
+    const zNum = num(b.z);
+    const zText = (zNum >= 0 ? '+' : '') + fmt(b.z ?? 0);
+    const badges = [];
+    if (b._new) badges.push('<span class="badge badge-new">新增 · 可进提案</span>');
+    if (kind !== '—' && (!b._new || !['可进', '可进提案', '可进（提案）'].includes(kind))) {
+      badges.push(`<span class="badge">${esc(kind)}</span>`);
+    }
+    let layerLink = '';
+    if (b._new) {
+      layerLink = '<a class="layer-link" href="新建筑分层.svg" target="_blank" rel="noopener">查看新建筑分层图 <span aria-hidden="true">↗</span></a>';
+    } else if (['可进', '甲板与船舱'].includes(String(b.kind ?? ''))) {
+      layerLink = '<a class="layer-link" href="../关键建筑与船舱.svg" target="_blank" rel="noopener">查看分层与入口 <span aria-hidden="true">↗</span></a>';
+    }
+    detail.innerHTML = `
+      <div class="detail-head">
+        <span class="detail-id">${esc(b.id)}</span>
+        <h2>${esc(b.name || '未命名建筑')}</h2>
+      </div>
+      <div class="badges">${badges.join('')}</div>
+      <dl class="specs">
+        <div><dt>占地</dt><dd>${esc(fmt(b.w))} × ${esc(fmt(b.h))} 米</dd></div>
+        <div><dt>层数</dt><dd>${esc(b.floors ?? '—')}</dd></div>
+        <div><dt>标高</dt><dd>${esc(zText)} 米</dd></div>
+        <div><dt>接入</dt><dd>${esc(b.road ?? '—')}</dd></div>
+        <div class="wide"><dt>停靠 / 入口</dt><dd>${esc(b.direction ?? '—')}（${esc(b.door ?? '—')}）</dd></div>
+      </dl>
+      ${b.action ? `<div class="action">${b.action}</div>` : ''}
+      ${layerLink ? `<p class="layer-row">${layerLink}</p>` : ''}
+    `;
+  }
+  function revealRow(el) {
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    const viewTop = results.scrollTop, viewBottom = viewTop + results.clientHeight;
+    if (top < viewTop) results.scrollTop = top;
+    else if (bottom > viewBottom) results.scrollTop = bottom - results.clientHeight;
+  }
+  function syncSelection(reveal) {
+    const b = selectedId ? (itemById.get(selectedId) || null) : null;
+    const active = b && parcelEls.has(b.id) ? b : null;
+    for (const [id, el] of parcelEls) el.classList.toggle('sel', !!active && id === active.id);
+    if (active) {
+      const r = rectOf(active), grow = 2;
+      flag.style.left = (r.x - grow) + 'px';
+      flag.style.top = (r.y - grow) + 'px';
+      flag.style.width = (r.w + grow * 2) + 'px';
+      flag.style.height = (r.h + grow * 2) + 'px';
+      flag.style.display = 'block';
+        flag.style.transform = 'rotate(' + bearing(active) + 'deg)';
+    } else {
+      flag.style.display = 'none';
+    }
+    for (const [id, el] of rowEls) {
+      const on = !!active && id === active.id;
+      el.classList.toggle('sel', on);
+      el.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on && reveal) revealRow(el);
+    }
+    renderDetail(active);
+  }
+  function selectItem(b, opts = {}) {
+    if (!b) return;
+    selectedId = b.id;
+    if (opts.focus) focusOn(b);
+    syncSelection(true);
+  }
+  function refreshCriteria() {
+    computeVisible();
+    if (!selectedId || !visible.some(b => b.id === selectedId)) {
+      selectedId = visible.length ? visible[0].id : null;
+    }
+    renderParcels();
+    renderList();
+    renderCount();
+    syncSelection(true);
+  }
+
+  /* ---------- 交互事件 ---------- */
+  function onQueryChange() {
+    query = search.value;
+    clearSearch.hidden = query.length === 0;
+    refreshCriteria();
+  }
+  function setFilter(mode) {
+    if (mode === filterMode) return;
+    filterMode = mode;
+    for (const btn of document.querySelectorAll('[data-filter]')) {
+      const on = btn.dataset.filter === mode;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    refreshCriteria();
+  }
+  const viewBtns = Array.from(tabs.querySelectorAll('button'));
+  function setView(i) {
+    if (i === viewIdx || !VIEWS[i]) return;
+    viewIdx = i;
+    renderParcels();
+    syncSelection(false);
+    picture.setAttribute('src', VIEWS[i].src);
+    picture.setAttribute('alt', VIEWS[i].alt);
+    viewBtns.forEach((btn, j) => {
+      const on = j === i;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function endDrag(e, cancelled) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag;
+    drag = null;
+    map.classList.remove('dragging');
+    try {
+      if (map.hasPointerCapture && map.hasPointerCapture(e.pointerId)) map.releasePointerCapture(e.pointerId);
+    } catch (_) {}
+    if (cancelled || d.moved) return;
+    if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 5) return;
+    const hit = hitTest(e.clientX, e.clientY);
+    if (hit) selectItem(hit, { focus: false });
+    if (e.pointerType === 'mouse') setHover(hit ? hit.id : null);
+  }
+
+  viewBtns.forEach((btn, i) => btn.addEventListener('click', () => setView(i)));
+  document.querySelectorAll('[data-filter]').forEach(btn => {
+    btn.addEventListener('click', () => setFilter(btn.dataset.filter));
+  });
+  $('zoomIn').addEventListener('click', () => zoomAt(1.4, (map.clientWidth || 1) / 2, (map.clientHeight || 1) / 2));
+  $('zoomOut').addEventListener('click', () => zoomAt(1 / 1.4, (map.clientWidth || 1) / 2, (map.clientHeight || 1) / 2));
+  $('reset').addEventListener('click', resetView);
+
+  search.addEventListener('compositionstart', () => { composing = true; });
+  search.addEventListener('compositionend', () => { composing = false; onQueryChange(); });
+  search.addEventListener('input', e => {
+    if (composing || e.isComposing) return;
+    onQueryChange();
+  });
+  search.addEventListener('keydown', e => {
+    if (e.isComposing || composing) return;
+    if (e.key === 'Enter') {
+      if (visible.length) {
+        e.preventDefault();
+        selectItem(visible[0], { focus: true });
+      }
+    } else if (e.key === 'Escape' && search.value) {
+      e.preventDefault();
+      search.value = '';
+      onQueryChange();
+    }
+  });
+  clearSearch.addEventListener('click', () => {
+    search.value = '';
+    onQueryChange();
+    search.focus();
+  });
+
+  map.addEventListener('wheel', e => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 16 : (e.deltaMode === 2 ? (map.clientHeight || 1) : 1);
+    const delta = Math.max(-320, Math.min(320, e.deltaY * unit));
+    if (!delta) return;
+    const factor = Math.exp(-delta * 0.0016);
+    const box = map.getBoundingClientRect();
+    zoomAt(factor, e.clientX - box.left, e.clientY - box.top);
+  }, { passive: false });
+
+  map.addEventListener('pointerdown', e => {
+    if (e.target && e.target.closest && e.target.closest('button, .map-tools')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (drag) return;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, tx, ty, moved: false };
+    try { map.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  map.addEventListener('pointermove', e => {
+    if (drag && e.pointerId === drag.id) {
+      const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+      if (!drag.moved && Math.hypot(dx, dy) > 3) {
+        drag.moved = true;
+        map.classList.add('dragging');
+        setHover(null);
+      }
+      if (drag.moved) {
+        tx = drag.tx + dx;
+        ty = drag.ty + dy;
+        constrain();
+        applyView();
+      }
+      return;
+    }
+    if (!drag && e.pointerType === 'mouse') {
+      const hit = hitTest(e.clientX, e.clientY);
+      setHover(hit ? hit.id : null);
+    }
+  });
+  map.addEventListener('pointerup', e => endDrag(e, false));
+  map.addEventListener('pointercancel', e => endDrag(e, true));
+  map.addEventListener('lostpointercapture', e => {
+    if (drag && drag.id === e.pointerId) {
+      drag = null;
+      map.classList.remove('dragging');
+    }
+  });
+  map.addEventListener('pointerleave', () => { if (!drag) setHover(null); });
+  window.addEventListener('blur', () => {
+    if (drag) { drag = null; map.classList.remove('dragging'); }
+    setHover(null);
+  });
+  window.addEventListener('resize', handleResize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(handleResize).observe(map);
+
+  /* ---------- 启动 ---------- */
+  newCountEl.textContent = String(newCount);
+  onlyNew.disabled = newCount === 0;
+  resetView();
+  refreshCriteria();
+})();
+</script>
+</body>
+</html>

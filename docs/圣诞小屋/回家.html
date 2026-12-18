@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>今晚，挤一挤 · 圣诞小屋互动草图</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f4e8;color:#293f3d;font:16px/1.65 "Microsoft YaHei",sans-serif}
+main{max-width:1380px;margin:auto;padding:20px 3vw}header,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}
+h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,34px);color:#853e34}small,.note{font-size:14px;color:#596962}
+.grid{display:grid;grid-template-columns:1.74fr 1fr;gap:22px;align-items:start;margin:16px 0}section{border:1px solid #dacbb1;border-radius:20px;background:#fffcf4;padding:19px}
+#map{width:100%;display:block}button{font:inherit;color:inherit;background:#fffcf4;border:1px solid #c9bcab;border-radius:14px;padding:7px 12px;cursor:pointer;min-height:44px}
+button[aria-pressed=true],.go{background:#23584d;color:white;border-color:#23584d}
+button:hover,button:focus-visible,[data-place]:focus-visible rect,[data-place]:hover rect{outline:3px solid #d99f51;outline-offset:2px}
+[data-place]{cursor:pointer}h2{font-size:21px;margin:10px 0}hr{border:none;border-top:1px solid #e3d8c5;margin:14px 0}
+.row{gap:6px;margin:8px 0}.row button{flex:1;padding:6px;white-space:nowrap}
+#beat{min-height:5em;margin:8px 0}#memory{margin:9px 0;color:#814438}#pose{width:100%;max-height:155px;display:block}
+#album{background:#ede6d5;padding:10px 16px;border-radius:12px;margin:12px 0;overflow-wrap:anywhere}
+#toast{font-size:14px;color:#684532}#reset{font-size:14px}
+@media(max-width:940px){.grid{grid-template-columns:1fr;gap:10px}main{max-width:790px}section{padding:14px}#beat{min-height:0}}
+@media(max-width:460px){.row button{font-size:14px}main{padding:12px 8px}section{padding:10px}}
+</style>
+<main>
+<header><div><h1>今晚，挤一挤</h1><small>圣诞小屋　/　现实公寓　·　布局与互动提案 01</small></div><button id="reset">重看第一晚</button></header>
+<div class="grid"><div>
+<svg id="map" viewBox="0 0 940 814" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei" fill="#304944" text-anchor="middle" font-size="19">
+<defs>
+<pattern id="wood" width="160" height="64" patternUnits="userSpaceOnUse"><rect width="160" height="64" fill="#f0d4ae"/><path d="M0 0H160M0 32H160M30 0V32M110 32V64" fill="none" stroke="#e0bf97" stroke-width="1.6"/></pattern>
+<pattern id="knit" width="22" height="22" patternUnits="userSpaceOnUse"><rect width="22" height="22" fill="#b95e51"/><path d="M0 11L11 0 22 11 11 22Z" stroke="#c96c5d" fill="none"/></pattern>
+<g id="box"><rect x="-19" y="-15" width="38" height="30" rx="4" fill="#b8443b"/><path d="M0 -15V15M-19 0H19" stroke="#ffdb8f" stroke-width="5"/></g>
+<g id="stop"><path d="M0 -11L11 0 0 11 -11 0Z" fill="#fffceb" stroke="#205948" stroke-width="3"/></g>
+<g id="star"><path d="M0 -20L6 -6 21 -6 9 4 13 19 0 11 -13 19 -9 4 -21 -6 -6 -6Z" fill="#ffda74" stroke="#b48135" stroke-width="1.5"/></g>
+</defs>
+<rect width="940" height="814" rx="26" fill="#fffcf4"/>
+<g font-size="23" font-weight="bold"><text x="37" y="44" text-anchor="start">平安夜　·　客厅平面提案</text><text x="810" y="44" font-size="19">开放一层　±0.00 m</text></g>
+<path d="M70 90V68M70 79H403M537 79H870M870 68V90M49 109H27M38 109V353M38 462V709M27 709H49" stroke="#695747" stroke-width="2" fill="none"/>
+<text x="470" y="85">8.00 m</text><text transform="translate(44 408)rotate(-90)">6.00 m</text>
+<path d="M904 98L892 132 904 126 916 132Z" fill="#24574c"/><text x="904" y="158">北</text>
+<g transform="translate(70 109)">
+<rect width="800" height="600" fill="url(#wood)"/>
+<path d="M340 600H0V0H800V600H460" fill="none" stroke="#785746" stroke-width="15" stroke-linejoin="round"/>
+<rect x="204" y="-10" width="392" height="24" rx="6" fill="#274757"/>
+<path d="M216 0H584" stroke="#9ed4d8" stroke-width="5" stroke-dasharray="86 9"/>
+<text x="434" y="44" font-size="18">飘雪的城市夜景</text>
+<rect x="210" y="260" width="380" height="250" rx="38" fill="url(#knit)"/>
+<rect x="223" y="273" width="354" height="224" rx="30" fill="none" stroke="#f9d494" stroke-width="3" stroke-dasharray="5 6"/>
+<path d="M340 595V350H110V230H690V350H460V595" fill="#fffae1" fill-opacity=".46" stroke="#4c7166" stroke-width="2.5" stroke-dasharray="8 6"/>
+<path d="M400 571V256M117 290H680" stroke="#437467" stroke-width="2" stroke-dasharray="4 8"/>
+<path d="M168 290H110V450M666 290V445" fill="none" stroke="#437467" stroke-width="2" stroke-dasharray="4 8"/>
+<rect x="335" y="259" width="130" height="47" rx="14" fill="#fff9df"/><text x="400" y="290">净宽 1.20 m</text>
+<g stroke="#315e50" stroke-width="3">
+<rect x="50" y="50" width="280" height="100" rx="22" fill="#4f8370"/>
+<rect x="71" y="68" width="238" height="78" rx="15" fill="#82af90"/>
+<path d="M149 69V146M229 69V146"/>
+<rect x="50" y="76" width="26" height="74" rx="11" fill="#609581"/><rect x="304" y="76" width="26" height="74" rx="11" fill="#609581"/>
+<rect x="81" y="77" width="42" height="42" rx="9" fill="#ffdfab" transform="rotate(-14 102 98)"/>
+<rect x="250" y="82" width="45" height="45" rx="9" fill="#d07660" transform="rotate(12 273 104)"/>
+</g>
+<g transform="translate(680 102)"><circle r="70" fill="#235245"/><circle r="54" fill="#39765a"/><circle r="36" fill="#56916b"/>
+<circle id="strand" r="51" fill="none" stroke="#ffd278" stroke-width="8" stroke-dasharray="1 19" stroke-linecap="round"/>
+<use href="#star"/><circle cx="25" cy="23" r="8" fill="#f57a61"/><circle cx="-31" cy="-17" r="8" fill="#f57a61"/></g>
+<use href="#box" x="596" y="134"/><use href="#box" x="758" y="148"/>
+<rect x="0" y="345" width="70" height="180" rx="9" fill="#976448"/><rect x="13" y="354" width="44" height="162" rx="7" fill="#fff0d0"/>
+<path d="M35 359V510" stroke="#705141" stroke-width="5"/><path d="M17 380H57M17 400H57M17 475H57M17 495H57" stroke="#ad4339" stroke-width="13" stroke-linecap="round"/>
+<path d="M17 420H57M17 440H57" stroke="#598378" stroke-width="13" stroke-linecap="round"/>
+<rect x="720" y="310" width="80" height="215" rx="10" fill="#986b52"/><rect x="726" y="316" width="66" height="202" rx="8" fill="#ffebc3"/>
+<rect x="732" y="324" width="54" height="51" rx="5" fill="#d1dfd8" stroke="#59766b" stroke-width="2"/><path d="M739 337H777" stroke="#59766b" stroke-width="3"/>
+<circle cx="759" cy="420" r="28" fill="#fffaf0" stroke="#c9ad88" stroke-width="3"/><circle cx="749" cy="412" r="11" fill="#bb733d"/><circle cx="767" cy="423" r="12" fill="#cf9055"/><circle cx="752" cy="432" r="8" fill="#c9803f"/>
+<circle cx="759" cy="478" r="17" fill="#b14237" stroke="white" stroke-width="5"/>
+<g font-weight="bold" fill="#fffbee">
+<g data-place="sofa" role="button" tabindex="0" aria-label="沙发，看看他们"><rect x="102" y="87" width="176" height="42" rx="14" fill="#23574c"/><text x="190" y="115">沙发 · 歇一会儿</text></g>
+<g data-place="tree" role="button" tabindex="0" aria-label="圣诞树，开灯或关灯"><rect x="524" y="66" width="118" height="42" rx="14" fill="#23574c"/><text x="583" y="94" id="lamp">树 · 已亮</text></g>
+<g data-place="wear" role="button" tabindex="0" aria-label="衣架，试穿"><rect x="77" y="355" width="125" height="42" rx="14" fill="#23574c"/><text x="139" y="383">衣架 · 试穿</text></g>
+<g data-place="feed" role="button" tabindex="0" aria-label="餐台，喂食"><rect x="597" y="355" width="121" height="42" rx="14" fill="#23574c"/><text x="657" y="383">餐台 · 喂食</text></g>
+<g data-place="photo" role="button" tabindex="0" aria-label="地毯，合影"><rect x="303" y="309" width="194" height="45" rx="15" fill="#713c34"/><text x="400" y="339">地毯 · 挤一挤合影</text></g>
+</g>
+<use href="#stop" x="188" y="195"/><use href="#stop" x="630" y="201"/><use href="#stop" x="110" y="450"/><use href="#stop" x="666" y="445"/><use href="#stop" x="400" y="550"/>
+<g fill="#543a2c" font-size="17"><text x="188" y="169">2.80 × 1.00</text><text x="720" y="209">直径 1.40</text><text x="105" y="552">0.70 × 1.80</text><text x="693" y="552">0.80 × 2.15</text></g>
+<g stroke="#684c3d" stroke-width="2"><circle cx="310" cy="403" r="28" fill="#e5e6e1"/><circle cx="400" cy="403" r="28" fill="#ffedc1"/><circle cx="490" cy="403" r="28" fill="#f2cddb"/><circle cx="349" cy="462" r="21" fill="#80b8af"/><circle cx="452" cy="462" r="16.24" fill="#f1a353"/></g>
+<g font-size="16" font-weight="bold"><text x="310" y="409">Nobi</text><text x="400" y="409">Bobo</text><text x="490" y="409">Bibi</text><text x="300" y="468" text-anchor="end" fill="white">Banban</text><text x="485" y="468" text-anchor="start" fill="white">Yesbi</text></g>
+<path d="M340 600H460" stroke="#29594c" stroke-width="6"/><text x="400" y="588" font-size="18">南门 1.20 m</text>
+</g>
+<g font-size="18"><text x="470" y="744">入户 / 返回标题</text><text x="75" y="777" text-anchor="start">◇ 近景停靠位　　虚线为通道，地毯可走</text><path d="M620 768H820" stroke="#705041" stroke-width="5"/><path d="M620 768H720" stroke="#387263" stroke-width="5"/><path d="M620 759V777M720 759V777M820 759V777" stroke="#604838" stroke-width="2"/><text x="620" y="800">0</text><text x="720" y="800">1</text><text x="820" y="800">2 m</text></g>
+</svg>
+<p class="note">圆点是合影站位，直径按身高比示意。三兔等高，Banban 为 ¾，Yesbi 暂取 0.58。点深色地名看分镜，点右侧按钮也可以。</p>
+</div>
+<section>
+<small id="day"></small>
+<h2>先陪谁玩？</h2>
+<div class="row" id="friends"></div>
+<p id="memory"></p>
+<div class="note" id="idea"></div>
+<div class="row" id="places"></div><hr>
+<div id="story" aria-live="polite">
+<small id="stage"></small>
+<h2 id="title"></h2>
+<svg id="pose" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 152" role="img" aria-label="近景站位图"></svg>
+<p id="beat"></p>
+</div>
+<div class="row" id="choices"></div>
+<div class="row" id="nav"></div>
+<div id="album"></div>
+<button class="go" id="next">下次回家</button>
+<p id="toast"></p>
+</section></div>
+<p class="note">分镜试点页　·　选名字，再点地点。每次确认只记一次，换地点会放弃未确认的选择。进度只保留在本页，刷新从头开始。人物用色块占位，合影为站位示意，未接入游戏。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+const names=['Nobi','Bobo','Bibi','Banban','Yesbi']
+const fills=['#e5e6e1','#ffedc1','#f2cddb','#80b8af','#f1a353']
+const places={sofa:'沙发',wear:'换装',feed:'喂食',tree:'树灯',photo:'合影'}
+const wardrobe=['圣诞帽','红围巾','都脱下'], foods=['星星饼干','草莓']
+const banter=[
+ ['Bobo 把帽尖的绒球拨到一边。Nobi 晃晃脑袋，绒球啪地又打了回来。','Nobi 把围巾另一头塞给 Bobo，自己一小步一小步往它那边挪。'],
+ ['Bobo 扶正帽檐，向沙发上的 Nobi 敬了个礼。Nobi 抱起靠垫，当场开船。','Yesbi 递来小夹子，等 Bobo 低下头，把翘起来的那头夹好。'],
+ ['Banban 伸爪想拨绒球，Bibi 先低头。绒球刚好擦过 Banban 的鼻尖。','Bibi 把书放到腿上，腾出围巾一角，给靠过来的 Nobi 暖爪。'],
+ ['Bibi 替 Banban 把帽子戴歪了一点。它照照玻璃，又自己往歪处扯了一点。','Banban 把围巾尾巴当成快门拉线一扯。幸好 Bobo 接住了相机。'],
+ ['Yesbi 认真地把叶尖从帽边理出来。Nobi 蹲下看了半天，也替自己捏了个尖。','Yesbi 自己系了个小小的结，转了一圈给 Bibi 看，再拆开来教它。']
+]
+const sharing=[
+ ['Nobi 咬掉一颗角，把剩下的送到 Bobo 嘴边。Bobo 挑最小的一角咬。她又往前送了送。','Nobi 挑了颗最大的递过去。Bibi 从背后也拿出一颗，两只同时笑出声。'],
+ ['Bobo 把饼干架在书页上方。Bibi 读完这行才抬头，正好咬到一颗星角。','Bobo 把草莓举到镜头前。Banban 先按下快门，才探头咬了一口。'],
+ ['Bibi 把饼干举到自己眼前。Banban 凑到另一面，咬出一个可以偷看的小孔。','Bibi 把两颗草莓并在一起。Yesbi 转了半圈，挑走了那颗长得像自己的。'],
+ ['Banban 把星星放在爪心。Yesbi 拿来一块碎角，给它拼出一条彗星尾巴。','Banban 把草莓顶在头上。Nobi 还在笑，它已经把草莓塞到她嘴边了。'],
+ ['Yesbi 把最大的星星留到最后，自己咬下第一口，才举给在一旁等了半天的 Nobi。','Yesbi 把草莓对半分，自己先尝一口，点点头，把更甜的尖尖递给 Bobo。']
+]
+const idle=[
+ 'Nobi 明明占着两个靠垫，还是把脑袋搁到了 Bobo 肩上。Bobo 稍稍往下坐了一点。',
+ 'Bobo 打了个哈欠。Nobi 接过它手里的毯子，连它的脚尖也一起盖好了。',
+ 'Bibi 把书往边上挪了挪。Banban 倒着看了半页，终于忍不住转了过来。',
+ 'Banban 趴在靠垫后拍大家。Bibi 把一面小镜子转了转，照片里多了一张偷笑的脸。',
+ 'Yesbi 把捡来的亮纸摊得满满的。Bibi 挑了一片夹进书里，郑重地向它道谢。'
+]
+const ideas=[
+ ['Nobi 把围巾长长地展开，偷偷量了量两个人的宽度。','wear',1],
+ ['Bobo 盯着那块星星看了好久，悄悄把盘子转向了你。','feed',0],
+ ['Bibi 合上书，指给你看玻璃里两座重叠的城市。','tree',0],
+ ['Banban 对着空地毯比画了半天，跑来借你的手按快门。','photo',0],
+ ['Yesbi 抱出一盒草莓，自己挑了一颗，打算和 Bobo 对半分。','feed',1]
+]
+const welcome=['把靠垫拍得蓬蓬的，给你留了身边的位置。','从毯子下面拿出一只暖过的杯子递给你。','把折好角的那一页翻给你看。','早早摆好相机，招呼你来看昨晚的抓拍。','捧着一个小纸盒，要你先挑一件珍藏。']
+let who,place,step,option,light,day,people,album,arrival,fromSofa
+function restart(){
+ who=0;light=true;day=1;album=null
+ people=names.map(()=>({hat:false,scarf:false,memories:[],last:''}))
+ arrival='窗外开始下雪了。沙发上明明还空着一大截，Nobi 和 Bobo 却已经贴到了一起。'
+ openPlace('sofa')
+}
+function look(p){return [p.hat?'圣诞帽':'',p.scarf?'红围巾':''].filter(Boolean).join('＋')||'原装'}
+function change(p,n){if(n===0)p.hat=!p.hat;else if(n===1)p.scarf=!p.scarf;else p.hat=p.scarf=false}
+function openPlace(k){fromSofa=false;place=k;step=0;option=0;draw()}
+function button(id,t,fn,active){
+ const b=document.createElement('button');b.textContent=t;b.onclick=fn
+ if(active!==undefined)b.setAttribute('aria-pressed',String(active))
+ $(id).append(b);return b
+}
+function remember(key,detail){
+ const p=people[who]
+ if(!p.memories.includes(key))p.memories.push(key)
+ p.last=detail
+}
+function commit(){
+ if(step!==1)return
+ const p=people[who]
+ if(place==='wear'){change(p,option);if((option===0&&p.hat)||(option===1&&p.scarf))remember('wear',wardrobe[option])}
+ if(place==='feed')remember('feed',foods[option])
+ if(place==='tree')light=!light
+ if(place==='photo')album={day,light,pose:option,looks:people.map(look),pic:sketch(2)}
+ step=2;draw()
+}
+function token(i,x,y,r,p){
+ const s=r*[1,1,1,.75,.58][i]
+ return `<g transform="translate(${x} ${y})"><circle r="${s}" fill="${fills[i]}" stroke="#543e35" stroke-width="2"/>
+ ${p.hat?'<path d="M-13 3L2 -15 13 3Z" fill="#b94132" stroke="#fff" stroke-width="2" transform="translate(0 '+(2-s)+')"/>':''}
+ ${p.scarf?'<path d="M-'+s*.85+' '+s*.6+'h'+s*1.7+'" stroke="#b94132" stroke-width="6" stroke-linecap="round"/>':''}
+ <text y="4" font-size="12" font-weight="bold">${names[i]}</text></g>`
+}
+function sketch(frame){
+ const lit=place==='tree'&&frame>0?(frame===1?!light:light):light
+ let pic=`<rect width="420" height="152" rx="14" fill="${lit?'#ffe6c2':'#ccd9e3'}"/><rect x="20" y="13" width="380" height="57" rx="8" fill="#354b5b"/>`
+ for(let i=0;i<17;i++)pic+='<circle cx="'+(32+i*22)+'" cy="'+(25+(i*17)%35)+'" r="'+(i%3+1)+'" fill="'+(lit?'#ffe29e':'#b2c6cf')+'"/>'
+ if(place==='photo'){
+  pic+='<rect x="40" y="86" width="340" height="61" rx="20" fill="#c97761"/>'
+  const loose=frame===0||option===1
+  if(frame===2)pic+='<rect x="6" y="6" width="408" height="140" rx="9" fill="none" stroke="white" stroke-width="7"/>'
+  ;[0,1,2,3,4].forEach((i)=>{pic+=token(i,loose?[96,207,322,142,265][i]:[132,208,284,168,252][i],[58,58,58,115,115][i],37,people[i])})
+ }else{
+  const j=place==='feed'?(who+option+1)%5:place==='wear'?[[1,1],[0,4],[3,0],[2,1],[0,2]][who][option] :place==='tree'?(who+1)%5:[1,0,3,2,2][who]
+  const p={...people[who]}
+  if(place==='wear'&&frame===1)change(p,option)
+  if(place==='feed')pic+='<rect x="33" y="119" width="354" height="30" rx="8" fill="#be8c63"/><ellipse cx="210" cy="133" rx="39" ry="9" fill="#fff8e8"/>'
+  if(place==='wear')pic+='<path d="M35 138V19H135V137M35 138H135" fill="#a3c1c4" stroke="#926547" stroke-width="6"/><path d="M49 68L88 29M63 72L106 29" stroke="white" stroke-width="4" opacity=".65"/>'
+  if(place==='sofa')pic+='<rect x="66" y="47" width="288" height="93" rx="25" fill="#629480"/>'
+  const gap=place==='sofa'&&frame===2?44:frame===0?104:70
+  pic+=token(who,210-gap,84,44,p)
+  if(j!==undefined)pic+=token(j,210+gap,place==='wear'&&frame===2&&who===4&&option===0?101:84,44,people[j])
+  if(place==='feed'){
+   const x=[159,140+44*[1,1,1,.75,.58][who]+10,280-44*[1,1,1,.75,.58][j]-6][frame]
+   pic+='<g transform="translate('+x+' 100) scale('+(frame===2 ? .7 : 1)+')" stroke="#fff" stroke-width="2">'+(option?'<path fill="#c13e3b" d="M0 -8Q-24 -19 0 17Q24 -19 0 -8Z"/><path d="M-9 -11L0 -6L8 -12" stroke="#386448" stroke-width="5"/>':'<path fill="#c4843f" d="M0 -17L5 -6 17 -5 8 4 11 16 0 10 -11 16 -8 4 -17 -5 -5 -6Z"/>')+'</g>'
+  }
+  if(place==='tree')pic+='<path d="M210 22L181 79H239Z" fill="#28634c"/><circle cx="210" cy="24" r="8" fill="'+(lit?'#ffdd72':'#839399')+'"/>'
+ }
+ return '<g text-anchor="middle" fill="#362f26">'+pic+'</g>'
+}
+function draw(){
+ for(const id of ['friends','places','choices','nav','album'])$(id).replaceChildren()
+ $('day').textContent='第 '+day+' 次回家　 /　 '+(light?'树灯亮着':'窗外的灯更亮了')
+ names.forEach((n,i)=>button('friends',n,()=>{who=i;openPlace(place)},i===who))
+ Object.entries(places).forEach(([k,t])=>button('places',t,()=>openPlace(k),k===place))
+ const p=people[who],n=names[who],count=p.memories.length
+ $('idea').replaceChildren()
+ if(step===0&&place==='sofa'){
+  const [invitation,target,choice]=ideas[who]
+  $('idea').textContent=invitation+' '
+  button('idea','跟去看看',()=>{fromSofa=true;place=target;option=choice;step=1;draw()})
+ }
+ $('memory').textContent=n+'　'+look(p)+'　·　'+['自在相处','记得你的选择','会主动邀请你'][count]
+ $('lamp').textContent=light?'树 · 已亮':'树 · 已熄'
+ $('strand').setAttribute('stroke',light?'#ffd278':'#a4b999')
+ $('stage').textContent=['01　客厅 / 看见','02　推近 / 试一试','03　回应 / 留下变化'][step]
+ const removed=option===2||option===0&&!p.hat||option===1&&!p.scarf
+ const scenes={
+ sofa:['给你留了个位置',day>1&&arrival.startsWith(n)||day===1&&who===0?arrival:idle[who].split('。')[0]+'。',n+' 朝旁边瞧了一眼，拍拍靠垫。要一起坐吗？',idle[who]],
+ wear:['绒球和围巾',n+' 在衣架前停下来。柜门玻璃里映着树上的小灯。','照照镜子，试戴或取下单件。点「穿好了」才会保留。',removed?n+' 理好衣架旁的小篮子，又照了照镜子。':banter[who][option]],
+ feed:['第一口给谁',n+' 站在餐台边等着。你可以换一种点心，看看谁会凑过来。','把'+foods[option]+'递到 '+n+' 的爪边。'+names[(who+option+1)%5]+' 已经闻着味过来了。',sharing[who][option]],
+ tree:['玻璃里的星星','窗玻璃上，树灯和对面楼里的小窗户重叠了。',n+' 的爪子搭在开关上。先看看另一种光。',light?'灯串亮起来了。五个小小的影子叠在了玻璃上。':'树灯熄了。大家一起看着对面楼里一盏一盏亮起的小窗。'],
+ photo:['大家都在里面吗','Banban 架好相机。Yesbi 把最后一个软垫往前推了推。','挑一排站位。快门会记住现在的衣服和灯光。',option?'五只各自摆好姿势。快门一响，Banban 第一个跑回来看。':'倒数到一，大家往中间挤。Yesbi 从两只兔子中间探出了头。']
+ }
+ if(place==='wear'&&step===1){
+  const preview={...p};change(preview,option)
+  const verb=option===2?'收起全部衣饰':((option===0?p.hat:p.scarf)?'取下':'戴上')+wardrobe[option]
+  scenes.wear[2]=verb+'，镜子里的 '+n+' 是「'+look(preview)+'」。点「穿好了」才会保留。'
+ }
+ const scene=scenes[place]
+ $('title').textContent=scene[0];$('beat').textContent=scene[step+1];$('pose').innerHTML=sketch(step)
+ if(step===1){
+  const choices={wear:[(p.hat?'摘下':'戴上')+wardrobe[0],(p.scarf?'解开':'系上')+wardrobe[1],wardrobe[2]],photo:['挤一挤','各摆各的'],feed:foods}
+  ;(choices[place]||[]).forEach((t,i)=>button('choices',t,()=>{option=i;draw()},option===i))
+ }
+ if(step===0)button('nav','靠近看看',()=>{step=1;draw()}).className='go'
+ if(step===1){
+  button('nav',{wear:'穿好了',feed:'喂一口',tree:'按开关',photo:'按快门',sofa:'坐过去'}[place],commit).className='go'
+  button('nav','取消',()=>openPlace(fromSofa?'sofa':place))
+ }
+ if(step===2){
+  button('nav','再来一次',()=>openPlace(place))
+  button('nav','回客厅',()=>openPlace('sofa'))
+ }
+ $('album').textContent=album?'第 '+album.day+' 次回家 · '+(album.light?'亮灯':'熄灯')+' · '+(album.pose?'各摆各的':'挤一挤'):'冰箱门上还空着，去地毯边合张影吧。'
+ if(album){
+  const pic=document.createElementNS('http://www.w3.org/2000/svg','svg');pic.setAttribute('viewBox','0 0 420 152');pic.setAttribute('width','100%');pic.innerHTML=album.pic
+  const desc=document.createElement('small');desc.textContent=names.map((n,i)=>n+' '+album.looks[i]).join(' · ');$('album').append(pic,desc)
+ }
+ $('toast').textContent=day>1?arrival:'试试给同一只换装、喂食，再回家看看。'
+}
+$('next').onclick=()=>{
+ day++
+ const p=people[who]
+ arrival=p.memories.length===2?names[who]+' 还记得上次的'+p.last+'，'+welcome[who]:p.last?names[who]+' 还记得你上次选的'+p.last+'。它往旁边挪了挪。':'大家给你留了沙发中间的位置。'
+ openPlace('sofa')
+}
+$('reset').onclick=restart
+document.querySelectorAll('[data-place]').forEach(el=>{
+ el.onclick=()=>openPlace(el.dataset.place)
+ el.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();el.onclick()}}
+})
+restart()
+</script></html>

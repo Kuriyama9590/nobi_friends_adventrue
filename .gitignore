@@ -15,3 +15,7 @@
 # 本地凭据备份和 Python 缓存
 *.nobivault
 __pycache__/
+
+# 原始试听音频随 GitHub Releases 分发，曲目记录、MIDI 和提示词跟踪在 Git 中
+/music/**/*.mp3
+/music/**/*.wav
