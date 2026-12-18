@@ -6,15 +6,35 @@ const STAGES := ["地基与木料","搭架铺瓦","封顶装窗","挂牌使用"]
 const MARKS := ["街坊原牌","麦穗牌","小花牌"]
 const START := Vector2(119,31.25)
 const SITE := Vector2(48.65,86.25)
-const SPOTS := [START,Vector2(119,39),Vector2(120.4,98),Vector2(48.6,99.5),SITE,Vector2(50.5,62.3),Vector2(137,81.4)]
+const MILL_BANK := Vector2(63.1,56.6)
+const CLOCK_HILL := Vector2(43.833,22.3924)
+const SHOP_ROW := Vector2(110.,97.5)
+const SPOTS := [START,Vector2(119,39),Vector2(120.4,98),Vector2(48.6,99.5),SITE,Vector2(50.5,62.3),Vector2(137,81.4),MILL_BANK,CLOCK_HILL]
+var scenic_offset:=Vector3.ZERO
+const STAMPS := {"05":"麦穗","L01":"草莓","L02":"小火车","03":"风车","01":"水轮"}
+const HOMECOMING_TEXT := "五枚印章都带回家了"
+var visited := {}
+var homecoming := false
+var stamp_notice := ""
+var show_keys := false
 var pos:=START
 var view:=Camera3D.new()
 var sun:=DirectionalLight3D.new()
 var sky:=Environment.new()
+var horizon:=ShaderMaterial.new()
 var party:=Party.new()
+const WalkClearance=preload("res://mill_hills/walk_clearance.gd")
+const STREET_TILT:=.20
+const STREET_REACH:=6.2
+var street_view:=true
+var street_pitch:=STREET_TILT
+var street_reach:=STREET_REACH
+var _lift:=0.
+var _tail:=0.
 var yaw:=0.
 var pitch:=deg_to_rad(39.)
 var zoom:=16.
+var water_time:=0.
 var minutes:=540.
 var overview:=false
 var map_open:=false
@@ -22,31 +42,70 @@ var rotating:=false
 var look:=Vector3.ZERO
 var focus:=""
 var fader:=0.
-var nearby:=""
 var info:=Label.new()
 var prompt:=Label.new()
 var guide:=Label.new()
 var hud:=CanvasLayer.new()
 var minimap:=PanelMap.new()
+var book:=preload("res://mill_hills/stamp_book.gd").new()
+var _book_state := []
+var lamps: Array[OmniLight3D]=[]
+var pool_light:=OmniLight3D.new()
 var _clock_tick:=-1
 var _fade_keys:={}
 var _target:=Vector3.ZERO
 var _target_yaw:=0.
 var _shot_yaw:=0.
+# 试走点在原路面上，朝向由景物和停靠点共同确定。
+const SCENERY:=[
+	# 站位、看点、视野高度、偏航修正、俯角
+	[Vector2(119,36),Vector2(124,46),17.,.64,.49],
+	[Vector2(127,46),Vector2(127,47),10.,-.65,.49],
+	[Vector2(127,52),Vector2(127,46),10.,0.,.49],
+	[Vector2(108,54),Vector2(104,50.5),12.,0.,.49],
+	[Vector2(83.6,83.1),Vector2(83.6,81),12.,0.,1.23],
+	[Vector2(27,126),Vector2(27,120),17.,0.,.57],
+	[Vector2(25,192),Vector2(25,201),17.,.81,.61],
+	[Vector2(49,189),Vector2(50,194),12.,-.51,.62],
+	[Vector2(174,136.8),Vector2(180,136.75),12.,.64,.49],
+	[Vector2(233,151.7),Vector2(233,147),15.,-.21,.47],
+	[Vector2(128,120),Vector2(128,113),18.,0.,.63],
+	[Vector2(225,184),Vector2(230,183),14.,.64,.61]]
+var _scenery_index:=-1
+var _tour_index:=-1
+var _tour_lot:MeshInstance3D
 
 func _ready() -> void:
 	build_town()
+	for s in [-1.,1.]:
+		var lamp:=OmniLight3D.new()
+		lamp.position=xyz(sites["05"].door,1.89)+Vector3(s*1.26,0,.84)
+		lamp.light_color=Color("ffbb68")
+		lamp.omni_range=4.25
+		lamp.omni_attenuation=1.15
+		lamps.append(lamp)
+		add_child(lamp)
+	pool_light.position=basin.position+Vector3.UP*1.92
+	pool_light.light_color=Color("8df3ec")
+	pool_light.omni_range=5.37
+	pool_light.omni_attenuation=1.26
+	add_child(pool_light)
 	add_child(sun)
+	sun.light_color=Color("ffecd2")
 	sun.shadow_enabled=true
 	sun.directional_shadow_max_distance=68.
 	sun.shadow_normal_bias=.7
 	var world:=WorldEnvironment.new()
 	world.environment=sky
 	add_child(world)
-	sky.background_mode=Environment.BG_COLOR
-	sky.background_color=Color("badbe2")
+	sky.sky=Sky.new()
+	horizon.shader=preload("res://mill_hills/horizon.gdshader")
+	sky.sky.sky_material=horizon
+	sky.background_mode=Environment.BG_SKY
+	sky.fog_sky_affect=0.
+	sky.fog_density=.00265
+	sky.fog_light_energy=.88
 	sky.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	sky.ambient_light_color=Color("e6eaff")
 	add_child(party)
 	party.build(true)
 	add_child(view)
@@ -56,20 +115,31 @@ func _ready() -> void:
 	get_viewport().msaa_3d=Viewport.MSAA_2X
 	get_viewport().msaa_2d=Viewport.MSAA_DISABLED
 	add_child(hud)
-	_label(info,Vector2(22,20),Vector2(540,43),21)
-	_label(guide,Vector2(22,735),Vector2(1236,43),17)
+	_label(info,Vector2(24,22),Vector2(256,76),18)
+	_label(guide,Vector2(24,732),Vector2(176,42),16)
 	_label(prompt,Vector2(238,655),Vector2(804,44),19)
+	prompt.add_theme_color_override("font_color",Color("4a3525"))
+	var paper:StyleBoxFlat=prompt.get_theme_stylebox("normal")
+	paper.bg_color=Color("fff1cfff")
+	paper.border_color=Color("b67940")
 	hud.add_child(minimap)
 	minimap.town=self
-	_map_size()
+	minimap.clip_contents=true
+	hud.add_child(book)
+	book.town=self
 	reset_at(START)
 	_process(0.)
 
 func _label(lbl:Label,p:Vector2,s:Vector2,font_size:int) -> void:
 	hud.add_child(lbl)
 	var style:=StyleBoxFlat.new()
-	style.bg_color=Color("153e3ce3")
-	style.set_corner_radius_all(12)
+	style.bg_color=Color("163d39ec")
+	style.border_color=Color("ffe2a990")
+	style.set_border_width_all(2)
+	style.set_corner_radius_all(16)
+	style.shadow_color=Color("30281c40")
+	style.shadow_size=4
+	style.shadow_offset=Vector2(0,3)
 	style.content_margin_left=13
 	style.content_margin_right=13
 	lbl.add_theme_stylebox_override("normal",style)
@@ -87,18 +157,59 @@ func _map_size() -> void:
 
 func reset_at(p:Vector2) -> void:
 	if not walkable(p):return
+	_tour_lot=null
 	pos=p
 	focus=""
+	stamp_notice=""
 	fader=0.
 	yaw=0.
+	street_pitch=STREET_TILT
+	street_reach=STREET_REACH
+	_lift=0.
+	_tail=0.
 	pitch=deg_to_rad(39.)
 	zoom=16.
+	scenic_offset=Vector3.ZERO
+	if p==SHOP_ROW:
+		pitch=.38
+		zoom=20.6
+		scenic_offset=Vector3(0,1.14,-3.8)
+	elif p==SPOTS[6]:
+		yaw=-.76
+	elif p==MILL_BANK:
+		yaw=1.24
+		pitch=.38
+		zoom=13.
+		scenic_offset=Vector3(-3.2,1.52,-1.6)
+	elif p==CLOCK_HILL:
+		yaw=-.26
+		pitch=.365
+		zoom=23.6
+		scenic_offset=Vector3(-1.4,5.86,-4.09)
+	elif p==SPOTS[5]:
+		yaw=.71
+		pitch=.43
+		zoom=19.6
+		scenic_offset=Vector3(1.78,2.92,-5.38)
 	overview=false
 	map_open=false
 	_map_size()
-	party.place(self,p)
-	look=xyz(p,1.)
-	_shot_yaw=yaw
+	party.place(self,p,yaw)
+	look=xyz(p,1.)+scenic_offset
+
+func _visit_scenery() -> void:
+	_scenery_index=(_scenery_index+1)%SCENERY.size()
+	var entry:Array=SCENERY[_scenery_index]
+	var at:Vector2=entry[0]
+	var target:Vector2=entry[1]
+	reset_at(at)
+	var offset:=xyz(target)-xyz(at)
+	yaw=atan2(-offset.x,-offset.z)+entry[3]
+	pitch=entry[4]
+	zoom=entry[2]
+	scenic_offset=offset*.57+Vector3.UP*.72
+	look=xyz(at,1.)+scenic_offset
+	party.place(self,at,yaw)
 
 func _nearest() -> String:
 	if pos.distance_to(SITE)<2.6:return "site"
@@ -111,6 +222,23 @@ func _nearest() -> String:
 			result=h.id
 	return result
 
+# 试样巡览按住宅、近看店铺、重点建筑排序。从原门前出发，退镜和走动沿用街景控制。
+func _tour(step:int) -> void:
+	var ids:=Design.RECORDS.keys()
+	_tour_index=posmod(_tour_index+step,ids.size()) if _tour_index>=0 else (0 if step>0 else ids.size()-1)
+	var h:Dictionary=sites[ids[_tour_index]]
+	reset_at(h.stop)
+	var width:float=h.size.x
+	_tour_lot=get_node("Lot_"+h.id)
+	var height:float=_tour_lot.get_aabb().end.y-ground_y(h.door)
+	var normal:=Basis(Vector3.UP,-deg_to_rad(h.angle))
+	yaw=-deg_to_rad(h.angle)+.36
+	pitch=.335
+	zoom=maxf(width*.931+h.size.y*.49,height*1.27+h.size.y*.394)
+	scenic_offset=-normal.z*(1.65+h.size.y*.39)+Vector3.UP*(height*.392-1.)
+	look=xyz(pos,1.)+scenic_offset
+	party.place(self,pos,yaw)
+
 func interact() -> void:
 	if map_open or overview:return
 	if not focus.is_empty():
@@ -121,6 +249,7 @@ func interact() -> void:
 	var id:=_nearest()
 	if id.is_empty():return
 	focus=id
+	stamp_notice=""
 	if id=="site":
 		_target=xyz(Vector2(50.6,86.25),1.42)
 		_target_yaw=-PI*.5
@@ -128,6 +257,22 @@ func interact() -> void:
 		_target=xyz(sites[id].door,1.55)
 		_target_yaw=-deg_to_rad(sites[id].angle)
 	_shot_yaw=yaw
+
+func destination() -> String:
+	for id in STAMPS:
+		if not visited.has(id):return id
+	return "" if homecoming else "05"
+
+func stop_name(id:String) -> String:
+	return "公会" if id=="03" else sites[id].name
+
+func _stamp() -> void:
+	if not STAMPS.has(focus) or not stamp_notice.is_empty():return
+	if not visited.has(focus):
+		visited[focus]=true
+		stamp_notice="盖上了「%s」  %d / %d" % [STAMPS[focus],visited.size(),STAMPS.size()]
+	if focus=="05" and visited.size()==STAMPS.size() and not homecoming:
+		homecoming=true
 
 func _input(event:InputEvent) -> void:
 	if not is_node_ready():return
@@ -141,111 +286,287 @@ func _input(event:InputEvent) -> void:
 			else:overview=false
 			return
 		if event.keycode==KEY_TAB and focus=="":
+			overview=false
 			map_open=not map_open
 			hud.visible=true
 			_map_size()
 			return
 		if map_open:return
+		if event.keycode==KEY_H:show_keys=not show_keys
+		if event.keycode==KEY_T:
+			minutes=1200. if minutes>=360. and minutes<1080. else 540.
+			_lighting()
 		if event.keycode==KEY_E:interact()
 		elif event.keycode==KEY_G:build_site((phase+1)%4,sign_choice)
 		elif event.keycode==KEY_R:build_site(0,0)
 		elif focus=="":
 			match event.keycode:
 				KEY_V:overview=not overview
+				KEY_C:
+					street_view=not street_view
+					scenic_offset=Vector3.ZERO
+					overview=false
+				KEY_F3:_visit_scenery()
+				KEY_PAGEDOWN:_tour(1)
+				KEY_PAGEUP:_tour(-1)
+				KEY_0:reset_at(SHOP_ROW)
 				KEY_HOME:
+					scenic_offset=Vector3.ZERO
 					yaw=0.
 					pitch=deg_to_rad(39.)
+					street_pitch=STREET_TILT
+					street_reach=STREET_REACH
 					zoom=14.
-				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7:
+				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9:
 					reset_at(SPOTS[event.keycode-KEY_1])
 	if event is InputEventMouseButton:
 		if event.button_index==MOUSE_BUTTON_RIGHT:rotating=event.pressed
 		if not event.pressed or map_open or focus!="":return
-		if event.button_index==MOUSE_BUTTON_WHEEL_UP:zoom=maxf(6.5,zoom-1.4)
-		if event.button_index==MOUSE_BUTTON_WHEEL_DOWN:zoom=minf(38.,zoom+1.4)
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			scenic_offset=Vector3.ZERO
+			var step:=1. if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1.
+			if street_view:street_reach=clampf(street_reach+step*.78,4.,15.)
+			else:zoom=clampf(zoom+step*1.4,6.5,38.)
 	if event is InputEventMouseMotion and rotating and not map_open and not overview and focus=="":
+		scenic_offset=Vector3.ZERO
 		yaw-=event.relative.x*.007
-		pitch=clampf(pitch+event.relative.y*.005,.36,1.33)
+		if street_view:street_pitch=clampf(street_pitch+event.relative.y*.005,.045,1.33)
+		else:pitch=clampf(pitch+event.relative.y*.005,.36,1.33)
+
+func advance_outdoors(dt:float) -> void:
+	wheel.advance(dt,true)
+	water_time+=dt
+	basin.jets.advance(dt)
+	basin.water.set_shader_parameter("water_time",water_time)
+	landscape.set_shader_parameter("water_time",water_time)
+	canopy.set_shader_parameter("wind_time",water_time)
+	meadow.set_shader_parameter("wind_time",water_time)
 
 func _process(dt:float) -> void:
 	var running:=Input.is_key_pressed(KEY_SHIFT)
 	var m:=Vector2.ZERO
+	var previous:=pos
 	if not map_open and focus=="" and fader<.03 and not overview:
 		m=Vector2(float(Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT))-float(Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)),
 			float(Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN))-float(Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)))
 		minutes=fposmod(minutes+dt,1440.)
+		if m!=Vector2.ZERO:scenic_offset=Vector3.ZERO
 		pos=move_step(pos,m.limit_length().rotated(-yaw)*minf(dt,.1)*(6.5 if running else 3.5))
-	nearby=_nearest() if m==Vector2.ZERO else ""
+	if pos!=previous:minimap.queue_redraw()
 	fader=move_toward(fader,0. if focus=="" else 1.,dt*2.2)
+	if fader==1.:_stamp()
 	if fader==0.:_shot_yaw=yaw
-	if not map_open:wheel.rotate_x(-dt*.69)
+	if not map_open:advance_outdoors(dt)
 	_lighting()
+	street_lamps.follow(pos)
+	var before:=view.rotation.y
 	_camera(dt)
+	if not is_equal_approx(before,view.rotation.y):minimap.queue_redraw()
 	party.sync(self,pos,dt,running,view.rotation.y,-view.rotation.x,sun.global_basis.z)
+	meadow.set_shader_parameter("feet",party.soles)
 	_shade()
-	_refresh_ui()
+	_refresh_ui(m==Vector2.ZERO)
 
 func _lighting() -> void:
 	if int(minutes)==_clock_tick:return
 	_clock_tick=int(minutes)
+	belfry.set_time(minutes)
 	var day:=smoothstep(-.11,.25,sin((minutes-360.)*TAU/1440.))
 	sun.rotation=Vector3(-.82,1.1-(minutes-540.)*.002,0)
-	sun.light_energy=.16+day*.75
-	sun.light_color=Color("ffecd2")
-	sky.ambient_light_energy=.27+.49*day
-	sky.background_color=Color("314568").lerp(Color("bfdfed"),day)
+	sun.light_energy=.19+day*.84
+	sky.ambient_light_energy=.34+.21*day
+	sky.ambient_light_color=Color("90acff").lerp(Color("dae6ff"),day)
+	house_finish.set_shader_parameter("window_light",.88*(1.-day))
+	pool_light.visible=day<1.
+	pool_light.light_energy=(1.-day)*2.75
+	street_lamps.lighting(1.-day)
+	street_lamps.follow(pos)
+	for lamp in lamps:
+		lamp.visible=day<1.
+		lamp.light_energy=(1.-day)*1.75
+	basin.water.set_shader_parameter("daylight",day)
+	landscape.set_shader_parameter("daylight",day)
+	horizon.set_shader_parameter("daylight",day)
+	sky.fog_light_color=Color("38497a").lerp(Color("f0ebdb"),day)
+
+# 从廊侧看可略高，顺着檐下看需更接近平视。距离沿图纸中线算，
+# 进廊前先降镜，出廊后缓升。独立于玩家设定的 pitch、zoom 和水平朝向。
+func _shelter(angle:float) -> Vector2:
+	if not Rect2(103,35,58,30).has_point(pos):return Vector2.ZERO
+	var dir:=Vector2(sin(angle),cos(angle))
+	var weight:=0.
+	var tilt:=.24
+	for i in WALKWAY.size()-1:
+		var a:Vector2=WALKWAY[i]
+		var b:Vector2=WALKWAY[i+1]
+		var closest:=Geometry2D.get_closest_point_to_segment(pos,a,b)
+		var mix:=1.-smoothstep(2.7,7.4,pos.distance_to(closest))
+		var sideways:=absf(dir.cross(a.direction_to(b)))
+		tilt=minf(tilt,lerpf(.24,.047+.193*sideways,mix))
+		weight=maxf(weight,mix)
+	var hut:=1.-smoothstep(3.85,8.1,pos.distance_to(PAVILION))
+	tilt=minf(tilt,lerpf(.24,.147,hut))
+	return Vector2(maxf(weight,hut),tilt)
+
+# 镜头将要贴柱时沿视线缩短后退距离，接近柱边时渐变，保持旋转方向与地图同步。
+func _post_limit(back:Vector3,tilt:float,reach:float) -> float:
+	var dir:=Vector2(back.x,back.z)
+	var free:=reach
+	for p in gallery_posts:
+		var d:=p-Vector2(look.x,look.z)
+		var along:=d.dot(dir)
+		if along<2.2 or along>reach+1.1:continue
+		var w:=(1.-smoothstep(.26,1.14,absf(d.cross(dir))))*smoothstep(2.2,3.45,along)
+		free=minf(free,lerpf(reach,maxf(3.2,(along-.95)/cos(tilt)),w))
+	return free
 
 func _camera(dt:float) -> void:
 	var t:=smoothstep(0.,1.,fader)
 	var angle:=lerp_angle(_shot_yaw,_target_yaw,t)
-	var tilt:=lerpf(pitch,.27,t)
-	var aim:=xyz(pos,1.0).lerp(_target,t)
+	var cover:=_shelter(angle)
+	var walk:=street_view and scenic_offset==Vector3.ZERO and not overview
+	var weight:=(1. if walk else cover.x)*(1.-t) if not overview else 0.
+	var tilt:=street_pitch if walk else pitch
+	tilt=lerpf(lerpf(tilt,minf(tilt,cover.y),cover.x),.27,t)
+	var reach:=lerpf(street_reach if walk else 5.9,5.9,cover.x)
+	var aim:=(xyz(pos,1.+.35*weight*(1.-cover.x))+scenic_offset*(1.-weight)).lerp(_target,t)
 	if overview:
 		aim=Vector3(width*.5,4,depth*.5)
 		angle=0.
 		tilt=1.48
 	look=aim if overview or dt<=0. or look.distance_to(aim)>28. else look.lerp(aim,1.-exp(-dt*16.))
-	view.size=226. if overview else lerpf(zoom,7.8,t)
-	view.position=look+Vector3(sin(angle)*cos(tilt),sin(tilt),cos(angle)*cos(tilt))*(310. if overview else 54.)
+	var back:=Vector3(sin(angle),0.,cos(angle))
+	# 碰到背后的墙先收近，再抬高。离墙时缓慢放回，保留玩家自己的俯仰与距离。
+	if walk and t==0.:
+		# 在巷中排成单列时为队尾让出近景，主动放大仍可查看领队。
+		var tail:=0.
+		for foot in party.soles:
+			tail=maxf(tail,(foot-aim).dot(back))
+		_tail=tail if dt<=0. else lerpf(_tail,tail,1.-exp(-dt*6.))
+		var file:=smoothstep(2.4,4.1,_tail)*(1.-cover.x)
+		reach+=file*2.84
+		tilt+=file*.14*(1.-smoothstep(.24,.63,tilt))
+		var free:=WalkClearance.unobstructed(occluders,look,back,reach*cos(tilt))
+		reach=minf(reach,maxf(4.6,free/cos(tilt)))
+		var lift:=maxf(tilt,acos(clampf(free/reach,0.,1.)))
+		_lift=lift if dt<=0. else maxf(lift,lerpf(_lift,lift,1.-exp(-dt*8.)))
+		tilt=minf(_lift,1.565)
+	else:_lift=0.
+	if cover.x>0. and not overview:
+		reach=lerpf(reach,_post_limit(back,tilt,reach),cover.x*(1.-t))
+	var span:=lerpf(reach*1.18,minf(8.4,reach*1.53),cover.x) if walk else minf(zoom,8.4)
+	var close:=minf(5.48,span*.8) if walk else 7.8
+	view.size=226. if overview else lerpf(span if walk else lerpf(zoom,span,cover.x),close,t)
+	var distance:=310. if overview else 54.
+	if weight>.016:
+		distance=reach/weight
+		view.projection=Camera3D.PROJECTION_PERSPECTIVE
+		view.fov=rad_to_deg(2.*atan(view.size*.5/distance))
+	else:view.projection=Camera3D.PROJECTION_ORTHOGONAL
+	sky.fog_enabled=walk and weight>.75
+	view.position=look+(back*cos(tilt)+Vector3.UP*sin(tilt))*distance
 	view.look_at(look,Vector3.UP)
 
+# 轴对齐的墙体不含挑檐、窗台与招牌。只在射线穿过包围盒时细查，
+# 保留最近遇到的少数网格，避免为全镇复制碰撞面。
+var _sight_meshes:Dictionary={}
+
+func _blocks_face(mesh:MeshInstance3D) -> bool:
+	if not _sight_meshes.has(mesh):
+		var surface:=TriangleMesh.new()
+		if not surface.create_from_faces(mesh.mesh.get_faces()):return false
+		if _sight_meshes.size()>=6:_sight_meshes.erase(_sight_meshes.keys()[0])
+		_sight_meshes[mesh]=surface
+	var shape:TriangleMesh=_sight_meshes[mesh]
+	var eye:=mesh.to_local(view.position)
+	for h:float in [1.,.72,1.32]:
+		var head:=mesh.to_local(party.leader+Vector3.UP*h)
+		if not shape.intersect_segment(head,eye).is_empty():return true
+	return false
+
 func _shade() -> void:
-	var ray:=view.global_basis.z*50.
+	var direction:=view.global_basis.z
+	var perspective:=view.projection==Camera3D.PROJECTION_PERSPECTIVE
+	var ray:=direction*50.
 	var screen:=get_viewport().get_visible_rect().size
 	var frame:=Rect2(view.unproject_position(party.leader),Vector2.ZERO)
 	for p in party.soles:frame=frame.expand(view.unproject_position(p))
 	frame=frame.grow_individual(1100./view.size,1750./view.size,1100./view.size,500./view.size)
+	var touring:=_tour_lot!=null and scenic_offset!=Vector3.ZERO and fader<.02 and not overview
+	if touring:
+		var box:=_tour_lot.get_aabb()
+		for i in 8:frame=frame.expand(view.unproject_position(box.get_endpoint(i)))
 	if fader>.02:frame=frame.expand(view.unproject_position(_target)).grow(230./view.size)
 	var middle:=frame.get_center()/screen
 	var radius:=frame.size/screen*(.85 if fader>.1 else .68)
 	for obj in occluders:
 		var mesh:MeshInstance3D=obj.mesh
 		var hide:=false
-		if not overview and String(mesh.name)!="Lot_"+focus:
+		if not overview and String(mesh.name)!="Lot_"+focus and not (touring and mesh==_tour_lot):
 			var bounds:AABB=obj.box
 			for p in party.soles:
 				var head:=p+Vector3.UP*.84
-				if bounds.intersects_segment(head,head+ray)!=null:
+				var end:Vector3=view.position if perspective else head+ray
+				if bounds.intersects_segment(head,end)!=null:
+					if obj.has("shell"):
+						var inverse:Transform3D=obj.world_to_lot
+						if obj.shell.intersects_segment(inverse*head,inverse*end)==null:continue
 					hide=true
 					break
+			if not hide and perspective and obj.has("shell") and bounds.grow(.33).intersects_segment(party.leader+Vector3.UP,view.position)!=null:
+				hide=_blocks_face(mesh)
 		if not hide and not _fade_keys.has(mesh):continue
 		if hide:_fade_keys[mesh]=true
 		else:_fade_keys.erase(mesh)
-		mesh.set_instance_shader_parameter("window_rect",Vector4(middle.x,middle.y,radius.x,radius.y) if hide else Vector4.ZERO)
-		mesh.set_instance_shader_parameter("window_dir",view.global_basis.z)
-		if obj.label:obj.label.visible=not hide
+		var aperture:=Vector4(middle.x,middle.y,radius.x,radius.y) if hide else Vector4.ZERO
+		mesh.set_instance_shader_parameter("window_rect",aperture)
+		mesh.set_instance_shader_parameter("window_dir",direction)
+		if mesh.material_override==canopy:
+			var limit:=view.position.distance_to(look) if perspective and hide else 0.
+			mesh.set_instance_shader_parameter("tree_limit",limit)
+		if obj.label:
+			var caption:Label3D=obj.label
+			var gap:Vector2=(view.unproject_position(caption.global_position)/screen-middle)/radius
+			caption.visible=not hide or gap.length()>1.2
+		if mesh.name=="Lot_02":
+			for hand in [belfry.minute,belfry.hour]:
+				hand.set_instance_shader_parameter("window_rect",aperture)
+				hand.set_instance_shader_parameter("window_dir",direction)
 
-func _refresh_ui() -> void:
-	info.visible=not map_open and not overview
-	info.text="磨坊镇   %02d:%02d     山城试走    ·    库房 %s"%[int(minutes/60),int(minutes)%60,STAGES[phase]]
+func _refresh_ui(still:bool) -> void:
+	var nearby:=_nearest() if still and focus=="" and not map_open and not overview else ""
+	var dest:=destination()
+	var route:="集章完成  ·  到家啦"
+	if dest!="":
+		var verb:="回到" if visited.size()==STAMPS.size() else "去"
+		route="印章 %d/%d   ·   %s%s"%[visited.size(),STAMPS.size(),verb,stop_name(dest)]
+	info.visible=not map_open and not overview and focus==""
+	info.text="磨坊镇    %02d:%02d\n%s"%[int(minutes/60),int(minutes)%60,route]
 	prompt.visible=not map_open and not overview and (nearby!="" or focus!="")
-	prompt.position=Vector2(238,74) if focus!="" else Vector2(238,656)
-	if focus=="site":prompt.text="E 选认领牌 · "+MARKS[sign_choice]+"     G 换阶段     R 回到放样     Esc 返回"
-	elif focus!="":prompt.text=sites[focus].name+"   ·   外景近看      E 或 Esc 返回"
-	elif nearby=="site":prompt.text="E 观察后院扩建 · 选认领牌"
-	elif nearby!="":prompt.text="E 近看  "+sites[nearby].name
-	guide.text="WASD 走  Shift 跑     右拖转镜  滚轮缩放     Tab 地图    V 鸟瞰    Home 复位    1–7 试走点    G 工程    R 重置工程"
-	guide.visible=not overview
-	if map_open:guide.text="地图暂停    ·    Tab 或 Esc 回到原处     1 家   2 花阶   3 糖窗巷   4 拱门   5 扩建处   6 水磨坊   7 喷泉路口"
+	if focus=="site":prompt.text="%s  ·  %s     E 换牌    G 施工    R 重置    Esc 返回"%[STAGES[phase],MARKS[sign_choice]]
+	elif focus!="":
+		var note:=stamp_notice if stamp_notice!="" else str(sites[focus].name)
+		if focus=="05" and homecoming:note=HOMECOMING_TEXT
+		prompt.text=note+"     ·     E / Esc 返回"
+	elif nearby=="site":prompt.text="E    观察后院扩建"
+	elif nearby!="":
+		var action:="近看"
+		if STAMPS.has(nearby) and not visited.has(nearby):action="近看集章"
+		if nearby=="05" and dest=="05" and visited.has("05"):action="回家"
+		prompt.text="E    "+action+"   ·   "+sites[nearby].name
+	prompt.size=Vector2(prompt.get_minimum_size().x+24,48)
+	prompt.position=Vector2(roundf((1280.-prompt.size.x)*.5),665)
+	if scenic_offset!=Vector3.ZERO and focus=="":prompt.position=Vector2(24,111)
+	guide.visible=focus==""
+	if map_open:guide.text=(HOMECOMING_TEXT if homecoming else "金环标出下一站  ·  "+sites[dest].name)+"      Tab / Esc 收起地图"
+	elif overview:guide.text="V    返回街头"
+	elif show_keys:guide.text="WASD 移动   Shift 跑   右拖转镜   滚轮缩放   C 切视角   E 互动   Tab 地图   V 鸟瞰   T 昼夜   F3 外景   0 双店   1–9 定位   PgUp/PgDn 逐栋   Home 复位   F2 隐藏   H 收起"
+	else:guide.text="C   切视角      Tab   地图      H   操作      F3   外景      PgDn   逐栋"
+	guide.size=Vector2(guide.get_minimum_size().x+12,42)
+	guide.position.x=roundf((1280.-guide.size.x)*.5) if map_open or show_keys or overview else 24.
 	minimap.visible=not overview and (map_open or fader<.1)
-	if minimap.visible:minimap.queue_redraw()
+	var state:=[map_open,focus,fader==1.,visited.size(),homecoming]
+	if state!=_book_state:
+		_book_state=state
+		minimap.queue_redraw()
+		book.queue_redraw()

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磨坊镇 · 逐栋实走</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f3ea;color:#243e39;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1260px;margin:auto;padding:28px}h1{margin:0}p{margin:6px 0}nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;position:sticky;top:0;background:#f6f3ea;padding:14px 0}
+button,input{font:inherit;color:inherit;border-radius:7px;border:1px solid #9aafa5;padding:6px 13px;background:white}button{cursor:pointer}button[aria-pressed=true]{background:#21554b;color:#fff}
+section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:16px}article{padding:15px;background:#fff;border:1px solid #dbdbce;border-radius:10px;min-width:0}h2{font-size:17px;margin:0 0 9px}small{color:#57726b}img{display:block;width:100%;aspect-ratio:1.6;object-fit:contain;border-radius:5px}summary{cursor:pointer}details{margin-top:7px;border-top:1px solid #e0e3da;padding-top:7px}.warn{color:#9a431a}a{color:#195d51}
+</style>
+<main><small>磨坊镇　/　第五版　/　入口连续实走</small><h1>逐栋通行与门前互动</h1>
+<p id="totals"></p><p>原起点不可站时，从可达处跑向阻挡，记录边界。原方向仍受限。点图看原尺寸，坐标依次为东、南，单位为米。</p>
+<nav><button id="edge">受限起点</button><button id="all">全部建筑</button><button id="err">异常记录</button><input type="search" id="filter" placeholder="编号、建筑或阻挡物"><small id="count"></small></nav>
+<section id="list"></section></main>
+<script>
+const rows=/*RUN*/[]
+const $=id=>document.getElementById(id)
+const buildings=new Map()
+for(const item of rows){
+  if(!buildings.has(item.id))buildings.set(item.id,[])
+  buildings.get(item.id).push(item)
+}
+const restricted=rows.filter(x=>x.legacy)
+const issues=rows.filter(x=>x.issues.length)
+$('totals').textContent=buildings.size+' 栋　·　'+rows.length+' 条记录　·　'+restricted.length+' 处受限　·　'+issues.length+' 条异常　·　'+((rows.at(-1)?.meters||0)/1000).toFixed(2)+' 公里'
+function node(parent,tag,text=''){
+  const child=document.createElement(tag)
+  child.textContent=text
+  parent.append(child)
+  return child
+}
+function photo(parent,path){
+  if(!path)return
+  const a=node(parent,'a')
+  a.href=path
+  a.target='_blank'
+  const img=node(a,'img')
+  img.loading='lazy'
+  img.alt='实走截图'
+  img.src=path
+}
+function detail(parent,x){
+  const time=Math.floor(x.time||0)
+  const clock=[Math.floor(time/60),time%60].map(n=>String(n).padStart(2,'0')).join(':')
+  node(parent,'p',clock+'　默认倍率　'+x.start+' → '+(x.end||'未抵达'))
+  node(parent,'small','W 步行、Shift 加速、松键停步、转身八向'+(x.point==='门'?'、E 近看、Esc 返回':''))
+  if(x.issues.length)node(parent,'p',x.issues.join('、')).className='warn'
+  if(x.obstruction){
+    const d=node(parent,'details')
+    node(d,'summary','查看转身画面')
+    photo(d,x.obstruction)
+  }
+}
+let mode='edge'
+function draw(){
+  const source=mode==='all'?[...buildings.values()].map(g=>g[0]):mode==='edge'?restricted:issues
+  const q=$('filter').value.trim().toLowerCase()
+  $('list').replaceChildren()
+  for(const k of ['edge','all','err'])$(k).setAttribute('aria-pressed',mode===k)
+  for(const x of source){
+    if(![x.name,x.id,...(x.reason||[])].join(' ').toLowerCase().includes(q))continue
+    const a=node($('list'),'article')
+    node(a,'h2',x.id+'　'+x.name+'　'+(mode==='all'?'正门':x.point))
+    photo(a,x.image)
+    if(x.legacy)node(a,'p','受限原点 '+x.p+'　'+x.reason.join('、')).className='warn'
+    if(x.point==='门')node(a,'p','近看目标 '+(x.focus||'未触发')+'　·　'+(x.issues.length?'需复核':'返回原处'))
+    detail(a,x)
+    if(mode==='all')for(const test of buildings.get(x.id).slice(1)){
+      const d=node(a,'details')
+      node(d,'summary',test.point+'　'+(test.issues.length?'异常':test.legacy?'边界复验':'已跑到墙边'))
+      if(test.legacy)node(d,'p','原点 '+test.p+'　'+test.reason.join('、'))
+      detail(d,test)
+      photo(d,test.image)
+    }
+  }
+  $('count').textContent=$('list').childElementCount+' 项'
+}
+for(const k of ['all','edge','err'])$(k).onclick=()=>{mode=k;draw()}
+$('filter').oninput=draw
+draw()
+</script>
+</html>

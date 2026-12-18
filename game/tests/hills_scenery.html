@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磨坊镇 · 顺街图与山镇外景</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf7eb;color:#173f39;font:16px/1.7 "Microsoft YaHei",sans-serif}main{max-width:1490px;padding:2.2vw 3.2vw 6vw;margin:auto}
+h1,h2,h3,p{margin:.3em 0}h1{font:700 clamp(25px,3.4vw,48px)/1.25 serif}h2{margin-top:1.6em}p{color:#486659}small{letter-spacing:.1em;color:#994128;font-weight:bold}
+article{display:grid;gap:1.2vw;grid-template-columns:repeat(2,1fr);align-items:start}figure{margin:0}a{color:inherit;text-decoration:none}img{width:100%;display:block;border-radius:7px}figcaption{padding:.52em .1em 1em}
+#views{grid-template-columns:repeat(3,1fr);margin-top:1em}#north{grid-template-columns:repeat(4,1fr);max-width:1050px;margin-top:1em}.crop{aspect-ratio:225/178;overflow:hidden;border-radius:6px}.crop img{width:568.889%;transform:translate(-80.46875%,-2.5%)}
+@media(max-width:880px){article,#views{grid-template-columns:1fr}#north{grid-template-columns:repeat(2,1fr)}}
+</style>
+<main>
+<small>磨坊镇　／　山城散步　·　外景试玩</small>
+<h1>从花阶走进临湖游廊</h1>
+<p>点击图片查看原图。在试玩中按 F3 按顺序走访下方 12 个地点，按住右键转镜，按 1 回家。</p>
+<article id="plans"></article>
+<p>对照时以街道、河岸和门位为参照。鸟瞰有高差和轻微倾角。81 栋中 76 栋与五版的外廓、朝向、门位和停靠点一致，另 5 栋沿用两条小巷的修订。</p>
+<h2>沿着屋檐看</h2>
+<article id="lake"></article>
+<h2>十二站外景</h2>
+<p>这轮先看露天陈设、通行和视线。旧船、羊群和野餐地等目前只供观赏。</p>
+<article id="views"></article>
+<h2>站在面包房门口原地转镜</h2>
+<p>比较花湖、房屋和金色北针的位置。小地图上方始终对应镜头前方。Tab 展开的全镇图保持北向，红箭头随镜头转。</p>
+<article id="north"></article>
+<article id="more"></article>
+</main>
+<script>
+const images='../builds/verify/hills_';
+function tile(row,url,title,cut=false){
+ const item=document.createElement('figure'),a=document.createElement('a'),pic=new Image(),caption=document.createElement('figcaption');
+ a.href=pic.src=url;a.target='_blank';a.rel='noopener';pic.alt=caption.textContent=title;pic.loading='lazy';
+ if(cut){const box=document.createElement('div');box.className='crop';box.append(pic);a.append(box)}else a.append(pic);
+ item.append(a,caption);document.getElementById(row).append(item);
+}
+tile('plans','../../docs/磨坊镇/五版/顺街.png','01　五版顺街设计图');
+tile('plans',images+'scene_overview.png','02　当前山镇鸟瞰');
+tile('lake',images+'lake.png','花湖 · 三片睡莲与环湖径');
+tile('lake',images+'scene_along.png','游廊 · 顺着梁架向西看');
+['花阶与游廊','折角与廊柱','湖亭与栈道','紫花架','小学校跑道','训练木桩与箭靶','草甸与六只羊','松荫野餐地','旧船与船板','冰市回铃与告示板','老树广场','果园苹果树'].forEach((name,i)=>tile('views',images+'scene_'+i+'.png',String(i+1).padStart(2,'0')+'　'+name));
+['向北','向西','向南','向东'].forEach((name,i)=>tile('north',images+'scene_yaw'+(i*2)+'.png',name,true));
+tile('more',images+'scene_map.png','Tab · 全镇地图');
+</script></html>

@@ -24,8 +24,9 @@ func _report(kind: String, title: String, items: Array) -> void:
 	if items.is_empty():
 		print("OK  | %s: 0" % title); return
 	print("%s | %s: %d" % [kind, title, items.size()])
-	for i in mini(items.size(), 12): print("  - " + str(items[i]))
-	if items.size() > 12: print("  ... 其余 %d 项省略" % (items.size() - 12))
+	var limit:=items.size() if kind=="UNTESTED" else mini(items.size(),12)
+	for i in limit: print("  - " + str(items[i]))
+	if items.size()>limit: print("  ... 其余 %d 项省略" % (items.size()-limit))
 func _test_town(town) -> void:
 	for m in ["walkable", "ground_y", "move_step"]:
 		if not town.has_method(m): G.data.append("town 缺少 %s()" % m)

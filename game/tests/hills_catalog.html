@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>磨坊镇 · 建筑图册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f6ed;color:#223f37;font:16px/1.55 "Microsoft YaHei",sans-serif}
+header{padding:26px 5vw 19px;background:#193f38;color:#f5edd4}h1{font: bold 30px/1.4 serif;margin:4px 0}header small{color:#edc47c;letter-spacing:3px}
+nav{position:sticky;top:0;background:#f9f6edf5;padding:12px 5vw;border-bottom:1px solid #d8d6c7;display:flex;flex-wrap:wrap;align-items:center;gap:8px;z-index:1}
+button,input{cursor:pointer;border:1px solid #dad9c8;border-radius:7px;background:white;color:inherit;padding:8px 13px;font:inherit}
+button:hover{border-color:#b98038}button[aria-pressed=true]{background:#236052;color:white}input{margin-left:auto;max-width:165px;cursor:text}
+main{padding:20px 5vw 42px;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(310px,100%),1fr))}
+article{border-radius:11px;background:white;overflow:hidden;border:1px solid #e6dfce}article button{padding:0;border:0;width:100%;text-align:left}
+img{width:100%;display:block;aspect-ratio:1.6;object-fit:contain}b,span{display:block;margin:10px 15px}span{font-size:14px;color:#725e49}em{font-style:normal;font-variant-numeric:tabular-nums;color:#a7582b;margin-right:8px}
+dialog{width:min(920px,96vw);padding:14px;border:0;border-radius:14px;color:inherit}dialog::backdrop{background:#102b27cc}
+dialog div{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin:6px 0}dialog button{padding:7px 11px}dialog h2{font-size:19px;margin:0 auto 0 0}
+</style>
+<header><small>磨坊镇　/　山镇散步</small><h1>建筑图册</h1>按街面朝向看四面与屋顶。点开单栋，用方向键切换视角和房屋。分面图隐藏邻房、地形和门牌，比例随建筑调整。</header>
+<nav id="bar"><input id="find" type="search" placeholder="编号或名称" aria-label="搜索建筑"></nav>
+<main id="grid"></main>
+<dialog id="viewer"><div><h2></h2><button id="prev">上一栋</button><button id="next">下一栋</button><button id="close">关闭</button></div><img alt=""><div id="angles"></div><span></span></dialog>
+<script>
+const houses=/*HOUSES*/[], views=['front','right','back','left','roof'], names=['正面','右侧','背面','左侧','屋顶'];
+const get=s=>document.querySelector(s), bar=get('#bar'), list=get('#grid'), dlg=get('dialog'), search=get('#find');
+let kind='门',view=0,index=0,visible=[];
+function button(parent,title,f){
+ const b=document.createElement('button');b.textContent=title;b.onclick=f;parent.insertBefore(b,parent.querySelector('input'));return b
+}
+const groups=['门','近','入',''].map((key,i)=>button(bar,['住宅','沿街店铺','重点建筑','全部'][i]+' '+houses.filter(h=>!key||h.kind==key).length,()=>{kind=key;draw()}));
+const select=(n)=>{view=(n+5)%5;draw();if(dlg.open)show(index)};
+const dirs=names.map((v,i)=>button(bar,v,()=>select(i)));
+const local=names.map((v,i)=>button(get('#angles'),v,()=>select(i)));
+function draw(){
+ groups.forEach((b,i)=>b.setAttribute('aria-pressed',['门','近','入',''][i]===kind));
+ [dirs,local].forEach(row=>row.forEach((b,i)=>b.setAttribute('aria-pressed',i===view)));
+ list.replaceChildren();
+ visible=houses.filter(h=>(!kind||kind===h.kind)&&(h.id+h.name).includes(search.value.trim().toUpperCase()));
+ visible.forEach((h,i)=>{
+ const card=document.createElement('article');list.append(card);
+ const b=button(card,'',()=>show(i));
+ b.innerHTML='<img loading="lazy" src="'+h.id+'_'+views[view]+'.jpg" alt="'+h.name+names[view]+'"><b><em>'+h.id+'</em>'+h.name+'</b><span>'+h.size+' 米　·　'+names[view]+'</span>';
+ });
+ if(!visible.length)list.textContent='此组没有匹配的建筑，可以切换到全部。'
+}
+function show(n){
+ index=(n+visible.length)%visible.length;const h=visible[index];
+ get('dialog h2').textContent=h.id+'　'+h.name+'　·　'+names[view];
+ get('dialog img').src=h.id+'_'+views[view]+'.jpg';
+ get('dialog span').textContent=h.items.map((a,i)=>names[i]+' · '+(a==='原'?'专用门面':a)).join('　　 ');
+ if(!dlg.open)dlg.showModal()
+}
+get('#close').onclick=()=>dlg.close();get('#prev').onclick=()=>show(index-1);get('#next').onclick=()=>show(index+1);
+dlg.onkeydown=e=>{const actions={ArrowLeft:()=>select(view-1),ArrowRight:()=>select(view+1),ArrowUp:()=>show(index-1),ArrowDown:()=>show(index+1)};if(actions[e.key]){e.preventDefault();actions[e.key]()}};
+search.oninput=draw;draw();
+</script></html>

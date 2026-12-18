@@ -1,7 +1,7 @@
 """把五版顺街方案与街巷试样烘成白模数据。仅离线运行。"""
 from pathlib import Path
 import sys, base64, zlib, json
-from random import Random
+from unittest.mock import patch
 import numpy as np
 from scipy.interpolate import LinearNDInterpolator
 from scipy.ndimage import gaussian_filter
@@ -10,7 +10,24 @@ from shapely.geometry import Point, LineString, box
 from 画街巷 import (shapes,doors,lanes,obstacles,entry,streetpoint,
                   blocks,entries,roads,bridges,street,wet,water,trial,turn,height,
                   W,H,extra,strip,old)
-from 合图 import selected
+from 合图 import selected, art, scene
+from 沿街 import angled
+
+def plan_trees(clear):
+    """复用顺街制图的林带、花树和果园，三棵具名树由场景单独建模。"""
+    trees=[]
+    def collect(key,x,y,r,rot=0):
+        if (x,y) in ((128,113),(146.5,178.5),(230,183)):
+            return ''
+        if not (0<x<W and 0<y<H) or clear.contains(Point(x,y)):
+            return ''
+        kind=int(key[1:])
+        trees.append([round(x,2),round(y,2),round(r*(2.3 if kind in (0,5) else 1.86),2),kind])
+        return ''
+    with angled(trial), patch.object(art,'use',collect):
+        scene()
+    return trees
+
 
 def vec(p):
     return [round(x,4) for x in p]
@@ -109,14 +126,11 @@ def export():
     fixed['喷泉']=Point(142,76).buffer(3.9,quad_segs=6)
     fixed['秋千']=box(105.6,77.6,110.4,80.4)
     fixed['树']=Point(128,113).buffer(.87)
-    rng=Random(294)
-    clear=union_all([paving,planks,wet,*solids,*fixed.values(),box(98,38,157,86)]).buffer(2)
-    trees=[]
-    for i in range(1400):
-        xx,yy=rng.uniform(1,W-1),rng.uniform(1,H-1)
-        if min(xx,yy,W-xx,H-yy)>16 and rng.random()>.24:continue
-        if clear.contains(Point(xx,yy)) or any((xx-u)**2+(yy-v)**2<8 for u,v,_ in trees):continue
-        trees.append([round(xx,2),round(yy,2),round(rng.uniform(2.6,5.2),1)])
+    # 街巷调整后的通道、实际占地和场地优先于底图树丛。
+    clear=union_all([paving,planks,wet,*solids,*fixed.values(),box(9,195,43,209),
+                     box(45,190,55,198),box(76,79.8,91.2,84.2),box(20,120,36,123),
+                     box(241,53,247,57),box(167,75,174,79)]).buffer(1.05)
+    trees=plan_trees(clear)
     data=dict(width=W,depth=H,houses=houses,mask=pack(mask),res=res,heights=pack(z),trees=trees,
               roads=[dict(name=k,width=w,xy=[vec(p) for p in l.coords]) for k,(w,l,t) in roads.items()]+
                     [dict(name=k,width=w,xy=p) for k,w,p in lanes],bridges=deck,
