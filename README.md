@@ -24,7 +24,6 @@
 
 ## 开发工具
 
-- [小队工作台 Windows x64 便携包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-3d-2026-12-18/nobi-team-win64-2026-12-18.zip) 解压到仓库根目录，双击[启动小队工作台.cmd](启动小队工作台.cmd)。可离线试跑，外部模型需自行配置连接。另见[安装与换机](docs/小队工作台.md#安装与换机)。
 - [镇心导览](docs/磨坊镇/镇心生活图.svg)依据[坐标导出](game/tests/mill_survey.gd)和[绘制脚本](docs/磨坊镇/绘制导览.mjs)生成。[量尺](docs/磨坊镇/三版/量尺.py)与[制图](docs/磨坊镇/三版/制图.py)用于检查新图纸。开发自测遵守[后台验证规范](SPEC.md#后台验证)。
 
 ## 试玩旧船的灯

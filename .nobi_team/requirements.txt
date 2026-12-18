@@ -1,6 +1,0 @@
-PySide6_Essentials==6.12.1
-shiboken6==6.12.1
-pywin32==312
-cryptography==48.0.0
-cffi==2.1.1
-pycparser==3.12
