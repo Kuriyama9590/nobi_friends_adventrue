@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('christmas','hills_preview','hills_catalog','hills_scenery','hills_walk','hills_field','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
+    [ValidateSet('christmas','hills_preview','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach')]
     [string]$Pose,

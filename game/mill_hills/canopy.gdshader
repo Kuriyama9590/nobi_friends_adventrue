@@ -1,5 +1,5 @@
 shader_type spatial;
-uniform float wind_time=0.;
+#include "res://mill_hills/wind.gdshaderinc"
 render_mode cull_disabled, specular_disabled;
 #include "res://mill_3d/cutaway.gdshaderinc"
 
@@ -10,9 +10,11 @@ varying float foliage;
 void vertex() {
 	foliage = 1.-step(.75,COLOR.a);
 	place=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
-	float wave=dot(place.xz,vec2(.65,.41))-wind_time*1.68;
-	float pulse=dot(place,vec3(2.43,3.83,-1.73))-wind_time*3.12;
-	VERTEX.xyz+=vec3(.047*sin(wave)+.013*sin(pulse),.009*cos(pulse),.023*cos(wave*.83))*foliage;
+	if (foliage>.5) {
+		vec2 breeze=hill_wind(place);
+		VERTEX.xz+=breeze*.115;
+		VERTEX.y-=dot(breeze,breeze)*.011;
+	}
 }
 
 float seed(vec3 q) {

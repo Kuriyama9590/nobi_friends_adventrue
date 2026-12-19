@@ -1,4 +1,5 @@
 extends RefCounted
+const Weights=preload("res://mill_hills/plant_weights.gd")
 ## 草地与石路相邻处的路缘点缀：低矮聚簇野花、小卵石、匍匐叶片。
 ## 只读 terrain._surface 找边缘，不改碰撞、不加通行数据。用法：terrain.load_ground() 之后调用 Verge.build(terrain)。
 
@@ -150,6 +151,7 @@ static func build(town) -> void:
 	for key: Vector2i in kits:
 		var k: Variant = kits[key]
 		var obj: MeshInstance3D = k.bake(town)
+		obj.material_override=town.plant_material
 		obj.name = "Verge_%d_%d" % [key.x, key.y]
 		obj.position = _origin(key, size)
 		obj.visibility_range_end = VISIBILITY_END
@@ -298,13 +300,16 @@ static func _flowers(k: Variant, town: Variant, origin: Vector3, p: Vector2, bas
 		var v: Vector3 = Vector3(cos(angle), 0.0, sin(angle))
 		var edge: Vector3 = basis * (v.cross(Vector3.UP) * 0.022)
 		var foot: Vector3 = _ground(town, origin, p, basis, v * rng.randf_range(0.0, 0.05), -0.005)
+		var first:int=k._vertices.size()
 		var tip: Vector3 = foot + basis * (v * 0.09) + Vector3.UP * rng.randf_range(0.1, 0.17)
 		k.tri(foot - edge, foot + edge, tip, blade)
+		Weights.bend(k,first,foot.y,tip.y-foot.y,.031)
 		tris += 1
 	for i in count:
 		var angle: float = rng.randf() * TAU
 		var dist: float = sqrt(rng.randf()) * 0.11
 		var foot: Vector3 = _ground(town, origin, p, basis, Vector3(cos(angle) * dist, 0.0, sin(angle) * dist), -0.005)
+		var first:int=k._vertices.size()
 		var height: float = rng.randf_range(0.1, 0.2)
 		var lean: Vector3 = basis * (Vector3(cos(angle + 1.9), 0.0, sin(angle + 1.9)) * rng.randf_range(0.0, 0.04))
 		var top: Vector3 = foot + lean + Vector3.UP * height
@@ -325,6 +330,7 @@ static func _flowers(k: Variant, town: Variant, origin: Vector3, p: Vector2, bas
 		var c1: Vector3 = top + tilt * Vector3(-0.012, 0.014, 0.014)
 		var c2: Vector3 = top + tilt * Vector3(-0.012, 0.014, -0.014)
 		k.tri(c0, c1, c2, HEART)
+		Weights.bend(k,first,foot.y,height,.036)
 		tris += 1
 	return tris
 
@@ -364,6 +370,8 @@ static func _creeper(k: Variant, town: Variant, origin: Vector3, p: Vector2, bas
 		var left: Vector3 = _ground(town, origin, p, basis, along * (length * 0.42) - across * width * 0.5, lift)
 		var right: Vector3 = _ground(town, origin, p, basis, along * (length * 0.42) + across * width * 0.5, lift)
 		var tip: Vector3 = _ground(town, origin, p, basis, along * length, lift + 0.012)
+		var first:int=k._vertices.size()
 		k.quad(root, left, tip, right, tone.lightened(rng.randf_range(0.0, 0.12)))
+		Weights.leaf(k,first,root,tip,.014)
 		tris += 2
 	return tris

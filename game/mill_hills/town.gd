@@ -18,6 +18,8 @@ var lamp_points:Array[Vector2]=[]
 var gallery_posts:=PackedVector2Array()
 var pendants:=PackedVector3Array()
 var street_lamps:=preload("res://mill_hills/lanterns.gd").new()
+var wheat_material:=ShaderMaterial.new()
+var flock:=preload("res://mill_hills/flock.gd").new()
 var canopy:=ShaderMaterial.new()
 var house_finish := ShaderMaterial.new()
 var occluders: Array[Dictionary]=[]
@@ -461,6 +463,7 @@ func build_site(stage: int,choice: int) -> void:
 
 func build_town() -> void:
 	load_ground()
+	wheat_material.shader=preload("res://mill_hills/wheat.gdshader")
 	house_finish.shader=preload("res://mill_hills/paint.gdshader")
 	var atlas:=HouseKit.new_atlas(houses.size())
 	for i in houses.size():_house(houses[i],atlas,i)

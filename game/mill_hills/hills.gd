@@ -71,6 +71,10 @@ const SCENERY:=[
 	[Vector2(233,151.7),Vector2(233,147),15.,-.21,.47],
 	[Vector2(128,120),Vector2(128,113),18.,0.,.63],
 	[Vector2(225,184),Vector2(230,183),14.,.64,.61]]
+# 与 F3 的十二站分开，F4 在田埂和牧场两处实地近看，走动就回跟随。
+const FIELD_PATH:=Vector2(89,198)
+const FOLD_PATH:=Vector2(25,201.4)
+var _next_flock:=false
 var _scenery_index:=-1
 var _tour_index:=-1
 var _tour_lot:MeshInstance3D
@@ -197,6 +201,19 @@ func reset_at(p:Vector2) -> void:
 	party.place(self,p,yaw)
 	look=xyz(p,1.)+scenic_offset
 
+func _visit_farm() -> void:
+	var at:=FOLD_PATH if _next_flock else FIELD_PATH
+	if not walkable(at):return
+	reset_at(at)
+	var target:=xyz(Vector2(18,202),.89) if _next_flock else xyz(Vector2(98,188),.83)
+	yaw=atan2(pos.x-target.x,pos.y-target.z)
+	pitch=.247 if _next_flock else .242
+	zoom=3.55 if _next_flock else 6.1
+	scenic_offset=target-xyz(at,1.)
+	look=target
+	party.place(self,pos,yaw)
+	_next_flock=not _next_flock
+
 func _visit_scenery() -> void:
 	_scenery_index=(_scenery_index+1)%SCENERY.size()
 	var entry:Array=SCENERY[_scenery_index]
@@ -307,6 +324,7 @@ func _input(event:InputEvent) -> void:
 					scenic_offset=Vector3.ZERO
 					overview=false
 				KEY_F3:_visit_scenery()
+				KEY_F4:_visit_farm()
 				KEY_PAGEDOWN:_tour(1)
 				KEY_PAGEUP:_tour(-1)
 				KEY_0:reset_at(SHOP_ROW)
@@ -339,8 +357,9 @@ func advance_outdoors(dt:float) -> void:
 	basin.jets.advance(dt)
 	basin.water.set_shader_parameter("water_time",water_time)
 	landscape.set_shader_parameter("water_time",water_time)
-	canopy.set_shader_parameter("wind_time",water_time)
-	meadow.set_shader_parameter("wind_time",water_time)
+	for material:ShaderMaterial in [canopy,meadow,wheat_material,plant_material,house_finish]:
+		material.set_shader_parameter("wind_time",water_time)
+	flock.pose(water_time)
 
 func _process(dt:float) -> void:
 	var running:=Input.is_key_pressed(KEY_SHIFT)
@@ -364,6 +383,7 @@ func _process(dt:float) -> void:
 	if not is_equal_approx(before,view.rotation.y):minimap.queue_redraw()
 	party.sync(self,pos,dt,running,view.rotation.y,-view.rotation.x,sun.global_basis.z)
 	meadow.set_shader_parameter("feet",party.soles)
+	wheat_material.set_shader_parameter("feet",party.soles)
 	_shade()
 	_refresh_ui(m==Vector2.ZERO)
 
@@ -458,12 +478,13 @@ func _camera(dt:float) -> void:
 	var close:=minf(5.48,span*.8) if walk else 7.8
 	view.size=226. if overview else lerpf(span if walk else lerpf(zoom,span,cover.x),close,t)
 	var distance:=310. if overview else 54.
-	if weight>.016:
-		distance=reach/weight
+	var farm:=scenic_offset!=Vector3.ZERO and (pos==FIELD_PATH or pos==FOLD_PATH) and not overview
+	if farm or weight>.016:
+		distance=zoom*1.26 if farm else reach/weight
 		view.projection=Camera3D.PROJECTION_PERSPECTIVE
 		view.fov=rad_to_deg(2.*atan(view.size*.5/distance))
 	else:view.projection=Camera3D.PROJECTION_ORTHOGONAL
-	sky.fog_enabled=walk and weight>.75
+	sky.fog_enabled=farm or (walk and weight>.75)
 	view.position=look+(back*cos(tilt)+Vector3.UP*sin(tilt))*distance
 	view.look_at(look,Vector3.UP)
 
@@ -560,8 +581,8 @@ func _refresh_ui(still:bool) -> void:
 	guide.visible=focus==""
 	if map_open:guide.text=(HOMECOMING_TEXT if homecoming else "金环标出下一站  ·  "+sites[dest].name)+"      Tab / Esc 收起地图"
 	elif overview:guide.text="V    返回街头"
-	elif show_keys:guide.text="WASD 移动   Shift 跑   右拖转镜   滚轮缩放   C 切视角   E 互动   Tab 地图   V 鸟瞰   T 昼夜   F3 外景   0 双店   1–9 定位   PgUp/PgDn 逐栋   Home 复位   F2 隐藏   H 收起"
-	else:guide.text="C   切视角      Tab   地图      H   操作      F3   外景      PgDn   逐栋"
+	elif show_keys:guide.text="WASD 移动   Shift 跑   右拖转镜   滚轮缩放   C 切视角   E 互动   Tab 地图   V 鸟瞰   T 昼夜   F3 外景   F4 田园   0 双店   1–9 定位   PgUp/PgDn 逐栋   Home 复位   F2 隐藏   H 收起"
+	else:guide.text="C   切视角      Tab   地图      H   操作      F3   外景      F4   麦田与羊      PgDn   逐栋"
 	guide.size=Vector2(guide.get_minimum_size().x+12,42)
 	guide.position.x=roundf((1280.-guide.size.x)*.5) if map_open or show_keys or overview else 24.
 	minimap.visible=not overview and (map_open or fader<.1)

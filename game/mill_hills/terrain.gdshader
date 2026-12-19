@@ -3,6 +3,7 @@ render_mode cull_disabled, specular_disabled;
 uniform sampler2D zones : filter_nearest, repeat_disable;
 uniform vec2 extent;
 uniform sampler2D road_mask : filter_linear_mipmap, repeat_disable;
+uniform sampler2D cropland : hint_default_black, filter_linear_mipmap, repeat_disable;
 uniform sampler2D bases : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lamp_glow : filter_linear, repeat_disable;
 varying vec2 at;
@@ -71,6 +72,10 @@ void fragment() {
 		stone*=1.-.136*fringe-.08*chips;
 		vec3 shoulder=mix(grass,soil,fringe*(.92-.7*sprouts));
 		shoulder=mix(shoulder,moss,fringe*sprouts*.59);
+		float bed=textureLod(cropland,road_uv,.48).r;
+		float row=.5+.5*cos(at.x*12.566+wash*2.);
+		vec3 tilled=mix(vec3(.388,.258,.136),vec3(.73,.554,.265),grit*.55+row*.27+wash*.18);
+		shoulder=mix(shoulder,tilled,.94*smoothstep(.08,.9,bed+grit*.13));
 		c=mix(shoulder,stone,blend);
 		// 干燥的石屑点缀在泥带里，靠远景导数淡出。
 		vec2 grit_uv=at*vec2(9.,12.);

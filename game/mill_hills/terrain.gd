@@ -13,7 +13,9 @@ var width: int
 var depth: int
 var res: int
 var landscape:=ShaderMaterial.new()
+var plant_material:=ShaderMaterial.new()
 var meadow := ShaderMaterial.new()
+var hoofprints:=PackedVector2Array()
 var old_roots:Array[Vector3]=[]
 const STAIRS := [[48.6,86.95,91.7,2.52,10],[120.4,91.,93.8,2.35,7],[122.6,84.1,86.9,2.35,7]]
 
@@ -36,6 +38,7 @@ func _barrier(pts: PackedVector2Array) -> void:
 			_bins[key].append(pts)
 
 func load_ground() -> void:
+	plant_material.shader=preload("res://mill_hills/plants.gdshader")
 	layout = JSON.parse_string(FileAccess.get_file_as_string("res://mill_hills/layout.json"))
 	width = int(layout.width)
 	depth = int(layout.depth)
@@ -205,6 +208,10 @@ func shade_bases(lamps:Array[Vector2]) -> void:
 				var q:=center+Vector2i(x,z)
 				var value:=1.-smoothstep(.36,1.,(Vector2(q)+Vector2(.5,.5)).distance_to(origin)/radius)
 				if value>0.:mask.set_pixelv(q,Color(value,0.,0.))
+	# 羊群只在原地活动，沿用地表接触阴影，蹄边无需单独的贴花或灯。
+	for foot in hoofprints:
+		var at:=Vector2i((foot*SCALE).round())
+		mask.fill_rect(Rect2i(at-Vector2i(1,1),Vector2i(2,2)),Color.WHITE)
 	for p in lamps:
 		var center:=Vector2i((p*SCALE).round())
 		mask.fill_rect(Rect2i(center-Vector2i(2,2),Vector2i(4,4)),Color.WHITE)

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled;
 #include "res://mill_3d/cutaway.gdshaderinc"
+#include "res://mill_hills/wind.gdshaderinc"
 varying vec3 pos;
 varying vec3 face;
 instance uniform vec2 levels = vec2(0.,6.);
@@ -24,6 +25,7 @@ float noise2(vec2 p){
 
 void vertex() {
 	face=NORMAL;
+	if (UV.x<0.) VERTEX.xz-=hill_wind(VERTEX)*UV.x;
 	pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 }
 // 上方凸出的梁、窗沿、门楣遮住天光。比较构件自身厚度，保留迎光面。

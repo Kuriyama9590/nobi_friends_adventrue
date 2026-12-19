@@ -13,7 +13,7 @@
 | 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
 |---|---|---|
 | [今晚，挤一挤 · 圣诞小屋 3D](docs/圣诞小屋/README.md) · 冻结后新增 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
-| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
+| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景，**F4** 看麦田和羊，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
 | [3D 磨坊镇 · 第二版](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
 | [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
 | 《旧船的灯》河岸试玩 | [试玩旧船的灯.cmd](game/试玩旧船的灯.cmd) | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |

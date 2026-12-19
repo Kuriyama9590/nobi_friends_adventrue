@@ -73,6 +73,7 @@ func _entry(tint: Color, width: float,model:int) -> void:
 
 # 用折面沿中脉分出叶子的明暗。所有叶片都并进当前建筑，不增加节点。
 static func leaf(k,stem:Vector3,tip:Vector3,front:Vector3,tone:Color) -> void:
+	var first:int=k._vertices.size()
 	var mid:=stem.lerp(tip,.41)
 	var span:=(tip-stem).cross(front)*.355
 	var ridge:=mid+front*span.length()*.48
@@ -81,6 +82,7 @@ static func leaf(k,stem:Vector3,tip:Vector3,front:Vector3,tone:Color) -> void:
 		var ink:=tone if s<0. else tone.lightened(.17)
 		k.tri(stem,ridge,edge,ink)
 		k.tri(edge,ridge,tip,ink)
+	preload("res://mill_hills/plant_weights.gd").leaf(k,first,stem,tip,stem.distance_to(tip)*.15)
 
 static func flower(k,p:Vector3,basis:Basis,tone:Color) -> void:
 	for j in 5:

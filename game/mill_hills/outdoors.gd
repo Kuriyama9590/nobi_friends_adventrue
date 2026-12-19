@@ -1,5 +1,6 @@
 extends RefCounted
 ## 五版《合图》沿用四版《制图》的 gardens、park、places。按原图的东、南坐标贴地。
+const Weights=preload("res://mill_hills/plant_weights.gd")
 const Boughs=preload("res://mill_hills/boughs.gd")
 const Frontage=preload("res://mill_hills/frontage.gd")
 const Kit=preload("res://mill_3d/kit.gd")
@@ -22,6 +23,8 @@ func build(scene) -> void:
 	_river()
 	_meadow()
 	_crops()
+	# 岸线独立用种，避免麦株密度变动时整岸重排。
+	rng.seed=81117
 	_shoreline()
 
 # 沿既有水边布置成簇的菖蒲和浅滩卵石。桥面、步道和轮斗下方留白。
@@ -44,6 +47,7 @@ func _shoreline() -> void:
 					var q:=p+across.rotated(PI*.5)*rng.randf_range(-1.49,1.49)+across*rng.randf_range(-.3,.7)
 					var root:Vector3=town.xyz(q,-.042)
 					if reed and s>1:
+						var first:int=k._vertices.size()
 						var h:=rng.randf_range(.41,.89)
 						for leaf in 5:
 							var v:=Vector3.RIGHT.rotated(UP,s+leaf*2.4)
@@ -56,6 +60,7 @@ func _shoreline() -> void:
 							var tip:=root+UP*h*1.13
 							k.beam(root,tip,.021,.021,Color("718341"))
 							k.cylinder(tip,tip+UP*.19,.036,Color("995833"),6)
+						Weights.bend(k,first,root.y,h,.127)
 					else:
 						var size:=rng.randf_range(.072,.192)
 						k.ball(root,Vector3(1.54,.96,1.1)*size,Color("827b67").lightened(rng.randf()*.38),7)
@@ -64,6 +69,9 @@ func _shoreline() -> void:
 func _finish(label:String) -> void:
 	var batch:MeshInstance3D=k.bake(town)
 	batch.name=label
+	if label in ["FlowerBorders","Square","HillsideSpring","RoseWalk","KitchenGardens","Shoreline"]:
+		batch.material_override=town.plant_material
+		batch.extra_cull_margin=.15
 	if label in ["AppleTree","OldWillow"]:
 		batch.material_override=town.canopy
 		town._piece(batch)
@@ -102,11 +110,13 @@ func _bed(x:float,z:float,w:float,d:float) -> void:
 		var p:Vector3=town.xyz(pt,.16+rng.randf_range(-.06,.1))
 		var green:=Color("427649").lightened(rng.randf()*.207)
 		var bud:=p+UP*(.236+.08*sin(2.4*i))
+		var start:int=k._vertices.size()
 		k.beam(p-UP*.24,bud,.024,.024,green)
 		for n in 5:
 			var dir:=Vector3.RIGHT.rotated(UP,2.4*n+i)
 			Frontage.leaf(k,p-UP*.106,p+dir*.346+UP*(.124+.092*cos(n+i)),UP,green.lightened(n*.034))
 		_bloom(bud,tones[(palette+i%3)%6],rng.randf_range(.116,.203))
+		Weights.bend(k,start,p.y-.106,bud.y-p.y+.106,.066)
 
 func _bench(x:float,z:float,angle:float) -> void:
 	var p:=_at(x,z)
@@ -155,12 +165,14 @@ func _lakeside() -> void:
 				var dir:=Vector3.RIGHT.rotated(UP,2.4*n+i)
 				Frontage.leaf(k,p,p+dir*.591+UP*(.128+.101*sin(n+j)),UP,Color("558446").lightened(.032*(n%4)))
 			if (j+i)%3!=0:
+				var first:int=k._vertices.size()
 				var drop:=rng.randf_range(.45,.89)
 				var end:=p-UP*drop
 				k.beam(p,end,.018,.018,Color("466846"))
 				for n in 11:
 					var tip:=p.lerp(end,n*.092)+Vector3.RIGHT.rotated(UP,n*2.4)*(.146-.012*n)
 					k.ball(tip,Vector3(.094,.137,.089)*(1.-n*.043),Color("9156a6").lightened(.025*n),6)
+				Weights.bend(k,first,p.y,-drop,.107)
 	_finish("RoseWalk")
 
 func _streets() -> void:
@@ -357,27 +369,13 @@ func _meadow() -> void:
 			_post(q,1.3,.14)
 			for h in [.43,1.03]:k.beam(v+UP*h,q+UP*h,.12,.14,Color("ae703e"))
 			v=q
+	town.flock.build(town)
 	for pt in [Vector2(14,199),Vector2(18,202),Vector2(24,198),Vector2(32,202),Vector2(37,199),Vector2(40,202)]:
 		var p:Vector3=town.xyz(pt)
 		var r:=Basis(UP,rng.randf_range(-1.2,1.2))
 		_solid(p,1.68,1.05,r)
-		var dark:=Color("604137")
-		for s:float in [-1.,1.]:
-			for t in [-1.,1.]:
-				var foot:=p+r*Vector3(s*.49,0,t*.31)
-				k.cylinder(foot-UP*.12,foot+UP*.65,.109,dark,7)
-		k.ball(p+UP*.85,Vector3(.87,.59,.76),MILK,9)
-		for i in 9:
-			k.ball(p+r*Vector3(cos(i*TAU/9)*.61,1.,sin(i*TAU/9)*.43),Vector3.ONE*.414,MILK,7)
-		var head:=p+r*Vector3(.94,1.02,0)
-		k.ball(head,Vector3(.43,.46,.43),dark)
-		k.ball(head+UP*.335,Vector3(.38,.21,.35),MILK)
-		for s:float in [-1.,1.]:
-			k.ball(head+r*Vector3(0,.12,.42*s),Vector3(.18,.126,.18),OAK,7)
-			var eye:=head+r*Vector3(.32,.03,s*.236)
-			k.ball(eye,Vector3.ONE*.087,MILK,7)
-			k.ball(eye+r.x*.044,Vector3.ONE*.055,Color("2e2822"),6)
-		k.ball(head-UP*.44,Vector3.ONE*.138,GOLD)
+		town.flock.add_sheep(town,p,r)
+	town.flock.pose(0.)
 	_finish("Sheepfold")
 	var stump:=_at(39,194)
 	k.cylinder(stump-UP*.17,stump+UP*.58,.83,OAK,11,.74)
@@ -411,18 +409,23 @@ func _crops() -> void:
 					if j%3==0:k.ball(base+UP*.259,Vector3(.126,.14,.14),GOLD,7)
 	_finish("KitchenGardens")
 	var fields:=[[[0,99],[11,104],[9,115],[2,116]],[[1,131],[15,131],[20,144],[1,148]],[[2,163],[19,161],[27,174],[20,188],[1,183]],[[5,189],[22,191],[23,205],[3,205]],[[91,182],[108,178],[113,191],[99,201],[86,198]]]
-	for field in fields:
-		var poly:PackedVector2Array=town.polygon(field)
-		var bounds:=Rect2(poly[0],Vector2.ZERO)
-		for pt in poly:bounds=bounds.expand(pt)
-		for i in ceili(bounds.size.x*2.):
-			for j in ceili(bounds.size.y*3.):
-				var pt:=bounds.position+Vector2(.5*i+.18,float(j)/3.)
-				if pt.x>=9. and pt.y>=195.:continue
-				if not Geometry2D.is_point_in_polygon(pt,poly) or town._surface[town._surface_index(pt)]!=0 or not town.walkable(pt):continue
-				var p:Vector3=town.xyz(pt)
-				var q:=p+Vector3(.08,rng.randf_range(.53,.81),.04)
-				k.tri(p-Vector3(.15,.14,0),p+Vector3(.15,-.14,0),q,Color("d9a542"))
-				k.tri(p-Vector3(0,.14,.13),p+Vector3(0,-.14,.13),q,Color("bc9137"))
-				k.cylinder(q-UP*.17,q+UP*.08,.074,Color("ffce58"),4,.021)
-	_finish("Wheat")
+	_furrows(fields)
+	preload("res://mill_hills/wheat.gd").build(town,fields,town.wheat_material)
+
+# 用低分辨率田界给麦根下方铺土，原有草地遮罩、路径和碰撞保持独立。
+func _furrows(fields:Array) -> void:
+	const SCALE:=2
+	var mask:=Image.create(town.width*SCALE,town.depth*SCALE,false,Image.FORMAT_R8)
+	for points in fields:
+		var poly:PackedVector2Array=town.polygon(points)
+		var rect:=Rect2(poly[0],Vector2.ZERO)
+		for pt in poly:rect=rect.expand(pt)
+		for z in range(int(rect.position.y*SCALE),int(rect.end.y*SCALE)):
+			for x in range(int(rect.position.x*SCALE),int(rect.end.x*SCALE)):
+				var at:=Vector2(x+.5,z+.5)/SCALE
+				if at.x>=9. and at.y>=195.:continue
+				if town._surface[town._surface_index(at)]!=0:continue
+				if Geometry2D.is_point_in_polygon(at,poly) and town.walkable(at):
+					mask.set_pixel(x,z,Color.WHITE)
+	mask.generate_mipmaps()
+	town.landscape.set_shader_parameter("cropland",ImageTexture.create_from_image(mask))
