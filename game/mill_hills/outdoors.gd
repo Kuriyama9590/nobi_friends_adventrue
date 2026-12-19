@@ -69,7 +69,7 @@ func _shoreline() -> void:
 func _finish(label:String) -> void:
 	var batch:MeshInstance3D=k.bake(town)
 	batch.name=label
-	if label in ["FlowerBorders","Square","HillsideSpring","RoseWalk","KitchenGardens","Shoreline"]:
+	if label in ["FlowerBorders","Square","HillsideSpring","RoseWalk","KitchenGardens","Shoreline","WaterLilies"]:
 		batch.material_override=town.plant_material
 		batch.extra_cull_margin=.15
 	if label in ["AppleTree","OldWillow"]:
@@ -92,12 +92,17 @@ func _post(p:Vector3,h:float,r:=.095) -> void:
 	k.cylinder(p+UP*h,p+UP*(h+.075),r*1.14,GOLD,8)
 
 func _bloom(p:Vector3,hue:Color,r:float) -> void:
-	for j in 5:
-		var v:=Vector3.RIGHT.rotated(UP,j*TAU/5.)*r
-		var edge:=v.cross(UP)*.43
-		var end:=p+v+UP*.045
-		k.quad(p,p+v*.52+edge,end+edge*.45,end-edge*.52,hue)
-	k.cylinder(p,p+UP*.07,r*.34,GOLD,6)
+	# 圆瓣有微微翘起的边，低矮的花心给粉蝶留落脚处。
+	for j in 6:
+		var v:=Vector3.RIGHT.rotated(UP,j*TAU/6.)*r
+		var edge:=v.cross(UP)*.348
+		var mid:=p+v*.58+UP*r*.15
+		var tip:=p+v*.91+UP*r*.29
+		var a:=mid-edge
+		var b:=mid+edge
+		k.tri(p,a,b,hue)
+		k.quad(a,tip-edge*.58,tip+edge*.58,b,hue.lightened(.135))
+	k.cylinder(p,p+UP*.04,r*.29,GOLD,8,r*.216)
 
 func _bed(x:float,z:float,w:float,d:float) -> void:
 	var tones:=[Color("ff8a71"),Color("ffb3bc"),MILK,Color("cd83ba"),Color("ffdc67"),RED]
@@ -115,6 +120,7 @@ func _bed(x:float,z:float,w:float,d:float) -> void:
 		for n in 5:
 			var dir:=Vector3.RIGHT.rotated(UP,2.4*n+i)
 			Frontage.leaf(k,p-UP*.106,p+dir*.346+UP*(.124+.092*cos(n+i)),UP,green.lightened(n*.034))
+		town.flock.flower_heads.append(bud)
 		_bloom(bud,tones[(palette+i%3)%6],rng.randf_range(.116,.203))
 		Weights.bend(k,start,p.y-.106,bud.y-p.y+.106,.066)
 
@@ -138,41 +144,42 @@ func _bench(x:float,z:float,angle:float) -> void:
 		k.box(p-r.z*.47+UP*(.67+j*.185),Vector3(3.35,.154,.11),Color("a96539"),r)
 
 func _lakeside() -> void:
+	# 藤架和睡莲的叶与花交给 garden.gd，柱位、长凳、落点和随机序列保持不变。
+	const Garden=preload("res://mill_hills/garden.gd")
 	for b in [[107,43,5,1.9],[132,40,6.1,1.8],[144,43,4,1.5],[101.8,54,2,2.25],[120,49.8,3,.85],[138,50.6,4,1.15],[149,69,1.55,2.6],[121,78,3,1.5],[135,77,3,1.7],[115,86,3,1.4],[150,80,2,1.1],[106,32,1.95,1.35],[134,24,1.7,.95],[89,21,2,.94],[107,25,1.4,2],[130,21,1.3,3],[143,18,1.3,3],[168.6,76.6,1.52,2.15],[171.9,76.6,1.52,2.15]]:
 		_bed(b[0],b[1],b[2],b[3])
 	_finish("FlowerBorders")
-	for c:Vector2 in [Vector2(116,62),Vector2(140,58),Vector2(134,70)]:
+	# 三簇睡莲沿用原落点，缺口浮叶贴水，每三片开一朵分层花瓣。
+	var clusters:=[Vector2(116,62),Vector2(140,58),Vector2(134,70)]
+	for patch in clusters.size():
 		for i in 12:
-			var pt:=c+Vector2(cos(i*2.4)*1.8,sin(i*2.4)*1.2)*sqrt(i/11.)
+			var pt:Vector2=clusters[patch]+Vector2(cos(i*2.4)*1.8,sin(i*2.4)*1.2)*sqrt(i/11.)
 			var p:Vector3=town.xyz(pt,.058)
-			k.cylinder(p-UP*.075,p,.365,Color("55904f"),9)
-			if i%3==1:_bloom(p,Color("ffc1cd"),.25)
+			Garden.lily(k,p,patch*12+i,i%3==1)
 	_finish("WaterLilies")
 	for b in [[121.8,43.1,-12],[140,43,6],[151,64,85],[116,73,18]]:
 		_bench(b[0],b[1],b[2])
+	var post:=0
 	for z in [49.2,52.]:
 		for x in [101.7,106.1]:
 			var p:=_at(x,z)
 			_post(p,2.7,.125)
 			_solid(p,.25,.25)
+			# 攀藤只贴柱面，不另设碰撞。
+			Garden.climber(k,p,2.7,.137,post)
+			post+=1
 		k.beam(_at(101.5,z,2.62),_at(106.3,z,2.62),.17,.21,OAK)
 	for j in 6:
 		var x:=102.+j*.77
 		k.beam(_at(x,48.95,2.79),_at(x,52.36,2.79),.15,.15,OAK)
+		Garden.runner(k,_at(x,48.95,2.79),_at(x,52.36,2.79),j)
 		for i in 7:
 			var p:=_at(x,49.16+i*.51,2.85)
-			for n in 8:
-				var dir:=Vector3.RIGHT.rotated(UP,2.4*n+i)
-				Frontage.leaf(k,p,p+dir*.591+UP*(.128+.101*sin(n+j)),UP,Color("558446").lightened(.032*(n%4)))
+			Garden.frond(k,p,j,i)
+			# 花串长度仍取自外景的随机序列，取数的次数和顺序都不变。
 			if (j+i)%3!=0:
-				var first:int=k._vertices.size()
 				var drop:=rng.randf_range(.45,.89)
-				var end:=p-UP*drop
-				k.beam(p,end,.018,.018,Color("466846"))
-				for n in 11:
-					var tip:=p.lerp(end,n*.092)+Vector3.RIGHT.rotated(UP,n*2.4)*(.146-.012*n)
-					k.ball(tip,Vector3(.094,.137,.089)*(1.-n*.043),Color("9156a6").lightened(.025*n),6)
-				Weights.bend(k,first,p.y,-drop,.107)
+				Garden.raceme(k,p,drop,j,i)
 	_finish("RoseWalk")
 
 func _streets() -> void:
@@ -393,7 +400,11 @@ func _meadow() -> void:
 	_finish("Picnic")
 
 func _crops() -> void:
-	for field in [[76,24.7,12,5],[80,30.4,8,2],[110,10,16,5],[146,9,13,6],[25,9,8,5],[252,30,12,4],[94,76,6,4],[34,37,4,9],[4,47,4,16],[232,160,10,6],[23,166,7,4],[152,182,3,4]]:
+	# 土畦和落点不变。每两行轮换一种菜，各块畦按编号错开：卷心菜、胡萝卜、南瓜。
+	const Garden=preload("res://mill_hills/garden.gd")
+	var plots:=[[76,24.7,12,5],[80,30.4,8,2],[110,10,16,5],[146,9,13,6],[25,9,8,5],[252,30,12,4],[94,76,6,4],[34,37,4,9],[4,47,4,16],[232,160,10,6],[23,166,7,4],[152,182,3,4]]
+	for f in plots.size():
+		var field:Array=plots[f]
 		for i in int(field[2]):
 			for j in int(field[3]):
 				var pt:=Vector2(field[0]+i+.5,field[1]+j+.5)
@@ -402,11 +413,7 @@ func _crops() -> void:
 				k.box(p,Vector3(.992,.22,.72),Color("99704a"))
 				for side:float in [-1.,1.]:
 					var base:=p+Vector3(side*.24,.109,.042*sin(i+j))
-					var green:=Color("558b42").lightened(.03*(i%3))
-					for n in 7:
-						var v:=Vector3.RIGHT.rotated(UP,n*2.42+i+j)
-						Frontage.leaf(k,base,base+v*(.264-.018*n)+UP*(.178+.029*n),UP,green.lightened(.052*n))
-					if j%3==0:k.ball(base+UP*.259,Vector3(.126,.14,.14),GOLD,7)
+					Garden.crop(k,base,(f+int(j*.5))%3,i,j,side,j%3==0)
 	_finish("KitchenGardens")
 	var fields:=[[[0,99],[11,104],[9,115],[2,116]],[[1,131],[15,131],[20,144],[1,148]],[[2,163],[19,161],[27,174],[20,188],[1,183]],[[5,189],[22,191],[23,205],[3,205]],[[91,182],[108,178],[113,191],[99,201],[86,198]]]
 	_furrows(fields)

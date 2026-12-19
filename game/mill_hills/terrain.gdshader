@@ -35,6 +35,18 @@ void fragment() {
 	vec3 c=grass;
 	float seed=grain(floor(at*18.));
 	if (k<75.) {
+		// 草坪近处用错开的短叶代替方粒，沿道路与远景逐渐淡出。
+		vec2 turf=at*vec2(4.9,5.8)+vec2(wash,field)*1.4;
+		turf.x+=.5*mod(floor(turf.y),2.);
+		float fleck=grain(floor(turf));
+		float jitter_leaf=fract(fleck*31.3);
+		vec2 blade=fract(turf)-.5;
+		blade.y+=.37*(jitter_leaf-.5);
+		blade.x+=blade.y*(fleck*1.45-.65)+.32*(fract(fleck*9.3)-.5);
+		float stroke=1.-smoothstep(.25,1.,length(blade*vec2(11.,4.1)));
+		float lawn=(1.-smoothstep(.024,.09,length(fwidth(at))))*(1.-step(25.,k));
+		grass+=vec3(.078,.069,.042)*stroke*lawn*smoothstep(.23,.86,jitter_leaf)*(fleck>.42?1.:-.66);
+		seed=mix(seed,.5,lawn);
 		// 近处保留铺石轮廓，较宽的一圈用来染出由干土到草根的过渡。
 		vec2 jitter=vec2(wash-.5,grit-.5)*.26;
 		vec2 road_uv=(at+jitter)/extent;

@@ -23,6 +23,8 @@ var sun:=DirectionalLight3D.new()
 var sky:=Environment.new()
 var horizon:=ShaderMaterial.new()
 var party:=Party.new()
+var life:=preload("res://mill_hills/wildlife.gd").new()
+var _grass_trail:=PackedVector2Array()
 const WalkClearance=preload("res://mill_hills/walk_clearance.gd")
 const STREET_TILT:=.20
 const STREET_REACH:=6.2
@@ -75,12 +77,42 @@ const SCENERY:=[
 const FIELD_PATH:=Vector2(89,198)
 const FOLD_PATH:=Vector2(25,201.4)
 var _next_flock:=false
+# 站在原有草地和步道上，依次看独松、花树、绿树和林边。
+const GROVES:=[
+	[Vector2(152,41),Vector2(157,41),3.21],
+	[Vector2(109,53),Vector2(107,48),2.52],
+	[Vector2(97.3,49.35),Vector2(102,47),3.16],
+	[Vector2(50,187),Vector2(54.35,183.61),3.25]]
+var _grove_index:=-1
+const MEADOWS:=[
+	# 站位、花簇、花心高度、俯角。黄花俯看杯口，花穗平看保留羊群。
+	[Vector2(59.6,185.7),Vector2(57.14,183.06),.25,.32],
+	[Vector2(136,46),Vector2(136.38,42.65),.28,.46],
+	[Vector2(29.5,205),Vector2(25.9,205.48),.32,.26]]
+var _meadow_index:=-1
+# 合并验收路线。站位、看点、离地高度、俯角、画幅、站名，均沿用现有地点。
+const LIFE_STOPS:=[
+	[Vector2(21.5,203.5),Vector2(18.36,202.06),.82,.157,2.18,"小羊的铃铛"],
+	[Vector2(107,46.4),Vector2(107,43),.585,.44,1.18,"花丛停蝶"],
+	[Vector2(104,54.5),Vector2(104,51.78),2.53,.28,2.53,"藤架下"],
+	[Vector2(82.5,31.5),Vector2(81.6,27.4),.33,.43,2.54,"菜园"],
+	[Vector2(108.5,62),Vector2(115.72,62),.11,.54,3.47,"睡莲"],
+	[Vector2(113.5,55),Vector2(118.6,57.8),.15,.34,3.38,"鸭妈妈和宝宝"],
+	[Vector2(149,64.8),Vector2(143.2,63.8),.065,.7,1.23,"水面游鱼"],
+	[Vector2(143,48.65),Vector2(142.65,44.76),.37,.24,2.34,"草地上的山雀"],
+	[Vector2(57,165.66),Vector2(56.86,161.9),.31,.258,1.99,"母鸡带小鸡"],
+	[Vector2(74,186.5),Vector2(74.48,182),.46,.17,2.27,"牧羊人家的猫狗"]]
+var _life_index:=-1
+var _life_view:=false
+# 特写独立保存俯角和画幅，结束后斜俯视不会沿用花丛的微距。
+var _nature_frame:=Vector2.ZERO
 var _scenery_index:=-1
 var _tour_index:=-1
 var _tour_lot:MeshInstance3D
 
 func _ready() -> void:
 	build_town()
+	life.build(self)
 	for s in [-1.,1.]:
 		var lamp:=OmniLight3D.new()
 		lamp.position=xyz(sites["05"].door,1.89)+Vector3(s*1.26,0,.84)
@@ -161,7 +193,10 @@ func _map_size() -> void:
 
 func reset_at(p:Vector2) -> void:
 	if not walkable(p):return
+	_grass_trail.clear()
+	_life_view=false
 	_tour_lot=null
+	_nature_frame=Vector2.ZERO
 	pos=p
 	focus=""
 	stamp_notice=""
@@ -202,16 +237,10 @@ func reset_at(p:Vector2) -> void:
 	look=xyz(p,1.)+scenic_offset
 
 func _visit_farm() -> void:
-	var at:=FOLD_PATH if _next_flock else FIELD_PATH
-	if not walkable(at):return
-	reset_at(at)
-	var target:=xyz(Vector2(18,202),.89) if _next_flock else xyz(Vector2(98,188),.83)
-	yaw=atan2(pos.x-target.x,pos.y-target.z)
-	pitch=.247 if _next_flock else .242
-	zoom=3.55 if _next_flock else 6.1
-	scenic_offset=target-xyz(at,1.)
-	look=target
-	party.place(self,pos,yaw)
+	if _next_flock:
+		_nature_stop([FOLD_PATH,Vector2(18,202),.89],.247,3.55)
+	else:
+		_nature_stop([FIELD_PATH,Vector2(98,188),.83],.242,6.1)
 	_next_flock=not _next_flock
 
 func _visit_scenery() -> void:
@@ -226,6 +255,55 @@ func _visit_scenery() -> void:
 	zoom=entry[2]
 	scenic_offset=offset*.57+Vector3.UP*.72
 	look=xyz(at,1.)+scenic_offset
+	party.place(self,at,yaw)
+
+func _visit_grove() -> void:
+	_grove_index=(_grove_index+1)%GROVES.size()
+	var stop:Array=GROVES[_grove_index]
+	_nature_stop(stop,.054,stop[2]*2.48)
+
+func _visit_meadow() -> void:
+	_meadow_index=(_meadow_index+1)%MEADOWS.size()
+	var stop:Array=MEADOWS[_meadow_index]
+	_nature_stop(stop,stop[3],1.15)
+
+func _visit_life(step:int) -> void:
+	var index:=posmod(_life_index+step,LIFE_STOPS.size())
+	if _life_index<0 and step<0:index=LIFE_STOPS.size()-1
+	var stop:Array=LIFE_STOPS[index]
+	if not walkable(stop[0]):return
+	_nature_stop(stop,stop[3],stop[4])
+	_life_index=index
+	_life_view=true
+	look=_life_target()
+	if index in [5,6]:
+		# 入镜先看侧脸，此后只平移镜头，避免跟着每次摆尾来回转动。
+		var subject:Node3D=life.lake.ducks[0] if index==5 else life.lake.fish[3]
+		var front:=subject.basis.x
+		yaw=atan2(front.x,front.z)+(-.67 if index==5 else -.87)
+
+# 水上的主角会游出固定构图。跟随母鸭一家和红锦鲤，岸上队伍仍留在原站位。
+func _life_target() -> Vector3:
+	var stop:Array=LIFE_STOPS[_life_index]
+	var center:=Vector3.ZERO
+	if _life_index==5:
+		var ducks=life.lake.ducks
+		center=ducks[0].position*.45+ducks[1].position*.2+ducks[2].position*.35
+	elif _life_index==6:
+		center=life.lake.fish[3].position
+	else:
+		return xyz(stop[1],stop[2])
+	return center+Vector3.UP*stop[2]
+
+func _nature_stop(stop:Array,tilt:float,span:float) -> void:
+	var at:Vector2=stop[0]
+	if not walkable(at):return
+	reset_at(at)
+	var target:Vector2=stop[1]
+	yaw=atan2(at.x-target.x,at.y-target.y)
+	_nature_frame=Vector2(tilt,span)
+	look=xyz(target,stop[2])
+	scenic_offset=look-xyz(at,1.)
 	party.place(self,at,yaw)
 
 func _nearest() -> String:
@@ -325,6 +403,9 @@ func _input(event:InputEvent) -> void:
 					overview=false
 				KEY_F3:_visit_scenery()
 				KEY_F4:_visit_farm()
+				KEY_B:_visit_grove()
+				KEY_N:_visit_meadow()
+				KEY_J:_visit_life(-1 if event.shift_pressed else 1)
 				KEY_PAGEDOWN:_tour(1)
 				KEY_PAGEUP:_tour(-1)
 				KEY_0:reset_at(SHOP_ROW)
@@ -351,7 +432,7 @@ func _input(event:InputEvent) -> void:
 		if street_view:street_pitch=clampf(street_pitch+event.relative.y*.005,.045,1.33)
 		else:pitch=clampf(pitch+event.relative.y*.005,.36,1.33)
 
-func advance_outdoors(dt:float) -> void:
+func advance_outdoors(dt:float,with_animals:=true) -> void:
 	wheel.advance(dt,true)
 	water_time+=dt
 	basin.jets.advance(dt)
@@ -359,7 +440,7 @@ func advance_outdoors(dt:float) -> void:
 	landscape.set_shader_parameter("water_time",water_time)
 	for material:ShaderMaterial in [canopy,meadow,wheat_material,plant_material,house_finish]:
 		material.set_shader_parameter("wind_time",water_time)
-	flock.pose(water_time)
+	if with_animals:life.update(self,dt,1.-_daylight())
 
 func _process(dt:float) -> void:
 	var running:=Input.is_key_pressed(KEY_SHIFT)
@@ -375,23 +456,41 @@ func _process(dt:float) -> void:
 	fader=move_toward(fader,0. if focus=="" else 1.,dt*2.2)
 	if fader==1.:_stamp()
 	if fader==0.:_shot_yaw=yaw
-	if not map_open:advance_outdoors(dt)
+	if not map_open:advance_outdoors(dt,false)
 	_lighting()
 	street_lamps.follow(pos)
 	var before:=view.rotation.y
 	_camera(dt)
 	if not is_equal_approx(before,view.rotation.y):minimap.queue_redraw()
-	party.sync(self,pos,dt,running,view.rotation.y,-view.rotation.x,sun.global_basis.z)
-	meadow.set_shader_parameter("feet",party.soles)
-	wheat_material.set_shader_parameter("feet",party.soles)
+	if not map_open:
+		party.sync(self,pos,dt,running,view.rotation.y,-view.rotation.x,sun.global_basis.z)
+		_stir_grass(dt)
+		life.update(self,dt,1.-_daylight())
+		wheat_material.set_shader_parameter("feet",party.soles)
 	_shade()
 	_refresh_ui(m==Vector2.ZERO)
+
+# 脚后留一小段正在回弹的草。五人的轨迹各自收拢，跨站定位时重新起算。
+func _stir_grass(dt:float) -> void:
+	var reset:=_grass_trail.is_empty() or dt<=0.
+	_grass_trail.resize(party.soles.size())
+	var decay:=exp(-dt*7.5)
+	for i in party.soles.size():
+		var sole:Vector3=party.soles[i]
+		var p:=Vector2(sole.x,sole.z)
+		var behind:=_grass_trail[i]-p
+		_grass_trail[i]=p if reset else p+(behind*decay).limit_length(.78)
+	meadow.set_shader_parameter("feet",party.soles)
+	meadow.set_shader_parameter("trail",_grass_trail)
+
+func _daylight() -> float:
+	return smoothstep(-.11,.25,sin((minutes-360.)*TAU/1440.))
 
 func _lighting() -> void:
 	if int(minutes)==_clock_tick:return
 	_clock_tick=int(minutes)
 	belfry.set_time(minutes)
-	var day:=smoothstep(-.11,.25,sin((minutes-360.)*TAU/1440.))
+	var day:=_daylight()
 	sun.rotation=Vector3(-.82,1.1-(minutes-540.)*.002,0)
 	sun.light_energy=.19+day*.84
 	sky.ambient_light_energy=.34+.21*day
@@ -443,13 +542,17 @@ func _post_limit(back:Vector3,tilt:float,reach:float) -> float:
 func _camera(dt:float) -> void:
 	var t:=smoothstep(0.,1.,fader)
 	var angle:=lerp_angle(_shot_yaw,_target_yaw,t)
-	var cover:=_shelter(angle)
+	var nature:=scenic_offset!=Vector3.ZERO and _nature_frame!=Vector2.ZERO and not overview
+	var cover:=Vector2.ZERO if nature else _shelter(angle)
 	var walk:=street_view and scenic_offset==Vector3.ZERO and not overview
 	var weight:=(1. if walk else cover.x)*(1.-t) if not overview else 0.
-	var tilt:=street_pitch if walk else pitch
+	var frame_zoom:=_nature_frame.y if nature else zoom
+	var tilt:=_nature_frame.x if nature else (street_pitch if walk else pitch)
 	tilt=lerpf(lerpf(tilt,minf(tilt,cover.y),cover.x),.27,t)
 	var reach:=lerpf(street_reach if walk else 5.9,5.9,cover.x)
 	var aim:=(xyz(pos,1.+.35*weight*(1.-cover.x))+scenic_offset*(1.-weight)).lerp(_target,t)
+	if nature and _life_view and _life_index in [5,6] and t==0.:
+		aim=_life_target()
 	if overview:
 		aim=Vector3(width*.5,4,depth*.5)
 		angle=0.
@@ -474,17 +577,16 @@ func _camera(dt:float) -> void:
 	else:_lift=0.
 	if cover.x>0. and not overview:
 		reach=lerpf(reach,_post_limit(back,tilt,reach),cover.x*(1.-t))
-	var span:=lerpf(reach*1.18,minf(8.4,reach*1.53),cover.x) if walk else minf(zoom,8.4)
+	var span:=lerpf(reach*1.18,minf(8.4,reach*1.53),cover.x) if walk else minf(frame_zoom,8.4)
 	var close:=minf(5.48,span*.8) if walk else 7.8
-	view.size=226. if overview else lerpf(span if walk else lerpf(zoom,span,cover.x),close,t)
+	view.size=226. if overview else lerpf(span if walk else lerpf(frame_zoom,span,cover.x),close,t)
 	var distance:=310. if overview else 54.
-	var farm:=scenic_offset!=Vector3.ZERO and (pos==FIELD_PATH or pos==FOLD_PATH) and not overview
-	if farm or weight>.016:
-		distance=zoom*1.26 if farm else reach/weight
+	if nature or weight>.016:
+		distance=frame_zoom*1.26 if nature else reach/weight
 		view.projection=Camera3D.PROJECTION_PERSPECTIVE
 		view.fov=rad_to_deg(2.*atan(view.size*.5/distance))
 	else:view.projection=Camera3D.PROJECTION_ORTHOGONAL
-	sky.fog_enabled=farm or (walk and weight>.75)
+	sky.fog_enabled=nature or (walk and weight>.75)
 	view.position=look+(back*cos(tilt)+Vector3.UP*sin(tilt))*distance
 	view.look_at(look,Vector3.UP)
 
@@ -581,8 +683,10 @@ func _refresh_ui(still:bool) -> void:
 	guide.visible=focus==""
 	if map_open:guide.text=(HOMECOMING_TEXT if homecoming else "金环标出下一站  ·  "+sites[dest].name)+"      Tab / Esc 收起地图"
 	elif overview:guide.text="V    返回街头"
-	elif show_keys:guide.text="WASD 移动   Shift 跑   右拖转镜   滚轮缩放   C 切视角   E 互动   Tab 地图   V 鸟瞰   T 昼夜   F3 外景   F4 田园   0 双店   1–9 定位   PgUp/PgDn 逐栋   Home 复位   F2 隐藏   H 收起"
-	else:guide.text="C   切视角      Tab   地图      H   操作      F3   外景      F4   麦田与羊      PgDn   逐栋"
+	elif _life_view and scenic_offset!=Vector3.ZERO and not show_keys:
+		guide.text="%02d / %02d   %s      J 下一站     Shift + J 上一站     T 昼夜     走动回跟随"%[_life_index+1,LIFE_STOPS.size(),LIFE_STOPS[_life_index][5]]
+	elif show_keys:guide.text="WASD 走  Shift 跑  右拖转镜  滚轮缩放  C 视角  E 互动  Tab 地图  V 鸟瞰  T 昼夜  F3 外景  F4 田园  B 树  N 花草  J 巡游  0–9 定位  PgUp/Dn 逐栋  Home 复位  F2 隐藏  H 收起"
+	else:guide.text="J   动植物巡游     F4   麦田与羊     B   树木     N   花草     F3   外景     PgDn   逐栋     C   视角     Tab   地图     H   操作"
 	guide.size=Vector2(guide.get_minimum_size().x+12,42)
 	guide.position.x=roundf((1280.-guide.size.x)*.5) if map_open or show_keys or overview else 24.
 	minimap.visible=not overview and (map_open or fader<.1)

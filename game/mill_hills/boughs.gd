@@ -1,5 +1,5 @@
 extends RefCounted
-## 按树根所在的分区合批。阔叶分叉后每枝各托一簇，松树分五层垂下。
+## 按树根所在的分区合批。阔叶的侧枝分高低，松树沿主干错开。
 ## 树叶用顶点色第四通道标记，树干不随风摆动。
 const LEAF_ALPHA: float = 0.5
 ## 烘焙明暗分组用的示意光向，近似单位向量，可按场景主光调整。
@@ -40,106 +40,141 @@ static func grow(k, p: Vector3, h: float, kind: int, i: int) -> void:
 
 
 static func _broadleaf(k, o: Vector3, h: float, kind: int, i: int) -> void:
-	var up: Vector3 = Vector3.UP
-	var pal: Array[Color] = _palette(kind)
-	var seed: int = i * 131 + kind * 17
-	var base_ang: float = float(i) * 1.7 + float(kind) * 0.9
-	var fork: Vector3 = o + up * (h * 0.46)
-	var inner: Vector3 = fork - up * (h * 0.04)
-	var top_dir: Vector3 = _dir(base_ang + 2.1)
-	# 树干到分叉，中干直上顶簇
-	k.cylinder(o - up * 0.38, fork, 0.17, BARK, 7, 0.12)
-	k.cylinder(inner, o + top_dir * (h * 0.04) + up * (h * 1.02), 0.095, BARK_LIMB, 5, 0.045)
-	for m: int in 3:
-		var ld: int = seed + 1000 + m * 10
-		var am: float = base_ang + TAU * float(m) / 3.0 + (_rnd(ld + 1) - 0.5) * 0.3
-		var limb_h: float = h * (0.7 + 0.05 * float((m + i) % 3) + 0.04 * _rnd(ld + 2))
-		var em: Vector3 = o + _dir(am) * (h * 0.18) + up * limb_h
-		k.cylinder(inner, em, 0.085, BARK_LIMB, 5, 0.055)
-		var hand: float = 1.0 if m % 2 == 0 else -1.0
-		for s: int in 2:
-			# s=0 外侧低枝，s=1 内侧高枝，左右随主枝交替
-			var td: int = seed + 2000 + m * 100 + s * 10
-			var turn: float = hand * (1.0 if s == 0 else -1.0)
-			var ang: float = am + turn * (0.5 + 0.3 * _rnd(td + 1))
-			var radial: float = h * (0.253 - 0.06 * float(s) + 0.044 * _rnd(td + 2))
-			var height: float = h * (0.74 + 0.12 * float(s) + 0.05 * _rnd(td + 3))
-			var twig_top: Vector3 = o + _dir(ang) * radial + up * height
-			k.cylinder(em.lerp(fork, 0.12), twig_top, 0.05, BARK_TWIG, 4, 0.026)
-			var r: Vector3 = Vector3(h * 0.197, h * 0.177, h * 0.193)
-			_cluster(k, twig_top + up * (h * 0.04), r, pal, seed + 10000 + (m * 2 + s) * 1000, _dir(ang), 4)
-	var top_r: Vector3 = Vector3(h * 0.229, h * 0.207, h * 0.229)
-	_cluster(k, o + top_dir * (h * 0.05) + up * (h * 1.053), top_r, pal, seed + 17000, top_dir, 5)
+	var up:=Vector3.UP
+	var pal:=_palette(kind)
+	var seed:=i*131+kind*17
+	var spin:=TAU*_rnd(seed)
+	var lean:=_dir(spin)*h
+	var trunk:=clampf(h*.046,.116,.215)
+	var foot:=o+up*.24
+	var fork:=o+up*h*(.344+.09*_rnd(seed+1))+lean*.033
+	var heart:=o+up*h*.717-lean*.028
+	var leader:=o+up*h*(1.01+.05*_rnd(seed+2))+lean*.095
+	# 根颈收细，主干在分杈上方往反方向回弯。
+	k.cylinder(o-up*.38,foot,trunk*1.46,BARK,8,trunk)
+	k.cylinder(foot-up*.025,fork,trunk,BARK,8,trunk*.78)
+	k.cylinder(fork-up*.04,heart,trunk*.76,BARK_LIMB,6,trunk*.44)
+	k.cylinder(heart,leader,trunk*.45,BARK_LIMB,5,trunk*.19)
+	# 花树横展，深绿树冠较高，金叶和嫩绿树冠稍宽。
+	var shape:=Vector3(1.,1.09,.96)
+	if kind==3:shape=Vector3(1.13,.81,1.08)
+	elif kind!=1:shape=Vector3(1.05,.95,1.)
+	for m in 3:
+		var s:=seed+20*m
+		var angle:=spin+TAU*m/3.+.48*(_rnd(s+3)-.5)
+		var axis:=_dir(angle)
+		var start:=fork.lerp(heart,.19*m)
+		var joint:=start+h*(axis*(.133+.045*_rnd(s+4))+up*(.115+.059*_rnd(s+5)))
+		var outer:=_dir(angle+.17+.23*_rnd(s+6))
+		var tip:=o+h*(outer*(.255+.056*_rnd(s+7))+up*(.714+.064*m+.04*_rnd(s+8)))
+		var inner:=_dir(angle-.78)
+		var high:=o+h*(inner*(.155+.075*_rnd(s+9))+up*(.862+.083*_rnd(s+10)))
+		k.cylinder(start,joint,trunk*.57,BARK_LIMB,5,trunk*.4)
+		k.cylinder(joint,tip,trunk*.41,BARK_TWIG,5,trunk*.19)
+		k.cylinder(joint.lerp(start,.3),high,trunk*.34,BARK_TWIG,4,trunk*.155)
+		var radius:=shape*h*(.175+.042*_rnd(s+11))
+		_cluster(k,tip+up*h*.035,radius,pal,s+10000,outer,4)
+		_cluster(k,high,radius*1.046,pal,s+13000,inner,4)
+	_cluster(k,leader,shape*h*.225,pal,seed+17000,_dir(spin),5)
 
+
+# 每枝由脊顶、扇形垂梢和阴面合成。相邻枝沿主干螺旋生长，最低一圈露出木质分枝。
+const SPRAY:=[
+	Vector3(-.14,.04,0.),Vector3(.19,.01,-.49),Vector3(.76,-.18,-.57),
+	Vector3(.65,-.055,-.17),Vector3(1.,-.23,0.),Vector3(.69,-.04,.19),
+	Vector3(.78,-.13,.48),Vector3(.24,.04,.51)]
 
 static func _pine(k, o: Vector3, h: float, i: int) -> void:
-	var up: Vector3 = Vector3.UP
-	var pal: Array[Color] = _palette(0)
-	k.cylinder(o - up * 0.38, o + up * (h * 0.98), 0.17, BARK, 7, 0.05)
-	var counts: Array[int] = [7, 7, 6, 6, 5]
-	for j: int in 5:
-		var n: int = counts[j]
-		var fj: float = float(j)
-		var yb: float = h * (0.44 + 0.16 * fj)
-		var radius: float = h * (0.36 - 0.058 * fj)*(1.+.07*cos(i*2.7+fj))
-		var rise: float = h * (0.42 - 0.027 * fj)
-		# 下层偏暗偏冷，上层偏亮偏暖
-		var lift: float = fj * 0.12
-		var layer: Array[Color] = [pal[0].lerp(pal[1], lift), pal[1].lerp(pal[2], lift), pal[2].lerp(pal[3], lift * 0.6), pal[3]]
-		var under: Color = layer[0].darkened(0.12)
-		var apex: Vector3 = o + up * (yb + rise)
-		var low: Vector3 = o + up * (yb + radius * 0.18)
-		var mid: PackedVector3Array = PackedVector3Array()
-		var rim: PackedVector3Array = PackedVector3Array()
-		var count: int = n * 2
-		for m: int in count:
-			var d: Vector3 = _dir(float(i) * 0.7 + fj * 0.9 + PI * float(m) / float(n))*(.88+.21*_rnd(i*121+j*16+m))
-			var mid_r: float = radius * (0.56 if m % 2 == 0 else 0.46)
-			mid.append(o + d * mid_r + up * (yb + rise * 0.4))
-			if m % 2 == 0:
-				rim.append(o + d * radius + up * (yb - radius * (.12+.19*_rnd(i*39+m))))
-			else:
-				rim.append(o + d * (radius * 0.68) + up * (yb + radius * 0.14))
-		for m: int in count:
-			var m1: int = (m + 1) % count
-			_shade(k, apex, mid[m], mid[m1], layer, _radial(o, (mid[m] + mid[m1]) * 0.5))
-			_shade(k, mid[m], mid[m1], rim[m1], layer, _radial(o, (mid[m] + rim[m1]) * 0.5))
-			_shade(k, mid[m], rim[m1], rim[m], layer, _radial(o, (mid[m] + rim[m]) * 0.5))
-			_face(k, low, rim[m1], rim[m], Vector3.DOWN, under)
-		# 上四层各挂一枚嫩色新梢
-		for tip in n:
-			var t:=tip*2
-			var shoot: Vector3 = (_radial(o, rim[t]).normalized() * 0.9 - up * 0.35).normalized()
-			_leaf(k, rim[t], shoot, shoot.cross(up).normalized(), radius * .24, radius * .09, layer[2])
+	var pal:=_palette(0)
+	for j in pal.size():pal[j].a=.25
+	var up:=Vector3.UP
+	var spin:=TAU*_rnd(i+110)
+	var tilt:=_dir(spin)*h*(.021+.035*_rnd(i+111))
+	var stem:=o+up*h*1.28+tilt
+	var radius:=clampf(h*.034,.14,.205)
+	k.cylinder(o-up*.38,stem,radius,BARK,7,.035)
+	var count:=18+i%3
+	for j in count:
+		var s:=i*617+j*13
+		var t:=(j+_rnd(s)*.48)/count
+		var axis:=_dir(spin+j*2.4+.3*_rnd(s+1))
+		var side:=axis.cross(up)
+		var span:=h*(.405-.303*t)*(.78+.32*_rnd(s+2))
+		var base:=o.lerp(stem,.37+.565*t)
+		var peak:=base+up*span*(.60+.22*_rnd(s+3))-axis*span*.07
+		if j<6:
+			k.cylinder(base-up*h*.048,base+(axis*.64-up*.098)*span,radius*.31,BARK_LIMB,3,.025)
+		var rim:=PackedVector3Array()
+		for v:Vector3 in SPRAY:
+			rim.append(base+span*(axis*v.x+up*(v.y+.11*(_rnd(s+rim.size()+4)-.5))+side*v.z))
+		var tint:=pal[1].lerp(pal[2],.45+t*.38+.17*_rnd(s+12))
+		var fresh:=tint.lerp(pal[3],.18+.21*_rnd(s+9))
+		var shade:=pal[0].lerp(pal[1],.51+t*.45)
+		var keel:=base+span*(axis*.38-up*.156)
+		for m in rim.size():
+			var a:=rim[m-1]
+			var b:=rim[m]
+			var out:=(a+b)*.5-base+up*span*.45
+			var light:=clampf(_toward(peak,a,b,out).dot(SUN),0.,1.)
+			var first:int=k._vertices.size()
+			_face(k,peak,a,b,out,shade.lerp(tint,.47+.53*light))
+			# 梢端逐渐变浅，向内过渡到枝条投下的阴影。
+			for v in range(first,k._vertices.size()):
+				var reach:float=(k._vertices[v]-base).dot(axis)/span
+				k._inks[v]=k._inks[v].lerp(fresh,smoothstep(.28,1.,reach)*.8)
+			_face(k,keel,b,a,Vector3.DOWN,shade)
+		for m in [4,2 if j%2==0 else 6]:
+			var toward:=(rim[m]-base).normalized()
+			var shoot:=(toward+up*.71).normalized()
+			_leaf(k,rim[m]-toward*span*.08,shoot,shoot.cross(up).normalized(),span*.195,span*.079,fresh)
+	# 顶芽收成一束，埋住中干末端。
+	var tip:=stem+up*h*(.052+.052*_rnd(i+121))+tilt*.36
+	for m in 10:
+		var a:=spin+TAU*m/10.
+		var b:=spin+TAU*(m+1)/10.
+		var p:=stem+h*(_dir(a)*(.083-.035*(m%2))-up*(.159-.064*(m%2)))
+		var q:=stem+h*(_dir(b)*(.048+.035*(m%2))-up*(.095+.064*(m%2)))
+		_shade(k,tip,p,q,pal,_dir((a+b)*.5))
+		k._inks[k._inks.size()-3]=pal[2].lerp(pal[3],.33)
 
 
 ## 主簇加向阳副簇，再沿外侧贴 leaves 枚零散小叶。
 static func _cluster(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, out: Vector3, leaves: int) -> void:
-	_clump(k, c, r, pal, seed, 7)
+	var buds:=_clump(k, c, r, pal, seed, 6)
 	var bulge: Vector3 = c + Vector3(SUN.x * r.x * 0.5, SUN.y * r.y * 0.45, SUN.z * r.z * 0.5)
 	var warm: Array[Color] = [pal[1], pal[2], pal[2], pal[3]]
-	_clump(k, bulge, r * 0.76, warm, seed + 500, 5)
+	var warm_buds:=_clump(k, bulge, r * 0.76, warm, seed + 500, 4)
 	var side_lobe:=out.rotated(Vector3.UP,1.28+_rnd(seed))*.74
-	_clump(k,c+r*(side_lobe+Vector3.UP*.13),r*.595,pal,seed+750,5)
-	for n: int in leaves+5:
-		var ang: float = TAU * _rnd(seed + 30 + n)
-		var el: float = 1.85 * _rnd(seed + 50 + n) - 0.64
-		var d: Vector3 = Vector3(cos(ang) * cos(el), sin(el), sin(ang) * cos(el))
-		d = (d + out * 0.7).normalized()
-		var base: Vector3 = c + Vector3(d.x * r.x, d.y * r.y, d.z * r.z) * .944
-		var side: Vector3 = d.cross(Vector3.UP)
-		if side.length_squared() < 0.01:
-			side = d.cross(Vector3.RIGHT)
-		var length: float = minf(.52,r.y * (0.37 + 0.32 * _rnd(seed + 70 + n)))
-		var color:Color=pal[2].lerp(pal[3],.22+.62*_rnd(seed+90+n))
-		side=side.normalized()
-		_leaf(k,base,d,side,length,length*.35,color)
+	_clump(k,c+r*(side_lobe+Vector3.UP*.13),r*.595,pal,seed+750,4)
+	# 从树冠肩部的实际顶点长出成对嫩叶，避免大块菱形叶尖悬在枝外。
+	var bloom:=pal[1].r>pal[1].g and pal[1].b>pal[1].g
+	for n in leaves+(3 if bloom else 1):
+		var base:=buds[(seed+5*n)%buds.size()]
+		var d:=(base-c).normalized()
 		if n%2==0:
-			_leaf(k,base+d*length*.27,(d+side*1.6).normalized(),d,length*.74,length*.25,pal[2])
+			base=warm_buds[(seed+5*n)%warm_buds.size()]
+			d=(base-bulge).normalized()
+		var across:=d.cross(Vector3.UP).normalized()
+		var length:=minf(.27,r.y*(.22+.17*_rnd(seed+70+n)))
+		var color:=pal[2].lerp(pal[3],.24+.35*_rnd(seed+90+n))
+		if bloom:
+			# 各簇散落小朵花，五瓣共用花心，与树冠一同受风。
+			var vertical:=across.cross(d)
+			var center:=base+d*.012
+			color=pal[3].lerp(Color(1.,.925,.85,LEAF_ALPHA),.36)
+			for petal in 5:
+				var a:=petal*TAU/5.+seed*.37
+				var axis:=across*cos(a)+vertical*sin(a)
+				var toward:=(axis+d*.45).normalized()
+				_leaf(k,center,toward,d.cross(axis),length*.56,length*.155,color)
+		else:
+			for sign_x:float in [-1.,1.]:
+				var axis:=(d+across*sign_x*.75+Vector3.UP*.21).normalized()
+				_leaf(k,base,axis,axis.cross(Vector3.UP).normalized(),length,length*.28,color)
 
 
-## 两圈错开的叶冠分出肩部，避免轮廓变成尖锥。
-static func _clump(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, ring: int) -> void:
+## 主簇底部再收一圈，向阳和侧面副簇只保留肩部。
+static func _clump(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, ring: int) -> PackedVector3Array:
 	var top: Vector3 = c + Vector3(r.x * 0.12 * (_rnd(seed + 1) - 0.5), r.y * (1.02 + 0.2 * _rnd(seed + 2)), r.z * 0.12 * (_rnd(seed + 3) - 0.5))
 	var bot: Vector3 = c + Vector3(r.x * 0.15 * (_rnd(seed + 4) - 0.5), -r.y * (0.8 + 0.25 * _rnd(seed + 5)), r.z * 0.15 * (_rnd(seed + 6) - 0.5))
 	var spin: float = TAU * _rnd(seed + 7)
@@ -147,6 +182,7 @@ static func _clump(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, ring
 	var upper:=PackedVector3Array()
 	var high:=PackedVector3Array()
 	var low:=PackedVector3Array()
+	var skirt:=PackedVector3Array()
 	for m in ring:
 		var ang:=spin+TAU*m/ring+.32*(_rnd(seed+10+m)-.5)
 		var rr:=.86+.23*_rnd(seed+40+m)
@@ -154,6 +190,7 @@ static func _clump(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, ring
 		upper.append(c+r*(_dir(ang+.18)*rr*.63+Vector3.UP*(.817+dy*.57)))
 		high.append(c+r*(_dir(ang)*rr+Vector3.UP*(.35+dy)))
 		low.append(c+r*(_dir(ang+.33)*(1.86-rr)+Vector3.UP*(-.38+dy)))
+		if ring==6:skirt.append(c+r*(_dir(ang+.14)*.64+Vector3.UP*(-.75+dy*.55)))
 	for m in ring:
 		var a:=high[m-1]
 		var b:=high[m]
@@ -166,13 +203,19 @@ static func _clump(k, c: Vector3, r: Vector3, pal: Array[Color], seed: int, ring
 		_face(k,next,b,a,(a+next)*.5-c,pal[1])
 		_face(k,a,b,x,(b+x)*.5-c,pal[1])
 		_face(k,b,y,x,(b+x)*.5-c,pal[1])
-		_face(k,bot,y,x,bot-c,pal[1])
+		if skirt.is_empty():
+			_face(k,bot,y,x,bot-c,pal[1])
+		else:
+			_face(k,x,y,skirt[m],x-c,pal[1])
+			_face(k,x,skirt[m],skirt[m-1],x-c,pal[1])
+			_face(k,bot,skirt[m],skirt[m-1],bot-c,pal[1])
 	# 共位置顶点用一致的椭球法线，在每簇内部连续过渡，枝叶相接处留一点折面。
 	for idx in range(start,k._vertices.size()):
 		var n:Vector3=((k._vertices[idx]-c)/r).normalized()
 		k._normals[idx]=n.lerp(k._normals[idx],.095).normalized()
 		var light:=n.dot(SUN)
 		k._inks[idx]=pal[1].lerp(pal[2] if light>0. else pal[0],absf(light)*.74)
+	return high+low+upper
 
 
 ## 叶片由着色器双面绘制。
@@ -234,11 +277,6 @@ static func _palette(kind: int) -> Array[Color]:
 
 static func _dir(ang: float) -> Vector3:
 	return Vector3(cos(ang), 0.0, sin(ang))
-
-
-## at 相对 o 的水平径向。
-static func _radial(o: Vector3, at: Vector3) -> Vector3:
-	return Vector3(at.x - o.x, 0.0, at.z - o.z)
 
 
 ## 整数散列到 [0,1]，同一下标恒定，便于合批与复现。

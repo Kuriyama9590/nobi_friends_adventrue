@@ -68,7 +68,7 @@ func _planted() -> void:
 	print("Wheat rendered instances=",count," invalid=",bad)
 
 func _weights() -> void:
-	for label in ["RoseWalk","Shoreline","KitchenGardens","FlowerBorders","Square","HillsideSpring"]:
+	for label in ["RoseWalk","Shoreline","WaterLilies","KitchenGardens","FlowerBorders","Square","HillsideSpring"]:
 		var obj:MeshInstance3D=town.get_node(label)
 		check(obj.material_override==town.plant_material,label+" 未接风场")
 		var uv:PackedVector2Array=obj.mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]

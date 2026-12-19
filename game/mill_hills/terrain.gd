@@ -1,6 +1,7 @@
 extends Node3D
 ## 平面以米计，直接对应图纸的东、南轴。碰撞与几何都读取同一份烘焙数据。
 const Kit = preload("res://mill_3d/kit.gd")
+const Wildflowers = preload("res://mill_hills/wildflowers.gd")
 const RADIUS := 0.4
 var houses: Array[Dictionary] = []
 var layout: Dictionary
@@ -15,6 +16,7 @@ var res: int
 var landscape:=ShaderMaterial.new()
 var plant_material:=ShaderMaterial.new()
 var meadow := ShaderMaterial.new()
+var _grass_roots:=PackedVector2Array()
 var hoofprints:=PackedVector2Array()
 var old_roots:Array[Vector3]=[]
 const STAIRS := [[48.6,86.95,91.7,2.52,10],[120.4,91.,93.8,2.35,7],[122.6,84.1,86.9,2.35,7]]
@@ -66,43 +68,25 @@ func load_ground() -> void:
 	_sow()
 	preload("res://mill_hills/verge.gd").build(self)
 
-func _tuft(flowers: bool) -> Mesh:
-	var k=Kit.new()
-	for n in 7:
-		var v:=Vector3.RIGHT.rotated(Vector3.UP,2.4*n)
-		var edge:=v.cross(Vector3.UP)*(.024+.009*(n%3))
-		var base:=v*(n%3)*.077-Vector3.UP*.047
-		var h:=.128+.058*(n%4)
-		var elbow:=base+v*.055+Vector3.UP*h*.76
-		var tip:=base+v*(.15+.023*(n%3))+Vector3.UP*h
-		var hue:Color=[Color("568249"),Color("82a947"),Color("aabe51"),Color("789d40")][n%4]
-		k.quad(base-edge,base+edge,elbow+edge*.62,elbow-edge*.62,hue)
-		k.tri(elbow-edge*.62,elbow+edge*.62,tip,hue.lightened(.115))
-	if flowers:
-		for n in 3:
-			var top:=Vector3(.14*cos(2.1*n),.22+.048*n,.14*sin(2.1*n))
-			var hue:Color=[Color("ffd45c"),Color("fff6d6"),Color("ff9a77")][n]
-			k.tri(top-Vector3(.01,.25,0),top+Vector3(.022,-.25,0),top,Color("578046"))
-			for i in 5:
-				var petal:=Vector3.RIGHT.rotated(Vector3.UP,TAU*i/5.)
-				var side:=petal.cross(Vector3.UP)*.039
-				var tip:=top+petal*.09+Vector3.UP*.032
-				k.tri(top,tip+side,tip-side,hue)
-			k.tri(top+Vector3(.028,.015,0),top+Vector3(-.025,.015,.027),top+Vector3(-.025,.015,-.027),Color("f79724"))
-	var sample:MeshInstance3D=k.bake(self)
-	var result:=sample.mesh
-	sample.free()
-	return result
-
 func _sow() -> void:
 	# 用同一份草地区域掩码按块播种，只渲染镜头附近的草丛。
 	meadow.shader=preload("res://mill_hills/meadow.gdshader")
-	var patches:=[_tuft(false),_tuft(true)]
+	var patches:Array[Mesh]=[]
+	for kind in 5:patches.append(Wildflowers.make(self,kind))
+	# 花带跨越分块。小片起伏决定草高和开花密度，大片色区决定主花色。
+	var cover:=FastNoiseLite.new()
+	cover.seed=819
+	cover.frequency=.21
+	cover.fractal_octaves=2
+	var palette:=FastNoiseLite.new()
+	palette.seed=353
+	palette.frequency=.094
+	palette.fractal_octaves=2
 	var rng:=RandomNumberGenerator.new()
 	rng.seed=81218
 	for z in range(0,depth,20):
 		for x in range(0,width,20):
-			var batch:=[[],[]]
+			var batch:=[[],[],[],[],[]]
 			var center:=xyz(Vector2(x+10,z+10))
 			for n in 760:
 				var p:=Vector2(x+rng.randf()*20.,z+rng.randf()*20.)
@@ -110,11 +94,17 @@ func _sow() -> void:
 				if _surface[_surface_index(p)]>=25:continue
 				if Rect2(44.8,189.8,10.4,8.4).has_point(p):continue
 				if ((p-Vector2(83.6,82.))/Vector2(7.8,2.4)).length_squared()<=1.:continue
-				var patchiness:=sin(p.x*1.7+p.y*.72)+cos(p.y*2.38-p.x*.36)
-				var scale_m:=rng.randf_range(.55,1.12)*(.91+.185*patchiness)
-				var flower:=rng.randf()<.18 and sin(p.x*1.45)+cos(p.y*1.23)>-.1
-				batch[int(flower)].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_m),xyz(p)-center))
-			for kind in 2:
+				var patchiness:=cover.get_noise_2dv(p)
+				var scale_m:=rng.randf_range(.67,1.13)*(1.+.33*patchiness)
+				var roll:=rng.randf()
+				var kind:=1 if roll>.74+.28*patchiness else 0
+				if roll<.013+.46*smoothstep(.13,.62,patchiness):
+					var tone:=palette.get_noise_2dv(p)
+					kind=2 if tone<-.09 else (3 if tone<.23 else 4)
+				var turn:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_m)
+				_grass_roots.append(p)
+				batch[kind].append(Transform3D(turn,xyz(p)-center))
+			for kind in patches.size():
 				if batch[kind].is_empty():continue
 				var multi:=MultiMesh.new()
 				multi.transform_format=MultiMesh.TRANSFORM_3D
@@ -122,11 +112,13 @@ func _sow() -> void:
 				multi.instance_count=batch[kind].size()
 				for i in multi.instance_count:multi.set_instance_transform(i,batch[kind][i])
 				var patch:=MultiMeshInstance3D.new()
+				patch.name="Meadow_%d_%d_%d"%[x,z,kind]
 				patch.multimesh=multi
 				patch.position=center
 				patch.material_override=meadow
 				patch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				patch.visibility_range_end=91.
+				patch.extra_cull_margin=.38
+				patch.visibility_range_end=64.
 				add_child(patch)
 
 func _surface_index(p: Vector2) -> int:
@@ -187,6 +179,11 @@ func xyz(p: Vector2,lift:=0.) -> Vector3:
 func shade_bases(lamps:Array[Vector2]) -> void:
 	const SCALE:=8
 	var mask:=Image.create(width*SCALE,depth*SCALE,false,Image.FORMAT_R8)
+	# 先烘草根的浅影，墙脚和树根仍能在上面覆盖较深的接触阴影。
+	for p in _grass_roots:
+		var at:=Vector2i((p*SCALE).round())
+		mask.fill_rect(Rect2i(at-Vector2i.ONE,Vector2i(2,2)),Color(.68,0.,0.))
+	_grass_roots.clear()
 	for h in houses:
 		var loop:PackedVector2Array=h.outline
 		for j in loop.size():

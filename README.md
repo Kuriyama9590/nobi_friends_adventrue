@@ -2,7 +2,9 @@
 
 [项目总览与当前进度](项目总览.md)
 
-**[2026 年 12 月 18 日冻结包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/freeze-2026-12-18)**　含本次工程、图纸、剧情与制作记录、圣诞小屋、音乐和山镇白模截图。直接克隆仓库时，另从冻结包解出 `music/` 下的 MP3 和 WAV 即可恢复试听。详见[冻结清单与试玩边界](docs/冻结-2026-12-18.md)。
+**[12 月 19 日 · 第十轮山镇开发快照](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/mill-hills-2026-12-19)**　[工程和音乐完整版](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-friends-2026-12-19.zip)含 Godot 工程、图纸、剧情、音乐和本轮实机素材。只看画面可下载[山镇素材包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-mill-assets-2026-12-19.zip)，内有 72 张实机图和 [22 秒巡游短片](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/mill-friends.mp4)。进入山镇按 **J** 从小羊出发，详见[十站试玩](docs/磨坊镇/山镇散步.md#五版第十轮-b-至-e-统一试玩)。
+
+直接克隆仓库时，从完整版解出 `music/` 下的 MP3 和 WAV 即可恢复试听。旧版见[12 月 18 日冻结包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/freeze-2026-12-18)和[冻结清单](docs/冻结-2026-12-18.md)。
 
 五个好朋友一起走进魔法世界。两次冒险之后，他们还能回到亮着灯的公寓，明天再去看望七条龙。
 
@@ -13,7 +15,7 @@
 | 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
 |---|---|---|
 | [今晚，挤一挤 · 圣诞小屋 3D](docs/圣诞小屋/README.md) · 冻结后新增 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
-| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景，**F4** 看麦田和羊，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
+| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景，**F4** 看麦田和羊，**B** 看树，**N** 看花草，**J** 动植物巡游十站，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
 | [3D 磨坊镇 · 第二版](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
 | [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
 | 《旧船的灯》河岸试玩 | [试玩旧船的灯.cmd](game/试玩旧船的灯.cmd) | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |
