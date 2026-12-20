@@ -40,6 +40,10 @@ static func shape(p:Vector3,ear:float,soft:=false) -> Vector3:
 	var crown:=pow(smoothstep(18.,57.,p.y),1.8)*(1.-smoothstep(58.,92.,p.y))
 	var rear:=(1.-smoothstep(-2.,22.,p.z))*(1.-.6*smoothstep(8.,54.,-p.z))
 	p.x+=11.9*crown*rear*smoothstep(26.,66.,p.x)
+	# 斜前方能看到耳瓣翻过耳根的接缝，只抬高两片弧面之间的浅凹。
+	if p.y>66. and p.x>0.:
+		var fold:=Vector2((p.x-50.)/14.,(p.z+10.4)/7.6)
+		p.y+=1.66*exp(-fold.length_squared())*smoothstep(66.,80.,p.y)
 	return p
 
 static func build(source:ArrayMesh,soft:=false) -> ArrayMesh:

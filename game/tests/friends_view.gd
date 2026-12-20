@@ -223,8 +223,8 @@ func bibi_round(soft:bool) -> void:
 			await save(folder+"ui")
 			studio.hud.hide()
 		studio.zoom=.9
-		# 背面略转时，杏色耳冠与后脑交界的凹陷最明显。
-		var extra_angles:=[23.,-23.,155.,165.,170.,175.,190.]
+		# 背面略转看耳根与后脑，斜前方看垂耳顶端到外沿的过渡。
+		var extra_angles:=[23.,-23.,155.,165.,170.,175.,190.,-32.5,-40.]
 		for i in (8+extra_angles.size() if soft else 8):
 			studio.yaw=-TAU*i/8. if i<8 else deg_to_rad(extra_angles[i-8])
 			studio.present()
