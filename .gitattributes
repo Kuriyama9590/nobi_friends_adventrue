@@ -1,0 +1,3 @@
+# Godot 会以 LF 重写导入设置与资源标识，保持换机后工作区干净。
+*.import text eol=lf
+*.uid text eol=lf
