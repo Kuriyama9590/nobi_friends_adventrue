@@ -2,7 +2,7 @@
 
 [项目总览与当前进度](项目总览.md) · [资产检索、归档与恢复](docs/资产归档.md)
 
-**两台电脑接力**　首次请按[双机交接](docs/资产归档.md#双机交接)克隆开发分支。收工前双击[保存并上传](保存并上传.cmd)，另一台电脑开工前双击[拉取并接手](拉取并接手.cmd)。两端都应看到「交接完成」和相同的提交号。
+**两台电脑接力**　首次按[双机交接](docs/资产归档.md#双机交接)接入开发分支。之后告诉 Codex「收工」即可自动保存上传，在另一台电脑开工时 Codex 会先拉取最新进度。需要手动操作时可用[保存并上传](保存并上传.cmd)和[拉取并接手](拉取并接手.cmd)。
 
 **[12 月 19 日 · 第十轮山镇开发快照](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/mill-hills-2026-12-19)**　[工程和音乐完整版](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-friends-2026-12-19.zip)含 Godot 工程、图纸、剧情、音乐和本轮实机素材。只看画面可下载[山镇素材包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-mill-assets-2026-12-19.zip)，内有 72 张实机图和 [22 秒巡游短片](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/mill-friends.mp4)。进入山镇按 **J** 从小羊出发，详见[十站试玩](docs/磨坊镇/山镇散步.md#五版第十轮-b-至-e-统一试玩)。
 
