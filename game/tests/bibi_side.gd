@@ -1,7 +1,7 @@
 extends SceneTree
 ## Bibi 18 版与圆颊、厚耳根试样（soft）精简形体回归；无头、不渲染、不发声、不读写存档。
 ## 契约：friends.gd.new() 挂树 set_process(false)+select_hero(2)；models[2] 为 Bibi，默认 18（bibi_new=true、bibi_soft=false）；set_bibi_soft(true/false) 切试样/回 18，bibi_soft 为布尔。
-## 判据：与 18 网格比，UV.x<.1 且 y<0 的下颊最宽 x 收窄；x<0 白耳左冠与 x>22 杏耳右冠顶高度差缩小；UV.x>.8 垂耳最低点与尾巴不变；背面微转约 10° 时杏耳外缘 y35..60 无内凹缺口；回 18 原网与顶点还原。
+## 判据：与 18 网格比，UV.x<.1 且 y<0 的下颊最宽 x 收窄；x<0 白耳左冠与 x>22 杏耳右冠顶高度差缩小；UV.x>.8 垂耳最低点与尾巴不变；背面微转约 10° 时杏耳外缘 y35..60 无内凹缺口；斜前视 yaw -32.5°（头深 .84）右耳顶投影轮廓无局部弦下凹折角；回 18 原网与顶点还原。
 ## 运行：Godot --headless --audio-driver Dummy --path game --script res://tests/bibi_side.gd
 const EPS := 1e-4
 # 背面微转 10°：局部坐标绕 Y 转 PI-10°，相机看到左侧杏耳（x>0）与略偏左的尾巴。
@@ -10,6 +10,15 @@ const REAR_YAW := PI - deg_to_rad(10.0)
 const NOTCH_Y0 := 35.0
 const NOTCH_Y1 := 60.0
 const NOTCH_MAX := 0.35
+# 斜前视耳顶折角：yaw -32.5°、头深 .84，沿投影 x 取真实三角边截面顶端 y，量右耳顶局部弦下凹。
+# 调整前的圆颊试样约 0.173，18 版约 0.159，调整后约 0.015。
+const EAR_YAW := deg_to_rad(-32.5)
+const EAR_DEPTH := preload("res://nobi_study/nobi.gd").HEAD_DEPTH
+const EAR_X0 := 34.0
+const EAR_X1 := 58.0
+const EAR_REACH := 1.0
+const EAR_STRIDE := 0.25
+const EAR_DIP_MAX := 0.06
 var checks := 0
 var failed := 0
 func _initialize() -> void: run.call_deferred()
@@ -79,6 +88,41 @@ func rear_notch(v: PackedVector3Array, ids: PackedInt32Array) -> float:
 		depth = maxf(depth, rear_edge(v, ids, float(h)) - lerpf(a, b, (h - NOTCH_Y0) / (NOTCH_Y1 - NOTCH_Y0)))
 	return depth
 
+# 斜前视投影 x 处，真实三角边截面的顶端 y。
+func ear_top(v: PackedVector3Array, ids: PackedInt32Array, px: PackedFloat32Array, x: float) -> float:
+	var top := -INF
+	for k in range(0, ids.size(), 3):
+		for j in 3:
+			var ia := ids[k + j]
+			var ib := ids[k + (j + 1) % 3]
+			var xa := px[ia]
+			var xb := px[ib]
+			if is_equal_approx(xa, xb):
+				if is_equal_approx(xa, x): top = maxf(top, maxf(v[ia].y, v[ib].y))
+				continue
+			if (xa - x) * (xb - x) > 0.0: continue
+			top = maxf(top, lerpf(v[ia].y, v[ib].y, (x - xa) / (xb - xa)))
+	return top
+
+# 右耳顶 [EAR_X0, EAR_X1] 投影轮廓相对局部弦 (x±EAR_REACH) 的最大下凹；无有效截面返回 INF。
+func ear_dip(v: PackedVector3Array, ids: PackedInt32Array) -> float:
+	var c := cos(EAR_YAW)
+	var s := sin(EAR_YAW) * EAR_DEPTH
+	var px := PackedFloat32Array()
+	px.resize(v.size())
+	for i in v.size(): px[i] = c * v[i].x + s * v[i].z
+	var ys := PackedFloat32Array()
+	var x := EAR_X0
+	while x <= EAR_X1 + EPS:
+		ys.append(ear_top(v, ids, px, x))
+		x += EAR_STRIDE
+	var k := int(round(EAR_REACH / EAR_STRIDE))
+	var depth := -INF
+	for i in range(k, ys.size() - k):
+		if is_finite(ys[i]) and is_finite(ys[i - k]) and is_finite(ys[i + k]):
+			depth = maxf(depth, 0.5 * (ys[i - k] + ys[i + k]) - ys[i])
+	return maxf(depth, 0.0) if is_finite(depth) else INF
+
 func run() -> void:
 	var group := preload("res://nobi_study/friends.gd").new()
 	root.add_child(group)
@@ -139,10 +183,12 @@ func run() -> void:
 	check(is_finite(es) and absf(es - e18) <= EPS, "垂耳（UV.x>.8）最低点应不变：%.3f→%.3f" % [e18, es])
 	var n18 := rear_notch(v18, ids); var ns := rear_notch(vs, ids)
 	check(is_finite(ns) and ns <= NOTCH_MAX, "背面微转约 10° 的杏耳外缘 y%.0f..%.0f 弦内凹应 ≤ %.2f（18 版 %.3f），实际 %.3f" % [NOTCH_Y0, NOTCH_Y1, NOTCH_MAX, n18, ns])
+	var fold18 := ear_dip(v18, ids); var folds := ear_dip(vs, ids)
+	check(is_finite(folds) and folds <= EAR_DIP_MAX, "斜前视 -32.5° 右耳顶投影轮廓局部弦下凹应 ≤ %.2f（18 版 %.3f），实际 %.3f" % [EAR_DIP_MAX, fold18, folds])
 	check(tail.mesh.get_rid() == tail_rid and tail.transform.is_equal_approx(tail_xf) and tail.scale.is_equal_approx(tail_scale), "尾巴网格与变换应不变")
 	group.set_bibi_soft(false)
 	check(bool(group.bibi_new) and not bool(group.bibi_soft), "set_bibi_soft(false) 后应回 18 版且 bibi_soft=false")
 	check(skull.mesh.get_rid() == rid18 and arr(skull, Mesh.ARRAY_VERTEX) == v18 and arr(skull, Mesh.ARRAY_TEX_UV) == uv18, "回 18 版应还原原头网与顶点/UV")
-	print("Bibi soft: 下颊最宽 %.2f→%.2f；左/右耳冠顶 %.2f/%.2f→%.2f/%.2f，差 %.2f→%.2f；垂耳最低 %.3f→%.3f；背面10°杏耳弦内凹 18=%.3f soft=%.3f（阈值 %.2f）；%d checks, %d failed" % [w18, ws, l18, r18, ls, rs, d18, ds, e18, es, n18, ns, NOTCH_MAX, checks, failed])
+	print("Bibi soft: 下颊最宽 %.2f→%.2f；左/右耳冠顶 %.2f/%.2f→%.2f/%.2f，差 %.2f→%.2f；垂耳最低 %.3f→%.3f；背面10°杏耳弦内凹 18=%.3f soft=%.3f（阈值 %.2f）；斜前视-32.5°右耳顶弦下凹 18=%.3f soft=%.3f（阈值 %.2f）；%d checks, %d failed" % [w18, ws, l18, r18, ls, rs, d18, ds, e18, es, n18, ns, NOTCH_MAX, fold18, folds, EAR_DIP_MAX, checks, failed])
 	group.free()
 	quit(1 if failed > 0 else 0)

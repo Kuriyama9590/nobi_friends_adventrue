@@ -43,6 +43,16 @@ def digest(path):
     return h.hexdigest()
 
 
+def review_state(paths, *, publishing=False):
+    """确认窗口打开期间，文件内容或待上传的提交变化就重新核对。"""
+    cmd = ["git", "diff", "--no-ext-diff", "--binary", "HEAD"]
+    if publishing:
+        cmd.extend(["--", ".", ":(exclude)tools/asset_packs.json"])
+    diff = subprocess.check_output(cmd, cwd=ROOT, stderr=subprocess.PIPE)
+    return (git("rev-parse", "HEAD"), hashlib.sha256(diff).digest(),
+            [(name, digest(ROOT / name)) for name in paths if name])
+
+
 def github(endpoint, *, payload=None, auth=False):
     # 仅向固定的 GitHub 地址认证，跳转到文件存储服务时不转发认证头。
     binary = isinstance(payload, bytes)
@@ -103,6 +113,7 @@ def recover():
 
 
 def selections():
+    from restore_assets import validate_entries
     names = {r["path"] for r in assets.catalog() if r["path"].startswith("game/builds/")}
     names.update(["game/builds/verify/nobi/bibi_turn.png", "game/builds/五小只姿势.png", "game/builds/带穿搭.png"])
     names.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "music").rglob("*")
@@ -113,6 +124,7 @@ def selections():
         if p.resolve(strict=True) != p or not p.is_file() or any(a.startswith(".") for a in p.relative_to(ROOT).parts):
             raise ValueError("检查交接文件路径 " + name)
         entries.append(dict(path=name, size=p.stat().st_size, sha256=digest(p)))
+    validate_entries(entries)
     return entries
 
 
@@ -227,7 +239,8 @@ def sync(command):
     except ValueError:
         raise ValueError("请先为这台电脑配置 Git 提交署名和邮箱") from None
     paths = git("ls-files", "--others", "--exclude-standard", "-z").split("\0")
-    for name in filter(None, paths):
+    new = git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=A", "-z").split("\0")
+    for name in filter(None, paths + new):
         path = ROOT / name
         if (path.resolve() != path or not path.is_file() or
                 any(part.startswith(".") for part in Path(name).parts) or
@@ -239,21 +252,29 @@ def sync(command):
                 path.stat().st_size >= 50 * 1024**2 or
                 any(k in path.name.lower() for k in ("secret", "credential", "password", "token"))):
             raise ValueError("请先人工核查新增文件或改用独立素材包 " + name)
+    reviewed = review_state(paths)
     print(status or "没有工作区改动")
     print(git("log", "--oneline", "FETCH_HEAD..HEAD"))
     if input("将上传以上改动。确认均可发布到 GitHub 后输入 YES：") != "YES":
         raise ValueError("已取消")
-    if status != git("status", "--porcelain", "-uall") or entries != selections():
+    if (status != git("status", "--porcelain", "-uall") or entries != selections()
+            or reviewed != review_state(paths)):
         raise ValueError("确认期间文件清单变化，请重新核对")
     if changed:
+        before_upload = review_state(paths, publishing=True)
         publish(entries)
+        if before_upload != review_state(paths, publishing=True) or entries != selections():
+            raise ValueError("上传期间其他文件有变化，已保留素材清单，请重新核对")
     if status or changed:
         git("add", "-u")
         for name in filter(None, paths):
             git("--literal-pathspecs", "add", "--", name)
         git("diff", "--cached", "--check")
         git("commit", "-m", datetime.now().strftime("双机交接 %Y-%m-%d %H:%M"))
-    git("push", "origin", "HEAD:refs/heads/" + BRANCH)
+    try:
+        git("push", "origin", "HEAD:refs/heads/" + BRANCH)
+    except ValueError as exc:
+        raise ValueError(f"本机提交已保留。请核对网络和远端分支，若有分叉先合并，勿强制推送。{exc}") from exc
 
 
 if __name__ == "__main__":
@@ -266,5 +287,7 @@ if __name__ == "__main__":
         else:
             raise ValueError("用法 python tools/handoff.py pull | push | restore")
         print("交接完成", git("rev-parse", "--short", "HEAD"))
+    except EOFError:
+        sys.exit("未收到上传确认，操作已取消")
     except (ValueError, KeyError, OSError, BadZipFile, subprocess.SubprocessError, URLError) as exc:
         sys.exit(f"交接未完成，请查看提示。{exc}")

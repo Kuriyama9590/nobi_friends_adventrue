@@ -119,7 +119,7 @@ def _validate_path(path: object) -> str:
     return path
 
 
-def _validate_entries(entries: object) -> list[dict]:
+def validate_entries(entries: object) -> list[dict]:
     if not isinstance(entries, (list, tuple)):
         raise ValueError("entries 必须是 list[dict]")
     result: list[dict] = []
@@ -369,7 +369,7 @@ def restore(root: Path, archive: Path, entries: list[dict]) -> list[str]:
     """从 ZIP 选择性恢复缺失的白名单资产；返回本次新写入的相对路径列表。"""
     root_path = _prepare_root(root)
     archive_path = _prepare_archive(archive)
-    validated = _validate_entries(entries)
+    validated = validate_entries(entries)
 
     with _open_zip(archive_path) as zf:
         selected = _select_members(zf, validated)
