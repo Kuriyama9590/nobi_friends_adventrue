@@ -132,7 +132,7 @@ static func build(town) -> void:
 			if rect.has_point(p):
 				blocked = true
 				break
-		if blocked or not _clear(surface, table, p, radius, res, nx, nz):
+		if blocked or not town.plant_space(p) or not _clear(surface, table, p, radius, res, nx, nz):
 			continue
 		var key: Vector2i = Vector2i(floori(p.x / float(size)), floori(p.y / float(size)))
 		var k: Variant = kits.get(key)

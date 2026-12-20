@@ -89,6 +89,15 @@ void fragment() {
 		vec3 tilled=mix(vec3(.388,.258,.136),vec3(.73,.554,.265),grit*.55+row*.27+wash*.18);
 		shoulder=mix(shoulder,tilled,.94*smoothstep(.08,.9,bed+grit*.13));
 		c=mix(shoulder,stone,blend);
+		// 三处摊区共用磨浅的砖坪，边缘和原有石路平接。
+		if(at.x>210. && at.x<239. && at.y>122. && at.y<133.) {
+			float bend=smoothstep(225.,234.,at.x);
+			vec2 yard=abs(vec2(at.x-224.5,at.y-128.2+bend*2.))-vec2(12.95,3.52);
+			float fair=1.-smoothstep(-.13,.45,max(yard.x,yard.y)+.37*(wash-.5));
+			vec3 clay=mix(stone,vec3(.77,.52,.31),.36);
+			clay*=1.-.16*groove;
+			c=mix(c,clay,fair*(1.-blend));
+		}
 		// 干燥的石屑点缀在泥带里，靠远景导数淡出。
 		vec2 grit_uv=at*vec2(9.,12.);
 		float dust=1.-smoothstep(.11,.28,length(fract(grit_uv)-.5));

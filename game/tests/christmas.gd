@@ -119,5 +119,7 @@ func run() -> void:
 		if FileAccess.file_exists(path): DirAccess.remove_absolute(path)
 	again.queue_free()
 	await process_frame
+	# Dummy 音频线程在节点释放后还需一轮混音来归还最后的采样。
+	await create_timer(.15).timeout
 	print("Christmas 3D: %d checks, %d failed" % [checks,failures])
 	quit(1 if failures else 0)

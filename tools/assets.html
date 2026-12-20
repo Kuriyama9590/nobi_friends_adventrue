@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>诺比小兔 · 本地资产目录</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:32px 4%;max-width:1530px;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#254137;background:#f8f7ef}
+h1{font-size:clamp(24px,4vw,36px);margin:4px 0}p{margin:6px 0 18px}small,summary{color:#496557}
+nav,footer{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0}
+input,select,button{border:1px solid #ccd6ca;background:white;border-radius:9px;padding:10px;color:inherit;font:inherit;max-width:100%}
+button,summary{cursor:pointer}button{background:#275946;color:white}button:disabled{opacity:.46}input{flex:1;min-width:190px}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
+article{min-width:0;background:white;border-radius:14px;border:1px solid #dde4da;overflow-wrap:anywhere;padding:14px}
+figure{display:grid;place-items:center;height:152px;margin:0 0 10px;background:#eef1e9;color:#557565;font-size:20px;border-radius:8px;overflow:hidden}
+img{width:100%;height:152px;object-fit:contain}a{color:#175943;text-underline-offset:3px;font-weight:bold}
+article small{display:block;margin:6px 0}code{font-size:12px;user-select:all}
+.compare{background:#eef1e9;color:#275946;padding:4px 9px;font-size:13px;margin:3px 0}
+aside{max-height:240px;overflow:auto;color:#814926;overflow-wrap:anywhere}
+</style>
+<header><small>诺比小兔和朋友们的冒险　/　本地目录</small>
+<h1>工程与美术资产</h1>
+<p id="stats"></p>
+<div id="albums"></div>
+<details id="issues"><summary id="summary"></summary><aside id="warnings"></aside></details>
+</header>
+<nav>
+<input type="search" aria-label="检索" placeholder="搜索文件名、路径、版本、编号或哈希" id="query">
+<select aria-label="分类" id="category"><option value="">所有分类</option></select>
+<select aria-label="筛选" id="filter">
+<option value="">全部文件</option><option value="pinned">精选快照</option><option value="id">重点登记</option>
+<option value="duplicate">重复内容</option><option value="large">至少 50 MiB</option>
+<option value="git">Git 跟踪</option><option value="other">Git 未跟踪（含忽略）</option>
+<option value="unused">运行素材 · 未查到直接引用</option></select>
+<select aria-label="排序" id="order"><option>登记优先</option><option>从大到小</option><option>按路径</option></select>
+<button id="reset">清空筛选</button>
+</nav>
+<p id="count" aria-live="polite"></p>
+<main id="results"></main>
+<footer><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></footer>
+<small>重复和未引用仅供排查。保留原路径，动态加载、脚本拼接和间接引用需要人工确认。用 python tools/assets.py scan 刷新。</small>
+<script>
+const data=/*INVENTORY*/;
+const albums=/*ALBUMS*/;
+const $=id=>document.getElementById(id);
+const fmt=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KiB':n<1073741824?(n/1048576).toFixed(2)+' MiB':(n/1073741824).toFixed(2)+' GiB';
+function add(parent,tag,text){
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+}
+const s=data.summary;
+if(albums['私有美术资料馆']){
+  const home=add($('albums'),'a','打开私有美术资料馆 ↗');
+  home.href=albums['私有美术资料馆'];home.rel='noreferrer';home.target='_blank';
+}
+$('stats').textContent=s.files.toLocaleString()+' 个文件  ·  '+fmt(s.bytes)+'  ·  '+s.duplicate_groups+' 组重复内容  ·  更新于 '+data.generated.slice(0,19).replace('T',' ');
+$('summary').textContent='静态引用缺失 '+s.missing+' 项，扫描提示 '+s.warnings+' 项';
+if(data.notes.length)$('summary').textContent+=' · '+data.notes.join(' · ');
+for (const m of data.missing)add($('warnings'),'div',m.source+' → '+m.target);
+for (const w of data.warnings)add($('warnings'),'div',w);
+const groups=new Map();
+for(const f of data.files)groups.set(f.category,(groups.get(f.category)||0)+f.size);
+for(const [c,bytes] of [...groups].sort((a,b)=>b[1]-a[1])){
+  add($('category'),'option',c+' · '+fmt(bytes)).value=c;
+}
+const tests={pinned:f=>f.pinned,id:f=>f.id,large:f=>f.size>=50*1024**2,duplicate:f=>f.copies>1,
+  git:f=>f.tracked,other:f=>!f.tracked,unused:f=>f.unreferenced};
+let page=0, matches=[], limit=36;
+function search(){
+  const words=$('query').value.toLowerCase().split(/\s+/),cat=$('category').value,test=tests[$('filter').value];
+  matches=data.files.filter(f=>{
+    if((cat && cat!==f.category)||(test && !test(f)))return false;
+    const hay=[f.path,f.id,f.name,f.collection,f.version,f.status,f.sha256,f.category].join(' ').toLowerCase();
+    return words.every(w=>hay.includes(w));
+  });
+  const cmp=(a,b)=>a.path.localeCompare(b.path,'zh');
+  matches.sort([(a,b)=>Number(!!b.id)-Number(!!a.id),(a,b)=>b.size-a.size,cmp][$('order').selectedIndex]);
+  $('count').textContent='找到 '+matches.length+' 项，共 '+fmt(matches.reduce((n,f)=>n+f.size,0));
+  page=0;draw();
+}
+function draw(){
+  $('results').replaceChildren();
+  for(const f of matches.slice(page*limit,page*limit+limit)){
+    const card=add($('results'),'article',''), fig=add(card,'figure','');
+    const url='../'+f.path.split('/').map(encodeURIComponent).join('/');
+    const ext=f.path.split('.').pop().toLowerCase(),name=f.name||f.path.split('/').pop();
+    if(['png','jpg','webp','jpeg','gif'].includes(ext)){
+      const img=add(fig,'img','');img.loading='lazy';img.alt=name;img.src=url;
+    }else fig.textContent=ext.length>9?'文件':ext.toUpperCase();
+    const link=add(card,'a',name);link.href=url;
+    add(card,'small',[f.collection,f.version,f.status,f.id].filter(Boolean).join(' · '));
+    const archived=albums[f.id+':'+f.sha256];
+    if(f.pinned && archived){
+      const album=add(card,'a','看相册 ↗');album.href=archived;album.target='_blank';album.rel='noreferrer';
+    }
+    add(card,'div',f.path);
+    add(card,'small',[fmt(f.size),f.category,f.tracked?'Git 跟踪':'未跟踪',f.copies>1?'相同内容 × '+f.copies:''].filter(Boolean).join(' · '));
+    if(f.copies>1){
+      const compare=add(card,'button','查看全部相同文件');
+      compare.className='compare';
+      compare.onclick=()=>{$('category').value='';$('filter').value='duplicate';$('query').value=f.sha256;search();$('count').scrollIntoView()};
+    }
+    const info=add(card,'details','');add(info,'summary','SHA-256');add(info,'code',f.sha256);
+    const sources=data.references[f.path];
+    if(sources?.length){
+      const refs=add(card,'details','');add(refs,'summary','直接引用 · '+sources.length);
+      for(const source of sources)add(refs,'small',source);
+    }
+  }
+  $('page').textContent=(matches.length?page+1:0)+' / '+Math.ceil(matches.length/limit);
+  $('prev').disabled=page===0;$('next').disabled=(page+1)*limit>=matches.length;
+}
+for(const key of ['query','category','filter','order'])$(key).oninput=search;
+$('reset').onclick=()=>{$('query').value='';for(const k of ['category','filter','order'])$(k).selectedIndex=0;search()};
+for(const [k,d] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=d;draw();$('count').scrollIntoView()};
+search();
+</script>
+</html>

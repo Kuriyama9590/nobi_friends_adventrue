@@ -3,7 +3,7 @@ extends "res://mill_hills/town.gd"
 const Party = preload("res://mill_hills/party.gd")
 const PanelMap = preload("res://mill_hills/compass.gd")
 const STAGES := ["地基与木料","搭架铺瓦","封顶装窗","挂牌使用"]
-const MARKS := ["街坊原牌","麦穗牌","小花牌"]
+const MARKS := ["钥匙牌","麦穗牌","小花牌"]
 const START := Vector2(119,31.25)
 const SITE := Vector2(48.65,86.25)
 const MILL_BANK := Vector2(63.1,56.6)
@@ -25,14 +25,21 @@ var horizon:=ShaderMaterial.new()
 var party:=Party.new()
 var life:=preload("res://mill_hills/wildlife.gd").new()
 var _grass_trail:=PackedVector2Array()
-const WalkClearance=preload("res://mill_hills/walk_clearance.gd")
+const CameraWall=preload("res://mill_hills/camera_wall.gd")
 const STREET_TILT:=.20
 const STREET_REACH:=6.2
+# 跟拍自动抬高不超过 22 度。更大的手调俯角仍按玩家输入。
+const WALL_STEEP:=.38
 var street_view:=true
 var street_pitch:=STREET_TILT
 var street_reach:=STREET_REACH
+var _walls:Array[Dictionary]=[]
 var _lift:=0.
+var _lens:=0.
 var _tail:=0.
+# 最近一栋遮挡楼的开窗进度。
+var _through:=0.
+var _through_wall:MeshInstance3D
 var yaw:=0.
 var pitch:=deg_to_rad(39.)
 var zoom:=16.
@@ -52,6 +59,7 @@ var minimap:=PanelMap.new()
 var book:=preload("res://mill_hills/stamp_book.gd").new()
 var _book_state := []
 var lamps: Array[OmniLight3D]=[]
+var _quay_lights:ShaderMaterial
 var pool_light:=OmniLight3D.new()
 var _clock_tick:=-1
 var _fade_keys:={}
@@ -69,8 +77,8 @@ const SCENERY:=[
 	[Vector2(27,126),Vector2(27,120),17.,0.,.57],
 	[Vector2(25,192),Vector2(25,201),17.,.81,.61],
 	[Vector2(49,189),Vector2(50,194),12.,-.51,.62],
-	[Vector2(174,136.8),Vector2(180,136.75),12.,.64,.49],
-	[Vector2(233,151.7),Vector2(233,147),15.,-.21,.47],
+	[Vector2(174,136.8),Vector2(177,132),13.6,1.73,.49],
+	[Vector2(224,134),Vector2(224,119),16.3,-.34,.54],
 	[Vector2(128,120),Vector2(128,113),18.,0.,.63],
 	[Vector2(225,184),Vector2(230,183),14.,.64,.61]]
 # 与 F3 的十二站分开，F4 在田埂和牧场两处实地近看，走动就回跟随。
@@ -112,10 +120,18 @@ var _tour_lot:MeshInstance3D
 
 func _ready() -> void:
 	build_town()
+	_walls=CameraWall.prepare(occluders,sites)
 	life.build(self)
-	for s in [-1.,1.]:
+	var bakery:=xyz(sites["05"].door,1.89)+Vector3.BACK*.84
+	var boat:MeshInstance3D=get_node("OldBoat")
+	var lanterns:ShaderMaterial=boat.material_override.duplicate()
+	boat.material_override=lanterns
+	get_node("QuayLamp").material_override=lanterns
+	_quay_lights=lanterns
+	for p:Vector3 in [bakery-Vector3.RIGHT*1.26,bakery+Vector3.RIGHT*1.26,
+			Quay.LAMP+Vector3.UP*2.51,boat.to_global(Quay.Craft.LANTERN)]:
 		var lamp:=OmniLight3D.new()
-		lamp.position=xyz(sites["05"].door,1.89)+Vector3(s*1.26,0,.84)
+		lamp.position=p
 		lamp.light_color=Color("ffbb68")
 		lamp.omni_range=4.25
 		lamp.omni_attenuation=1.15
@@ -205,6 +221,9 @@ func reset_at(p:Vector2) -> void:
 	street_pitch=STREET_TILT
 	street_reach=STREET_REACH
 	_lift=0.
+	_lens=0.
+	_through=0.
+	_through_wall=null
 	_tail=0.
 	pitch=deg_to_rad(39.)
 	zoom=16.
@@ -498,6 +517,7 @@ func _lighting() -> void:
 	house_finish.set_shader_parameter("window_light",.88*(1.-day))
 	pool_light.visible=day<1.
 	pool_light.light_energy=(1.-day)*2.75
+	_quay_lights.set_shader_parameter("window_light",1.-day)
 	street_lamps.lighting(1.-day)
 	street_lamps.follow(pos)
 	for lamp in lamps:
@@ -535,8 +555,8 @@ func _post_limit(back:Vector3,tilt:float,reach:float) -> float:
 		var d:=p-Vector2(look.x,look.z)
 		var along:=d.dot(dir)
 		if along<2.2 or along>reach+1.1:continue
-		var w:=(1.-smoothstep(.26,1.14,absf(d.cross(dir))))*smoothstep(2.2,3.45,along)
-		free=minf(free,lerpf(reach,maxf(3.2,(along-.95)/cos(tilt)),w))
+		var w:=(1.-smoothstep(.4,1.14,absf(d.cross(dir))))*smoothstep(2.2,2.85,along)
+		free=minf(free,lerpf(reach,maxf(2.43,(along-.95)/cos(tilt)),w))
 	return free
 
 func _camera(dt:float) -> void:
@@ -559,7 +579,7 @@ func _camera(dt:float) -> void:
 		tilt=1.48
 	look=aim if overview or dt<=0. or look.distance_to(aim)>28. else look.lerp(aim,1.-exp(-dt*16.))
 	var back:=Vector3(sin(angle),0.,cos(angle))
-	# 碰到背后的墙先收近，再抬高。离墙时缓慢放回，保留玩家自己的俯仰与距离。
+	# 取景范围和镜头距离分开。贴墙只略抬视角，房子遮住视线时按队伍位置裁切。
 	if walk and t==0.:
 		# 在巷中排成单列时为队尾让出近景，主动放大仍可查看领队。
 		var tail:=0.
@@ -568,13 +588,22 @@ func _camera(dt:float) -> void:
 		_tail=tail if dt<=0. else lerpf(_tail,tail,1.-exp(-dt*6.))
 		var file:=smoothstep(2.4,4.1,_tail)*(1.-cover.x)
 		reach+=file*2.84
-		tilt+=file*.14*(1.-smoothstep(.24,.63,tilt))
-		var free:=WalkClearance.unobstructed(occluders,look,back,reach*cos(tilt))
-		reach=minf(reach,maxf(4.6,free/cos(tilt)))
-		var lift:=maxf(tilt,acos(clampf(free/reach,0.,1.)))
-		_lift=lift if dt<=0. else maxf(lift,lerpf(_lift,lift,1.-exp(-dt*8.)))
-		tilt=minf(_lift,1.565)
-	else:_lift=0.
+		tilt+=file*clampf(WALL_STEEP-tilt,0.,.14)
+		var hit:=CameraWall.clearance(_walls,look,back,reach*cos(tilt))
+		var free:float=hit.free
+		var pressure:=0. if hit.wall.is_empty() else 1.-smoothstep(1.4,5.4,free)
+		# 背坡高于机位时，沿视线量坡度。墙后只量地形，桥上另计实际桥面。
+		var slope:=0.
+		for i in range(1,ceili(reach*cos(tilt))+1):
+			var sample:=look+back*i
+			slope=maxf(slope,(ground_y(Vector2(sample.x,sample.z))+.24-look.y)/i)
+		var floor_tilt:=minf(WALL_STEEP,atan(slope))
+		var desired:=maxf(floor_tilt,maxf(tilt,lerpf(tilt,WALL_STEEP,pressure)))
+		_lift=desired if dt<=0. or _lift==0. else lerpf(_lift,desired,1.-exp(-dt*9.))
+		tilt=maxf(floor_tilt,maxf(tilt,minf(_lift,WALL_STEEP)))
+		_through_wall=hit.wall.mesh if not hit.wall.is_empty() else null
+		_through=0. if hit.wall.is_empty() else 1.-smoothstep(1.6,4.7,free)
+	else:_lift=0.;_lens=0.;_through=0.;_through_wall=null
 	if cover.x>0. and not overview:
 		reach=lerpf(reach,_post_limit(back,tilt,reach),cover.x*(1.-t))
 	var span:=lerpf(reach*1.18,minf(8.4,reach*1.53),cover.x) if walk else minf(frame_zoom,8.4)
@@ -583,6 +612,23 @@ func _camera(dt:float) -> void:
 	var distance:=310. if overview else 54.
 	if nature or weight>.016:
 		distance=frame_zoom*1.26 if nature else reach/weight
+		if walk and t==0.:
+			var ray:=back*cos(tilt)+Vector3.UP*sin(tilt)
+			# 扩展镜头臂后同步收窄视场角，人物的画面尺寸保持不变。
+			var target:=CameraWall.outside(_walls,look,ray,distance)
+			if dt>0. and _lens>target:
+				var eased:=lerpf(_lens,target,1.-exp(-dt*7.))
+				var safe:=CameraWall.outside(_walls,look,ray,eased)
+				if is_equal_approx(eased,safe):target=safe
+			# 廊缘的过渡权重和回弹可能把机位推回柱内，最终落点也要留足余量。
+			if cover.x>0.:
+				var eye:=Vector2(look.x,look.z)+Vector2(ray.x,ray.z)*target
+				for post:Vector2 in gallery_posts:
+					if eye.distance_squared_to(post)<.4*.4:
+						target=CameraWall.outside(_walls,look,ray,_post_limit(back,tilt,target))
+						break
+			_lens=target
+			distance=target
 		view.projection=Camera3D.PROJECTION_PERSPECTIVE
 		view.fov=rad_to_deg(2.*atan(view.size*.5/distance))
 	else:view.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -622,9 +668,11 @@ func _shade() -> void:
 	if fader>.02:frame=frame.expand(view.unproject_position(_target)).grow(230./view.size)
 	var middle:=frame.get_center()/screen
 	var radius:=frame.size/screen*(.85 if fader>.1 else .68)
+	# 越墙时给挡路的房屋开整窗，窗心移向画面中心，镜头贴到墙面之前房屋已让开视线。
+	var crossing:=_through_wall if _through>.001 else null
 	for obj in occluders:
 		var mesh:MeshInstance3D=obj.mesh
-		var hide:=false
+		var hide:=mesh==crossing
 		if not overview and String(mesh.name)!="Lot_"+focus and not (touring and mesh==_tour_lot):
 			var bounds:AABB=obj.box
 			for p in party.soles:
@@ -641,16 +689,17 @@ func _shade() -> void:
 		if not hide and not _fade_keys.has(mesh):continue
 		if hide:_fade_keys[mesh]=true
 		else:_fade_keys.erase(mesh)
-		var aperture:=Vector4(middle.x,middle.y,radius.x,radius.y) if hide else Vector4.ZERO
+		var aperture:=Vector4.ZERO
+		if hide:
+			var wide:=_through if mesh==crossing else 0.
+			var mid:=middle.lerp(Vector2(.5,.5),wide)
+			var rad:=radius.lerp(Vector2(.8,.8),wide)
+			aperture=Vector4(mid.x,mid.y,rad.x,rad.y)
 		mesh.set_instance_shader_parameter("window_rect",aperture)
 		mesh.set_instance_shader_parameter("window_dir",direction)
 		if mesh.material_override==canopy:
 			var limit:=view.position.distance_to(look) if perspective and hide else 0.
 			mesh.set_instance_shader_parameter("tree_limit",limit)
-		if obj.label:
-			var caption:Label3D=obj.label
-			var gap:Vector2=(view.unproject_position(caption.global_position)/screen-middle)/radius
-			caption.visible=not hide or gap.length()>1.2
 		if mesh.name=="Lot_02":
 			for hand in [belfry.minute,belfry.hour]:
 				hand.set_instance_shader_parameter("window_rect",aperture)

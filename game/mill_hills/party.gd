@@ -102,7 +102,8 @@ func sync(town,at: Vector2,dt: float,running: bool,yaw: float,pitch: float,light
 		if dt>0. and i>0:
 			var stride:=(9.1 if running else 6.1)*dt
 			if step.length()>.14 and town.move_step(_points[i],step).distance_to(goal)>.005:
-				goal=_turn(town,_points[i],next,j)
+				# 横排目标被拐角挡住时，沿脚印追向领队，避免在自己的旧落脚点原地打转。
+				goal=_turn(town,_points[i],at,path.size()-1) if fan else _turn(town,_points[i],next,j)
 				step=goal-_points[i]
 			goal=town.move_step(_points[i],step.limit_length(stride))
 		var motion:=goal-_points[i] if dt>0. else Vector2.ZERO

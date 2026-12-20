@@ -2,6 +2,7 @@ extends RefCounted
 
 ## 每只单独记住第一次穿戴与点心。试戴时只改镜头里的临时值。
 const PAIRS := [[1,2],[2,3],[3,4],[4,0],[0,1]]
+var home := preload("res://christmas/hearth.gd").new()
 var lit := true
 var _clothes := [0,0,0,0,0]
 var _worn := [0,0,0,0,0]
@@ -28,11 +29,14 @@ func last_food(id: int) -> int:
 func greeting(id: int) -> String:
 	if not knows(id):
 		return ""
-	var garment: String = ["","帽子","围巾","帽子和围巾"][_worn[id]]
+	if _clothes[id] == 0:
+		return "回来啦！还记得上次一起试衣服吗？给你留了%s。" % ["星星饼干","草莓"][_food[id]]
+	var garment: String = ["","帽子","围巾","帽子和围巾"][_clothes[id]]
 	return "回来啦！%s还在，给你留了%s。" % [garment,["星星饼干","草莓"][_food[id]]]
 
 func save_to(path: String) -> bool:
 	var cfg := ConfigFile.new()
+	home.store(cfg)
 	cfg.set_value("room","lit",lit)
 	for i in 5:
 		cfg.set_value("friends",str(i),[_clothes[i],_worn[i],_food[i]])
@@ -58,4 +62,5 @@ func load_from(path: String) -> bool:
 		_clothes[i] = rows[i][0]
 		_worn[i] = rows[i][1]
 		_food[i] = rows[i][2]
+	home.restore(cfg,_clothes)
 	return true

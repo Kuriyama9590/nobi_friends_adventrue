@@ -252,14 +252,19 @@ func _home(style,w:float,height:float,tint:Color) -> void:
 			_block(0,4.293,.091,1.55,1.633,.156,OAK)
 			for s:float in [-1.,1.]:_block(s*.354,4.29,.189,.589,1.462,.07,LIGHT)
 
-func decorate(k,house: Dictionary,front: Vector3,rot: Basis,tall: float,tint: Color,board_width: float,style) -> void:
+func decorate(k,house: Dictionary,front: Vector3,rot: Basis,tall: float,tint: Color,style) -> void:
 	origin=front
 	axes=rot
 	kit=k
 	var w: float=house.size.x
 	_entry(LEAF if house.id=="05" else tint,w,style.variant%4 if style and style.home else 0)
-	for y in [2.51,3.17]:
-		_block(0,y,.258,board_width-.12,.035,.027,GOLD)
+	# 民宅用门楣和小窗收口，住户的物件仍在窗边，不挂姓名。
+	if style and (style.home or house.id=="07"):
+		_block(0,2.818,.094,1.38,.453,.148,OAK)
+		for j in 3:_block((j-1)*.406,2.818,.177,.348,.303,.067,LIGHT)
+	elif house.id=="05":
+		_block(0,2.84,.154,2.76,.698,.208,LEAF)
+		preload("res://mill_hills/trade_marks.gd").carve(kit,_at(0,2.84,.294),axes,"面包")
 	if house.id in ["N02","N03"]:return
 	if style and style.home:_home(style,w,tall,tint)
 	if style and style.items[0]!="原" and not style.home:
@@ -291,7 +296,7 @@ func decorate(k,house: Dictionary,front: Vector3,rot: Basis,tall: float,tint: Co
 			_block(x,1.533,.012,span+.321,1.986,.072,CREAM)
 			for end in [-1.,1.]:_block(x+(span+.268)*.5*end,1.552,.078,.09,2.,.114,BEAM)
 			_block(x,2.603,.101,span+.472,.165,.208,tint)
-			style.fittings.mount(kit,_at(x,1.547,.047),axes,style.items[0],tint)
+			style.fittings.mount(kit,_at(x,1.547,.047),axes,style.items[0],tint,1.12 if span>=1.82 and style.items[0] in ["工具","木锯","琴键","相机","药徽","盾徽","钟盘","铜秤","信箱","提灯"] else 1.)
 		for floor_idx in range(1 if display or house.kind=="门" else 0,int(house.floors)):
 			var y:=1.43+floor_idx*2.72
 			_block(x,y,.09,span,1.37,.15,WOOD)

@@ -1,5 +1,6 @@
 extends RefCounted
 ## 五版《合图》沿用四版《制图》的 gardens、park、places。按原图的东、南坐标贴地。
+const Craft=preload("res://mill_hills/river_craft.gd")
 const Weights=preload("res://mill_hills/plant_weights.gd")
 const Boughs=preload("res://mill_hills/boughs.gd")
 const Frontage=preload("res://mill_hills/frontage.gd")
@@ -45,10 +46,14 @@ func _shoreline() -> void:
 				var reed:=rng.randf()<.53
 				for s in rng.randi_range(3,8):
 					var q:=p+across.rotated(PI*.5)*rng.randf_range(-1.49,1.49)+across*rng.randf_range(-.3,.7)
+					# 候选簇中心合规仍可能把边缘叶片甩到桥板上，逐根检查。
+					var h:=rng.randf_range(.41,.89) if reed and s>1 else 0.
+					var size:=rng.randf_range(.072,.192) if h==0. else 0.
+					var shade:=rng.randf()*.38 if h==0. else 0.
+					if not town.plant_space(q) or town._surface[town._surface_index(q)] in [50,200]:continue
 					var root:Vector3=town.xyz(q,-.042)
 					if reed and s>1:
 						var first:int=k._vertices.size()
-						var h:=rng.randf_range(.41,.89)
 						for leaf in 5:
 							var v:=Vector3.RIGHT.rotated(UP,s+leaf*2.4)
 							var mid:=root+UP*h*.56+v*.07
@@ -62,8 +67,7 @@ func _shoreline() -> void:
 							k.cylinder(tip,tip+UP*.19,.036,Color("995833"),6)
 						Weights.bend(k,first,root.y,h,.127)
 					else:
-						var size:=rng.randf_range(.072,.192)
-						k.ball(root,Vector3(1.54,.96,1.1)*size,Color("827b67").lightened(rng.randf()*.38),7)
+						k.ball(root,Vector3(1.54,.96,1.1)*size,Color("827b67").lightened(shade),7)
 	_finish("Shoreline")
 
 func _finish(label:String) -> void:
@@ -114,6 +118,8 @@ func _bed(x:float,z:float,w:float,d:float) -> void:
 		if town._surface[town._surface_index(pt)]>=25 or not town.walkable(pt):continue
 		var p:Vector3=town.xyz(pt,.16+rng.randf_range(-.06,.1))
 		var green:=Color("427649").lightened(rng.randf()*.207)
+		var radius:=rng.randf_range(.116,.203)
+		if not town.plant_space(pt):continue
 		var bud:=p+UP*(.236+.08*sin(2.4*i))
 		var start:int=k._vertices.size()
 		k.beam(p-UP*.24,bud,.024,.024,green)
@@ -121,7 +127,7 @@ func _bed(x:float,z:float,w:float,d:float) -> void:
 			var dir:=Vector3.RIGHT.rotated(UP,2.4*n+i)
 			Frontage.leaf(k,p-UP*.106,p+dir*.346+UP*(.124+.092*cos(n+i)),UP,green.lightened(n*.034))
 		town.flock.flower_heads.append(bud)
-		_bloom(bud,tones[(palette+i%3)%6],rng.randf_range(.116,.203))
+		_bloom(bud,tones[(palette+i%3)%6],radius)
 		Weights.bend(k,start,p.y-.106,bud.y-p.y+.106,.066)
 
 func _bench(x:float,z:float,angle:float) -> void:
@@ -274,41 +280,16 @@ func _details() -> void:
 	_finish("StreetObjects")
 
 func _river() -> void:
-	# 旧船在船板末端，首尾收窄，船头朝东。甲板沿用图上高度，船舱暂作外景。
-	var hull:=_at(176,136.75,.09)
-	for i in 16:
-		var t:=float(i)/16.
-		var u:=float(i+1)/16.
-		var a:=hull+Vector3.RIGHT*8.*t
-		var b:=hull+Vector3.RIGHT*8.*u
-		var wa:=1.34+.41*sin(t*PI)-1.31*pow(t,5.)
-		var wb:=1.34+.41*sin(u*PI)-1.31*pow(u,5.)
-		k.box((a+b)*.5,Vector3(.49,.11,wa+wb),Color("be854a"))
-		for s:float in [-1.,1.]:
-			var v:=a+Vector3.BACK*s*wa
-			var w:=b+Vector3.BACK*s*wb
-			k.quad(v-UP*1.45,w-UP*1.45,w+UP*.38,v+UP*.38,OAK)
-			k.beam(v+UP*.38,w+UP*.38,.12,.12,GOLD)
-			k.beam(v+UP*.18,w+UP*.18,.11,.11,TEAL)
-	var cabin:=hull+Vector3.RIGHT*3.26
-	k.box(cabin+UP*.98,Vector3(3.8,1.83,2.36),MILK)
-	_solid(cabin,3.8,2.36)
-	for s:float in [-1.,1.]:
-		for j in 3:
-			var p:=cabin+Vector3(j*1.1-1,1.14,1.2*s)
-			k.cylinder(p,p+Vector3.BACK*s*.076,.36,OAK,12)
-			k.cylinder(p,p+Vector3.BACK*s*.09,.27,TEAL,12)
-		k.box(cabin+Vector3(0,2.,s*.67),Vector3(4.27,.16,1.49),RED,Basis(Vector3.RIGHT,.29*s))
-	k.box(cabin+Vector3(-1.93,.89,0),Vector3(.12,1.69,.93),TEAL)
-	_post(cabin+Vector3.RIGHT*2.71,3.86,.082)
-	k.tri(cabin+Vector3(2.71,3.76,0),cabin+Vector3(3.9,3.44,0),cabin+Vector3(2.71,3.12,0),RED)
-	_finish("OldBoat")
-	for deck in [Vector2(174,109),Vector2(91,151)]:
-		for j in 12:
-			var p:=_at(deck.x+2.,deck.y+(j+.5)/3.,.08)
-			k.box(p,Vector3(4.,.18,.321),Color("aa6f43").lightened(.043*(j%3)))
-		for j in 2:
-			_post(_at(deck.x+3.8,deck.y+.2+j*3.6),.94,.14)
+	town.Quay.build(town)
+	var pier:Vector3=town.xyz(town.PIER.get_center())
+	Craft.pier(k,pier)
+	_solid(pier+Vector3(1.08,0,1.48),1.09,.63)
+	_solid(pier+Vector3(1.32,0,-1.52),1.22,.38)
+	for s:float in [-1.,1.]:_solid(pier+Vector3(1.78,0,s*1.76),.3,.3)
+	var lock:Vector3=town.xyz(town.SLUICE.get_center())
+	for j in 12:
+		k.box(lock+Vector3(0,-.09,(j-5.5)/3.),Vector3(4.,.18,.321),Color("aa6f43").lightened(.043*(j%3)))
+	for s:float in [-1.,1.]:_post(lock+Vector3(1.8,0,s*1.8),.94,.14)
 	for x in [91.,95.]:
 		_post(_at(x,153.),2.4,.2)
 	k.beam(_at(91,153,2.36),_at(95,153,2.36),.22,.28,TEAL)

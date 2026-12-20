@@ -14,6 +14,9 @@ article{display:grid;gap:1.2vw;grid-template-columns:repeat(2,1fr);align-items:s
 <p>点击图片查看原图。在试玩中按 F3 按顺序走访下方 12 个地点，按住右键转镜，按 1 回家。</p>
 <article id="plans"></article>
 <p>对照时以街道、河岸和门位为参照。鸟瞰有高差和轻微倾角。81 栋中 76 栋与五版的外廓、朝向、门位和停靠点一致，另 5 栋沿用两条小巷的修订。</p>
+<h2 id="river">从柳堤到冰市</h2>
+<p>F3 第九站看北货南客，第十站看冰市。桥下照片用同款船临时摆位测净空。试玩时两条船都系在码头。</p>
+<article id="quay"></article>
 <h2>沿着屋檐看</h2>
 <article id="lake"></article>
 <h2>十二站外景</h2>
@@ -34,9 +37,13 @@ function tile(row,url,title,cut=false){
 }
 tile('plans','../../docs/磨坊镇/五版/顺街.png','01　五版顺街设计图');
 tile('plans',images+'scene_overview.png','02　当前山镇鸟瞰');
+tile('quay','../../docs/磨坊镇/柳堤码头提案.svg','柳堤码头 · 按图量路宽和河面');
+for(const [name,caption] of Object.entries({quay:'码头全景 · 北边货棚和南边候船凳',pass_100:'邮路桥 · 客船净空复核',pass_173:'麦田街桥 · 客船净空复核',night:'候船区 · 暮色里的船灯',pier:'钓台 · 靠岸的一侧留给队伍',F3_10:'冰市 · 保留三块场地，分成九摊',ice:'小摊 · 冰块和秤',N13:'铁匠铺 · 侧挂锤子图标',wall:'街头跟随 · 贴墙转身'})){
+ tile('quay','../builds/verify/river_'+name+'.png',caption);
+}
 tile('lake',images+'lake.png','花湖 · 三片睡莲与环湖径');
 tile('lake',images+'scene_along.png','游廊 · 顺着梁架向西看');
-['花阶与游廊','折角与廊柱','湖亭与栈道','紫花架','小学校跑道','训练木桩与箭靶','草甸与六只羊','松荫野餐地','旧船与船板','冰市回铃与告示板','老树广场','果园苹果树'].forEach((name,i)=>tile('views',images+'scene_'+i+'.png',String(i+1).padStart(2,'0')+'　'+name));
+['花阶与游廊','折角与廊柱','湖亭与栈道','紫花架','小学校跑道','训练木桩与箭靶','草甸与六只羊','松荫野餐地','柳堤码头与客货船','冰市的九处摊位','老树广场','果园苹果树'].forEach((name,i)=>tile('views',images+'scene_'+i+'.png',String(i+1).padStart(2,'0')+'　'+name));
 ['向北','向西','向南','向东'].forEach((name,i)=>tile('north',images+'scene_yaw'+(i*2)+'.png',name,true));
 tile('more',images+'scene_map.png','Tab · 全镇地图');
 </script></html>

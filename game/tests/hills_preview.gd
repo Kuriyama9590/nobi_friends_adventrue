@@ -242,7 +242,14 @@ func _check_walk() -> void:
 	town.yaw=PI
 	town._process(.1)
 	var bakery=town.get_node("Lot_05")
-	expect(town.view.projection==Camera3D.PROJECTION_PERSPECTIVE and town.view.position.z>town.sites["05"].door.y+.2,"转身时相机进入面包房")
+	# 退到建筑后方或屋顶外时，单看 Z 会把屋外误判为屋内。验证真实体积和实际裁切。
+	var cam:Vector3=town.view.position
+	var shell:AABB=bakery.global_transform*bakery.get_aabb()
+	expect(town.view.projection==Camera3D.PROJECTION_PERSPECTIVE and not shell.has_point(cam),"转身时相机进入面包房")
+	expect(-town.view.rotation.x<=.4 and town.view.is_position_in_frustum(town.party.leader+Vector3.UP),"面包房转身时俯冲或领队离屏")
+	if cam.z<=town.sites["05"].door.y+.2:
+		var opening:Vector4=bakery.get_instance_shader_parameter("window_rect")
+		expect(town._fade_keys.has(bakery) and opening.z>=.77 and opening.w>=.77,"镜头退到屋后未让开视野")
 	var swap:=InputEventKey.new()
 	swap.keycode=KEY_C
 	swap.pressed=true

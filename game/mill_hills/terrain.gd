@@ -3,6 +3,12 @@ extends Node3D
 const Kit = preload("res://mill_3d/kit.gd")
 const Wildflowers = preload("res://mill_hills/wildflowers.gd")
 const RADIUS := 0.4
+const RiverArch=preload("res://mill_hills/river_arch.gd")
+const Quay=preload("res://mill_hills/quay.gd")
+const PIER:=Rect2(174,109,4,4)
+const SLUICE:=Rect2(91,151,4,4)
+const Fair=preload("res://mill_hills/ice_fair.gd")
+var _no_plants:Dictionary={}
 var houses: Array[Dictionary] = []
 var layout: Dictionary
 var sites := {}
@@ -32,7 +38,7 @@ static func polygon(arr: Array) -> PackedVector2Array:
 func _barrier(pts: PackedVector2Array) -> void:
 	var a := Rect2(pts[0],Vector2.ZERO)
 	for p in pts: a = a.expand(p)
-	a = a.grow(RADIUS+.001)
+	a = a.grow(maxf(RADIUS,PLANT_GAP)+.001)
 	for x in range(floori(a.position.x/8),floori(a.end.x/8)+1):
 		for z in range(floori(a.position.y/8),floori(a.end.y/8)+1):
 			var key := Vector2i(x,z)
@@ -50,6 +56,7 @@ func load_ground() -> void:
 	# 与建筑轮廓一样，地图折线只需在读取图纸时转换一次。
 	for road in layout.roads:road.xy=polygon(road.xy)
 	for i in layout.water.size():layout.water[i]=polygon(layout.water[i])
+	Quay.restore_bank(self)
 	for h in layout.houses:
 		h.outline = polygon(h.outline)
 		h.stop = point(h.stop)
@@ -60,13 +67,52 @@ func load_ground() -> void:
 		_barrier(h.outline)
 	for k in layout.fixed:
 		outlines[k] = polygon(layout.fixed[k])
-		_barrier(outlines[k])
+		if k in Fair.IDS:
+			for pad:Rect2 in Fair.pads(k,outlines[k]):
+				_barrier(Fair.corners(pad))
+		else:
+			_barrier(outlines[k])
+	for pad in [PIER.grow(.6),SLUICE.grow(.6),Quay.DECK.grow(.57),Quay.SHED.grow(.51),
+			Rect2(168.6,125.5,4.,3.92),Rect2(168.6,135.,4.,4.),
+			Rect2(211.,124.,17.4,8.35),Rect2(228.4,122.08,9.65,8.72)]:
+		_reserve(pad)
+	for span in layout.bridges:
+		var a:=point(span[1])
+		var b:=point(span[2])
+		# 栈桥沿线按两米分段，斜桥两旁仍能长草。
+		var n:=ceili(a.distance_to(b)/2.)
+		for j in n:
+			var start:=a.lerp(b,float(j)/n)
+			var end:=a.lerp(b,float(j+1)/n)
+			_reserve(Rect2(start,Vector2.ZERO).expand(end).grow(span[3]*.5+.46))
 	for tree in layout.trees:
 		var p := point(tree)
 		_barrier(PackedVector2Array([p+Vector2(.16,.16),p+Vector2(-.16,.16),p-Vector2(.16,.16),p+Vector2(.16,-.16)]))
 	_draw_ground()
+
+# 等灯柱、长凳、栈板等实际障碍登记完再播种。
+func sow_ground() -> void:
 	_sow()
 	preload("res://mill_hills/verge.gd").build(self)
+
+# 三类散布共用固定物边界。只剔除落点，不改变通行掩码。
+func _reserve(rect:Rect2) -> void:
+	for x in range(floori(rect.position.x/8),floori(rect.end.x/8)+1):
+		for z in range(floori(rect.position.y/8),floori(rect.end.y/8)+1):
+			var key:=Vector2i(x,z)
+			if not _no_plants.has(key):_no_plants[key]=[]
+			_no_plants[key].append(rect)
+
+# 草簇边缘和迎风摆动都需要余量，独立于人物碰撞半径。
+const PLANT_GAP:=1.06
+
+func plant_space(p:Vector2) -> bool:
+	if p.x<.45 or p.y<.45 or p.x>=width-.45 or p.y>=depth-.45:return false
+	var key:=Vector2i(floori(p.x/8),floori(p.y/8))
+	if _no_plants.has(key):
+		for rect:Rect2 in _no_plants[key]:
+			if rect.has_point(p):return false
+	return _clear_of_solids(p,PLANT_GAP*PLANT_GAP)
 
 func _sow() -> void:
 	# 用同一份草地区域掩码按块播种，只渲染镜头附近的草丛。
@@ -102,6 +148,7 @@ func _sow() -> void:
 					var tone:=palette.get_noise_2dv(p)
 					kind=2 if tone<-.09 else (3 if tone<.23 else 4)
 				var turn:=Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*scale_m)
+				if not plant_space(p):continue
 				_grass_roots.append(p)
 				batch[kind].append(Transform3D(turn,xyz(p)-center))
 			for kind in patches.size():
@@ -120,22 +167,29 @@ func _sow() -> void:
 				patch.extra_cull_margin=.38
 				patch.visibility_range_end=64.
 				add_child(patch)
+				# 穿模审计用（hills_clipping 置 meta 时才生效，常规运行无开销）：备份草丛真实矩阵。
+				if has_meta("audit_grass"):patch.set_meta("roots",batch[kind])
 
 func _surface_index(p: Vector2) -> int:
 	return floori(p.y*res)*width*res+floori(p.x*res)
 
 func walkable(p: Vector2) -> bool:
 	if p.x<RADIUS or p.y<RADIUS or p.x>=width-RADIUS or p.y>=depth-RADIUS: return false
+	if Quay.DECK.grow(-RADIUS).has_point(p):return _clear_of_solids(p)
+	if PIER.grow(-RADIUS).has_point(p):return _clear_of_solids(p)
 	var i := _surface_index(p)
 	var dy := 2*width*res
 	if _surface[i]==150 or _surface[i-2]==150 or _surface[i+2]==150: return false
 	if _surface[i-dy]==150 or _surface[i+dy]==150: return false
+	return _clear_of_solids(p)
+
+func _clear_of_solids(p:Vector2,clearance_sq:=.15999) -> bool:
 	var key := Vector2i(floori(p.x/8),floori(p.y/8))
 	if _bins.has(key):
 		for shape: PackedVector2Array in _bins[key]:
 			if Geometry2D.is_point_in_polygon(p,shape): return false
 			for j in shape.size():
-				if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,shape[j-1],shape[j]))<.15999:
+				if p.distance_squared_to(Geometry2D.get_closest_point_to_segment(p,shape[j-1],shape[j]))<clearance_sq:
 					return false
 	return true
 
@@ -156,6 +210,13 @@ func _height(x: int,z: int) -> float:
 	return _heights.decode_s16((z*(width+1)+x)*2)*.001
 
 func ground_y(p: Vector2) -> float:
+	if (absf(p.y-100.)<2.7 or absf(p.y-173.)<2.1) and p.x>=166. and p.x<=205.:
+		var arch:=RiverArch.height(self,p)
+		if not is_nan(arch):return arch
+	if p.x>=Quay.RAMP_X and p.x<=178. and p.y>=126. and p.y<=142.:
+		return Quay.floor_at(p,_bed(p))
+	if PIER.has_point(p):return _bed(PIER.get_center())+.145
+	if SLUICE.has_point(p):return _bed(SLUICE.get_center())+.16
 	for run in STAIRS:
 		if absf(p.x-run[0])<run[3]*.5 and p.y>=run[1] and p.y<run[2]:
 			var step:float=(run[2]-run[1])/run[4]
@@ -247,10 +308,12 @@ func _draw_ground() -> void:
 	var paving:=PackedByteArray()
 	paving.resize(wet.size())
 	var stride:=res >> 2
+	# 主河拱桥下按两侧邻行还原岸带和水面。只改渲染副本，通行仍读原始掩码。
+	var paint:=RiverArch.paint(self,_surface)
 	for z in depth*4:
 		var offset:=(z*stride+1)*width*res+1
 		for x in width*4:
-			var kind:=_surface[offset+x*stride]
+			var kind:=paint[offset+x*stride]
 			if kind==150:wet[z*width*4+x]=255
 			if kind==50:paving[z*width*4+x]=255
 	# 石路单独下采样，水岸和木栈道不会被误判为铺装。
@@ -260,7 +323,7 @@ func _draw_ground() -> void:
 	var water_mask:=Image.create_from_data(width*4,depth*4,false,Image.FORMAT_R8,wet)
 	water_mask.generate_mipmaps()
 	mat.set_shader_parameter("water_mask",ImageTexture.create_from_image(water_mask))
-	var image := Image.create_from_data(width*res,depth*res,false,Image.FORMAT_R8,_surface)
+	var image := Image.create_from_data(width*res,depth*res,false,Image.FORMAT_R8,paint)
 	mat.set_shader_parameter("zones",ImageTexture.create_from_image(image))
 	mat.set_shader_parameter("extent",Vector2(width,depth))
 	ground.material_override=mat

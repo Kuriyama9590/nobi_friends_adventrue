@@ -1,6 +1,8 @@
 # 诺比小兔和朋友们的冒险
 
-[项目总览与当前进度](项目总览.md)
+[项目总览与当前进度](项目总览.md) · [资产检索、归档与恢复](docs/资产归档.md)
+
+**两台电脑接力**　首次请按[双机交接](docs/资产归档.md#双机交接)克隆开发分支。收工前双击[保存并上传](保存并上传.cmd)，另一台电脑开工前双击[拉取并接手](拉取并接手.cmd)。两端都应看到「交接完成」和相同的提交号。
 
 **[12 月 19 日 · 第十轮山镇开发快照](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/tag/mill-hills-2026-12-19)**　[工程和音乐完整版](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-friends-2026-12-19.zip)含 Godot 工程、图纸、剧情、音乐和本轮实机素材。只看画面可下载[山镇素材包](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/nobi-mill-assets-2026-12-19.zip)，内有 72 张实机图和 [22 秒巡游短片](https://github.com/Kuriyama9590/nobi_friends_adventrue/releases/download/mill-hills-2026-12-19/mill-friends.mp4)。进入山镇按 **J** 从小羊出发，详见[十站试玩](docs/磨坊镇/山镇散步.md#五版第十轮-b-至-e-统一试玩)。
 
@@ -14,8 +16,8 @@
 
 | 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
 |---|---|---|
-| [今晚，挤一挤 · 圣诞小屋 3D](docs/圣诞小屋/README.md) · 冻结后新增 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
-| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景，**F4** 看麦田和羊，**B** 看树，**N** 看花草，**J** 动植物巡游十站，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
+| [今晚，挤一挤 · 圣诞家园](docs/圣诞小屋/README.md) · Windows / 安卓 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
+| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景（第九站码头、第十站冰市），**F4** 看麦田和羊，**B** 看树，**N** 看花草，**J** 动植物巡游十站，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
 | [3D 磨坊镇 · 第二版](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
 | [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
 | 《旧船的灯》河岸试玩 | [试玩旧船的灯.cmd](game/试玩旧船的灯.cmd) | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |

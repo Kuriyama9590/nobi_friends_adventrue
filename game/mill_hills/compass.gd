@@ -48,6 +48,18 @@ func _draw() -> void:
 		draw_colored_polygon(ring,Color("479eae"))
 	for r in town.layout.roads:
 		draw_polyline(r.xy,Color("bcaa79"),r.width)
+	# 主河保留水面，用实物轮廓标出码头和分摊；缩放、转向与道路共用坐标。
+	var dock:Rect2=town.Quay.DECK
+	var deck_color:=Color("d6ac72")
+	draw_rect(dock,deck_color)
+	for z:float in town.Quay.ENTRIES:draw_rect(Rect2(town.Quay.RAMP_X,z,dock.position.x-town.Quay.RAMP_X,3.),deck_color)
+	draw_rect(town.Quay.SHED,Color("598c73"))
+	draw_rect(town.PIER,deck_color)
+	for i in 2:
+		var hull:=Vector2(town.Quay.BERTH_X,129.5+i*9.)
+		draw_rect(Rect2(hull-Vector2(.92,2.35),Vector2(1.84,4.7)),Color("944e33") if i==0 else Color("e46248"))
+	for id in town.Fair.IDS:
+		for pad:Rect2 in town.Fair.pads(id,town.outlines[id]):draw_rect(pad,Color("f0bc74"))
 	for h in town.houses:
 		draw_colored_polygon(h.outline,Color("e79057") if h.kind=="入" else Color("838763"))
 	draw_set_transform(Vector2.ZERO)
@@ -68,10 +80,14 @@ func _draw() -> void:
 			var p:Vector2=to_screen(town.sites[k].stop,offset,turn,ratio)
 			var w:float=STOPS[k].length()*16.+9.
 			if k=="L02" or k=="03":p.y+=23.
+			if k=="17":p=to_screen(Vector2(224.5,120.),offset,turn,ratio)
 			var bg:Color=Color("95502b") if k==next else Color("163537")
 			if town.visited.has(k) and k!=next:bg=Color("367965")
 			draw_rect(Rect2(p-Vector2(w*.5,15),Vector2(w,21)),bg)
 			draw_string(ThemeDB.fallback_font,p-Vector2(w*.5,0),STOPS[k],HORIZONTAL_ALIGNMENT_CENTER,w,14,PAPER)
+		var berth:=to_screen(dock.get_center(),offset,turn,ratio)
+		draw_rect(Rect2(berth+Vector2(17,-11),Vector2(40,22)),Color("163537"))
+		draw_string(ThemeDB.fallback_font,berth+Vector2(17,5),"码头",HORIZONTAL_ALIGNMENT_CENTER,40,14,PAPER)
 		var face:Vector2=Vector2.UP.rotated(-yaw)
 		var o:Vector2=face.orthogonal()*5.
 		draw_colored_polygon(PackedVector2Array([pin+face*16.,pin+face*4.+o,pin+face*4.-o]),Color("973931"))

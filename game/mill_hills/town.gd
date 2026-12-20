@@ -31,21 +31,10 @@ var wheel := MillWheel.new()
 const WALKWAY := [Vector2(113,49),Vector2(127,46),Vector2(141,47),Vector2(150,52)]
 const PAVILION := Vector2(127,52)
 
-func _piece(mesh: MeshInstance3D,caption: Label3D=null) -> void:
-	occluders.append({"mesh":mesh,"box":mesh.global_transform*mesh.get_aabb(),"label":caption})
+const Marks=preload("res://mill_hills/trade_marks.gd")
 
-func _sign(parent: Node3D,text: String,at: Vector3,angle: float,size: float) -> Label3D:
-	var label := Label3D.new()
-	label.text=text
-	label.font_size=58
-	label.pixel_size=size/58.
-	label.modulate=Color("ffedbb")
-	label.outline_modulate=Color("413128")
-	label.outline_size=7
-	label.position=at
-	label.rotation.y=angle
-	parent.add_child(label)
-	return label
+func _piece(mesh: MeshInstance3D) -> void:
+	occluders.append({"mesh":mesh,"box":mesh.global_transform*mesh.get_aabb()})
 
 func _wall(k,poly: PackedVector2Array,floor_y: float,h: float,tone: Color) -> void:
 	var high := floor_y+h
@@ -150,16 +139,14 @@ func _house(h:Dictionary,atlas:Image,index:int) -> void:
 	for s in [-1.,1.]:
 		k.box(front+Vector3.UP*1.05+rot.z*.135+rot.x*.4*s,Vector3(.75,2.,.12),Frontage.LEAF if id=="05" else roof,rot)
 	_shop(k,id,front,rot)
-	var board := front+Vector3.UP*2.84+rot.z*.14
-	var board_width := maxf(3.,h.name.length()*.49+.58)
-	k.box(board,Vector3(board_width,.8,.22),Color("573d30"),rot)
-	Frontage.new().decorate(k,h,front,rot,tall,roof,board_width,style)
+	Frontage.new().decorate(k,h,front,rot,tall,roof,style)
+	Marks.shop(k,id,front,rot)
 	var mesh: MeshInstance3D=k.bake(self)
 	mesh.material_override=house_finish
 	k.stamp(atlas,index,mesh)
 	mesh.set_instance_shader_parameter("levels",Vector2(level,level+tall))
 	mesh.name="Lot_"+id
-	_piece(mesh,_sign(self,h.name,board+rot.z*.14,angle,.435))
+	_piece(mesh)
 	# 斜向住宅的世界包围盒会包住门前空地。用房屋局部轴再判断一次。
 	var lot:=occluders.back() as Dictionary
 	lot["world_to_lot"]=Transform3D(rot,mid).affine_inverse()
@@ -207,6 +194,7 @@ func _garden() -> void:
 	oak.material_override=canopy
 	_piece(oak)
 	_colonnade()
+	for post in gallery_posts:_reserve(Rect2(post-Vector2(.63,.63),Vector2(1.26,1.26)))
 	preload("res://mill_hills/outdoors.gd").new().build(self)
 
 func _trees() -> void:
@@ -357,10 +345,9 @@ func _street_props() -> void:
 		var p:=Rect2(poly[0],Vector2.ZERO)
 		for v in poly:p=p.expand(v)
 		var foot:=xyz(p.get_center())
-		if key in ["14","15","16"]:
-			WindowGoods.market(k,foot,p.size,key)
-			k.box(foot+Vector3.UP*.38,Vector3(p.size.x,.88,p.size.y),WOOD)
-			for v in poly:k.beam(xyz(v,-.12),xyz(v,2.04),.12,.12,WOOD)
+		if key in Fair.IDS:
+			Fair.build(self,key,poly)
+			continue
 		elif key.ends_with("墙"):
 			_wall(k,poly,foot.y-.35,1.8,STONE)
 			k.beam(xyz((poly[0]+poly[1])*.5,1.52),xyz((poly[2]+poly[3])*.5,1.52),.41,.38,Color("71954d"))
@@ -390,6 +377,8 @@ func _street_props() -> void:
 					WindowGoods.preserve(k,foot+Vector3((i-1)*.444,.606,.47*j-.221),i+j)
 		_piece(k.bake(self))
 	for span in layout.bridges:
+		RiverArch.build(self,span)
+		if span[0]=="船板":continue # 旧单栈道已并入客道，不在平台上架横栏。
 		var a:=point(span[1])
 		var b:=point(span[2])
 		var side: Vector2=a.direction_to(b).orthogonal()*(span[3]*.5+.07)
@@ -397,7 +386,8 @@ func _street_props() -> void:
 		for s:float in [-1.,1.]:
 			var start:=a+side*s
 			for run in RailClearance.spans(start,b+side*s,span[0],layout.roads):
-				_rail(start+dir*run.x,start+dir*run.y)
+				var rail:=RiverArch.guard(self,span,start,dir,run)
+				if rail.y>rail.x:_rail(start+dir*rail.x,start+dir*rail.y)
 	# 轮架、转子、尾流和水滴共用同一份局部坐标，内轴承贴东墙。
 	var east:float=sites["01"].door.x+sites["01"].size.x*.5
 	var axle:=Vector2(east+MillWheel.HUB.x-6.91,55.)
@@ -458,7 +448,7 @@ func build_site(stage: int,choice: int) -> void:
 		k.box(Vector3(50.35,y+1.32,86.16),Vector3(.1,1.38,1.68),GLASS)
 	if phase==3:
 		k.box(Vector3(50.34,y+2.52,86.16),Vector3(.16,.72,2.58),WOOD)
-		_sign(construction,["失物库","麦穗 · 认领","小花 · 认领"][sign_choice],Vector3(50.21,y+2.53,86.16),-PI/2,.37)
+		Marks.carve(k,Vector3(50.235,y+2.53,86.16),Basis(Vector3.UP,-PI/2),["钥匙","麦","花"][sign_choice])
 	k.bake(construction)
 
 func build_town() -> void:
@@ -476,6 +466,7 @@ func build_town() -> void:
 	lamp_points=preload("res://mill_hills/lamp_sites.gd").choose(self)
 	add_child(street_lamps)
 	street_lamps.build(self)
+	sow_ground()
 	shade_bases(lamp_points)
 
 func _flower_box(k,at:Vector3,rot:Basis,span:float) -> void:
