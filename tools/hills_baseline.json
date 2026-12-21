@@ -1,0 +1,244 @@
+{
+  "source": "docs/磨坊镇/逐栋实走.md · 19 处受限位置（2026-12-19）",
+  "purpose": "多Agent协作改造计划 阶段2 只读验收试点基线；只读使用，禁止自动改写",
+  "totals": {
+    "houses": 81,
+    "doors": 81,
+    "walls": 337,
+    "corners": 337,
+    "records": 755,
+    "restricted": 19
+  },
+  "restricted_walls": 10,
+  "restricted_corners": 9,
+  "items": [
+    {
+      "id": "01",
+      "name": "水磨坊",
+      "kind": "角",
+      "index": 0,
+      "tag": "01 角0",
+      "origin": [
+        58.5,
+        47.5
+      ],
+      "blocker": "水域"
+    },
+    {
+      "id": "01",
+      "name": "水磨坊",
+      "kind": "角",
+      "index": 1,
+      "tag": "01 角1",
+      "origin": [
+        58.5,
+        60.5
+      ],
+      "blocker": "水域"
+    },
+    {
+      "id": "01",
+      "name": "水磨坊",
+      "kind": "墙",
+      "index": 0,
+      "tag": "01 墙0",
+      "origin": [
+        58.55,
+        54.0
+      ],
+      "blocker": "水域"
+    },
+    {
+      "id": "04",
+      "name": "失物接待处",
+      "kind": "墙",
+      "index": 3,
+      "tag": "04 墙3",
+      "origin": [
+        53.9,
+        88.05
+      ],
+      "blocker": "接待处工地"
+    },
+    {
+      "id": "L01",
+      "name": "甜品店",
+      "kind": "角",
+      "index": 2,
+      "tag": "L01 角2",
+      "origin": [
+        109.5,
+        86.5
+      ],
+      "blocker": "L02 玩具店"
+    },
+    {
+      "id": "L01",
+      "name": "甜品店",
+      "kind": "角",
+      "index": 6,
+      "tag": "L01 角6",
+      "origin": [
+        118.46,
+        95.42
+      ],
+      "blocker": "果酱筐"
+    },
+    {
+      "id": "L01",
+      "name": "甜品店",
+      "kind": "墙",
+      "index": 2,
+      "tag": "L01 墙2",
+      "origin": [
+        109.45,
+        90.5
+      ],
+      "blocker": "L02 玩具店"
+    },
+    {
+      "id": "L01",
+      "name": "甜品店",
+      "kind": "墙",
+      "index": 5,
+      "tag": "L01 墙5",
+      "origin": [
+        117.25,
+        95.37
+      ],
+      "blocker": "果酱筐"
+    },
+    {
+      "id": "L02",
+      "name": "玩具店",
+      "kind": "角",
+      "index": 0,
+      "tag": "L02 角0",
+      "origin": [
+        110.5,
+        93.5
+      ],
+      "blocker": "L01 甜品店"
+    },
+    {
+      "id": "L02",
+      "name": "玩具店",
+      "kind": "墙",
+      "index": 0,
+      "tag": "L02 墙0",
+      "origin": [
+        110.55,
+        89.5
+      ],
+      "blocker": "L01 甜品店"
+    },
+    {
+      "id": "L02",
+      "name": "玩具店",
+      "kind": "墙",
+      "index": 3,
+      "tag": "L02 墙3",
+      "origin": [
+        101.15,
+        93.55
+      ],
+      "blocker": "本栋 0.4 米净距"
+    },
+    {
+      "id": "N02",
+      "name": "染坊",
+      "kind": "角",
+      "index": 7,
+      "tag": "N02 角7",
+      "origin": [
+        41.1,
+        74.6
+      ],
+      "blocker": "N03 麦粉铺"
+    },
+    {
+      "id": "N02",
+      "name": "染坊",
+      "kind": "墙",
+      "index": 3,
+      "tag": "N02 墙3",
+      "origin": [
+        50.25,
+        73.8
+      ],
+      "blocker": "本栋 0.4 米净距"
+    },
+    {
+      "id": "N02",
+      "name": "染坊",
+      "kind": "墙",
+      "index": 5,
+      "tag": "N02 墙5",
+      "origin": [
+        45.55,
+        73.77
+      ],
+      "blocker": "本栋 0.4 米净距"
+    },
+    {
+      "id": "N02",
+      "name": "染坊",
+      "kind": "墙",
+      "index": 7,
+      "tag": "N02 墙7",
+      "origin": [
+        41.05,
+        71.33
+      ],
+      "blocker": "N03 麦粉铺"
+    },
+    {
+      "id": "N03",
+      "name": "麦粉铺",
+      "kind": "墙",
+      "index": 1,
+      "tag": "N03 墙1",
+      "origin": [
+        42.15,
+        71.88
+      ],
+      "blocker": "N02 染坊"
+    },
+    {
+      "id": "N06",
+      "name": "花店",
+      "kind": "角",
+      "index": 0,
+      "tag": "N06 角0",
+      "origin": [
+        173.08,
+        43.59
+      ],
+      "blocker": "水域"
+    },
+    {
+      "id": "N11",
+      "name": "马具铺",
+      "kind": "角",
+      "index": 3,
+      "tag": "N11 角3",
+      "origin": [
+        0.22,
+        133.44
+      ],
+      "blocker": "地图边界"
+    },
+    {
+      "id": "N35",
+      "name": "守桥人家",
+      "kind": "角",
+      "index": 2,
+      "tag": "N35 角2",
+      "origin": [
+        201.3,
+        75.3
+      ],
+      "blocker": "水域"
+    }
+  ]
+}

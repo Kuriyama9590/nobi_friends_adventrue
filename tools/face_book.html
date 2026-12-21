@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>五小只 · 表情选图册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f9f8f4;color:#203a36;font:15px/1.55 "Microsoft YaHei UI",sans-serif}
+main,header{max-width:1470px;padding:0 4%;margin:auto}header{display:flex;align-items:center;justify-content:space-between;padding-top:26px;gap:14px;flex-wrap:wrap}
+small,.num{font:700 12px/1.3 Consolas,monospace;letter-spacing:1px;color:#a45130}
+h1{font-size:30px;margin:3px 0}h2{font-size:19px;margin:23px 0 9px}
+button,select,a{display:inline-block;font:inherit;font-weight:600;color:inherit;cursor:pointer;background:white;border:1px solid #cddbd2;border-radius:10px;padding:8px 14px;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:#337667}button[aria-pressed=true],.solid{background:#17594e;color:white;border-color:#17594e}
+nav,.row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+nav{position:sticky;top:0;z-index:2;background:#f9f8f4;padding:12px 0;border-bottom:1px solid #d6dfd6}
+nav select{margin-left:auto}p{margin:9px 0;color:#52665d}.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.tile{position:relative;background:#f1efe8;text-align:left;border:1px solid transparent;padding:0;overflow:hidden;border-radius:14px}
+.tile span{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:#fff}
+.tile img{width:100%;display:block;aspect-ratio:1}.tile.on{border:2px solid #17594e}.tag{font-size:12px;color:#a45130;font-weight:500}
+dialog{width:min(740px,96%);padding:22px;color:inherit;border:0;border-radius:20px;background:#fcfbf7}dialog::backdrop{background:#102d28a8}
+dialog h2{margin:0;flex:1}.angles{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0}
+.angles button{padding:3px;overflow:hidden}.angles img{width:100%;display:block;border-radius:7px;margin-bottom:3px}
+textarea{width:100%;resize:vertical;min-height:78px;font:inherit;background:#fff;border:1px solid #cddbd2;border-radius:10px;padding:9px;color:inherit}
+#copyNote{color:#a45130;font-size:14px}#count{margin-right:7px}footer{padding:30px 0 60px}
+@media(max-width:930px){.grid{grid-template-columns:repeat(3,1fr)}nav select{margin-left:0}}
+@media(max-width:540px){.grid{grid-template-columns:repeat(2,1fr)}button,select,a{padding:6px 9px;font-size:13px}dialog{padding:12px}.grid{gap:7px}h1{font-size:25px}nav{position:static}}
+</style>
+<header><div><small> NOBI &amp; FRIENDS　 /　01 — 30 </small><h1>五小只 · 表情选图册</h1></div>
+<div class="row"><span id="count"></span><button id="export">导出选定清单</button></div></header>
+<main>
+<p>点开一张看三个角度，挑选后可打开原图、复制视频提示词。橙色「实拍」标出 Nobi 已确认的三种样式。其余可逐张选定。</p>
+<nav id="bar"><select id="filter" aria-label="筛选表情"><option>全部表情</option><option>待看</option><option>已选</option><option>待调</option></select>
+<a id="sheet" target="_blank" rel="noopener">打开整页对照图</a></nav>
+<div id="grid"></div>
+<footer>整页只用于挑选。给视频模型时，每个角色只附当镜用到的单图。避免把多格对照图当成视频首帧。记录保存在当前浏览器，可导出留存。</footer>
+</main>
+<dialog id="detail">
+<div class="row"><h2 id="title"></h2><button id="prev">上一张</button><button id="next">下一张</button><button id="close">关闭</button></div>
+<div class="angles" id="views"></div>
+<div class="row"><label>开始时 <select id="from"></select></label><span id="to"></span><a class="solid" id="save" target="_blank" rel="noopener">打开单图</a></div>
+<p id="note"></p><textarea id="prompt" readonly aria-label="本镜提示词"></textarea>
+<div class="row"><button id="copy">复制提示词</button><span id="copyNote" role="status"></span></div>
+<hr style="border:0;border-top:1px solid #ddd;margin:15px 0">
+<div class="row" id="review"><b>选图记录</b></div><p><textarea id="memo" placeholder="想调哪里？比如嘴巴再小一点。" aria-label="修改意见"></textarea></p>
+</dialog>
+<script src="表情数据.js"></script>
+<script>
+const el=id=>document.getElementById(id)
+const heroes=['Nobi','Bobo','Bibi','Banban','Yesbi'],groups=['笑意','反应','脾气','紧张','日常'],views=['向左','正面','向右']
+const features={
+ Nobi:'保留灰白分界、额头中缝和腮红，常态睁眼时眼底暖黄。',
+ Bobo:'保留棕白斑纹和原来的耳形，常态为小黑点眼。',
+ Bibi:'保留原侧垂耳和鼻梁上的浅棕圆斑，常态垂眼的眼底是粉色。',
+ Banban:'正面画面右侧是实心黑色爱心眼罩，斜带和眼罩随头部一起转动。只有画面左侧的眼睛变化，常态眼底为绿色，不添鼻尖和粉色内耳。',
+ Yesbi:'保持小胡萝卜的橙色轮廓、头顶三片叶子和常态小黑点眼。'
+}
+const storageKey='nobi.face.book.v1'
+let hero='Nobi',index=0,angle=1,records={}
+try{records=JSON.parse(localStorage.getItem(storageKey)||'{}')}catch{}
+function stash(){try{localStorage.setItem(storageKey,JSON.stringify(records))}catch{el('count').textContent='请在关闭前导出清单'}}
+function key(f,h=hero){return h+' '+f.code}
+function photo(f,h=hero){return h==='Nobi'&&['grin','huffy','taunt'].includes(f.id)}
+function status(f,h=hero){return records[key(f,h)]?.status||(h==='Nobi'&&['02','06','11','12','13','14','15','16','28'].includes(f.code)?'已选':'待看')}
+function file(f,v){return hero+'/'+f.code+'-'+hero+'-'+f.name+'-'+v+'.png'}
+function btn(label,click){let b=document.createElement('button');b.textContent=label;b.onclick=click;return b}
+const tabs=heroes.map(h=>{let b=btn(h,()=>{hero=h;render()});el('bar').insertBefore(b,el('filter'));return b})
+function render(){
+ tabs.forEach((b,i)=>b.setAttribute('aria-pressed',heroes[i]===hero))
+ el('sheet').href=hero+'-30种表情.png'
+ el('grid').replaceChildren()
+ let count=0
+ groups.forEach((name,k)=>{
+  const row=document.createElement('div');row.className='grid'
+  faces.slice(k*6,k*6+6).forEach((f,j)=>{
+   const st=status(f)
+   if(el('filter').selectedIndex&&el('filter').value!==st)return
+   count++
+   const b=btn('',()=>openFace(k*6+j)); b.className='tile'+(st==='已选'?' on':'')
+   const tag=st==='待看'?'':(photo(f)&&st==='已选'?'实拍':st)
+   b.innerHTML='<img alt="'+hero+' '+f.name+'" src="'+file(f,'正面')+'"><span><b><i class="num">'+f.code+'</i>　'+f.name+'</b><b class="tag">'+tag+'</b></span>'
+   row.append(b)
+  })
+  if(row.childElementCount){const head=document.createElement('h2');head.textContent=name;el('grid').append(head,row)}
+ })
+ if(!count)el('grid').textContent='这一组目前没有符合筛选条件的图。'
+ el('count').textContent=hero+' 已选 '+faces.filter(f=>status(f)==='已选').length+' / 30'
+}
+function hint(f){
+ if(hero==='Bibi'&&f.id==='glare')return f.hint.replace('画面右上方','画面左上方')
+ if(hero==='Banban'&&f.id==='love')return '仅画面左侧的眼睛变成大号粉色爱心，另一侧仍是黑色眼罩。咧嘴笑，双弧下方是圆底红色张口，不伸舌。'
+ if(hero==='Banban'&&f.id==='kiss')return '外露的眼睛弯成笑眼，双唇合拢轻嘟成小小的 3 字形，做亲亲的表情。'
+ if(hero==='Banban'&&f.id==='wink')return '仅让外露的一只眼弯起一下再睁开，小嘴微笑。'
+ return f.hint
+}
+function compose(){
+ const f=faces[index],a=faces.find(v=>v.code===el('from').value)
+ el('to').textContent='→ '+f.code+' '+f.name
+ const move=a&&a!==f?'起初'+hint(a)+'动作发生时过渡到'+hint(f):'保持图中表情。'+hint(f)
+ el('prompt').value=hero+' 的表演参考。'+features[hero]+move+'保持原图脸型、眼距、嘴部大小和画风。全程不露齿，不添加其他五官。'
+ el('copyNote').textContent=''
+}
+function angles(){
+ el('views').replaceChildren()
+ views.forEach((v,i)=>{
+ const b=btn('',()=>{angle=i;angles()})
+ b.innerHTML='<img src="'+file(faces[index],v)+'" alt="'+v+'">'+v
+ b.setAttribute('aria-pressed',i===angle);el('views').append(b)
+ })
+ el('save').href=file(faces[index],views[angle])
+ el('save').textContent='打开'+views[angle]+'单图'
+}
+function showStatus(){
+ el('review').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.textContent===status(faces[index])))
+}
+function openFace(i){
+ index=(i+faces.length)%faces.length
+ const f=faces[index]
+ el('title').textContent=hero+'　'+f.code+' '+f.name
+ el('memo').value=records[key(f)]?.memo||''
+ el('note').textContent=({wow:'这里会换成小黑椭圆眼。要保留原有眼型可选 08 疑惑。',stunned:'这是短暂的点眼反应，适合停一拍。',love:'这是夸张效果，适合单独使用。',blink:'眨眼只占一瞬，建议放在两次同样的睁眼之间。'}[f.id]||'保存的图片不带文字。提示词可以接在分镜动作之后。')
+ angles();compose();showStatus()
+ if(!el('detail').open)el('detail').showModal()
+}
+el('from').add(new Option('保持此表情',''))
+faces.forEach(f=>el('from').add(new Option(f.code+' '+f.name,f.code)))
+el('from').onchange=compose
+el('filter').onchange=render
+el('prev').onclick=()=>openFace(index-1)
+el('next').onclick=()=>openFace(index+1)
+el('close').onclick=()=>el('detail').close()
+el('detail').onclose=()=>{angle=1;el('from').value='';render()}
+el('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(el('prompt').value);el('copyNote').textContent='已复制'}
+ catch{el('prompt').select();el('copyNote').textContent='按 Ctrl+C 复制'}
+}
+function record(s){records[key(faces[index])]={status:s,memo:el('memo').value};stash();showStatus()}
+;['已选','待调','待看'].forEach(s=>el('review').append(btn(s,()=>record(s))))
+el('memo').oninput=()=>record(el('memo').value.trim()?'待调':status(faces[index]))
+el('export').onclick=()=>{
+ const lines=['五小只表情选定清单']
+ heroes.forEach(h=>{lines.push('',h);faces.forEach(f=>lines.push([f.code,f.name,status(f,h),records[key(f,h)]?.memo||''].join('　')))})
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/plain;charset=utf-8'}))
+ a.download='五小只表情选定清单.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+render()
+</script>
+</html>

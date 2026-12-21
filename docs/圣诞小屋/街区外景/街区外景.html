@@ -1,0 +1,39 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平安夜的小家 · 街区外景 06</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf6ec;color:#1c4541;font:16px/1.65 "Microsoft YaHei",sans-serif}
+header{background:#163d38;color:#fff9eb}main,header>div{width:min(1170px,94%);margin:auto}header>div,nav,.group,.buttons{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header>div,nav{justify-content:space-between;padding:19px 0}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:22px}a,button{color:inherit;border:1px solid #b7c7ba;border-radius:9px;padding:7px 14px;background:none;text-decoration:none;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:#216458;color:white;border-color:#216458}
+button:hover,a:hover{border-color:#c78741}
+#plot{position:relative;overflow:hidden;border-radius:12px;aspect-ratio:1260/570;background:#e4f0ea}
+#plot img{position:absolute;width:184.12698%;top:-155.4386%;left:-15.15873%;display:block}
+#plot i{position:absolute;border:4px solid #ffb22e;box-shadow:0 0 0 2px #78441e,0 3px 16px #172f4c73;border-radius:9px;width:10.6%;height:14%;top:41.3%;pointer-events:none}
+#plot i:before{content:'便利店';background:#ffd78e;color:#70361a;font:700 14px/1.4 "Microsoft YaHei",sans-serif;position:absolute;bottom:calc(100% + 5px);left:50%;transform:translateX(-50%);white-space:nowrap;padding:2px 12px;border-radius:5px}
+#plot.a i{left:51.85%}#plot.b i{left:6.62%}
+#note{background:#e8eee4;border-radius:9px;margin-top:12px;padding:12px 18px}
+section{margin:28px 0 45px}
+section p{margin:5px 0 15px}
+.pics{display:grid;gap:15px;grid-template-columns: .77fr 1fr}figure{margin:0}figure img{width:100%;border-radius:12px;display:block}figcaption{margin-top:6px;color:#546965}
+@media(max-width:720px){body{font-size:14px}.pics{grid-template-columns:1fr}h1{font-size:19px}a,button{padding:6px 9px}.buttons{gap:6px}#plot i{border-width:2px}#plot i:before{font-size:10px;padding:1px 4px}}
+</style>
+<header><div><h1>平安夜的小家　/　街区外景</h1><div class="buttons"><a href="雪灯街坊.html" style="background:#ffe1a0;color:#183a37">进入 06B 三维街坊 ↗</a><a href="远景环视.html">环视草图 ↗</a></div></div></header>
+<main><p style="margin-top:15px">06B　从西侧松雪隧道出发，经过市场和家门前的四处斑马线，向东沿雪灯桥过河。点「桥与隧道」切换两端视角。「小动物」可跟随六种动物逛市场，从「小庭园」的月洞门走到听雪亭可拉铃祈愿。用 WASD 步行，按住 Shift 快走。</p><nav><div class="buttons"><button id="a">A · 保留原址</button><button id="b">B · 市场南口（已选）</button></div>
+<div class="buttons"><a href="06A原址.svg">A 总图 ↗</a><a href="06B迁址.svg">B 总图 ↗</a></div></nav>
+<div id="plot"><img src="06A原址.svg" alt="便利店位于两户之间"><img src="06B迁址.svg" alt="便利店移到商店街南口对面"><i></i></div>
+<p id="note" aria-live="polite"></p>
+<section><h2>雪灯便利店 · 临街一面</h2><p>保留 12 × 7 米的一层店铺和红色售货机。把雨篷换成长灯箱，留出能看清货架的玻璃窗。两种选址都能用这套门面。</p>
+<div class="pics"><figure><img src="便利店原景.png" alt="现有场景"><figcaption>原版分镜店面</figcaption></figure>
+<figure><img src="便利店门面.svg" alt="灯箱店面提案"><figcaption>门面设计草图 · 已用于 06B 外景</figcaption></figure></div></section></main>
+<script>
+const plot=document.querySelector('#plot'),buttons=document.querySelectorAll('button')
+function select(i){
+ plot.className=i?'b':'a'
+ plot.querySelectorAll('img').forEach((img,k)=>img.style.visibility=k===i?'visible':'hidden')
+ buttons.forEach((b,k)=>b.setAttribute('aria-pressed',k===i))
+ document.querySelector('#note').textContent=i?'B　玄关到店门约 86 米。便利店靠近市场，后街通往玩具工房。原址改作 4 米宽、有座椅的树荫步道，走到小庭园就结束。':'A　玄关到店门约 29 米。日常补货近，店后保留雪松。12 米店面占满两户之间的空档，店后没有公共道路。'
+}
+buttons.forEach((b,i)=>b.onclick=()=>select(i))
+onkeydown=e=>{if(e.key==='ArrowLeft')select(0);if(e.key==='ArrowRight')select(1)}
+select(1)
+</script></html>

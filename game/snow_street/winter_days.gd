@@ -1,0 +1,306 @@
+extends RefCounted
+## 与生活存档同进同退。已支付、已交付和已拥有的记录只认账本。
+const Ledger=preload("res://snow_street/errands.gd")
+const LABELS={"globe":"雪夜水晶球","lamps":"星星灯串","tea":"冬青茶具","rose":"莓果来信","mint":"薄荷松林","ginger":"姜饼派对"}
+const USE={"globe":["客厅","摇一摇水晶球"],"lamps":["圣诞树","拨亮星星灯"],"tea":["餐桌","一起喝茶"]}
+const CLOTHES=["rose","mint","ginger"]
+const HOT=["胡萝卜浓汤","热可可"]
+var ledger:=Ledger.new()
+var placed:Array=[]
+var favorite:Array=[]
+var photos:Array=[]
+var shared:=""
+var visits:=0
+var wishes:=true
+var last_moment:=""
+var using:=""
+var until:=0.
+# 自由留影也保留。主题在 8 个地点和 5 位伙伴之间轮转。
+const TRAIL=["圣诞树","听雪亭","雪灯桥","游戏室","灯笼广场","温泉","静雪花园","客厅"]
+var stamps:=0
+var tracking:=false
+var wave:=0
+
+func postcard(sim)->String:
+	return sim.HEROES[stamps%5]+"  ·  "+TRAIL[stamps%TRAIL.size()]
+
+func start_photo(sim)->void:
+	tracking=true
+	sim.visit(TRAIL[stamps%TRAIL.size()],true,"","",0.,true)
+	sim.say("到了以后，找喜欢的角度按 P")
+	wave+=1
+
+func in_frame(sim)->bool:
+	if sim.selected!=stamps%5:return false
+	var place:Array=sim.Plan.PLACES[TRAIL[stamps%TRAIL.size()]]
+	var a:Dictionary=sim.actor()
+	return a.zone==place[0] and a.stair<0. and a.p.distance_to(Vector2(place[1],place[2]))<2.6
+
+func add_print(id:String,label:String,hit:bool)->void:
+	if hit:
+		label="★  "+label
+		stamps+=1
+		tracking=false
+	photos.push_front({"id":id,"label":label})
+	wave+=1
+
+# 这轮只用现有菜谱和物品。记住招待过谁，无需玩家重新领取回礼。
+const TASTES={
+	"栗色小熊":{"dish":"胡萝卜浓汤","gift":"苹果","note":"把空碗又往锅边推了一点。"},
+	"赤狐":{"dish":"热可可","gift":"牛奶","note":"把杯沿的可可胡子舔干净了。"},
+	"三花猫":{"dish":"草莓牛奶","gift":"鸡蛋","note":"捞起杯底最后一粒草莓。"},
+	"大熊猫":{"dish":"姜饼","gift":"茶叶","note":"把星星尖留到最后才吃。"},
+	"垂耳犬":{"dish":"胡萝卜浓汤","gift":"面粉","note":"喝完才发现耳朵尖沾了汤。"},
+	"花栗鼠":{"dish":"姜饼","gift":"草莓","note":"两边脸颊各藏了半块姜饼。"}
+}
+var treats:={}
+var guest:=""
+var visiting:=""
+var focus_owner:=-1
+var thanks:={}
+const REPLIES={
+	"栗色小熊":"亭子前干干净净，踩上去都舍不得！",
+	"赤狐":"可可还热着呢。下一杯我们一起喝。",
+	"三花猫":"今天这页故事，正好留给你们。",
+	"大熊猫":"给你们的回信，已经装进信封啦。",
+	"垂耳犬":"有你们在门口，我能去滑一小圈啦。",
+	"花栗鼠":"我给你们留了靠窗的位置。"
+}
+
+func invite(who:String)->bool:
+	if who!="" and who not in ledger.history:return false
+	guest=who
+	wave+=1
+	return true
+
+
+func party_food(sim)->String:
+	if guest!="":
+		var dish:String=TASTES[guest].dish
+		if sim.bag.items(7).has(dish):return dish
+	return warm(sim)
+
+# 与厨房取料顺序一致。可可是直接摆上桌的饮品，只看本人和公共包。
+func supper_plan(sim)->Dictionary:
+	if guest=="":return {}
+	var dish:String=TASTES[guest].dish
+	var ready:bool=sim.bag.items(7).has(dish)
+	var needs:Dictionary=sim.Pantry.RECIPES.get(dish,{"热可可":1})
+	var missing:=[]
+	var cost:=0
+	if not ready:
+		for item in needs:
+			var left:int=needs[item]
+			for box in ([sim.selected,5] if dish=="热可可" else [sim.selected,5,6]):
+				left-=sim.bag.items(box).get(item,0)
+			for unit in maxi(0,left):
+				missing.append(item)
+				cost+=sim.Pantry.PRICES[item]
+	var cook:=-1
+	for i in 5:
+		for step in sim.people[i].tasks:
+			if (step.kind=="烹饪" and step.item==dish) or (step.kind=="摆热可可" and dish=="热可可"):
+				cook=i
+	return {"dish":dish,"ready":ready,"cost":cost,"missing":missing,"cook":cook}
+
+func prepare_guest(sim)->bool:
+	var plan:=supper_plan(sim)
+	if plan.is_empty() or plan.ready or plan.cook>=0:return false
+	if sim.bag.money<plan.cost:
+		sim.say("零钱不够，先去帮个忙，或直接团聚吧")
+		return false
+	if sim.actor().tasks.size()+plan.missing.size()+1>24:
+		sim.say("待办放不下，先完成几件吧")
+		return false
+	for item in plan.missing:
+		sim.visit("便利店",true,"购物",item,1.1,true)
+		sim.actor().tasks.back().supper=plan.dish
+	if plan.dish=="热可可":sim.visit("餐桌",true,"摆热可可","",1.6,true)
+	else:sim.visit("厨房",true,"烹饪",plan.dish,5.,true)
+	sim.actor().tasks.back().supper=plan.dish
+	sim.say(sim.HEROES[sim.selected]+" 来准备"+plan.dish)
+	wave+=1
+	return true
+
+func has_look(index:int)->bool:
+	return index>=0 and (index<7 or (index<10 and CLOTHES[index-7] in ledger.owned))
+
+func buy(sim,key:String)->bool:
+	if not ledger.purchase(key,sim.bag):
+		sim.say(ledger.error)
+		return false
+	if key in USE:placed.append(key)
+	else:sim.actor().look=7+CLOTHES.find(key)
+	sim.note(("已摆好" if key in USE else "已穿上")+LABELS[key]+"  ·  全家可用")
+	wave+=1
+	return true
+
+func toggle(sim,key:String)->void:
+	if key not in ledger.owned or key not in USE:return
+	if key in placed:
+		placed.erase(key)
+		if using==key:using=""
+		sim.say("收好了，随时可以再摆出来")
+	else:
+		placed.append(key)
+		sim.say("已摆好"+LABELS[key])
+	wave+=1
+
+func reserve(sim,token:String)->int:
+	for i in 5:
+		for task in sim.people[i].tasks:
+			if task.kind=="街坊委托" and task.item==token:return i
+	return -1
+
+func offer(token:String)->Dictionary:
+	for entry in ledger.offers():
+		if entry.token==token:return entry
+	return {}
+
+func accept(sim,token:String)->bool:
+	var job:=offer(token)
+	if job.is_empty() or reserve(sim,token)>=0:
+		sim.say("这封信已经有人接啦")
+		return false
+	var i:int=sim.selected
+	var buy_first:bool=job.item!="" and not sim.bag.items(i).has(job.item) and not sim.bag.items(5).has(job.item)
+	var n:=2 if buy_first else 1
+	if sim.actor().tasks.size()+n>24:
+		sim.say("待办放不下啦，先做完几件吧")
+		return false
+	if buy_first:
+		if sim.bag.money<sim.Pantry.PRICES[job.item]:
+			sim.say("零钱不足，可以先帮街坊做一件不用花钱的事")
+			return false
+		sim.visit("便利店",true,"购物",job.item,1.1,true)
+		sim.actor().tasks.back()["delivery"]=token
+	var p:Array=sim.Plan.PLACES[job.place]
+	sim.queue(i,p[0],Vector2(p[1],p[2]),job.label,"街坊委托",token,2.4)
+	sim.say(sim.HEROES[i]+(" 先去便利店，再去" if buy_first else " 去")+job.place+"帮"+job.who)
+	wave+=1
+	return true
+
+func finish(sim,i:int,token:String)->bool:
+	var job:=offer(token)
+	if job.is_empty():
+		sim.say("这张委托已经结清")
+		return false
+	var p:Array=sim.Plan.PLACES[job.place]
+	var a:Dictionary=sim.people[i]
+	if a.zone!=p[0] or a.p.distance_to(Vector2(p[1],p[2]))>.25:
+		sim.say("还没到约好的地方")
+		return false
+	if not ledger.finish(token,i,sim.bag):
+		sim.say(ledger.error)
+		return false
+	if job.place=="雪灯桥" and job.who=="花栗鼠":sim.done.bridge_lights=true
+	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
+	var again:bool=ledger.history.get(job.who,0)>1
+	sim.note(job.who+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！  +¥"+str(job.pay))
+	wave+=1
+	return true
+
+func warm(sim)->String:
+	for food in HOT:
+		if sim.bag.items(7).has(food):return food
+	return ""
+
+func promise(sim)->String:
+	if sim.story>0:return "按 P 留一张团聚照"
+	if sim.meeting:return "等最后一只回家"
+	if warm(sim)!="":return "热乎乎的，叫大家回家吧"
+	for i in 5:
+		if sim.bag.items(i).has("热可可"):return sim.HEROES[i]+" 带着热可可"
+	if guest!="":return "等"+guest+"来做客"
+	if last_moment!="":return "冬日手帐   ·   再聚一次"
+	return "Bibi 想暖暖爪子"
+
+func cocoa(sim)->bool:
+	var i:int=sim.selected
+	var held:bool=sim.bag.items(i).has("热可可") or sim.bag.items(5).has("热可可")
+	if sim.actor().tasks.size()>(23 if held else 22):
+		sim.say("待办太多，先做完几件吧")
+		return false
+	if not held:
+		if sim.bag.money<sim.Pantry.PRICES["热可可"]:
+			sim.say("零钱不够了，先去看看街坊来信吧")
+			return false
+		sim.visit("便利店",true,"购物","热可可",1.1,true)
+	sim.visit("餐桌",true,"摆热可可","",1.6,true)
+	sim.say(sim.HEROES[i]+" 会把热可可带到餐桌")
+	return true
+
+func serve(sim,i:int)->bool:
+	var src:=i if sim.bag.items(i).has("热可可") else 5
+	if not sim.bag.transfer(src,7,"热可可"):
+		sim.say("没带热可可，去便利店买一份吧")
+		return false
+	sim.note(sim.HEROES[i]+" 给大家留了热可可")
+	return true
+
+func reunion(sim)->void:
+	shared=party_food(sim)
+	visiting=guest
+	guest=""
+	var taste:Dictionary=TASTES.get(visiting,{})
+	var gift:String=taste.gift if visiting!="" and shared==taste.dish else ""
+	if shared!="" and sim.bag.share_meal(shared,gift):
+		sim.dirty_dishes+=1
+	else:shared=""
+	if visiting=="":
+		last_moment={"热可可":"Bibi 把第一杯热可可递给了 Yesbi","胡萝卜浓汤":"大家分了一锅汤，Banban 舔干净了小碗","":"五小只挤在树旁，暖烘烘的"}[shared]
+	elif shared!="" and gift!="":
+		treats[visiting]=treats.get(visiting,0)+1
+		last_moment=visiting+taste.note+"  公共包 +"+gift
+	else:
+		last_moment=visiting+"来做客，"+("大家一起喝了"+shared if shared!="" else "树下又挤进了一位朋友")
+	visits+=1
+	sim.note(last_moment)
+	wave+=1
+
+func use(sim,key:String,who:=-1)->bool:
+	if key not in placed:
+		sim.say("这件东西已经收起来了")
+		return false
+	using=key
+	focus_owner=sim.selected if who<0 else who
+	until=sim.time+7.
+	sim.note({"globe":"小雪人身边下起了雪","lamps":"星星一盏一盏地亮了","tea":"小茶壶冒出了白汽"}[key])
+	return true
+
+func save()->Dictionary:
+	return {"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
+		"visits":visits,"wishes":wishes,"last_moment":last_moment,"photos":photos.duplicate(true)}
+
+func restore(data:Dictionary)->bool:
+	if data.is_empty():return true
+	var example:=save()
+	if not data.has("treats"):data.treats={}
+	if not data.has("stamps"):data.stamps=0
+	if not data.has("tracking"):data.tracking=false
+	for optional in ["guest","visiting"]:
+		if not data.has(optional):data[optional]=""
+	for key in example:
+		if not data.has(key) or typeof(data[key])!=typeof(example[key]):return false
+	if not ledger.restore(data.ledger):return false
+	if data.stamps<0 or data.stamps>data.photos.size():return false
+	for key in ["guest","visiting"]:
+		if data[key]!="" and not ledger.history.has(data[key]):return false
+	var left:int=data.visits
+	for who in data.treats:
+		var count:Variant=data.treats[who]
+		if who not in TASTES or who not in ledger.history or not count is int or count<=0 or count>left:return false
+		left-=count
+	if data.visits<0:return false
+	if data.shared!="" and data.shared not in HOT and (data.visiting=="" or data.shared!=TASTES[data.visiting].dish):return false
+	for key in data.placed:
+		if key not in USE or key not in ledger.owned or data.placed.count(key)>1:return false
+	if data.favorite.size() not in [0,5]:return false
+	for index in data.favorite:
+		if not index is int or not has_look(index):return false
+	for pic in data.photos:
+		if not pic is Dictionary or not pic.has_all(["id","label"]):return false
+		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
+	for key in example:
+		if key!="ledger":set(key,data[key])
+	return true

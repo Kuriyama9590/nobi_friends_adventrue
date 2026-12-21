@@ -19,6 +19,7 @@ var shadows: Array[MeshInstance3D]=[]
 var clock:=0.
 var yaw:float=0.
 var elevation:=.038
+var max_elevation:=.62
 var zoom:=1.
 var auto_spin:=false
 var motion:="idle"
@@ -254,7 +255,7 @@ func _unhandled_input(event:InputEvent) -> void:
 			return
 		auto_spin=false
 		yaw+=event.relative.x*.009
-		elevation=clampf(elevation+event.relative.y*.004,.025,.62)
+		elevation=clampf(elevation+event.relative.y*.004,.025,max_elevation)
 		_styles()
 	if event is InputEventKey and event.pressed and not event.echo:
 		match event.keycode:

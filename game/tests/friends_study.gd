@@ -157,6 +157,27 @@ func hero_box_volume(model:Node3D) -> float:
 		first=false
 	return total.size.x*total.size.y*total.size.z
 
+func check_expression_page(group,models:Array) -> void:
+	var gestures=preload("res://nobi_study/gestures.gd")
+	group.open_page(7)
+	await process_frame
+	var occupied:Array[Rect2]=[]
+	for i in gestures.FACES.size():
+		var chip:Button=group.picker[i]
+		var frame:=chip.get_rect()
+		check(chip.visible and chip.text==gestures.WORDS[i],"表情按钮缺失 %s"%i)
+		check(Rect2(0,710,1280,90).encloses(frame),"按钮越界 "+chip.text)
+		for rect in occupied:
+			check(not frame.intersects(rect),"按钮重叠 "+chip.text)
+		occupied.append(frame)
+		chip.pressed.emit()
+		if i>0:
+			for model in models:
+				check(model.ink.cel==gestures.FACES[i],model.hero+" 表情切换失败 "+chip.text)
+	group.expression(0)
+	group.open_page(0)
+	check(group.picker[0].size.y==53,"切回套装后按钮高度未还原")
+
 func run() -> void:
 	if not ResourceLoader.exists(TARGET,"Script"):
 		push_error("主实现 %s 不存在，无法回归"%TARGET)
@@ -184,6 +205,7 @@ func run() -> void:
 		quit(1)
 		return
 	visibility(group,models)
+	await check_expression_page(group,models)
 	var volumes:=sweep(group,models)
 	var line:="Friends study: 包围盒体积（角色局部单位³）"
 	for i in volumes.size():

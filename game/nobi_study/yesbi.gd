@@ -56,3 +56,4 @@ func animate(pose:Dictionary,cel:String,t:float,walking:bool) -> void:
 		var lift:=clampf(gesture.origin.y/33.,0.,1.)
 		parts[hand].position=Vector3(sign_x*(60.+3.*lift)+.6*gesture.origin.x,-24.+gesture.origin.y,9.+.37*gesture.origin.z)
 		parts[hand].rotation.z=sign_x*(-.24+lift*.96)
+	PawReach.follow(parts,true)

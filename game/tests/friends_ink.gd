@@ -14,9 +14,9 @@ const NEW:=["wink","shy","pout","tear","love"]
 const REQUIRED:={
 	"wink":["eye_closed","mouth"],
 	"shy":["eye_shy","brow_soft","blush","mouth"],
-	"pout":["eye_squint","brow_angry","cheek","vein","mouth"],
+	"pout":["eye_squint","brow_angry","mouth"],
 	"tear":["eye_tear","brow_worry","tear","mouth"],
-	"love":["eye_heart","heart_small","mouth","tongue"],
+	"love":["eye_heart","heart_small","mouth","mouth_open"],
 }
 # ink 节点在 768×768 画布中居中、放大 4 倍，可见范围为 ±96；着色器按 /192+0.5 采样同一范围。
 const SHADER_LIMIT:=96.0
@@ -76,17 +76,6 @@ func extents(m:Dictionary) -> Array:
 				lo=Vector2(minf(lo.x,p.x-pad),minf(lo.y,p.y-pad))
 				hi=Vector2(maxf(hi.x,p.x+pad),maxf(hi.y,p.y+pad))
 	return [lo,hi]
-
-func point_in_polygon(p:Vector2, poly:PackedVector2Array) -> bool:
-	var inside:=false
-	var j:=poly.size()-1
-	for i in poly.size():
-		var a:=poly[i]
-		var b:=poly[j]
-		if (a.y>p.y)!=(b.y>p.y) and p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x:
-			inside=not inside
-		j=i
-	return inside
 
 func same_points(a:PackedVector2Array, b:PackedVector2Array) -> bool:
 	if a.size()!=b.size(): return false
@@ -183,7 +172,7 @@ func check_expression(ink:Object, hero:String, cel:String, marks:Array, box:Rect
 		var mc:Vector2=(me[0]+me[1])*0.5
 		var mouth_y:=20.0 if hero=="Yesbi" else 24.0
 		check(absf(mc.x)<=2.0,"%s 嘴应居中，实际中心 x=%.1f"%[where,mc.x])
-		check(me[0].y>=mouth_y-6.0 and me[0].y<=mouth_y+1.5 and me[1].y>=mouth_y+1.0 and me[1].y<=mouth_y+15.0,
+		check(me[0].y>=mouth_y-(6.2 if cel=="love" else 6.0) and me[0].y<=mouth_y+1.5 and me[1].y>=mouth_y+1.0 and me[1].y<=mouth_y+15.0,
 			"%s 嘴应在口部 y≈%.0f 附近，实际 [%.1f, %.1f]"%[where,mouth_y,me[0].y,me[1].y])
 	# 兔头竖耳缝：Nobi/Bobo 新表情沿用旧绘法的同一竖笔，其余角色不新增。
 	if hero in ["Nobi","Bobo"]:
@@ -232,7 +221,7 @@ func check_expression(ink:Object, hero:String, cel:String, marks:Array, box:Rect
 		for m in marks:
 			if m.role=="blush" and m.kind=="fill":
 				var c:Color=m.color
-				check(c.a<0.7 and c.r>c.g and c.r>c.b,"%s 腮红应为半透明暖粉色"%where)
+				check(c.a==1.0 and c.r>c.b and c.b>c.g and c.g>0.5,"%s 腮红应为不透明粉红色"%where)
 				var be:=extents(m)
 				var bc:Vector2=(be[0]+be[1])*0.5
 				check(absf(bc.x)>=(48.0 if hero=="Yesbi" else 60.0) and bc.y>=(8.0 if hero=="Yesbi" else 18.0),"%s 腮红应贴在脸颊两侧，实际中心 (%.1f, %.1f)"%[where,bc.x,bc.y])
@@ -241,9 +230,10 @@ func check_expression(ink:Object, hero:String, cel:String, marks:Array, box:Rect
 		else:
 			check(count_role(marks,"eye_shy")>=6,"%s 两只害羞眼都应带睫毛"%where)
 	if cel=="pout":
-		check(count_role(marks,"brow_angry","stroke")==2,"%s 应有两条怒眉"%where)
-		check(count_role(marks,"cheek","stroke")==2,"%s 应有两道鼓腮弧"%where)
-		check(count_role(marks,"vein","stroke")==4,"%s 青筋应由四段组成，实际 %d"%[where,count_role(marks,"vein","stroke")])
+		check(count_role(marks,"brow_angry","stroke")==2,"%s 应恰有两条怒眉，实际 %d"%[where,count_role(marks,"brow_angry","stroke")])
+		check(count_role(marks,"mouth","stroke")+count_role(marks,"mouth","fill")==1,"%s 应恰有一张嘴，实际 %d"%[where,count_role(marks,"mouth")])
+		check(count_role(marks,"cheek")==0,"%s 不应再有脸颊弧，实际 %d"%[where,count_role(marks,"cheek")])
+		check(count_role(marks,"vein")==0,"%s 不应再有青筋，实际 %d"%[where,count_role(marks,"vein")])
 		if hero=="Banban":
 			check(count_role(marks,"eye_squint")>=2 and count_role(marks,"eye_heart","fill")>=1,"%s 应眯左眼并保留心眼"%where)
 		else:
@@ -281,30 +271,11 @@ func check_expression(ink:Object, hero:String, cel:String, marks:Array, box:Rect
 		else:
 			check(count_role(marks,"eye_tear")>=4,"%s 两只眼都应有含泪高光"%where)
 	if cel=="love":
-		# 舌头必须贴在嘴内，轮廓和描边都不探出嘴外。
-		var tongues:Array=[]
-		for m in marks:
-			if m.role=="tongue": tongues.append(m)
-		check(tongues.size()==1,"%s 应有一条舌头，实际 %d"%[where,tongues.size()])
-		if tongues.size()==1 and mouth_marks.size()==1 and mouth_marks[0].kind=="fill":
-			var tm:Dictionary=tongues[0]
-			var mp:PackedVector2Array=mouth_marks[0].points
-			var tlo:=Vector2(INF,INF)
-			var thi:=Vector2(-INF,-INF)
-			for p in tm.points:
-				tlo=Vector2(minf(tlo.x,p.x),minf(tlo.y,p.y))
-				thi=Vector2(maxf(thi.x,p.x),maxf(thi.y,p.y))
-			var tc:Vector2=(tlo+thi)*0.5
-			var rx:float=(thi.x-tlo.x)*0.5+tm.outline*0.5
-			var ry:float=(thi.y-tlo.y)*0.5+tm.outline*0.5
-			check(point_in_polygon(tc,mp),"%s 舌头中心应贴在嘴内，实际 (%.1f, %.1f)"%[where,tc.x,tc.y])
-			var inside:=true
-			for i in 24:
-				var a:=TAU*i/24.0
-				var p:=tc+Vector2(cos(a)*rx,sin(a)*ry)
-				if not point_in_polygon(p,mp): inside=false
-			check(inside,"%s 舌头及描边不应探出嘴外"%where)
-	if cel=="love":
+		check(count_role(marks,"tongue")==0 and count_role(marks,"mouth_open","fill")==1,"%s 爱心眼应使用无舌的咧嘴笑"%where)
+		var grin := []
+		ink._grin_mouth(grin,hero)
+		for part in grin:
+			check(part in marks,"%s 爱心眼与咧嘴笑的嘴形应一致"%where)
 		check(count_role(marks,"eye_heart","fill")==2,"%s 应有两只爱心眼，实际 %d"%[where,count_role(marks,"eye_heart","fill")])
 		check(count_role(marks,"heart_small","fill")==2,"%s 应有两颗漂浮小爱心"%where)
 		if hero=="Banban":

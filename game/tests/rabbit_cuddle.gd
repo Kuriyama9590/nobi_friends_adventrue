@@ -13,8 +13,6 @@ func check(ok:bool,label:String) -> void:
 func run() -> void:
 	var studio:=Friends.new()
 	root.add_child(studio)
-	if "--v17" in OS.get_cmdline_user_args():studio.set_bibi_new(false)
-	if "--soft" in OS.get_cmdline_user_args():studio.set_bibi_soft(true)
 	studio.set_process(false)
 	var cheeks:=[]
 	for i in 3:
@@ -23,7 +21,7 @@ func run() -> void:
 		var data:=mesh.surface_get_arrays(0)
 		var points:PackedVector3Array=data[Mesh.ARRAY_VERTEX]
 		var weights:PackedVector2Array=data[Mesh.ARRAY_TEX_UV] if i==2 else PackedVector2Array()
-		# 18 版耳梢低于眼睛，不能算作脸颊。耳瓣按摆动后的坐标单独测量。
+		# Bibi 耳梢低于眼睛，不能算作脸颊。耳瓣按摆动后的坐标单独测量。
 		for j in points.size():
 			if points[j].y<0. and (i!=2 or weights[j].x<.5):vertices.append(points[j])
 		cheeks.append(vertices)

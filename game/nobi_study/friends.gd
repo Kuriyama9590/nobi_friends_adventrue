@@ -7,12 +7,7 @@ var models:Array[Node3D]=[]
 var pads:Array[Node3D]=[]
 var tabs:Array[Button]=[]
 var selected:=-1
-var bibi_new:=false
-var bibi_round:ArrayMesh
-var bibi_soft:=false
-var soft_head:ArrayMesh
-var soft_button:Button
-const BibiShape=preload("res://nobi_study/bibi_round.gd")
+const TurnHead=Rabbit.BibiHead
 @export var holiday_opening:=false
 var favorites:Array[Button]=[]
 const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
@@ -73,42 +68,25 @@ func _ui() -> void:
 	controls[7].size=Vector2(94,48)
 	_setup_closet()
 	_setup_pairs()
-	soft_button=_chip("圆颊试样  G",32,135,155,44)
-	soft_button.pressed.connect(_toggle_soft)
-	set_bibi_new(true)
 	if holiday_opening:dress(0,6)
 	_styles()
 
-func set_bibi_new(on:bool) -> void:
-	_set_bibi_head(on,false)
-
-func set_bibi_soft(on:bool) -> void:
-	_set_bibi_head(true,on)
-
-func _toggle_soft() -> void:
-	set_bibi_soft(not bibi_soft)
-
-func _set_bibi_head(on:bool,soft:bool) -> void:
-	if bibi_new==on and bibi_soft==soft:return
-	var original_head:ArrayMesh=load("res://nobi_study/bibi_head.res")
-	if on and not bibi_round:
-		bibi_round=BibiShape.build(original_head)
-	if soft and not soft_head:
-		soft_head=BibiShape.build(original_head,true)
-	var skull:MeshInstance3D=models[2].parts.head.get_child(0)
-	skull.mesh=soft_head if soft else (bibi_round if on else original_head)
-	models[2].surface.set_shader_parameter("soft_bibi",soft)
-	models[2].surface.set_shader_parameter("round_bibi",on)
-	models[2].outline.set_shader_parameter("round_bibi",on)
-	bibi_new=on
-	bibi_soft=soft
-	_styles()
-	present()
+## 贴近镜头的垂耳在拥抱时略微抬起。
+static func _turn_ear(actor:Node3D,t:float) -> void:
+	var close:=smoothstep(.36,1.12,t)-smoothstep(3.63,4.53,t)
+	var hinge:=Vector3(58.,46.,52.)
+	var fold:=Basis(Vector3.BACK,.20*close).scaled_local(Vector3(1.,1.-.30*close,1.))
+	var move:=Transform3D(fold,hinge-fold*hinge+Vector3(0.,3.,-5.)*close)
+	actor.ear_motion=move*actor.ear_motion
+	for mat in [actor.surface,actor.outline]:
+		mat.set_shader_parameter("ear_motion",actor.ear_motion)
 
 func select_hero(i:int) -> void:
 	if i< -1 or i>=models.size():return
 	leave_pair()
 	selected=i
+	max_elevation=1.46 if i==2 else .62
+	elevation=minf(elevation,max_elevation)
 	if i!=0:rabbit.previous=false
 	if selected<0:
 		indoors=false
@@ -133,11 +111,6 @@ func _styles() -> void:
 		for state in ["font_pressed_color","font_hover_color"]:button.add_theme_color_override(state,Color("55362c"))
 	controls[8].text="左视  L"
 	controls[9].text=("看 11 版  V" if rabbit.previous else "看 10 版  V") if selected==0 else "背面  V"
-	if selected==2:controls[9].text="看 17 版  V" if bibi_new else "看 18 版  V"
-	if soft_button:
-		soft_button.visible=selected==2 and pair_index<0
-		soft_button.text="看 18 版  G" if bibi_soft else "圆颊试样  G"
-		_paint_chip(soft_button,bibi_soft,true)
 	controls[5].text="返回" if compare else "画稿对照"
 	tags[0].text="分层画稿"
 	info.visible=not compare
@@ -169,9 +142,6 @@ func _act(i:int) -> void:
 		expression((face_index+1)%Gestures.FACES.size())
 		return
 	if i==8:face_index=0
-	if i==9 and selected==2:
-		set_bibi_new(not bibi_new)
-		return
 	if i==9 and selected!=0:
 		yaw=0. if is_equal_approx(yaw,PI) else PI
 		auto_spin=false
@@ -204,9 +174,6 @@ func _unhandled_input(event:InputEvent) -> void:
 		super._unhandled_input(event)
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if selected==2 and event.keycode==KEY_G:
-			_toggle_soft()
-			return
 		if event.keycode>=KEY_1 and event.keycode<=KEY_8:
 			action(event.keycode-KEY_1)
 			return
@@ -409,7 +376,7 @@ func _present_pair() -> void:
 	if pair_index<2:
 		frames=Cuddle.sample(pair_index==1,t)
 	else:
-		frames=Lift.sample("lift" if pair_index==2 else "stack",t)
+		frames=Lift.sample("lift" if pair_index==2 else "stack",t,HEROES[pair_a]=="Bibi")
 	room.hide()
 	room.night.environment.background_mode=Environment.BG_CANVAS
 	bg.show()
@@ -438,8 +405,8 @@ func _present_pair() -> void:
 		actor.transform=Transform3D(Basis(Vector3.UP,yaw+frame.yaw).scaled(Vector3.ONE*SCALE),spin*frame.pos*SCALE)
 		# 呼吸和耳尖摆动在动作循环的接缝处也要衔接。
 		actor.animate(frame.pose,frame.cel,t*3.2/PAIR_DURATION,false)
-		if i==2 and bibi_new and pair_index==1 and i==pair_b:
-			BibiShape.turn_ear(actor,t)
+		if i==2 and pair_index==1 and i==pair_b:
+			_turn_ear(actor,t)
 		var plane:=Vector4.ZERO
 		if pair_index<2:
 			# 转台旋转不改变两颊中间的接触面。把头的转角和纵深缩放一起计入。
@@ -493,7 +460,7 @@ func _setup_closet() -> void:
 		b.pressed.connect(save_looks if i==0 else restore_looks)
 		_paint_chip(b,false,true)
 		favorites.append(b)
-	for i in 11:
+	for i in Gestures.WORDS.size():
 		var b:=_chip("",0.,723,108,53)
 		b.pressed.connect(_choose.bind(i))
 		picker.append(b)
@@ -556,17 +523,21 @@ func _refresh_panel() -> void:
 			if _current(i,0)!=[1,4,3,2,5][i]:mixed=false
 		if mixed:chosen=6
 	var count:=buttons.size()-int(page==0 and selected>=0)
-	var width:=minf(170.,floorf(1246./count)-7.)
+	var columns:=ceili(count/2.0) if page==7 else count
+	var width:=minf(170.,floorf(1246./columns)-7.)
 	for i in picker.size():
 		var b:=picker[i]
 		b.visible=i<buttons.size() and not (page==0 and selected>=0 and i==6)
 		if not b.visible:continue
 		b.text=buttons[i]
-		b.position.x=640.+(i-count*.5)*(width+7.)+3.5
-		b.size.x=width
+		b.add_theme_font_size_override("font_size",15 if page==7 else 19)
+		var row:=floori(float(i)/columns)
+		var in_row:=mini(count-row*columns,columns)
+		b.position=Vector2(640.+(i%columns-in_row*.5)*(width+7.)+3.5,723+row*37)
+		b.size=Vector2(width,33 if page==7 else 53)
 		_paint_chip(b,chosen==i,false)
 	var target:String="全员" if selected<0 else HEROES[selected]
-	if selected==2:target+=" 圆颊" if bibi_soft else (" 18 版" if bibi_new else " 17 版")
+	if selected==2:target+=" 精修版"
 	var note:="左右按正面画面区分，可以各戴一件" if page in [2,5] else "可分别选上衣、下装、围巾和两侧头饰"
 	if page==6 or page==7:note="动作与表情可自由组合"
 	rail_hint.text=target+"    /    "+Gestures.NAMES[Gestures.IDS.find(motion)]+"    ·    "+Gestures.WORDS[face_index]+"        "+note

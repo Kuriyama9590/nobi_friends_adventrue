@@ -59,7 +59,8 @@ func _add(tag: String, why: String, p: Vector2, mv: Vector2, pts: PackedVector2A
 func _one(town: Node, i: int) -> void:
 	var u: Dictionary = U[i]; var p: Vector2 = u["p"]; var pts: PackedVector2Array = u["pts"]; var mv: Vector2 = u["mv"]; var tag: String = u["tag"]
 	var inside := Geometry2D.is_point_in_polygon(p, pts)
-	var head := "#%02d %s | %s | 原点(%.2f,%.2f) 实际侧=%s | 阻挡: %s" % [i + 1, tag, u["why"], p.x, p.y, "内" if inside else "外", _block(town, str(u["id"]), pts, p)]
+	# 保留毫米位，避免 N02 墙7 的 71.325 在日志与厘米表中向相反方向舍入。
+	var head := "#%02d %s | %s | 原点(%.3f,%.3f) 实际侧=%s | 阻挡: %s" % [i + 1, tag, u["why"], p.x, p.y, "内" if inside else "外", _block(town, str(u["id"]), pts, p)]
 	var best: Dictionary = {}; var hit: Dictionary = {}
 	for s in _starts(town, p, mv):
 		var w := _walk(town, pts, tag, s, p)

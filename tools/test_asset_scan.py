@@ -140,11 +140,16 @@ class AssetScanTests(unittest.TestCase):
             'var output_dir := "res://builds/立体小镇/建筑独立验收/"\n'
             'const PNG := "res://builds/verify/read_input.png"\n'
             'func write_stuff(img):\n'
+            '\tapp.camera_file="res://builds/verify/isolated.cfg"\n'
             '\timg.save_png("res://builds/saved.png")\n'
             '\tvar fh := FileAccess.open("res://builds/镇心坐标.json", FileAccess.WRITE)\n'
             '\tvar ro := FileAccess.open("res://builds/in.json", FileAccess.READ)\n'
             '\tvar scene = load("res://missing_real.tscn")\n'
             '\treturn ro\n'
+        ))
+        self.write("tools/export.gd", text=(
+            'const OUT = "res://builds/renders/"\n'
+            'const Model = preload("res://missing-model.gd")\n'
         ))
         self.write("game/other/not_test_output.gd", text=(
             'const OUT := "res://builds/not_test_scope/"\n'
@@ -261,6 +266,7 @@ class AssetScanTests(unittest.TestCase):
             ("game/tests/scene_note.gd", "game/mill_hills/gone.tscn"),
             ("game/tests/gen_outputs.gd", "game/builds/verify/read_input.png"),
             ("game/tests/gen_outputs.gd", "game/builds/in.json"),
+            ("tools/export.gd", "game/missing-model.gd"),
             ("game/tests/gen_outputs.gd", "game/missing_real.tscn"),
             ("game/other/not_test_output.gd", "game/builds/not_test_scope"),
         }
@@ -280,6 +286,8 @@ class AssetScanTests(unittest.TestCase):
             ("game/tests/gen_outputs.gd", "game/builds/verify/test_out"),
             ("game/tests/gen_outputs.gd", "game/builds/立体小镇"),
             ("game/tests/gen_outputs.gd", "game/builds/saved.png"),
+            ("game/tests/gen_outputs.gd", "game/builds/verify/isolated.cfg"),
+            ("tools/export.gd", "game/builds/renders"),
             ("game/tests/gen_outputs.gd", "game/builds/镇心坐标.json"),
         }
         self.assertFalse(any("（五版山镇）" in target for _, target in pairs))

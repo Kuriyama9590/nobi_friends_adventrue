@@ -2,8 +2,12 @@ extends RefCounted
 ## 动作只产出局部姿态，衣物沿关节继承。时间以秒计，所有循环在待机姿态衔接。
 const IDS=["idle","walk","wave","hop","bow","dance","clap","doze"]
 const NAMES=["待机","走路","招手","蹦跳","鞠躬","摇摆舞","拍手","打盹"]
-const FACES=["","smile","beam","wow","laugh","sleep","wink","shy","pout","tear","love"]
-const WORDS=["随动作","微笑","眯眼笑","惊讶","大笑","打盹","眨单眼","害羞","鼓腮","委屈","爱心眼"]
+const FACES=["","smile","beam","wow","laugh","sleep","wink","shy","pout","tear","love","huffy","grin","taunt",
+	"neutral","puzzled","stunned","sparkle","glare","unimpressed","smug","worry","sob","panic","flinch","relieved",
+	"blink","yawn","kiss","savor","whistle"]
+const WORDS=["随动作","微笑","眯眼笑","惊讶","大笑","打盹","眨单眼","害羞","生气","委屈","爱心眼","气鼓鼓","咧嘴笑","撅嘴",
+	"认真听","疑惑","发愣","期待","很生气","无语","得意","担心","大哭","慌张","强忍","松口气",
+	"眨眼","哈欠","亲亲","满足","吹气"]
 
 static func face(action:String,t:float,chosen:int) -> String:
 	if chosen:return FACES[chosen]

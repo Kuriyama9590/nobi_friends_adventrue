@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1170" viewBox="0 0 1200 1170">
+<style>text{font-family:"Microsoft YaHei",sans-serif;dominant-baseline:central;fill:#233f43} .head{font-weight:700}</style>
+<rect x="0" y="0" width="1200" height="1170" fill="#f8f3e9" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="0" y="0" width="1200" height="80" fill="#174b49" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<text x="44" y="40" text-anchor="start" class="head" style="fill:#fffaf0;font-size:32px">平安夜的小家 · 街坊提案</text>
+<text x="420" y="43" text-anchor="start" style="fill:#c9e6db;font-size:19px">六户邻居与雪灯便利店    /    俯视总平面  03</text>
+<text x="1170" y="41" text-anchor="end" style="fill:#fffaf0;font-size:15px">北 ↑    单位 米    互动分镜提案 未接游戏 待确认</text>
+<text x="44" y="114" text-anchor="start" class="head" style="fill:#174b49;font-size:21px">01    街坊总平面（俯视）</text>
+<text x="820" y="113" text-anchor="end" style="fill:#233f43;font-size:15px">六邻居各 20 × 14 · 宅地 26 × 30</text>
+
+<!-- 日式小巷（仅南侧） -->
+<rect x="40" y="740" width="780" height="10" fill="#d2dbdd" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="40" y="750" width="780" height="36" fill="#526678" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="40" y="786" width="780" height="10" fill="#d2dbdd" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<text x="430" y="767" text-anchor="middle" style="fill:#fffaf0;font-size:13px">日式小巷 · 净宽 3.6 · 无中线 · 偶有单向慢车 · 东西走向</text>
+<text x="430" y="745" text-anchor="middle" style="fill:#233f43;font-size:9px">路肩 1</text>
+<text x="430" y="791" text-anchor="middle" style="fill:#233f43;font-size:9px">路肩 1</text>
+
+<!-- 主宅地 -->
+<rect x="300" y="440" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="384" y="446" width="80" height="40" fill="#b5d9bc" stroke="#629b7a"/>
+<text x="424" y="466" text-anchor="middle" font-size="14">后院草坪</text>
+<ellipse cx="505" cy="480" rx="30" ry="22" fill="#8fc3dd" stroke="#335557" stroke-width="3"/>
+<text x="505" y="480" text-anchor="middle" font-size="13">温泉</text>
+<rect x="411" y="493" width="33" height="10" fill="#e8a8b8" rx="3"/>
+<rect x="447" y="516" width="27" height="9" fill="#e8a8b8" rx="3"/>
+<text x="453" y="504" font-size="12">花坛</text>
+<text x="410" y="692" text-anchor="middle" style="fill:#233f43;font-size:14px">前庭（朝南）</text>
+<text x="410" y="712" text-anchor="middle" style="fill:#233f43;font-size:12px">宅地 26 × 30</text>
+<rect x="458" y="737" width="24" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<text x="457" y="722" text-anchor="start" style="fill:#233f43;font-size:12px">院门</text>
+
+<!-- 主屋 -->
+<rect x="330" y="530" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<text x="430" y="592" text-anchor="middle" class="head" style="fill:#174b49;font-size:17px">家 · 20 × 14 · 两层</text>
+<text x="430" y="616" text-anchor="middle" style="fill:#233f43;font-size:12px">室内详见一户建提案</text>
+
+<!-- 北排 住宅 A -->
+<rect x="170" y="140" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="200" y="210" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="290" y="208" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="292.5" y="195" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="300" y="270" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 A</text>
+<text x="300" y="295" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝北</text>
+<text x="300" y="317" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+<text x="300" y="176" text-anchor="middle" style="fill:#233f43;font-size:13px">前庭 深7</text>
+<text x="300" y="398" text-anchor="middle" style="fill:#233f43;font-size:13px">后院 深9</text>
+
+<!-- 北排 住宅 B -->
+<rect x="430" y="140" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="460" y="210" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="550" y="208" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="552.5" y="195" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="560" y="177" text-anchor="middle" font-size="13">前庭 深7</text>
+<text x="560" y="399" text-anchor="middle" font-size="13">后院 深9</text>
+<text x="560" y="270" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 B</text>
+<text x="560" y="295" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝北</text>
+<text x="560" y="317" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+
+<!-- 东西 住宅 E -->
+<rect x="40" y="440" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="70" y="530" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="160" y="668" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="162.5" y="670" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="170" y="590" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 E</text>
+<text x="170" y="615" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝南</text>
+<text x="170" y="637" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+<text x="170" y="705" text-anchor="middle" style="fill:#233f43;font-size:13px">前庭 深7</text>
+<text x="170" y="478" text-anchor="middle" style="fill:#233f43;font-size:13px">后院 深9</text>
+
+<!-- 东西 住宅 F -->
+<rect x="560" y="440" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="590" y="530" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="680" y="668" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="682.5" y="670" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="690" y="590" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 F</text>
+<text x="690" y="615" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝南</text>
+<text x="690" y="637" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+
+<!-- 雪灯便利店（巷南，朝北） -->
+<rect x="330" y="820" width="120" height="70" fill="#cfe0ea" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="377.5" y="818" width="25" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="382.5" y="805" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="390" y="845" text-anchor="middle" class="head" style="fill:#174b49;font-size:15px">雪灯便利店</text>
+<text x="390" y="868" text-anchor="middle" style="fill:#233f43;font-size:12px">12 × 7 · 一层朝北</text>
+<text x="390" y="960" text-anchor="middle" style="fill:#233f43;font-size:12px">店后雪松林</text>
+
+<!-- 南排 住宅 C -->
+<rect x="70" y="796" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="100" y="866" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="190" y="864" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="192.5" y="851" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="200" y="926" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 C</text>
+<text x="200" y="951" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝北</text>
+<text x="200" y="973" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+<text x="200" y="828" text-anchor="middle" style="fill:#233f43;font-size:13px">前庭 深7</text>
+<text x="200" y="1052" text-anchor="middle" style="fill:#233f43;font-size:13px">后院 深9</text>
+
+<!-- 南排 住宅 D -->
+<rect x="450" y="796" width="260" height="300" fill="#e0ebd7" stroke="#174b49" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="480" y="866" width="200" height="140" fill="#f4dcbb" stroke="#335557" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="570" y="864" width="20" height="4" fill="#fffaf0" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<rect x="572.5" y="851" width="15" height="15" fill="none" stroke="#335557" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="580" y="926" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">住宅 D</text>
+<text x="580" y="951" text-anchor="middle" style="fill:#233f43;font-size:13px">20 × 14 · 二层 · 朝北</text>
+<text x="580" y="973" text-anchor="middle" style="fill:#233f43;font-size:12px">仅外观</text>
+<text x="580" y="1052" text-anchor="middle" style="fill:#233f43;font-size:13px">后院 深9</text>
+
+<!-- 指北针 -->
+<path d="M770 205 L770 162" fill="none" stroke="#174b49" stroke-width="3"/>
+<path d="M770 154 L763 170 L777 170 Z" fill="#174b49" stroke="none" stroke-width="2.5" rx="0" stroke-dasharray="none"/>
+<text x="770" y="145" text-anchor="middle" class="head" style="fill:#174b49;font-size:16px">北</text>
+<text x="770" y="226" text-anchor="middle" style="fill:#233f43;font-size:12px">x 向东 · z 向南</text>
+<text x="770" y="248" text-anchor="middle" style="fill:#233f43;font-size:12px">院地面 y = 0</text>
+
+<!-- 比例尺 -->
+<path d="M60 1135 L160 1135" fill="none" stroke="#174b49" stroke-width="5"/>
+<path d="M60 1126 L60 1144" fill="none" stroke="#5f7a7b" stroke-width="2"/>
+<path d="M160 1126 L160 1144" fill="none" stroke="#5f7a7b" stroke-width="2"/>
+<text x="172" y="1135" text-anchor="start" style="fill:#233f43;font-size:15px">10 米</text>
+<text x="820" y="1135" text-anchor="end" style="fill:#233f43;font-size:13px">虚线框：门前 1.5 × 1.5 留空（每户门前均有，图中各画一处）</text>
+
+<!-- 图例与说明 -->
+<path d="M840 120 L840 1150" fill="none" stroke="#c8d3cc" stroke-width="2"/>
+<text x="870" y="135" text-anchor="start" class="head" style="fill:#174b49;font-size:21px">02    图例与说明</text>
+<rect x="870" y="170" width="30" height="20" fill="#f4dcbb" stroke="#335557" stroke-width="2"/>
+<text x="910" y="180" text-anchor="start" style="fill:#233f43;font-size:14px">家（可查看 · 两层，本图概括）</text>
+<rect x="870" y="204" width="30" height="20" fill="#cfe0ea" stroke="#335557" stroke-width="2"/>
+<text x="910" y="214" text-anchor="start" style="fill:#233f43;font-size:14px">雪灯便利店（一层店面）</text>
+<rect x="870" y="238" width="30" height="20" fill="#f4dcbb" stroke="#335557" stroke-width="2" stroke-dasharray="6 4"/>
+<text x="910" y="248" text-anchor="start" style="fill:#233f43;font-size:14px">住宅 A–F（仅外观 · 二层）</text>
+<rect x="870" y="272" width="30" height="20" fill="#b5d9bc" stroke="#174b49" stroke-width="2"/>
+<text x="910" y="282" text-anchor="start" style="fill:#233f43;font-size:14px">草坪（各宅地）</text>
+<rect x="870" y="306" width="30" height="20" fill="#e8a8b8" stroke="#174b49" stroke-width="2"/>
+<text x="910" y="316" text-anchor="start" style="fill:#233f43;font-size:14px">花坛（主宅地后院东侧）</text>
+<rect x="870" y="340" width="30" height="20" fill="#8fc3dd" stroke="#335557" stroke-width="2"/>
+<text x="910" y="350" text-anchor="start" style="fill:#233f43;font-size:14px">露天温泉（主宅地后院东侧）</text>
+<rect x="870" y="374" width="30" height="20" fill="#526678" stroke="none" stroke-width="2"/>
+<text x="910" y="384" text-anchor="start" style="fill:#233f43;font-size:14px">车行道（净宽 3.6）</text>
+<rect x="870" y="408" width="30" height="20" fill="#d2dbdd" stroke="none" stroke-width="2"/>
+<text x="910" y="418" text-anchor="start" style="fill:#233f43;font-size:14px">白边路肩（两侧各 1）</text>
+<text x="870" y="470" text-anchor="start" style="fill:#233f43;font-size:13px">方向：上北下南，x 向东、z 向南、y 向上，</text>
+<text x="870" y="492" text-anchor="start" style="fill:#233f43;font-size:13px">院地面为 y = 0。</text>
+<text x="870" y="528" text-anchor="start" style="fill:#233f43;font-size:13px">小巷：仅前庭南侧一条，车行净宽 3.6、两侧</text>
+<text x="870" y="550" text-anchor="start" style="fill:#233f43;font-size:13px">各 1 米白边路肩，无中线，偶有单向慢车，</text>
+<text x="870" y="572" text-anchor="start" style="fill:#233f43;font-size:13px">北面绝对无车道，北排 A、B 的后院与主宅</text>
+<text x="870" y="594" text-anchor="start" style="fill:#233f43;font-size:13px">地后院直接相邻。</text>
+<text x="870" y="630" text-anchor="start" style="fill:#233f43;font-size:13px">预览中可拉近家中两层和庭院。</text>
+<text x="870" y="652" text-anchor="start" style="fill:#233f43;font-size:13px">便利店门前可选饮品，邻居只看外观。</text>
+<text x="870" y="674" text-anchor="start" style="fill:#233f43;font-size:13px">小巷可转动视角，尚未接入角色行走。</text>
+<text x="870" y="710" text-anchor="start" style="fill:#233f43;font-size:13px">门：六邻居门均居中，门前留空 1.5 × 1.5，</text>
+<text x="870" y="732" text-anchor="start" style="fill:#233f43;font-size:13px">A、B 朝北，C、D 朝北，E、F 朝南，便利</text>
+<text x="870" y="754" text-anchor="start" style="fill:#233f43;font-size:13px">店在巷南对面，朝北。</text>
+<text x="870" y="790" text-anchor="start" style="fill:#233f43;font-size:13px">尺寸：六邻居各 20 × 14 二层，宅地各</text>
+<text x="870" y="812" text-anchor="start" style="fill:#233f43;font-size:13px">26 × 30（前庭深 7、后院深 9、左右各 3）。</text>
+<text x="870" y="848" text-anchor="start" style="fill:#233f43;font-size:13px">家的楼层与室内布局另见《一户建提案.svg》，</text>
+<text x="870" y="870" text-anchor="start" style="fill:#233f43;font-size:13px">本图不重复。</text>
+<text x="870" y="910" text-anchor="start" class="head" style="fill:#174b49;font-size:13px">状态：互动分镜提案，未接游戏，未经确认。</text>
+<text x="870" y="932" text-anchor="start" class="head" style="fill:#174b49;font-size:13px">后院保留温泉与花坛，无泳池与菜地。</text>
+</svg>

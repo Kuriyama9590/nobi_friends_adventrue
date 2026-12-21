@@ -1,10 +1,10 @@
 extends SceneTree
 ## Bibi 垂耳碰脸回归（无头、不渲染、不读写存档或文件）。
 ## 读取 friends.gd 的真实头部网格，在 CPU 复现 ear_motion.gdshaderinc 的 bend_ear()
-## （耳根呼吸、ear_motion 摆动、贴贴 cheek_plane 压脸、18 版 round_bibi 压平），
+## （耳根呼吸、ear_motion 摆动、贴贴 cheek_plane 压脸、定稿 round_bibi 压平），
 ## 沿 y 截面在 x 方向取样，测量耳背最低面与脸面前半球最高面沿 z 的间隙。
-## 默认切 18 版，--v17 切回 17 版。判据单位为角色本地像素（头宽约 187）。
-## 运行：Godot --headless --audio-driver Dummy --path game --script res://tests/bibi_clearance.gd -- [--v17] [--full]
+## 只检查四视图精修版。判据单位为角色本地像素（头宽约 187）。
+## 运行：Godot --headless --audio-driver Dummy --path game --script res://tests/bibi_clearance.gd -- [--full]
 ## --full 按 friends_view.gd 的双兔成片顺序检查全部 960 帧，并加测两个走路周期。
 
 const TARGET := "res://nobi_study/friends.gd"
@@ -16,7 +16,7 @@ const STATIC_WALK := [0.0, 0.0707, 0.1414, 0.211, 0.271, 0.3414, 0.38]
 const PAIR_NAMES := ["贴贴", "拥抱", "举高高", "叠高高"]
 const PAIR_PHASES := [0.0, 1.27, 2.38, 3.06, 4.35]
 # 判据：抱紧耳瓣受挤允许 ±0.05 的数值误差，不允许明显穿入；
-# 上限覆盖走路耳摆最大值与 18 版拥抱 turn_ear 外让后的间隙。
+# 上限覆盖走路耳摆最大值与 精修版拥抱 turn_ear 外让后的间隙。
 const MIN_GAP := -0.05
 const CENTRAL_MAX := 16.0
 const TIP_MAX := 24.0
@@ -185,7 +185,7 @@ class EarFaceProbe extends RefCounted:
 				var d := axis.dot(p) + cheek_plane.w + 16.0 * crown * crown
 				var blend := clampf(0.5 + 0.5 * d / radius, 0.0, 1.0)
 				var push := radius * blend * blend + maxf(d - radius, 0.0)
-				# 18 版长垂耳夹在两颊间时保留厚度，压缩量在接触点与原曲线相切。
+				# 长垂耳夹在两颊间时保留厚度，压缩量在接触点与原曲线相切。
 				if round_bibi and d > 0.0:
 					push = d + 0.25 * radius * radius / (radius + 2.0 * d)
 				p -= axis * (push / denom)
@@ -447,7 +447,7 @@ func verdict(expected_round: bool, label: String, r: Dictionary, t: Dictionary) 
 	if not bool(r.get("ok", false)):
 		check(false, "%s: 探针失败 %s" % [label, str(r.get("problem", ""))])
 		return
-	check(bool(r["round_bibi"]) == expected_round, "%s: round_bibi=%s 与所选 %s 版不符" % [label, str(r["round_bibi"]), "18" if expected_round else "17"])
+	check(bool(r["round_bibi"]) == expected_round,"%s: 未启用定稿耳部变形"%label)
 	check(float(r["min_gap"]) >= MIN_GAP, "%s: 耳背穿入脸面 min=%.3f@(x%.1f,y%.1f) < %.2f" % [label, float(r["min_gap"]), float(r["min_x"]), float(r["min_y"]), MIN_GAP])
 	check(int(r["slices_with_overlap"]) == int(r["slice_count"]) and int(r["central_missing"]) == 0 and int(r["tip_missing"]) == 0, "%s: 耳脸截面缺失（%d/%d，centralMiss=%d tipMiss=%d）" % [label, int(r["slices_with_overlap"]), int(r["slice_count"]), int(r["central_missing"]), int(r["tip_missing"])])
 	check(int(r["central_min_run"]) >= MIN_RUN, "%s: 中央接触带断裂 minRun=%d < %d" % [label, int(r["central_min_run"]), MIN_RUN])
@@ -479,12 +479,11 @@ func report(t: Dictionary) -> void:
 		float(t["flick"]), float(t["plane"]), float(t["motion"])])
 
 func run() -> void:
-	var want_v17 := "--v17" in OS.get_cmdline_user_args()
 	var full := "--full" in OS.get_cmdline_user_args()
 	var pair_times: Array = PAIR_PHASES
 	if full:
 		pair_times = range(120).map(func(i): return i/24.0)
-	var expected_round := not want_v17
+	var expected_round := true
 	if not ResourceLoader.exists(TARGET, "Script"):
 		printerr("主实现 %s 不存在，无法回归" % TARGET)
 		quit(1)
@@ -514,50 +513,16 @@ func run() -> void:
 	# 版本契约
 	var head0 := actor.parts.head as Node3D
 	var mi0 := head0.get_child(0) as MeshInstance3D
-	var old_mesh := preload("res://nobi_study/bibi_head.res")
-	check(group.bibi_new and mi0.mesh != old_mesh, "五小只应默认显示 18 版")
-	if group.has_method("set_bibi_new"):
-		if want_v17:
-			group.call("set_bibi_new", false)
-			check(not bool(group.get("bibi_new")), "--v17 后 bibi_new 应为 false")
-			check(mi0.mesh == old_mesh, "--v17 应使用原 bibi_head.res 网格")
-		else:
-			var old_ids := PackedInt32Array()
-			var old_uvs := PackedVector2Array()
-			if old_mesh is ArrayMesh:
-				old_ids = (old_mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).duplicate()
-				old_uvs = (old_mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] as PackedVector2Array).duplicate()
-			if "--soft" in OS.get_cmdline_user_args():
-				group.set_bibi_soft(true)
-				check(group.bibi_soft, "未切到圆颊试样")
-			else:group.call("set_bibi_new", true)
-			check(bool(group.get("bibi_new")), "set_bibi_new(true) 后 bibi_new 应为 true")
-			check(models[BIBI] == actor, "set_bibi_new(true) 后 group.models[2] 应仍是原有 Bibi")
-			check(actor.parts.head == head0, "set_bibi_new(true) 不应更换 parts.head 关节")
-			var mi1 := head0.get_child(0) as MeshInstance3D
-			check(mi1.mesh != null and mi1.mesh != old_mesh, "set_bibi_new(true) 应更换 parts.head.get_child(0).mesh")
-			if mi1.mesh is ArrayMesh and old_mesh is ArrayMesh:
-				var arr1: Array = mi1.mesh.surface_get_arrays(0)
-				check((arr1[Mesh.ARRAY_INDEX] as PackedInt32Array) == old_ids, "18 版头部应保留 bibi_head.res 拓扑（索引逐项相同）")
-				check((arr1[Mesh.ARRAY_TEX_UV] as PackedVector2Array) == old_uvs, "18 版头部应保留耳 UV 权重（UV 逐项相同）")
-				check((arr1[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() == old_uvs.size(), "18 版头部顶点数应与原网格一致")
-			var surf := actor.get("surface") as ShaderMaterial
-			var outl := actor.get("outline") as ShaderMaterial
-			check(bool(surf.get_shader_parameter("round_bibi")) and bool(outl.get_shader_parameter("round_bibi")), "18 版毛色与描边应同时开启 round_bibi")
-	else:
-		check(want_v17, "friends.gd 缺少 set_bibi_new(true)，无法切到 18 版；当前仅可用 --v17 自测")
-	if failed > 0 and not want_v17 and not group.has_method("set_bibi_new"):
-		finish(group)
-		return
+	check(mi0.mesh==group.TurnHead,"Bibi 头网必须是四视图定稿")
+	for key in ["round_bibi","soft_bibi","pool_bibi"]:
+		check(bool(actor.surface.get_shader_parameter(key)), "精修材质参数未启用 "+key)
+	check(bool(actor.outline.get_shader_parameter("round_bibi")), "精修描边未启用")
 	var probe := EarFaceProbe.new(actor)
 	check(probe.ready, "头部探针不可用：%s" % probe.problem)
 	if not probe.ready:
 		finish(group)
 		return
-	print("Bibi clearance: %s 版 | 顶点=%d 三角=%d 耳=%d 脸=%d 混合=%d 自由耳垂=%d | bibi_new=%s round_bibi=%s" % [
-		"18" if expected_round else "17", probe.rest.size(), probe.ids.size() / 3, probe.ear_vert_count, probe.face_vert_count,
-		probe.mixed_tris, probe.lobe_verts.size(), str(group.get("bibi_new")), str(expected_round)])
-
+	print("Bibi clearance: 四视图定稿 | 顶点=",probe.rest.size()," 三角=",probe.ids.size()/3)
 	print("Bibi clearance: 单人")
 	group.call("select_hero", BIBI)
 	for motion in ["idle", "walk"]:
@@ -596,7 +561,7 @@ func run() -> void:
 			if action < 2:
 				check(float(tally["plane"]) <= -40.0, "%s 未收到贴脸压平（min cheek_plane.w=%.1f）" % [tally["label"], float(tally["plane"])])
 				if expected_round and action == 1 and slot == 1:
-					check(float(tally["motion"]) >= 10.0, "18 版拥抱 Bibi=b 未触发 turn_ear（max ear_motion 位移=%.1f）" % float(tally["motion"]))
+					check(float(tally["motion"]) >= 10.0, "精修版拥抱 Bibi=b 未触发 turn_ear（max ear_motion 位移=%.1f）" % float(tally["motion"]))
 			else:
 				check(float(tally["plane"]) == 0.0, "%s 不应有贴脸压平（cheek_plane.w=%.2f）" % [tally["label"], float(tally["plane"])])
 			report(tally)

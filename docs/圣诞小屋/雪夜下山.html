@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>雪夜下山 · 平安夜的小家</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;color:#fffaf0;background:#162749;font:600 16px/1.45 "Microsoft YaHei",sans-serif;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+button{font:inherit;background:#133456dc;border:1px solid #8ac8df78;color:#fff;border-radius:99px;padding:.65em 1.3em;cursor:pointer;touch-action:manipulation}
+button:hover{filter:brightness(1.13)}button:active{translate:0 2px}
+button:focus-visible{outline:3px solid #fff;outline-offset:4px}
+[hidden]{display:none!important}
+nav{position:fixed;right:3vw;top:max(3vh,env(safe-area-inset-top));display:flex;gap:8px;font-size:clamp(12px,1.25vw,16px)}
+#intro{position:fixed;left:8vw;top:16vh;pointer-events:none}
+#intro button{pointer-events:auto}
+#mark{font-size:clamp(12px,1.55vw,21px);letter-spacing:.32em;color:#ffdf8c}
+h1{font-size:min(9.5vw,16vh);font-weight:1000;line-height:1;margin:.16em 0 .26em;letter-spacing:.015em;color:#fff9e8;transform:skew(-7deg) rotate(-4deg);transform-origin:left;text-shadow:0 .048em #9cdbf5,0 .105em #254a79,0 .14em .19em #122248a8;-webkit-text-stroke:.02em}
+#intro p{font-size:clamp(14px,1.6vw,24px);margin:0 0 1.7em;text-shadow:0 2px 3px #082348,0 1px 10px #082348}
+.primary{background:#f65137;box-shadow:0 5px #952c36,0 9px 24px #1625474f,inset 0 2px 1px #ffb475;border:2px solid #ffdd99;font-size:clamp(17px,1.85vw,26px);letter-spacing:.08em;padding:.61em 1.64em;font-weight:800}
+#guide{position:fixed;bottom:max(5vh,env(safe-area-inset-bottom));left:50%;translate:-50% 0;color:#21456f;font-size:clamp(13px,1.25vw,20px);text-align:center;white-space:nowrap}
+#dialog{position:fixed;inset:0;background:#0d244781;display:grid;place-items:center}
+section{padding:26px 36px;text-align:center;border:2px solid #c0e8ed;border-radius:26px;color:#153655;background:#fff8e8;box-shadow:0 7px #81abc7;max-width:96vw}
+h2{font-size:clamp(24px,4vw,46px);margin:0;color:#163659}
+section p{line-height:1.9;margin:10px auto 19px}
+#record{color:#ae392c}section button{margin:6px}
+#hud{position:fixed;pointer-events:none;top:3vh;left:3vw;text-shadow:0 2px 7px #101b47;font-size:clamp(14px,1.6vw,22px)}
+#meters{font-weight:800}#bar{height:7px;width:min(37vw,420px);background:#12294fb3;border-radius:8px;margin:9px 0;overflow:hidden}
+#fill{background:#ffc342;height:100%;transform-origin:left}
+#danger{font-size:.78em;color:#ffecae}#hud small{font-size:.72em;display:block}
+#jump{position:fixed;bottom:4.3vh;right:4vw;font-size:clamp(14px,1.5vw,20px);touch-action:none;background:#143659c7;border:2px solid white}
+@media(max-aspect-ratio:1/1){#intro{top:14vh;left:0;width:100%;text-align:center}h1{font-size:17vw;transform-origin:center;margin:.24em auto .36em}#intro p{margin-bottom:1.25em}#guide{white-space:normal;width:95%;font-size:13px}nav{top:2vh}nav button{padding:.63em .94em}#hud{top:9vh}#bar{width:78vw}section{padding:24px 14px}}
+@media(max-height:480px){#intro{top:13vh}#intro p{margin-bottom:.85em}section{padding:12px 18px}section p{margin:6px}#guide{bottom:3vh}nav button{padding:.45em .88em}}
+#treasure{display:flex;align-items:center;gap:.58em;margin:.42em 0;padding:.32em .75em .32em .45em;background:#11274ce6;border:1px solid #c3e3f560;border-radius:24px;width:max-content;font-size:.82em;font-variant-numeric:tabular-nums}
+#treasure i{font-style:normal;background:#f8a31b;color:#fff9bd;border:2px solid #ffdf64;border-radius:50%;line-height:1.16em;width:1.4em;text-align:center;text-shadow:0 1px #b55208}
+#charge{color:#fff1ae;border-left:1px solid #91aed3;padding-left:.65em;font-size:.91em}
+#charge.lit{color:#93fff4}
+#goal{margin:1.47em 0 0;color:#ffe9a7;text-shadow:0 1px 5px #132344;font-size:clamp(12px,1.25vw,18px)}
+#trail{font-size:clamp(12px,1.12vw,17px);margin-top:1.45em;display:block;background:#14395bde}
+#trail[hidden]{display:none}
+#reward{color:#146263;font-weight:800;font-size:.94em;margin-top:.48em}
+@media(max-aspect-ratio:1/1){#trail{margin-inline:auto}#hud{top:max(64px,9vh)}}
+@media(max-height:480px){#goal,#trail{margin-top:.85em}#hud{font-size:13px}#bar{margin:4px 0}section{font-size:13px}section button{padding:.42em 1em}}
+#players{display:flex;align-items:center;gap:.65em;margin-bottom:1.15em}
+#players button{padding:.38em 1.2em;font-size:clamp(15px,2.05vw,24px);font-weight:900;color:#fff;opacity:.77}
+#players button[aria-pressed=true]{outline:3px solid #ffde91;opacity:1;box-shadow:0 3px 10px #142045}
+#bobo{background:#b83436}#nobi{background:#08716d}
+#intro{top:10vh}
+#intro p{margin-bottom:.85em}
+#goal{background:#10284abe;border-radius:1em;padding:.35em .9em;width:max-content}
+#guide{bottom:3vh}
+#danger{background:#10284ac4;padding:.24em .64em;margin-top:.34em;width:max-content;border-radius:.7em}
+@media(max-aspect-ratio:1/1){#players{justify-content:center}#goal{margin-inline:auto}}
+@media(max-width:640px) and (min-aspect-ratio:1/1){
+ #intro{top:7vh;left:6vw}#intro p{font-size:14px;margin:.55em 0 .85em}
+ #players{margin-bottom:.75em}#players button{padding:.4em 1.4em;font-size:17px}
+ #go{font-size:18px}#guide{font-size:15px}
+ #hud{font-size:17px}#hud small,#danger{font-size:14px}
+ nav{right:2vw;gap:4px}nav button{font-size:15px;padding:.51em .8em}
+ #goal{font-size:13px}#jump{font-size:16px;padding:.55em 1em}
+}
+</style>
+<canvas id="slope" aria-label="滑雪道，点按起跳，按住空翻，松开回正"></canvas>
+<div id="intro">
+  <div id="mark">✦　平安夜的小家　✦</div>
+  <h1>雪夜下山</h1>
+  <p>顺着金币跃过红旗，甩开雪浪回家。</p>
+  <div id="players" role="group" aria-label="选择滑雪角色">
+    <button id="bobo" aria-pressed="true">Bobo</button>
+    <button id="nobi" aria-pressed="false">Nobi</button>
+  </div>
+  <button class="primary" id="go">出发　▶</button>
+  <div id="goal">每 10 枚金币挡一次碰撞　·　单局 30 枚解锁极光拖尾</div>
+  <button id="trail" hidden>极光拖尾　开</button>
+</div>
+<div id="guide">点按或按空格起跳　·　按住空翻　·　松开回正</div>
+<div id="hud" hidden><div id="meters"></div><div id="bar"><div id="fill"></div></div><div id="treasure"><i>★</i><span id="coins"></span><span id="charge"></span></div><small id="points"></small><div id="danger"></div></div>
+<nav><button id="audio">音效关</button><button id="pause" hidden>暂停</button><button id="exit">回客厅</button></nav>
+<button id="jump" hidden>按住空翻 ↑</button>
+<div id="dialog" hidden><section role="dialog" aria-labelledby="result">
+  <h2 id="result"></h2><p id="stats"></p><div id="record"></div><div id="reward"></div>
+  <button id="again" class="primary">再来一趟</button>
+  <button id="home">回到起点</button>
+  <button id="leave">回客厅</button>
+</section></div>
+<script src="雪道.js"></script>
+<script src="雪夜画面.js"></script>
+<script src="雪夜下山.js"></script>
+</html>

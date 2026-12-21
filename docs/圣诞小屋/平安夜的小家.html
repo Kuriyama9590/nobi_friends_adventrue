@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平安夜的小家 · 今晚，挤一挤</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#111c36,#455b82);font:15px/1.45 "Microsoft YaHei",sans-serif;color:#fff2cf;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;gap:10px;padding:18px 3vw;pointer-events:none}
+header{top:0;background:linear-gradient(#101629be,transparent)}
+footer{bottom:0;justify-content:center;flex-direction:column;background:linear-gradient(transparent,#0d152dc9)}
+h1{margin:0;font:bold clamp(19px,2.1vw,30px) "STSong","SimSun",serif;letter-spacing:.14em;text-shadow:0 2px 8px #172345}
+small{margin-right:auto;font-size:13px;color:#ffead0;letter-spacing:.09em}
+nav{display:flex;gap:4px;background:#121d34e8;border:1px solid #e3d8bf42;padding:5px;border-radius:32px}
+a,button{font:inherit;pointer-events:auto;color:#ffefd7;text-decoration:none;border:1px solid #c5d2ee45;background:#172341de;border-radius:25px;cursor:pointer;padding:9px 16px;white-space:nowrap}
+nav button{border:0;background:transparent;min-height:40px}
+button:hover,a:hover{background:#465878}
+button[aria-pressed=true]{background:#ffe1a1;color:#48272e;font-weight:bold}
+#help{font-size:14px;text-align:center;text-shadow:0 1px 4px #10182e,0 1px 8px #10182e}
+#msg{position:fixed;top:40%;left:10%;right:10%;text-align:center}
+@media(max-width:660px),(max-height:540px){
+ header,footer{padding:9px 2vw;gap:5px}a,button{font-size:13px;padding:7px 9px}
+ small{font-size:0}#help{font-size:12px}nav{gap:0;padding:3px}nav button{min-height:32px}
+}
+@media(max-width:500px){header h1{font-size:15px;letter-spacing:0}a,button{padding:7px 6px}nav button{padding:8px 11px}}
+@media(max-width:580px){header h1,header small{display:none}header{justify-content:center}header button,header a{padding:7px 9px}}
+#actions{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;max-width:98vw}
+#actions button{background:#194a45ee;border-color:#ffebc657}
+#actions button:hover{background:#246356}
+#actions:empty{display:none}
+#scrub{width:min(38vw,370px);accent-color:#ffdc93;pointer-events:auto;cursor:pointer}
+#book .stories{margin-bottom:18px}
+#book .stories button{background:#24554d}
+#notice{position:fixed;left:50%;top:12%;transform:translateX(-50%);padding:.7em 1.3em;background:#163d39ed;border-radius:2em;pointer-events:none}
+#notice:empty{display:none}
+nav{max-width:98vw;justify-content:center;flex-wrap:wrap}
+nav button{padding:7px clamp(8px,1vw,14px)}
+@media(max-width:760px){nav{border-radius:18px;max-width:96vw}nav button,#actions button{font-size:12px;padding:5px 8px;min-height:30px}
+footer{padding:5px;gap:4px}header{flex-wrap:wrap}#help{font-size:11px}}
+@media(max-width:540px){
+ nav{display:grid;grid-template-columns:repeat(5,1fr);width:min(96vw,410px)}
+ nav button{padding:5px 3px}
+}
+#pins{position:fixed;inset:0;pointer-events:none}
+.pin{position:absolute;visibility:hidden;top:0;left:0;padding:6px 11px;font-size:13px;color:#fff7d9;background:#183a37eb;box-shadow:0 2px 8px #261d2666;border-color:#fbd79aab}
+.pin:before{display:inline-block;content:"";background:#ffcd73;border-radius:50%;height:8px;width:8px;margin-right:7px;box-shadow:0 0 0 3px #f7ca6430}
+.pin.done:before{background:#abebbc}
+.pin:hover{background:#196457;border-color:#fff0c1}
+#menu,#actions .next,#actions .primary{background:#ffdc93;color:#4e2923;border-color:#fff1c7;font-weight:700;box-shadow:0 4px 12px #34192944}
+#menu:hover,#actions .next:hover{background:#ffefcc}
+#book{width:min(560px,94vw);max-height:84dvh;border:1px solid #fae8c349;border-radius:20px;padding:21px;background:#142f33f7;color:#ffe6af}
+#book::backdrop{background:#0f162591;backdrop-filter:blur(4px)}
+#book h2{font:700 23px "SimSun",serif;margin:6px 0}
+#book p{font-size:13px;color:#eadac1;margin:6px 0 18px}
+#book section{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#book>div>button{float:right;padding:6px 12px}
+#book section button{display:flex;gap:7px;align-items:center;font-size:14px;padding:11px 9px;border-radius:10px;background:#ffffff0b}
+#book section button:hover{background:#367064}
+#book em{font-size:11px;font-style:normal;color:#f6c575}
+#book span{margin-left:auto;color:#b5eccd}
+#help{background:#141b2a9c;border-radius:12px;padding:3px 11px}
+#msg:empty{display:none}
+body.photo header,body.photo footer,body.photo #pins,body.photo #notice{display:none}
+body.examining nav,body.examining #help,body.playing nav,body.playing #labels,body.playing #demo,body.playing header a{display:none}
+body.playing footer{padding-bottom:4vh}
+body.playing #actions{order:2}
+body.playing #help{font-size:15px;padding:6px 14px;background:#172336dc}
+@media(max-width:950px){header small{font-size:0}header a{display:none}header button{font-size:13px;padding:7px 9px}}
+@media(max-width:690px){header h1,header small{display:none}header{justify-content:center;gap:5px}header button{font-size:12px;padding:8px}
+.pin{font-size:12px;padding:6px 9px}body.playing #help{font-size:13px}
+#book section{grid-template-columns:1fr}#book{padding:15px}}
+@media(max-width:390px){header button{padding:7px 6px}#labels{display:none}}
+@media(max-height:490px){#help{display:none}body.playing #help{display:block}body.playing footer{padding:5px}}
+#skiCabinet{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:transparent;overflow:hidden;touch-action:none}
+#skiCabinet::backdrop{background:transparent}
+#skiCabinet iframe{display:block;position:absolute;border:0;transform-origin:top left;background:#0f1d36;border-radius:5% / 8%;box-shadow:0 0 0 5px #262337}
+#skiCabinet button{display:block;position:absolute;transform:translate(-50%,-50%);background:none;border:none;touch-action:none}
+#skiCabinet button:focus-visible{outline:2px solid #fff6c4}
+body:has(#skiCabinet[open]) :is(header,footer,#notice,#pins,#skiReplay){display:none}
+#skiReplay{position:fixed;right:2.2vw;top:13vh;width:min(25vw,39vh);height:auto;border:4px solid #ffe4ac;border-radius:14px;box-shadow:0 3px 0 #995238,0 7px 19px #22102666;cursor:pointer}
+#skiReplay[hidden],body.photo #skiReplay{display:none}
+body.ordering #help{display:block}
+@media(max-aspect-ratio:1/1){
+ #skiReplay{right:50%;transform:translateX(50%);width:min(72vw,39vh);top:max(56px,8vh)}
+}
+@media(max-aspect-ratio:2/3){
+ body:not(.photo):not(:has(#skiCabinet[open])):has(#skiReplay:not([hidden]))>canvas:first-of-type{
+   mask-image:linear-gradient(transparent 18%,#000 39%,#000 61%,transparent 84%)
+ }
+}
+</style>
+<dialog id="skiCabinet" aria-label="雪夜下山"></dialog>
+<canvas aria-label="可自由旋转的两层一户建与雪夜大街"></canvas>
+<canvas id="skiReplay" width="512" height="320" aria-label="双人滑雪回放，点击切换电视镜头" hidden></canvas>
+<div id="pins"></div>
+<dialog id="book" aria-labelledby="playTitle"><div><button>关闭</button>
+<h2 id="playTitle">今晚玩什么？</h2>
+<p>选一件小事，跟小兔子一起做。离开时保留进度，刷新后重新开始。</p>
+<h2>连续动作</h2><section class="stories"></section>
+<h2>自己动手</h2><section class="activities"></section></div></dialog>
+<header><h1>平安夜的小家</h1><small>雪夜日常</small>
+<button id="menu">玩什么</button><button id="labels">藏标记</button>
+<a href="一户建提案.svg" target="_blank" rel="noopener">平面图 ↗</a>
+<button id="demo">五人站位</button><button id="pause">暂停场景</button><button id="back" hidden>返回</button></header>
+<div id="notice" role="status"></div>
+<footer>
+<div id="actions"></div>
+<div id="help"></div>
+<nav aria-label="镜头">
+<button>前庭</button><button>一楼</button><button>二楼</button><button>后院</button><button>客厅</button><button>屋里看雪</button><button>浴室</button><button>温泉</button><button>街坊</button><button>便利店</button>
+</nav>
+</footer>
+<div id="msg" role="alert"></div>
+<script src="五小只数据.js"></script>
+<script src="动作表情.js"></script>
+<script src="泡汤动作.js"></script>
+<script src="炉边晚餐.js"></script>
+<script src="客厅电视.js"></script>
+<script src="窗边游戏角.js"></script>
+<script src="雪道.js"></script>
+<script src="雪夜画面.js"></script>
+<script src="沙发回放.js"></script>
+<script src="连续动作.js"></script>
+<script src="五小只.js"></script>
+<script src="街坊.js"></script>
+<script src="汤池.js"></script>
+<script src="冬日细节.js"></script>
+<script src="细作.js"></script>
+<script src="雪夜模型.js"></script>
+<script src="一户建.js"></script>
+<script src="雪街.js"></script>
+<script src="日常进度.js"></script>
+<script src="小家日常.js"></script>
+<script>
+'use strict'
+async function preview(){
+  const canvas=document.querySelector('canvas')
+  const {gl,camera,layer,present,water,transparent,reflect}=snowModel(canvas)
+  const paintTV=tvPicture(gl)
+  const cabinet=document.querySelector("#skiCabinet")
+  const replay=document.querySelector('#skiReplay'),paintRace=snowPainter(replay,true)
+  const screenLayer=layer(tvFurniture),pads=layer(dockedPads),machine=layer(vendingMachine)
+  let vend=-1,drop=0,curtainClosed=true,curtain=1
+  paintTV(0)
+  const friends=await friendsPass(gl)
+  const group=[1,2].map(p=>layer(g=>places(g,p)))
+  const room=layer(livingRoom), upstairs=layer(upperRooms), knee=layer(lowPartitions), deck=layer(veranda)
+  const street=layer(g=>{buildStreet(g);winterStreet(g)}), city=layer(surroundings), cap=layer(roof), motion=layer()
+  const blocks=['N','S','W','E']
+  const neighborhood=blocks.map(part=>layer(g=>buildNeighbors(g,part)))
+  const spring=layer(hotSpring),screen=layer(spaScreen)
+  let reflections=true
+  const occupied=[true,true]
+  let pair=0,closeUp=false,bibiView=0
+  const actions=document.querySelector('#actions'),note=document.querySelector('#notice')
+  const stream=[true,true],drinks=['热可可','牛奶','橘子汽水']
+  const goods=drinks.map((n,i)=>layer(({detail:d,ball:o})=>{
+    const x=6+snackShift,z=12.59
+    d('jam',x,1.568,z,.241,.392,.234,'g'+['#8d4233','#55a7ba','#ef973c'][i])
+    d('tin',x,1.795,z,.195,.067,.195,'m'+milk)
+    o(x,1.568,z+.12,.126,.127,.022,milk)
+  }))
+  let choice=-1,canned=false,timeout
+  function notice(text){
+    note.textContent=text;clearTimeout(timeout)
+    timeout=setTimeout(()=>{note.textContent=''},3300)
+  }
+  const sides=['N','S','W','E']
+  const wall=[1,2].map(level=>sides.map(side=>layer(g=>walls(g,level,side))))
+  const front=layer(g=>walls(g,1,'S',true))
+  const demo=document.querySelector('#demo')
+  let pose=0
+  demo.onclick=()=>{
+    if(active.task)leave()
+    if(detail>=0)inspect(detail)
+    pose=(pose+1)%3
+    if(pose){
+      choose(1)
+      goal={x:6,y:1.17,z:5.23,r:Math.max(8.65,10.1*innerHeight/innerWidth),a:-9,p:pose===1?18:39,f:47}
+    }
+    demo.textContent=['五人站位','换成围坐','收起站位'][pose]
+    ui()
+  }
+  const nav=[...document.querySelectorAll('nav button')]
+  const back=document.querySelector('#back'),pause=document.querySelector('#pause')
+  const clamp=(x,a,b)=>Math.max(a,Math.min(x,b)),rad=Math.PI/180
+  const mod=(x,n)=>((x%n)+n)%n
+  const info=[
+    '拖动环绕 · 滚轮或双指缩放 · 选一楼或二楼掀开屋顶',
+    '点地板拉近 · 拖动环绕 · 点推拉门看后院',
+    '点地板看卧室、游戏室和阳台 · 拖动环绕',
+    '从后院看木廊和客厅 · 拖动环绕 · 滚轮或双指缩放',
+    '点小圆桌吃饭 · 点「看电视」去窗边 · 点推拉门看后院',
+    '从客厅望向后院 · 拖动看树篱与邻居的灯 · Esc 返回',
+    '双人浴缸 · 点水面拨水 · Esc 返回',
+    '五小只泡温泉 · 点水面拨水 · 拖动环绕 · Esc 返回',
+    '一条小巷、六户邻居和一家小店 · 点房子拉近',
+    '在店面选一瓶饮品，带回家放在点心台上 · 仅供预览',
+    '卧室 · 拖动看床边和床尾的空间',
+    '游戏室 · 拖动看棋桌、玩具和书架',
+    '点小物旁的金色圆点试试 · 拖动环绕，滚轮或双指缩放',
+    '点心台 · 冲热可可或去便利店选饮品',
+    '沿巷看邻居 · 拖动转头 · 滚轮或双指变焦'
+  ]
+  function preset(i){
+    const aspect=innerWidth/innerHeight
+    return [
+      {x:10,y:2.19,z:10,r:Math.max(41.6,44/aspect),a:-23,p:24,f:42},
+      {x:10,y:1.28,z:7,r:Math.max(27.8,30/aspect),a:12,p:52,f:44},
+      {x:11,y:4.43,z:7.5,r:Math.max(25.8,28/aspect),a:11,p:53,f:44},
+      {x:9.5,y:2.04,z:1,r:Math.max(36,41/aspect),a:162,p:40,f:43},
+      {x:6.39,y:1.18,z:5.58,r:Math.max(10.21,13/aspect),a:-23,p:23,f:47},
+      {x:6,y:1.93,z:4.19,r:0,a:0,p:4,f:56},
+      {x:18,y:4.735,z:2.96,r:Math.max(5.06,5.36/aspect),a:4,p:35,f:46},
+      {x:17.45,y:.31,z:-4.96,r:Math.max(8.58,10.2/aspect),a:-13,p:30,f:44},
+      {x:10,y:1.23,z:13,r:Math.max(116,118/aspect),a:-22,p:42,f:52},
+      {x:6,y:1.9,z:28.7,r:Math.max(11.85,15/aspect),a:174,p:7,f:44},
+      {x:6,y:4.66,z:3.62,r:Math.max(9.05,11/aspect),a:10,p:28,f:44},
+      {x:13,y:4.62,z:4.32,r:Math.max(8.96,9.4/aspect),a:0,p:36,f:44},
+      {x:15.04,y:1.73,z:4.06,r:Math.max(5.84,6.8/aspect),a:9,p:22,f:46},
+      {x:7.563,y:1.39,z:12,r:Math.max(5.44,7.15/aspect),a:164,p:29,f:45},
+      {x:-5.3,y:1.74,z:21.88,r:0,a:-97,p:-4,f:67}
+    ][i]
+  }
+  let mode=12,goal=preset(12),now={...goal},saved=null,axes,eye,focal
+  let paused=matchMedia('(prefers-reduced-motion: reduce)').matches,seconds=0,prev=0
+  const closeViews=[
+    ['看窗帘',3.135,1.87,.421,5.81,24,9,4],
+    ['看藤篮',5.939,.777,4.928,1.856,22,38,4],
+    ['看沙发',1.416,1.59,4.652,5.236,63,15,4],
+    ['看圣诞树',10.247,2.19,1.901,5.644,-24,15,4],
+    ['看花瓶',.939,2.012,8.918,2.409,151,16,4],
+    ['看点心盘',5.267+snackShift,1.421,12.333,1.38,19,38,13],
+    ['看灶台',16.135,1.975,.801,3.723,18,21,12],
+    ['看花坛',1.85,.836,17.8,6.07,16,34,0],
+    ['看门饰',14,1.56,14.61,6.68,-19,14,0],
+    ['看山茶',9.55,.564,-3.004,2.32,163,21,3],
+    ['看雪松',2.056,1.378,-3.03,7.48,143,25,3],
+    ['看唱片机',11.81,5.733,1.501,2.35,14,25,11],
+    ['看棋桌',12.997,4.61,4.467,3.721,20,38,11],
+    ['看阳台',12,4.68,12.573,4.21,-10,46,2],
+    ['看床头',6,4.95,2.1,3.52,-12,19,10],
+    ['看洗浴区',17.42,4.795,4.52,3.81,12,27,6],
+    ['看壁炉',11.049,1.702,6.69,3.44,-102,10,4],
+    ['看游戏角',2.982,1.259,10.965,8.51,149,32,4],
+    ['自动贩卖机',drinkRack.x,1.513,12.446,3.32,174,8,13],
+    ['看电视',tvStand.x,1.62,tvStand.z,3.43,177,14,4]]
+  const tvView=closeViews.length-1
+  const cornerView=tvView-2,machineView=tvView-1
+  function orderCan(i){
+    if(vend>=0)return
+    vend=i;drop=0;ui()
+  }
+  function takeCan(){
+    if(vend<0||drop<.76)return
+    choice=vend;canned=true;vend=-1
+    inspect(machineView);notice(drinks[choice]+'已放到点心台上')
+  }
+  function vending(){if(mode!==13)choose(13);inspect(machineView)}
+  function playingTV(){return detail===tvView&&!active.task}
+  // 在原电视上叠放可操作页面。相机正对屏幕，投影与机身使用同一组尺寸。
+  const controller=layer()
+  let pilot=1,pressing=false,travel=0,consoleLayout=null
+  function frameTV(){
+    const w=innerWidth,h=innerHeight
+    const unit=Math.min(w/2.05,h/1.574),distance=1.91
+    const cy=.405*h
+    const eye=[tvStand.x,1.951-(h/2-cy)/unit,tvStand.z-.229-distance]
+    const f=2*distance*unit/h
+    const width=1.505*unit,height=.943*unit
+    const left=w/2-unit*(.113+1.505/2),top=cy-height/2
+    const scale=Math.min(1,width/570)
+    const [game,pad]=cabinet.children
+    Object.assign(game.style,{left:left+'px',top:top+'px',width:width/scale+'px',height:height/scale+'px',transform:'scale('+scale+')'})
+    const padWidth=Math.min(w*.58,h*.395),padY=Math.min(h*.834,cy+.79*unit+h*.125)
+    Object.assign(pad.style,{left:'50%',top:padY+'px',width:padWidth*1.16+'px',height:padWidth*.56+'px'})
+    consoleLayout={w,h,f,eye,padWidth,padY}
+  }
+  // 本地文件中的子页面可能无法读取手柄，统一在小屋窗口获取标准手柄的按键变化。
+  let padState=0,padSupported=true
+  function pollPad(){
+    if(!padSupported||!navigator.getGamepads)return
+    let pad
+    try{
+      if(document.hasFocus())pad=Array.from(navigator.getGamepads()).find(p=>p?.mapping==='standard')
+    }catch{padSupported=false;return}
+    // 南键、菜单、左、右、东键。
+    const bits=pad?[0,9,14,15,1].reduce((n,k,j)=>n|(pad.buttons[k]?.pressed?1<<j:0),0):0
+    if(bits===padState)return
+    padState=bits
+    cabinet.firstChild.contentWindow.postMessage({type:'ski-pad',buttons:bits},'*')
+  }
+  function playView(dt,ms){
+    pollPad()
+    if(!consoleLayout||innerWidth!==consoleLayout.w||innerHeight!==consoleLayout.h)frameTV()
+    const {eye,f,h,padWidth,padY}=consoleLayout
+    camera(eye,[[-1,0,0],[0,1,0],[0,0,-1]],f,seconds)
+    room();machine();screenLayer()
+    for(const wallLayer of wall[0])wallLayer()
+    const depth=f*h*.226/padWidth,px=f*h*.5/depth
+    travel+=((pressing?1:0)-travel)*(1-Math.exp(-dt*33))
+    controller(g=>povPad(g,pilot,eye[0],eye[1]+(h*.5-padY)/px,eye[2]+depth,travel,ms*.001))
+    present()
+  }
+  function startGame(){
+    if(cabinet.open)return
+    pilot=1;pressing=false;travel=0
+    const game=document.createElement('iframe'),pad=document.createElement('button')
+    game.title='雪夜下山'
+    game.src='雪夜下山.html#tv'
+    game.onload=()=>{padState=0;game.focus()}
+    pad.setAttribute('aria-label','手柄，按下起跳，按住空翻')
+    const input=held=>game.contentWindow.postMessage({type:'ski-button',held},'*')
+    pad.onpointerdown=e=>{
+      if(e.button!==0||pressing)return
+      e.preventDefault();pad.setPointerCapture(e.pointerId);input(true)
+    }
+    pad.onpointerup=pad.onpointercancel=()=>input(false)
+    pad.onkeydown=e=>{if(!e.repeat&&['Space','Enter'].includes(e.code))input(true)}
+    pad.onkeyup=e=>{if(['Space','Enter'].includes(e.code))input(false)}
+    cabinet.replaceChildren(game,pad)
+    cabinet.showModal()
+    frameTV()
+  }
+  cabinet.onclose=()=>{if(!cabinet.open)cabinet.replaceChildren();prev=performance.now()}
+  window.addEventListener('message',e=>{
+    if(!cabinet.open||e.source!==cabinet.firstChild?.contentWindow)return
+    if(e.data==='exit-ski')cabinet.close()
+    else if(e.data?.type==='ski-pose'){
+      pilot=e.data.nobi?0:1
+      pressing=!!e.data.held
+    }
+  })
+  let detail=-1
+  function inspect(i){
+    note.textContent=''
+    detail=detail===i?-1:i
+    if(detail<0)goal=preset(mode)
+    else{
+      const [,x,y,z,r,a,p]=closeViews[i]
+      goal={x,y,z,r:r*Math.max(1,.751*innerHeight/innerWidth),a,p,f:44}
+    }
+    now={...goal};ui()
+  }
+  const day=winterDays(), {tasks,active,progress}=day
+  const menu=document.querySelector('#menu'),book=document.querySelector('#book')
+  const pins=document.querySelector('#pins'),labels=document.querySelector('#labels')
+  let marked=true
+  const placeButtons=new Map()
+  function openBook(){
+    const stories=book.querySelector('.stories')
+    stories.replaceChildren()
+    for(const task of homeStories){
+      const b=document.createElement('button')
+      b.textContent=task.name
+      b.dataset.story=task.id
+      b.onclick=()=>{book.close();visit(task)}
+      stories.append(b)
+    }
+    const pages=book.querySelector('.activities')
+    pages.replaceChildren()
+    for(const task of tasks){
+      const b=document.createElement('button'),em=document.createElement('em')
+      b.type='button';b.dataset.task=task.id
+      em.textContent=task.place
+      b.append(em,task.name)
+      const i=document.createElement('span')
+      i.textContent=progress.count(task.id)?'✓':progress.step(task.id)?progress.step(task.id)+' / '+task.steps.length:'›'
+      b.append(i);pages.append(b)
+      b.onclick=()=>{book.close();visit(task)}
+    }
+    book.showModal()
+  }
+  menu.onclick=openBook
+  book.querySelector('button').onclick=()=>book.close()
+  book.onclick=e=>{if(e.target===book)book.close()}
+  labels.onclick=()=>{marked=!marked;ui()}
+  function look(task){
+    const [x,y,z,r,a,p]=task.close&&active.shot?task.close:task.cam
+    if(task===ski&&active.watchTV){
+      const [,x,y,z,r,a,p]=closeViews[tvView]
+      return {x,y,z,r:Math.max(r,r*.8*innerHeight/innerWidth),a,p,f:43}
+    }
+    const width=task===ski&&!active.shot?1.41:.92
+    return {x,y,z,r:Math.max(r,r*width*innerHeight/innerWidth),a,p,f:43}
+  }
+  const ski=homeStories.find(s=>s.id==='ski')
+  const dinner=homeStories.find(s=>s.id==='dinner')
+  function openDinner(){visit(dinner)}
+  function visit(task){
+    stopPull()
+    if(active.task?.duration)endStory()
+    if(!active.task)active.origin={mode,goal:{...goal},pose,bibiView,closeUp,saved,occupied:[...occupied]}
+    mode=task.mode;pose=0;bibiView=0;closeUp=false
+    if(mode===6||mode===7)occupied[mode-6]=true
+    active.task=task;active.time=-10;active.shot=false;active.watchTV=false
+    if(task.duration){
+      active.wasPaused=paused;paused=false;active.time=0
+      active.oldHits=water.hits.slice()
+      water.hits.fill([0,0,-30])
+    }
+    goal=look(task);now={...goal}
+    note.textContent=''
+    ui()
+  }
+  function endStory(){
+    paused=active.wasPaused
+    water.hits.splice(0,2,...active.oldHits)
+  }
+  function leave(){
+    stopPull()
+    if(active.task.duration)endStory()
+    const old=active.origin
+    active.task=null;active.origin=null;active.time=-10
+    mode=old.mode;pose=old.pose;goal=old.goal;now={...goal};saved=old.saved
+    closeUp=old.closeUp;bibiView=old.bibiView
+    occupied.splice(0,2,...old.occupied)
+  }
+  function advance(){
+    const {id}=active.task
+    const step=progress.act(id)
+    active.time=paused?-10:seconds
+    if(mode===6||mode===7)water.hits[mode-6]=[0,.19,seconds]
+    if(id==='train'&&step===2&&paused)active.time=seconds-1.57
+    ui()
+  }
+  function markPlaces(){
+    pins.replaceChildren();placeButtons.clear()
+    if(!marked||detail>=0||active.task||bibiView||pose&&[1,4].includes(mode))return
+    const visible=tasks.filter(a=>a.views.includes(mode))
+    if(mode===1||mode===4)visible.unshift(dinner)
+    for(const task of visible){
+      const b=document.createElement('button')
+      b.textContent=task.name;b.className='pin';b.dataset.task=task.id
+      b.classList.toggle('done',task!==dinner&&!!progress.count(task.id))
+      b.onclick=()=>visit(task)
+      pins.append(b);placeButtons.set(task,b)
+    }
+  }
+  function project(point){
+    const p=point.map((v,i)=>v-eye[i])
+    const dot=a=>p[0]*a[0]+p[1]*a[1]+p[2]*a[2]
+    const depth=-dot(axes[2])
+    if(depth<.1)return null
+    const k=.5*innerHeight*focal/depth
+    return [innerWidth*.5+k*dot(axes[0]),innerHeight*.5-k*dot(axes[1])]
+  }
+  function positionPins(){
+    if(!placeButtons.size)return
+    const seen=[],top=document.querySelector('header').offsetHeight+16
+    const bottom=innerHeight-document.querySelector('footer').offsetHeight
+    for(const [task,b] of placeButtons){
+      const p=project(task.point)
+      b.style.visibility='hidden'
+      if(!p)continue
+      const [x,y]=p,w=b.offsetWidth*.5+5
+      if(x<0||x>innerWidth||y<top-15||y>bottom+25)continue
+      const X=clamp(x,w,innerWidth-w)
+      let Y=y-50
+      if(mode===12&&task.id!=='wash')Y=y+28
+      if(mode===12&&task.id==='wash')Y=y-74
+      if(mode===4)Y=y-72
+      if(task===dinner)Y=y+49
+      if(mode===6||mode===7)Y=y-104
+      if(Y<top)Y=y+38
+      if(Y>bottom-16&&y-45>top)Y=y-45
+      if(Y>bottom-16||seen.some(([u,v,r])=>Math.abs(X-u)<w+r&&Math.abs(Y-v)<39))continue
+      seen.push([X,Y,w])
+      b.style.transform='translate('+Math.round(X-w+5)+'px,'+Math.round(Y-b.offsetHeight/2)+'px)'
+      b.style.visibility='visible'
+    }
+  }
+  function seatCamera(){
+    active.watchTV=!active.watchTV
+    goal=look(ski)
+    now={...goal};ui()
+  }
+  replay.onclick=seatCamera
+  function storyClock(){
+    const {task,time}=active
+    document.querySelector('#scrub').value=time
+    let line=task.beats[0][1]
+    for(const [start,text] of task.beats)if(time>=start)line=text
+    const help=document.querySelector('#help')
+    const caption=task.name+'　·　'+line
+    if(help.textContent!==caption)help.textContent=caption
+  }
+  function ui(){
+    replay.hidden=active.task!==ski||active.watchTV||active.shot
+    menu.textContent='玩什么 '+progress.finished().length+' / '+tasks.length
+    labels.textContent=marked?'藏标记':'显标记'
+    document.body.classList.toggle('playing',!!active.task)
+    document.body.classList.toggle('examining',detail>=0&&!active.task)
+    document.body.classList.toggle('ordering',detail===machineView&&!active.task)
+    markPlaces()
+    pause.textContent=paused?'继续场景':'暂停场景'
+    nav.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===mode||i===8&&mode===14)))
+    back.hidden=!saved&&!active.task&&detail<0
+    actions.replaceChildren()
+    function action(text,fn){
+      const b=document.createElement('button');b.textContent=text;b.onclick=fn;actions.append(b);return b
+    }
+    if(active.task?.duration){
+      const task=active.task
+      action('重播',()=>visit(task))
+      const range=document.createElement('input')
+      range.type='range';range.id='scrub';range.min=0;range.max=task.duration;range.step=.01
+      range.setAttribute('aria-label','动作进度')
+      range.oninput=()=>{
+        paused=true;pause.textContent='继续场景';active.time=+range.value;storyClock()
+      }
+      actions.append(range)
+      if(task===ski)action('我来玩',startGame).className='primary'
+      if(task===ski)action(active.watchTV?'看沙发':'看比赛',seatCamera)
+      if(task.close&&!active.watchTV)action(active.shot?'看全景':task.focus,()=>{
+        active.shot=!active.shot
+        goal=look(task);now={...goal};ui()
+      })
+      const next=homeStories[(homeStories.indexOf(task)+1)%homeStories.length]
+      action('下一段 · '+next.name,()=>visit(next)).className='next'
+      action('离开',restore)
+      storyClock()
+      return
+    }
+    if(active.task){
+      const {id,name,steps,finish}=active.task,n=progress.step(id)
+      const done=n===steps.length
+      document.querySelector('#help').textContent=name+'　'+n+' / '+steps.length+(done?'　'+finish:id==='yarn'?'　试试把毛线球拖向'+['Banban','诺比','藤篮'][n]:'')
+      if(n)action('退一步',()=>{progress.undo(id);active.time=-10;ui()})
+      const next=action(progress.next(id),advance)
+      if(!(done&&id==='soup'))next.className='next'
+      if(done&&id==='soup')action('去餐桌看看',openDinner).className='next'
+      if(done&&id==='wrap')action('去点心台看看',()=>choose(13))
+      action('回正镜头',()=>{goal=look(active.task)})
+      action('离开',restore)
+      return
+    }
+    if((mode!==4||!pose)&&!closeUp)closeViews.forEach((view,i)=>{
+      if([machineView,tvView,cornerView].includes(detail)&&i!==detail)return
+      if(mode===view[7])action(i===detail?(mode===4?'客厅全景':'回到全景'):view[0],()=>inspect(i))
+    })
+    if(detail===machineView){
+      const text=document.querySelector('#help')
+      if(vend<0){
+        for(const i of [2,1,0])action(drinks[i],()=>orderCan(i))
+        text.textContent='点罐子或按键选一罐饮料'
+      }else if(drop<.76){
+        text.textContent=drinks[vend]+'正在出货…'
+      }else{
+        action('取走'+drinks[vend],takeCan).className='next'
+        text.textContent='饮料到了，记得从取货口拿走'
+      }
+      return
+    }
+    if(playingTV()||detail===cornerView){
+      action('沙发滑雪',()=>visit(ski)).className='next'
+      if(detail===cornerView){
+        action(curtainClosed?'拉开布帘':'拉上布帘',()=>{curtainClosed=!curtainClosed;ui()})
+        const outside=goal.a>100
+        action(outside?'到沙发边':'从客厅看',()=>{
+          const [,x,y,z,r,a,p]=closeViews[cornerView]
+          const scale=Math.max(1,.751*innerHeight/innerWidth)
+          goal=outside?{x:2.514,y:1.242,z:10.773,r:7.066*scale,a:58,p:35,f:44}:{x,y,z,r:r*scale,a,p,f:44}
+          ui()
+        })
+      }
+      action('自动贩卖机',vending)
+      action('开游戏机 · 雪夜下山',startGame).className='next'
+      document.querySelector('#help').textContent='雪夜小屋 · 打开游戏机，滑雪回家'
+      return
+    }
+    if(detail>=0){document.querySelector("#help").textContent=closeViews[detail][0];return}
+    if([1,4,13].includes(mode))action('沙发滑雪',()=>visit(ski)).className='next'
+    if(mode===4)action('自动贩卖机',vending)
+    const story=homeStories.find(s=>s.mode===mode&&s!==dinner&&s!==ski)
+    if(story)action('▶ '+story.name,()=>visit(story)).className='next'
+    if(mode===6||mode===7){
+      const i=mode-6
+      if(i)action(['看 Bibi','看 Bibi 背面','回到温泉'][bibiView],()=>{
+        occupied[i]=true
+        bibiView=(bibiView+1)%3
+        closeUp=bibiView>0
+        if(bibiView){
+          const actor=castFor(7,0,occupied,pair).find(a=>friendsData[a.id].name==='Bibi')
+          goal={x:actor.x,y:actor.y+.436,z:actor.z,r:Math.max(2.08,1.94*innerHeight/innerWidth),
+            a:actor.yaw/rad+(bibiView===1?-25:188),p:bibiView===1?52:49,f:39}
+          now={...goal}
+        }else goal=preset(mode)
+        ui()
+      })
+      action(occupied[i]?'看空池':i?'五只一起泡':'两只一起泡',()=>{occupied[i]=!occupied[i]
+        if(bibiView){closeUp=false;bibiView=0;goal=preset(mode)}
+        ui()})
+      action(stream[i]?'关水':'放水',()=>{stream[i]=!stream[i];ui()})
+      action(reflections?'关倒影':'开倒影',()=>{reflections=!reflections;ui()})
+      action('拨一下水',()=>splash(i,0,0))
+      action(closeUp?'看全景':'看近景',()=>{
+        bibiView=0;closeUp=!closeUp
+        goal=closeUp?{...preset(mode),...(i?{x:17.42,y:.683,z:-5.46,r:Math.max(6.04,6.84*innerHeight/innerWidth),a:-6,p:18}
+          :{x:18,y:4.92,z:2.44,r:Math.max(2.98,3.5*innerHeight/innerWidth),a:1,p:21})}:preset(mode)
+        ui()
+      })
+      if(!i)action('换一对',()=>{pair=(pair+1)%bathPairs.length;occupied[i]=true;ui()})
+    }
+    if(mode===1||mode===4)action('看厨房',()=>choose(12))
+    if(mode===2||mode===10||mode===11){
+      action('卧室',()=>choose(10));action('游戏室',()=>choose(11))
+    }
+    if(mode===8||mode===0||mode===9)action('走到巷口',()=>choose(14))
+    if(mode===14){
+      action('巷口',()=>{goal=preset(14)})
+      action('店门前',()=>{goal={...preset(14),x:3.34,a:-150,p:-3}})
+      action('自家门口',()=>{goal={...preset(14),x:15.92,z:25.76,a:23,p:-6}})
+      action('巷子另一头',()=>{goal={...preset(14),x:28.1,z:25.73,a:84}})
+    }
+    if(mode===8)action('街坊平面图 ↗',()=>window.open('街坊提案.svg','_blank','noopener'))
+    if(mode===9)drinks.forEach((d,i)=>action('带走'+d,()=>{
+      choice=i;canned=false;choose(13);notice(d+'已放到点心台上')
+    }))
+    if(mode===13)action('看电视',()=>{choose(4);inspect(tvView)})
+    if(mode===13)action(canned?'再选一罐':choice>=0?'换一瓶':'去买饮料',canned?vending:()=>choose(9))
+    if(mode===12){
+      action('去餐桌',openDinner).className='next'
+      action('看点心台',()=>choose(13))
+      action('看全厨房',()=>{goal={...preset(12),r:Math.max(8.58,10*innerHeight/innerWidth),p:31,y:1.29,z:3.3}})
+    }
+    if(mode===1||mode===4||mode===13)action('看餐桌',openDinner).className='next'
+    pause.textContent=paused?'继续场景':'暂停场景'
+    document.querySelector('#help').textContent=pose && (mode===1||mode===4)
+      ? (pose===1?'合影站位示意 · 拖动看五人周围的空地':'围坐示意 · 拖动看相册和身后通道')
+      : info[mode]
+  }
+  function choose(i){
+    if(active.task)leave()
+    detail=-1
+    if(i<5||i===8)saved=null
+    else if(mode!==i&&!saved)saved={mode,goal:{...goal}}
+    const cut=!(i===5&&[1,4].includes(mode))&&(i>=5||mode>=5)
+    mode=i;bibiView=0;closeUp=false;goal=preset(i)
+    if(cut)now={...goal}
+    ui()
+  }
+  function restore(){
+    if(active.task){leave();ui();return}
+    if(detail>=0){inspect(detail);return}
+    if(!saved){choose(0);return}
+    closeUp=false;bibiView=0
+    if(mode!==5||![1,4].includes(saved.mode))now={...saved.goal}
+    mode=saved.mode;goal=saved.goal;saved=null;ui()
+  }
+  nav.forEach((b,i)=>b.onclick=()=>choose(i))
+  back.onclick=restore
+  pause.onclick=()=>{
+    if(paused&&active.task?.duration&&active.time>=active.task.duration)active.time=0
+    paused=!paused;ui()
+  }
+  saved={mode:1,goal:preset(1)}
+  ui()
+  function orient(){
+    const a=now.a*rad,p=now.p*rad,s=Math.sin(a),c=Math.cos(a),v=Math.sin(p),w=Math.cos(p)
+    axes=[[c,0,-s],[-s*v,w,-c*v],[s*w,v,c*w]]
+    eye=[now.x,now.y,now.z].map((n,i)=>n+axes[2][i]*now.r)
+    focal=1/Math.tan(now.f*rad*.5)
+    camera(eye,axes,focal,seconds)
+  }
+  function splash(i,x,z){
+    if(paused&&!active.task?.duration){paused=false;ui()}
+    water.hits[i]=[x,z,active.task?.duration?active.time:seconds]
+  }
+  function draw(ms){
+    const dt=clamp((ms-prev)/1000,0,.2)
+    prev=ms
+    if(cabinet.open){playView(dt,ms);requestAnimationFrame(draw);return}
+    if(!paused)seconds+=dt
+    if(vend>=0&&drop<.76){
+      drop+=dt
+      if(drop>=.76&&detail===machineView&&!active.task)ui()
+    }
+    const story=active.task?.duration
+    if(story&&!paused){
+      active.time=Math.min(story,active.time+dt)
+      if(active.time>=story){paused=true;pause.textContent='继续场景'}
+      storyClock()
+    }
+    const gaming=active.task===ski
+    if(gaming){
+      paintRace(sofaReplay(active.time),false,0,sofaReplay(active.time-.28))
+      paintTV(active.time,replay)
+    }else if([1,4,12,13].includes(mode))paintTV(seconds)
+    const k=1-Math.exp(-dt*9)
+    for(const prop in goal){
+      let d=goal[prop]-now[prop]
+      if(prop==='a')d=mod(d+180,360)-180
+      now[prop]+=Math.abs(d)<.0001?d:d*k
+    }
+    orient()
+    const full=[0,3,7,8,9,14].includes(mode)
+    const upper=[2,6,10,11].includes(mode)
+    const hideHome=(mode===7&&eye[2]>-1.9)||mode===9
+    const show=mode===6?[false,false,false,false]:mode===8||mode===14?[true,true,true,true]:[eye[2]>-17,eye[2]<27||mode===9,eye[0]>-5,eye[0]<25]
+    city();street()
+    for(let k=0;k<4;k++)if(show[k])neighborhood[k]()
+    deck();spring()
+    if(mode!==7||eye[2]>-7.94&&eye[0]<20.6)screen()
+    if(!hideHome){
+      room()
+      machine()
+      if(!gaming||eye[2]<tvStand.z+.21)screenLayer()
+      if(!gaming)pads()
+      if(choice>=0&&!canned)goods[choice]()
+      if(full||upper){upstairs();if(![10,11].includes(mode)||eye[2]<7.96)knee()}
+      if(full)cap()
+      if(pose&&(mode===1||mode===4))group[pose-1]()
+      for(let j=0;j<2;j++){
+        if(j===1&&!full&&!upper)break
+        const visible=[eye[2]>j,eye[2]<(j===1&&mode!==6?10.69:14),eye[0]>2*j,eye[0]<20]
+        for(let k=0;k<4;k++){
+          if(full||visible[k]||(upper&&j===0)){
+            if(k===1&&j===0&&full)front()
+            else wall[j][k]()
+          }
+        }
+      }
+    }
+    const pools=mode===14||mode===9||mode===12&&now.p>16?[]:mode===6?[0]:upper?[0,1]:[1]
+    const cast=castFor(mode,pose,occupied,pair)
+    const sceneTime=story?active.time:seconds
+    motion(g=>{
+      playDay(g,day,mode,sceneTime,cast,pose,occupied,upper,full,detail)
+      if(story)storyCast(g,day,cast)
+      curtain+=((curtainClosed?1:0)-curtain)*(1-Math.exp(-dt*7))
+      if(!hideHome)nookCurtains(g,curtain)
+      if(canned&&!hideHome)sodaCan(g,6.491+snackShift,1.49,11.645,choice)
+      if(vend>=0&&!hideHome){
+        const f=storyEase(drop,0,.435),bounce=Math.max(0,drop-.435)
+        sodaCan(g,drinkRack.x,1.19-.201*f+.067*Math.abs(Math.sin(20*bounce))*Math.exp(-8*bounce),drinkRack.z-.579,vend)
+      }
+      if(!upper&&!full)hearthFire(g,sceneTime)
+      for(const i of pools)changeWater(g,i,sceneTime,stream[i],occupied[i],story?cast:null)
+      for(let k=0;k<4;k++)if(show[k])neighborsAt(g,blocks[k],seconds)
+      drawTraffic(g,seconds)
+      for(let i=0;i<570;i++){
+        const z=-15+mod(i*3.419,43),x=10+mod(i*7.131,42)-21+.39*Math.sin(seconds+i)
+        if(x>-.4&&x<20.4&&z>-.4&&z<14.4)continue
+        const y=mod(i*4.71-seconds*(.48+.16*(i%4)),10)
+        const size=.021+(i%4)*.009
+        g.box(x,y,z,size,size,size,'+e1edff',i+seconds)
+      }
+    })
+    if(day.vapor.length||day.shadows.length){
+      transparent(g=>{
+        for(const [x,y,z,w,d,a] of day.shadows)g.detail('steam',x,y,z,w,d,.01,'s#300e19',a,-1.571)
+        for(const [x,y,z] of day.vapor)g.detail('steam',x,y+.201,z,.325,.445,.01,'v#fff2df',now.a*rad)
+      })
+    }
+    positionPins()
+    friends(cast,eye,axes,focal,sceneTime)
+    const pool=mode===6||mode===2?0:[3,5,7].includes(mode)?1:-1
+    const mirror=reflections&&pools.includes(pool)?reflect(pool,eye,axes,(origin,basis,h)=>{
+      if(pool===0){upstairs();wall[1][0]();wall[1][3]()}
+      else{deck();spring();screen()}
+      motion()
+      friends(cast,origin,basis,focal,sceneTime,h)
+    }):null
+    water.draw(eye,axes,focal,sceneTime,pools,stream,[6,7,3,2].includes(mode),cast,mirror,pool)
+    if(day.bubbles.length)transparent(g=>{
+      for(const [x,y,z,d] of day.bubbles)g.detail('steam',x,y,z,d,d,.01,'b#ffffff',now.a*rad,-now.p*rad)
+    })
+    present()
+    requestAnimationFrame(draw)
+  }
+  function turn(dx,dy){
+    goal.a-=dx*.3
+    goal.p+=dy*(mode===5||mode===14?-.19:.21)
+    if(mode===14){goal.p=clamp(goal.p,-56,35)}
+    else if(mode===5){
+      goal.a=clamp(goal.a,-55,55)
+      goal.p=clamp(goal.p,-14,24)
+    }else if(mode===9){goal.a=clamp(goal.a,144,216);goal.p=clamp(goal.p,1,32)}
+    else goal.p=clamp(goal.p,9,89)
+  }
+  function zoom(factor){
+    if(active.task)goal.r=clamp(goal.r*factor,1.55,Math.max(10,10*innerHeight/innerWidth))
+    else if(mode===5||mode===14)goal.f=clamp(goal.f*factor,22,80)
+    else if(mode===8)goal.r=clamp(goal.r*factor,14,Math.max(143,110*innerHeight/innerWidth))
+    else if(mode===9)goal.r=clamp(goal.r*factor,5.1,Math.max(14,15*innerHeight/innerWidth))
+    else goal.r=clamp(goal.r*factor,detail>=0?.73:mode===0||mode===3?20:1.8,Math.max(56,45*innerHeight/innerWidth))
+  }
+  function focus(x,y){
+    if(!eye||document.body.classList.contains('photo'))return
+    if(detail===machineView&&!active.task){
+      const near=(X,Y,Z,r)=>{
+        const point=project([X,Y,Z]),edge=project([X+r,Y,Z])
+        return point&&edge&&Math.hypot(point[0]-x,point[1]-y)<Math.max(14,Math.hypot(edge[0]-point[0],edge[1]-point[1]))
+      }
+      const X=drinkRack.x,Z=drinkRack.z
+      if(vend>=0){
+        if(near(X,1.01,Z-.58,.263))takeCan()
+        return
+      }
+      for(let i=0;i<3;i++){
+        if(near(X+(i-1)*.362,1.403,Z-.495,.148)){orderCan(i);return}
+        for(const y of [1.722,2.124]){
+          if(near(X+(i-1)*.34,y,Z-.61,.175)){orderCan(i);return}
+        }
+      }
+      return
+    }
+    if(detail>=0&&!active.task)return
+    if(!active.task&&!pose&&[1,4,13].includes(mode)){
+      const can=project([drinkRack.x,1.49,drinkRack.z-.42])
+      if(can&&Math.hypot(can[0]-x,can[1]-y)<Math.min(52,innerHeight*.052)){vending();return}
+    }
+    if(!active.task&&!pose&&(mode===1||mode===4)){
+      const tv=project([tvStand.x,1.93,tvStand.z])
+      if(tv&&Math.hypot(tv[0]-x,tv[1]-y)<Math.min(75,innerHeight*.086)){
+        if(mode===1)choose(4)
+        inspect(tvView);return
+      }
+      const p=project(dinner.point)
+      if(p&&Math.hypot(p[0]-x,p[1]-y)<Math.min(62,innerHeight*.069)){openDinner();return}
+    }
+    if(!active.task&&marked&&mode!==6&&mode!==7){
+      for(const [task,b] of placeButtons){
+        const p=project(task.point)
+        if(p&&b.style.visibility==='visible'&&Math.hypot(p[0]-x,p[1]-y)<Math.min(62,innerHeight*.069)){
+          visit(task);return
+        }
+      }
+    }
+    if(active.task?.duration){
+      if(mode!==6&&mode!==7)return
+    }else if(active.task){
+      const p=project(active.task.id==='yarn'?yarnPath[progress.step('yarn')]:active.task.point)
+      if(p&&Math.hypot(p[0]-x,p[1]-y)<Math.min(innerHeight,innerWidth)*.21){advance();return}
+      if(mode!==6&&mode!==7)return
+    }
+    const u=(2*x-innerWidth)/innerHeight/focal,v=(innerHeight-2*y)/innerHeight/focal
+    const ray=axes[2].map((z,i)=>u*axes[0][i]+v*axes[1][i]-z)
+    const at=(i,d)=>eye[i]+ray[i]*d
+    if(mode===6||mode===7){
+      const i=mode-6,b=baths[i],t=(b.y-eye[1])/ray[1]
+      const x=at(0,t)-b.x,z=at(2,t)-b.z
+      if(t>0&&Math.pow(2*x/b.w,i?2:10)+Math.pow(2*z/b.d,i?2:10)<=1)splash(i,x,z)
+      return
+    }
+    if(mode===8){
+      const t=(3-eye[1])/ray[1]
+      if(t>0){
+        goal.x=clamp(at(0,t),-26,46);goal.z=clamp(at(2,t),-38,55)
+        goal.r=Math.min(goal.r,Math.max(38,36*innerHeight/innerWidth))
+      }
+      return
+    }
+    if(mode!==1&&mode!==2&&mode!==4)return
+    const t=-eye[2]/ray[2]
+    if(mode!==2&&eye[2]>0&&t>0&&Math.abs(at(0,t)-6)<3&&Math.abs(at(1,t)-1.8)<1.35){choose(5);return}
+    const h=mode===2?4.05:.45
+    const floor=(h-eye[1])/ray[1]
+    if(floor<=0||at(0,floor)<(mode===2?2:0)||at(0,floor)>20||at(2,floor)<(mode===2?1:0)||at(2,floor)>14)return
+    goal.x=at(0,floor);goal.z=at(2,floor);goal.y=h+.52
+    goal.r=Math.min(goal.r,5.4)
+  }
+  const fingers=new Map()
+  let tap=null
+  const span=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)}
+  let pulling=null
+  function startPull(e){
+    if(active.task?.id!=='yarn'||fingers.size!==1)return
+    const n=progress.step('yarn')
+    if(n===3)return
+    const a=project(yarnPath[n]),b=project(yarnPath[n+1])
+    if(!a||!b||Math.hypot(e.x-a[0],e.y-a[1])>Math.max(30,innerHeight*.08))return
+    const dx=b[0]-a[0],dy=b[1]-a[1]
+    pulling={x:e.x,y:e.y,dx,dy,length:Math.max(dx*dx+dy*dy,1)}
+  }
+  function stopPull(commit=false){
+    const distance=day.pull
+    pulling=null;day.pull=null
+    if(commit&&distance>.42&&active.task?.id==='yarn'){
+      advance()
+      active.time=-10
+    }
+  }
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId,e)
+    tap=fingers.size===1?e:null
+    if(!tap)stopPull();else startPull(e)
+  }
+  canvas.onpointermove=e=>{
+    const last=fingers.get(e.pointerId)
+    if(!last)return
+    if(tap && Math.hypot(e.x-tap.x,e.y-tap.y)<5)return
+    tap=null
+    const before=fingers.size===2?span():0
+    fingers.set(e.pointerId,e)
+    if(pulling){
+      const {x,y,dx,dy,length}=pulling
+      day.pull=clamp(((e.x-x)*dx+(e.y-y)*dy)/length,0,1)
+      return
+    }
+    if(fingers.size===1)turn(e.x-last.x,e.y-last.y)
+    if(before>0)zoom(before/Math.max(1,span()))
+  }
+  canvas.onpointerup=e=>{
+    if(pulling)stopPull(!tap)
+    if(tap)focus(e.x,e.y)
+    tap=null;fingers.delete(e.pointerId)
+  }
+  canvas.onpointercancel=e=>{stopPull();tap=null;fingers.delete(e.pointerId)}
+  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-150,150)*.00155))}
+  window.onkeydown=e=>{
+    if(book.open||cabinet.open)return
+    if(e.key.toLowerCase()==='h'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){document.body.classList.toggle('photo');return}
+    if(e.key==='Escape'&&document.body.classList.contains('photo')){document.body.classList.remove('photo');return}
+    if(e.key==='Escape')restore()
+    if(/^[0-9]$/.test(e.key))choose((+e.key+9)%10)
+  }
+  window.onresize=()=>{if(active.task)goal.r=look(active.task).r;else if(detail>=0)goal.r=closeViews[detail][4]*Math.max(1,.751*innerHeight/innerWidth);else if(mode!==5&&goal.r>=2.8&&!closeUp)goal.r=preset(mode).r}
+  function openLink(){
+    const hash=location.hash
+    if(!['#dinner','#sofa','#drinks','#corner','#living','#tv','#play'].includes(hash))return
+    if(book.open)book.close()
+    if(cabinet.open)cabinet.close()
+    choose(4);now={...goal}
+    if(hash==='#dinner')openDinner()
+    if(hash==='#tv')inspect(tvView)
+    if(hash==='#corner'||hash==='#sofa')inspect(cornerView)
+    if(hash==='#sofa')visit(ski)
+    if(hash==='#drinks')vending()
+    if(hash==='#play'){inspect(cornerView);startGame()}
+  }
+  window.addEventListener('hashchange',openLink)
+  openLink()
+  requestAnimationFrame(draw)
+}
+preview().catch(error=>{
+  if(location.hash==='#play'&&/WebGL|解压/i.test(error.message)){
+    location.replace('雪夜下山.html#flat')
+    return
+  }
+  document.querySelector('#msg').textContent=error.message
+  throw error
+})
+</script>
+</html>

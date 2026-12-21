@@ -36,8 +36,6 @@ func run() -> void:
 	var studio:=Friends.new()
 	root.add_child(studio)
 	studio.set_process(false)
-	if "--v17" in OS.get_cmdline_user_args():studio.set_bibi_new(false)
-	if "--soft" in OS.get_cmdline_user_args():studio.set_bibi_soft(true)
 	for action in Friends.PAIR_NAMES.size():
 		studio.pair_action(action)
 		var minimum:=INF

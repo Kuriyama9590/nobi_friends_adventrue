@@ -54,10 +54,9 @@ static func sample(hug:bool,t:float) -> Array:
 			if hug:
 				# 掌心先张开，再沿对方身侧收拢，前后两对手上下错开。
 				var wrap:=smoothstep(.78+lead,1.48+lead,t)-smoothstep(3.33+lead,3.99+lead,t)
-				var z:=13.*reach+53.*wrap+4.*squeeze
-				var x:=h*(4.*reach-9.*wrap+2.*h*wrap)
-				var cross:=_pulse(t,1.21,.38)+_pulse(t,3.73,.43)
-				paw+=Vector3(x,6.*reach+(-9.+4.*h)*wrap+(14.*h-3.)*cross,z)
+				var z:=8.*reach+19.*wrap+2.*squeeze
+				var x:=h*(-4.*reach-12.*wrap)
+				paw+=Vector3(x,(-3.+15.*h)*reach,z)
 			elif inside:
 				paw+=Vector3(h*(7.*reach+3.*hold),7.*reach-3.*hold,16.*reach)
 			else:

@@ -210,10 +210,6 @@ func run() -> void:
 	model.set("hero", HERO)
 	root.add_child(model)
 	await process_frame
-	var soft:="--soft" in OS.get_cmdline_user_args()
-	if soft or "--bibi18" in OS.get_cmdline_user_args():
-		var skull:MeshInstance3D=model.parts.head.get_child(0)
-		skull.mesh=preload("res://nobi_study/bibi_round.gd").build(skull.mesh,soft)
 	check(String(model.get("hero")) == HERO, "模型 hero 应为 %s，实际 %s" % [HERO, str(model.get("hero"))])
 	var parts: Variant = model.get("parts")
 	var head: Node3D = null

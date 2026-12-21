@@ -424,8 +424,8 @@ def _strip_godot_annotation(value: str) -> str:
 
 
 def _is_test_output_ref(source: str, clean: str, start: int, end: int, ref: str) -> bool:
-    """判断 game/tests 下的 res://builds/ 路径是否为测试输出而非读取。"""
-    if not source.startswith("game/tests/") or not ref.startswith("res://builds/"):
+    """区分测试和导出工具的临时输出与工程输入。"""
+    if not source.startswith(("game/tests/", "tools/")) or not ref.startswith("res://builds/"):
         return False
     line_start = clean.rfind("\n", 0, start) + 1
     line_end = clean.find("\n", end)
@@ -433,6 +433,12 @@ def _is_test_output_ref(source: str, clean: str, start: int, end: int, ref: str)
         line_end = len(clean)
     prefix = clean[line_start:start]
     suffix = clean[end:line_end]
+    # 测试刻意指定空的机位配置，以隔离玩家的默认视角。
+    if (source.startswith("game/tests/") and ref.startswith("res://builds/verify/")
+            and ref.endswith(".cfg") and re.search(r"\.camera_file\s*=\s*$", prefix)):
+        return True
+    if source == "tools/pack_snow_street.gd" and ref == "res://builds/verify/street-bake/":
+        return True  # 由 build_snow_street.ps1 在烘焙过程中临时创建。
     if _TEST_WRITE_CALL_RE.search(prefix):
         return True
     if _TEST_FILE_WRITE_RE.search(suffix):
@@ -922,6 +928,8 @@ def scan(root: Path) -> dict:
                     missing_set.add((rel, result[0]))
             continue
         project = _project_root(path, root, project_cache)
+        if project is None and rel.startswith("tools/") and (root / "game/project.godot").is_file():
+            project = root / "game"
         if project is None:
             if "res://" in text:
                 warnings.append(f"未找到 project.godot，跳过 res:// 校验: {rel}")

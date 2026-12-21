@@ -1,0 +1,702 @@
+extends RefCounted
+const Plan=preload("res://snow_street/home_plan.gd")
+const Pantry=preload("res://snow_street/pantry.gd")
+const Days=preload("res://snow_street/winter_days.gd")
+var days:=Days.new()
+var month:=12
+var year:=2026
+const HEROES=["Nobi","Bobo","Bibi","Banban","Yesbi"]
+const AREAS=["街坊","一楼","二楼","后院","游乐厅","音乐厅"]
+const AUTO=["去看圣诞树","摆餐具","看绘本","玩小火车","整理草莓"]
+const DEST=["圣诞树","餐桌","沙发","游戏室","冰箱"]
+const HOURS={"商店街":[8,21],"奶茶店":[9,22],"便利店":[0,24]}
+const LINE=[Vector2.ZERO,Vector2(-1.27,.05),Vector2(1.27,.01),Vector2(-2.38,.35),Vector2(2.35,.35)]
+const OFFSET=[Vector2.ZERO,Vector2(-1.27,-.24),Vector2(1.27,-.24),Vector2(-.9,1.02),Vector2(.82,1.09)]
+const PARTY=[Vector2(5.61,5.06),Vector2(4.32,4.78),Vector2(6.93,4.6),Vector2(5.4,6.09),Vector2(6.17,6.12)]
+const STAIRS=[Vector3(17,.46,8.85),Vector3(17,2.25,12.7),Vector3(19,2.25,12.7),Vector3(18.8,4.10,8.85)]
+## 电玩城楼梯：一层 (26.5,14.1) 上到 (26.5,7.1) 平台高 2.56，横穿到 (28.6,7.1)，再上到 (28.6,14.1) 高 5.06。
+const STAIRS_ARCADE=[Vector3(-37.5,.06,-58.9),Vector3(-37.5,2.56,-65.9),Vector3(-35.4,2.56,-65.9),Vector3(-35.4,5.06,-58.9)]
+## 旧地名与旧委托名迁移到 07 街区，保持原轮次和 token。
+const OLD_JOBS={"帮大熊猫把信分进邮筒":["兑换台","帮大熊猫整理兑换台的奖券"],
+	"帮三花猫把绘本摆回书架":["静雪花园","帮三花猫摆好静雪花园的陈列品"],
+	"给大熊猫送茶叶":["街角歇脚处","给大熊猫送茶叶到街角歇脚处"]}
+## 旧外景地名沿用原停靠点，换成现在的地块名字；只改目的地名称，不改玩法。
+const OLD_PLACES={"绘本馆":"静雪花园","邮局":"街角歇脚处"}
+var nav:Plan
+var arcade:Dictionary={}
+var bag:=Pantry.new()
+var people:Array=[]
+var teams:Array=[[0,1,2,3,4]]
+var saved_teams:Array=[]
+var selected:=0
+var minutes:=18.*60.
+var pace:=1.
+var time:=0.
+var message:=""
+var flash_until:=0.
+var manual:=false
+var history:Array=[]
+var done:Dictionary={}
+var story:=0.
+var story_seen:=false
+var transition:=0.
+var book:Array=[]
+var meeting:=false
+var tree_on:=true
+var dirt:=true
+var dirty_dishes:=0
+var greetings:=0
+var date:=24
+
+func _init(rects:Array)->void:
+	nav=Plan.new(rects)
+	for i in 5:
+		people.append({"p":Vector2(10.,22.75)+LINE[i],"zone":0,"face":0.,"moving":false,"stride":0.,"auto":false,
+			"look":[1,4,3,2,5][i],"tasks":[],"path":PackedVector2Array(),"busy":"","remaining":0.,"waiting":false,
+			"next_idle":7.+3.*i,"stair":-1.,"intent":"","trail":false,"bath_wait":false})
+
+func say(text:String)->void:
+	message=text
+	flash_until=Time.get_ticks_msec()*.001+3.2
+
+func team(i:int)->Array:
+	for t in teams:
+		if i in t:return t
+	return []
+
+func actor()->Dictionary:return people[selected]
+
+func clear(i:int)->void:
+	var a:Dictionary=people[i]
+	a.tasks=[]
+	a.path=PackedVector2Array()
+	a.waiting=false
+	a.remaining=0.
+	a.busy=""
+	a.intent=""
+	a.stair=-1.
+	a.moving=false
+	a.trail=false
+	a.bath_wait=false
+	a.next_idle=time+14.
+
+func cancel(all_members:=true)->void:
+	for i in team(selected) if all_members else [selected]:clear(i)
+	history.clear()
+	manual=false
+
+func select(i:int)->void:
+	selected=i
+	manual=false
+	history.clear()
+
+func detach(i:int)->void:
+	var t:=team(i)
+	if t.size()==1:return
+	t.erase(i)
+	teams.append([i])
+	clear(i)
+	manual=false
+	history.clear()
+
+func join(i:int)->void:
+	if i==selected:return
+	var to:=team(selected)
+	var old:=team(i)
+	if old==to:return
+	old.erase(i)
+	if old.is_empty():teams.erase(old)
+	to.append(i)
+	clear(i)
+	gather_one(i,actor().zone,actor().p,to.size()-1)
+
+func lead(i:int)->void:
+	var t:=team(i)
+	t.erase(i)
+	t.push_front(i)
+	select(i)
+
+func position_for(zone:int,goal:Vector2,rank:int)->Vector2:
+	# 按相同顺序预留前面几只的落脚点，避免在狭窄的门口选中同一空位。
+	var taken:=[goal]
+	for j in range(1,rank+1):
+		var best:=goal
+		var score:=-INF
+		for n in 49:
+			var r:float=1.17+floorf((n-1)/16.)*.38
+			var offset:Vector2=OFFSET[j] if n==0 else Vector2.RIGHT.rotated((n+j*4)*TAU/16.)*r
+			var q:=goal+offset
+			if not nav.allows(zone,q) or not nav.clear(zone,goal,q):continue
+			var gap:=INF
+			for point in taken:gap=minf(gap,q.distance_to(point))
+			var value:=minf(gap,1.14)-.04*offset.distance_to(OFFSET[j])
+			if value>score:
+				score=value
+				best=q
+			if n==0 and gap>1.08:break
+		taken.append(best)
+	return taken.back()
+
+func gather_one(i:int,zone:int,p:Vector2,rank:int)->void:
+	queue(i,zone,position_for(zone,p,rank),"集合")
+
+func gather()->void:
+	var zone:int=actor().zone
+	var p:Vector2=actor().p
+	teams=[[selected]]
+	for i in 5:
+		clear(i)
+		if i!=selected:
+			teams[0].append(i)
+			gather_one(i,zone,p,teams[0].size()-1)
+	say("大家正在赶来")
+
+func choose_preset(which:int)->void:
+	for i in 5:clear(i)
+	manual=false
+	history.clear()
+	match which:
+		0:teams=[[0],[1],[2],[3],[4]]
+		1:teams=[[0,1],[2,3],[4]]
+		2:teams=saved_teams.duplicate(true)
+	for t in teams:
+		var a:Dictionary=people[t[0]]
+		for j in range(1,t.size()):gather_one(t[j],a.zone,a.p,j)
+
+func queue(i:int,zone:int,goal:Vector2,what:String,kind:="",item:="",duration:=0.)->void:
+	var a:Dictionary=people[i]
+	if a.tasks.size()>=24:
+		say("待办已满，先完成几件吧")
+		return
+	a.tasks.append({"z":zone,"goal":goal,"label":what,"kind":kind,"item":item,"duration":duration})
+	a.trail=false
+	a.bath_wait=false
+	a.next_idle=time+14.
+
+func order(zone:int,goal:Vector2,label:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->void:
+	if not nav.allows(zone,goal):
+		say("这里没有落脚处")
+		return
+	var t:=[selected] if solo else team(selected).duplicate()
+	t.erase(selected)
+	t.push_front(selected)
+	manual=false
+	history.clear()
+	for j in t.size():
+		if not append:clear(t[j])
+		var together:=kind in ["泡澡","合影","围炉"]
+		if j==0 or together:
+			queue(t[j],zone,position_for(zone,goal,j),label,kind,item,duration)
+		else:queue(t[j],zone,position_for(zone,goal,j),"同行 · "+label)
+
+func is_bedtime()->bool:
+	return people.any(func(a):return a.tasks.any(func(t):return t.kind=="睡觉"))
+
+func sleep_together()->void:
+	if is_bedtime():return
+	if people.any(func(a):return a.tasks.size()>=24):
+		say("有人待办已满，先完成几件吧")
+		return
+	# 不合并分队，不覆盖在途委托。五个站位都在原有床尾通道。
+	for i in 5:queue(i,2,Vector2(3.+1.5*i,4.98),"睡觉","睡觉","",18.)
+	manual=false
+	history.clear()
+	say("等大家到齐，一起钻进大被窝")
+
+func settle_beds()->void:
+	if not people.any(func(a):return a.busy=="等伙伴上床"):return
+	if not people.all(func(a):return a.tasks.any(func(t):return t.kind=="睡觉")):
+		# 有人换了行程，取消这次集合，保留其他待办。
+		for a in people:
+			if a.busy=="等伙伴上床":a.busy=""
+			if a.tasks.size() and a.tasks[0].kind=="睡觉":
+				a.path=PackedVector2Array()
+				a.stair=-1.
+			a.tasks=a.tasks.filter(func(t):return t.kind!="睡觉")
+		return
+	if not people.all(func(a):return a.busy=="等伙伴上床"):return
+	done.shared_bed=true
+	done.folded=false
+	for a in people:
+		a.busy="睡觉"
+		a.remaining=a.tasks[0].duration
+		a.face=0.
+
+func visit(place:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->void:
+	var loc:Array=Plan.PLACES[place]
+	if kind=="烹饪" and item=="胡萝卜浓汤":
+		loc=[1,14.21,3.12]
+	var text:=place if kind=="" else kind+(" · "+item if item!="" else "")
+	# 上楼、下楼是楼梯动作本身；去到四点就把人带到对面楼层。
+	if not append and place=="上楼":
+		order(5,Plan.DOORS[5][0],text,append,kind,item,duration,solo)
+		return
+	if not append and place=="下楼":
+		order(4,Plan.DOORS[5][1],text,append,kind,item,duration,solo)
+		return
+	if lift(place,append,kind,item,duration,solo):return
+	order(loc[0],Vector2(loc[1],loc[2]),text,append,kind,item,duration,solo)
+
+## 电梯直接换层：站在电玩城一层点了二楼电梯，或站在二层点了一楼电梯，本队当层的人随电梯过去。
+func lift(place:String,append:bool,kind:String,item:String,duration:float,solo:bool)->bool:
+	var dest:int=-1
+	if place=="二楼电梯":dest=5
+	elif place=="一楼电梯":dest=4
+	if dest<0 or append:return false
+	var a:Dictionary=actor()
+	if a.zone not in [4,5] or a.zone==dest:return false
+	var loc:Array=Plan.PLACES[place]
+	var goal:=Vector2(loc[1],loc[2])
+	if kind=="烹饪" and item=="胡萝卜浓汤":
+		loc=[1,14.21,3.12]
+	var text:=place if kind=="" else kind+(" · "+item if item!="" else "")
+	var t:Array=[selected] if solo else team(selected).duplicate()
+	t.erase(selected)
+	t.push_front(selected)
+	manual=false
+	history.clear()
+	for j in t.size():
+		var b:Dictionary=people[t[j]]
+		clear(t[j])
+		if b.zone in [4,5] and b.zone!=dest:
+			b.zone=dest
+			b.p=goal
+		var together:=kind in ["泡澡","合影","围炉"]
+		if j==0 or together:queue(t[j],dest,position_for(dest,goal,j),text,kind,item,duration)
+		else:queue(t[j],dest,position_for(dest,goal,j),"同行 · "+text)
+	return true
+
+func relocate(index:int,dir:int)->void:
+	var a:Dictionary=actor()
+	if index<0 or index>=a.tasks.size():return
+	if dir!=0 and (index+dir<0 or index+dir>=a.tasks.size()):return
+	var keep:Array=a.tasks.duplicate(true)
+	var task:Dictionary=keep.pop_at(index)
+	if dir!=0:
+		keep.insert(index+dir,task)
+		var previous:={}
+		for step in keep:
+			if step.has("supper"):
+				if step.kind!="购物":previous[step.supper]=true
+				elif previous.has(step.supper):
+					say("要先买齐材料才能备餐哦")
+					return
+			if step.kind=="街坊委托":previous[step.item]=true
+			if previous.has(step.get("delivery","")):
+				say("先买好东西，再去送货吧")
+				return
+	elif task.has("supper"):
+		keep=keep.filter(func(step):return step.get("supper","")!=task.supper)
+	elif task.kind=="街坊委托":
+		keep=keep.filter(func(step):return step.get("delivery","")!=task.item)
+	elif task.has("delivery"):
+		keep=keep.filter(func(step):return step.kind!="街坊委托" or step.item!=task.delivery)
+	clear(selected)
+	a.tasks=keep
+
+func current(i:int)->String:
+	var a:Dictionary=people[i]
+	if a.waiting:return "等绿灯"
+	if a.get("bath_wait",false):return "等浴缸"
+	if a.stair>=0:return "走楼梯"
+	if a.busy!="":return a.busy
+	if a.tasks.size():return a.tasks[0].label
+	if a.moving:return "走路"
+	return "自由活动" if a.auto else "休息"
+
+func plan_next(i:int)->void:
+	var a:Dictionary=people[i]
+	var job:Dictionary=a.tasks[0]
+	var target:Vector2=job.goal
+	if a.zone!=job.z:
+		var to:int=Plan.next_zone(a.zone,job.z)
+		var edge:int=Plan.door_edge(a.zone,to)
+		target=Plan.door(edge,a.zone)
+	a.path=nav.solve(a.zone,a.p,target)
+	if a.path.is_empty():
+		say(HEROES[i]+" 去不了这里，已停下")
+		clear(i)
+
+func next_room(i:int)->void:
+	var a:Dictionary=people[i]
+	var to:int=Plan.next_zone(a.zone,a.tasks[0].z)
+	if a.zone==2 or to==2 or (a.zone==4 or a.zone==5) and (to==4 or to==5):
+		a.stair=0.
+		return
+	var edge:int=Plan.door_edge(a.zone,to)
+	a.zone=to
+	a.p=Plan.door(edge,to)
+	a.face=PI if edge==3 and to==3 or edge==0 and to==1 else 0.
+
+func at(i:int)->Vector3:
+	var a:Dictionary=people[i]
+	if a.stair>=0.:
+		if a.zone==4 or a.zone==5:
+			var arc:float=3.-a.stair if a.zone==5 else a.stair
+			var aj:=clampi(floori(arc),0,2)
+			return STAIRS_ARCADE[aj].lerp(STAIRS_ARCADE[aj+1],arc-aj)
+		var t:float=3.-a.stair if a.zone==2 else a.stair
+		var j:=clampi(floori(t),0,2)
+		return STAIRS[j].lerp(STAIRS[j+1],t-j)
+	return Vector3(a.p.x,nav.ground(a.zone,a.p),a.p.y)
+
+func open(shop:String)->bool:
+	var hours:Array=HOURS[shop]
+	return minutes>=hours[0]*60 and minutes<hours[1]*60
+
+func note(s:String)->void:
+	book.push_front(clock_text()+"  "+s)
+	if book.size()>28:book.pop_back()
+	say(s)
+
+func complete(i:int)->void:
+	var a:Dictionary=people[i]
+	var task:Dictionary=a.tasks.pop_front()
+	var result:String=task.label
+	var ok:=true
+	match task.kind:
+		"街坊委托","摆热可可","家居":
+			match task.kind:
+				"街坊委托":ok=days.finish(self,i,task.item)
+				"摆热可可":ok=days.serve(self,i)
+				"家居":ok=days.use(self,task.item,i)
+			if ok:done[task.kind]=true
+			a.busy=""
+			a.remaining=0.
+			a.next_idle=time+10.+i*2.
+			return
+		"购物":
+			var shop:="便利店" if task.goal.x< -45 and task.goal.y>29 else "商店街" if task.goal.x<0 else "奶茶店"
+			if not open(shop):
+				say(shop+"已打烊，没扣钱")
+				ok=false
+			elif not bag.buy(i,task.item):
+				ok=false
+				say(bag.error)
+			if not ok and task.has("supper"):
+				a.tasks=a.tasks.filter(func(step):return step.get("supper","")!=task.supper)
+			if not ok and task.has("delivery"):
+				a.tasks=a.tasks.filter(func(step):return step.kind!="街坊委托" or step.item!=task.delivery)
+		"烹饪":
+			ok=bag.cook(i,task.item)
+			if not ok:say(bag.error)
+			else:result="做了"+task.item+"，放上餐桌"
+		"吃饭":
+			ok=bag.eat(7,task.item)
+			if ok:dirty_dishes+=1
+			else:say(bag.error)
+		"扫地":dirt=false
+		"洗碗":dirty_dishes=0
+		"叠被子":done["folded"]=true
+		"铺被子":done["folded"]=false
+		"点树灯":tree_on=not tree_on
+		"拉铃":done["bell"]=time
+		"送礼":
+			var recipient:=int(task.item)
+			if not nearby(i,recipient) or bag.items(i).is_empty():
+				ok=false
+				say("需要带上礼物，走到伙伴身边")
+			else:
+				var gift:String=bag.items(i).keys()[0]
+				ok=bag.transfer(i,recipient,gift)
+				result="把"+gift+"送给了"+HEROES[recipient]
+	if ok and task.kind!="" and (task.kind!="睡觉" or i==selected):
+		done[task.kind]=true
+		note(HEROES[i]+" · "+result)
+	a.busy=""
+	a.remaining=0.
+	a.next_idle=time+10.+i*2.
+
+func nearby(a:int,b:int)->bool:
+	return people[a].zone==people[b].zone and at(a).distance_to(at(b))<2.8
+
+func clock_text()->String:return "%02d:%02d"%[int(minutes/60.)%24,int(minutes)%60]
+
+func schedule(i:int)->void:
+	var a:Dictionary=people[i]
+	if not a.auto or i==selected or team(i).size()>1 or time<a.next_idle:return
+	a.next_idle=time+25.
+	var k:=int(a.get("round",0))
+	a.round=k+1
+	if k%3==1 and not days.placed.is_empty():
+		var key:String=days.placed[(i+k)%days.placed.size()]
+		var action:Array=Days.USE[key]
+		var here:Array=Plan.PLACES[action[0]]
+		queue(i,here[0],Vector2(here[1],here[2]),action[1],"家居",key,3.)
+		return
+	var place:String=DEST[i] if k%2==0 else ["沙发","圣诞树","卧室","餐桌","游戏室"][i]
+	var loc:Array=Plan.PLACES[place]
+	queue(i,loc[0],Vector2(loc[1],loc[2]),AUTO[i] if k%2==0 else "歇一会儿","日常","",5.+i)
+
+func crossing(a:Dictionary,p:Vector2,green:bool)->bool:
+	return a.zone==0 and not green and p.y>24.53 and p.y<29.07 and (a.p.y<=24.53 or a.p.y>=29.07)
+
+func move(a:Dictionary,p:Vector2)->void:
+	var change:Vector2=p-a.p
+	if change.length()>.0001:
+		a.face=atan2(change.x,change.y)
+		a.stride+=change.length()
+		a.moving=true
+		a.p=p
+
+func advance(i:int,dt:float,green:bool)->void:
+	var a:Dictionary=people[i]
+	a.moving=false
+	a.waiting=false
+	if a.stair>=0.:
+		a.stair+=dt*1.35
+		a.moving=true
+		a.stride+=dt*3.
+		if a.stair>=3.:
+			a.stair=-1.
+			if a.zone==4 or a.zone==5:
+				a.zone=5 if a.zone==4 else 4
+				a.p=Plan.door(5,a.zone)
+			else:
+				a.zone=1 if a.zone==2 else 2
+				a.p=Plan.DOORS[2][a.zone%2]
+		else:
+			var j:=floori(a.stair)
+			if a.zone==4 or a.zone==5:
+				var arcade_faces:Array=[PI,PI/2,0.] if a.zone==4 else [PI,-PI/2,0.]
+				a.face=arcade_faces[j]
+			else:
+				a.face=[0.,PI/2,PI][j] if a.zone==1 else [0.,-PI/2,PI][j]
+		return
+	if a.busy=="等伙伴上床":return
+	if a.remaining>0:
+		a.remaining-=dt
+		if a.remaining<=0:complete(i)
+		return
+	if a.tasks.is_empty():
+		if not meeting and story<=0:schedule(i)
+		return
+	if a.path.is_empty():plan_next(i)
+	if a.path.is_empty():return
+	var step:Vector2=a.p.move_toward(a.path[0],dt*3.35)
+	if crossing(a,step,green):
+		a.waiting=true
+		return
+	# 同行者经过相同的拐角时依序让行，接近终点再散开。
+	for j in team(i):
+		if j==i:break
+		var front:Dictionary=people[j]
+		if front.zone!=a.zone or front.tasks.is_empty() or front.remaining>0 or front.stair>=0.:continue
+		if a.tasks[0].z==a.zone and step.distance_to(a.tasks[0].goal)<1.:continue
+		if step.distance_to(front.p)<1.04 and step.distance_to(front.p)<a.p.distance_to(front.p) and not front.path.is_empty():
+			if (front.path[0]-front.p).dot(step-a.p)>=0:return
+	move(a,step)
+	if a.p.distance_to(a.path[0])>.001:return
+	a.path.remove_at(0)
+	if a.path.size():return
+	if a.zone!=a.tasks[0].z:
+		next_room(i)
+		return
+	if a.tasks[0].kind=="泡澡":
+		var spots:=[0,1] if a.zone==2 else [0,1,2,3,4]
+		for other in people:
+			if other.zone==a.zone and other.busy.begins_with("泡澡") and other.tasks.size():
+				spots.erase(other.tasks[0].get("seat",0))
+		a.bath_wait=spots.is_empty()
+		if a.bath_wait:return
+		var aim:int=a.tasks[0].get("seat",0)
+		a.tasks[0].seat=aim if aim in spots else spots.front()
+		a.moving=false
+	var task:Dictionary=a.tasks[0]
+	if task.kind=="烹饪" and task.item=="胡萝卜浓汤":
+		for other in people:
+			if other.busy=="烹饪 · 胡萝卜浓汤":return
+	if task.kind=="睡觉":
+		a.busy="等伙伴上床"
+		a.face=PI
+		a.moving=false
+		return
+	a.remaining=task.duration
+	a.busy=task.label
+	if a.remaining==0.:complete(i)
+func follow(dt:float,move_dir:Vector2,green:bool)->void:
+	var a:=actor()
+	if not manual:
+		lead(selected)
+		cancel()
+		manual=true
+		history=[a.p]
+	var step:=nav.step(a.zone,a.p,move_dir*dt)
+	a.moving=false
+	a.waiting=crossing(a,step,green)
+	if not a.waiting:move(a,step)
+	if a.p.distance_to(history[0])>.14:history.push_front(a.p)
+	if history.size()>42:history.pop_back()
+	var group:=team(selected)
+	for index in range(1,group.size()):
+		var id:int=group[index]
+		var f:Dictionary=people[id]
+		var goal:Vector2=history[mini(index*7,history.size()-1)]
+		if history.size()<index*7 and a.p.distance_to(f.p)<1.5*index and a.zone==f.zone:continue
+		if f.zone==a.zone and nav.clear(a.zone,f.p,goal):
+			clear(id)
+			var pos:Vector2=f.p.move_toward(goal,dt*(move_dir.length()+.54))
+			f.waiting=crossing(f,pos,green)
+			if not f.waiting:move(f,pos)
+		elif f.tasks.is_empty():queue(id,a.zone,goal,"跟上队伍")
+
+func update(dt:float,direction:Vector2,green:bool)->void:
+	if pace<=0:return
+	dt=minf(.12,dt*pace)
+	time+=dt
+	minutes+=dt
+	if minutes>=1440.:
+		var old:=Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":date})
+		var tomorrow:=Time.get_date_dict_from_unix_time(old+86400)
+		year=tomorrow.year
+		month=tomorrow.month
+		date=tomorrow.day
+		minutes-=1440.
+		dirt=true
+		if month==12 and date==25 and not story_seen:
+			note("圣诞快乐！在时光里可以重温平安夜")
+			story_seen=true
+	if story>0.:story=maxf(0.,story-dt)
+	var motion:bool=direction.length()>.001 and actor().stair<0.
+	for i in 5:
+		if i!=selected or not motion:advance(i,dt,green)
+	if motion:follow(dt,direction,green)
+	else:manual=false
+	settle_beds()
+
+func save_at(path:String)->bool:
+	var cfg:=ConfigFile.new()
+	cfg.set_value("life","version",2)
+	cfg.set_value("life","month",month)
+	cfg.set_value("life","year",year)
+	cfg.set_value("life","days",days.save())
+	for k in ["teams","saved_teams","selected","people","minutes","date","time","done","book","tree_on","dirt","dirty_dishes","story_seen","greetings","meeting","story"]:
+		cfg.set_value("life",k,get(k))
+	cfg.set_value("life","bag",bag.dump())
+	cfg.set_value("life","arcade",arcade.duplicate(true))
+	var tmp:=path+".part"
+	if cfg.save(tmp)!=OK:return false
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+
+func valid_groups(groups:Variant)->bool:
+	if not groups is Array:return false
+	var seen:=[]
+	for group in groups:
+		if not group is Array or group.is_empty():return false
+		for id in group:
+			if not id is int or id<0 or id>=5 or id in seen:return false
+			seen.append(id)
+	return seen.size()==5
+
+## 读档前把在途旧委托迁移到新地点。轮次 token 仍有效时以新任务表为准，旧名只作兜底。
+func migrate(list:Array,jobs:Days)->void:
+	for a in list:
+		if not a is Dictionary:continue
+		if a.get("zone")==0 and a.get("p") is Vector2:
+			a.p=Plan.Walk.clear_seat(a.p)
+		var tasks:Variant=a.get("tasks",[])
+		if not tasks is Array:continue
+		for task in tasks:
+			if not task is Dictionary:continue
+			if task.get("z")==0 and task.get("goal") is Vector2:
+				task.goal=Plan.Walk.clear_seat(task.goal)
+			if task.get("kind","")=="街坊委托":
+				var token:Variant=task.get("item","")
+				var old:Variant=task.get("label","")
+				var place:=""
+				var label:=""
+				var job:Dictionary={}
+				if token is String:job=jobs.offer(token)
+				if not job.is_empty():
+					place=job.place
+					label=job.label
+				elif old is String and OLD_JOBS.has(old):
+					place=OLD_JOBS[old][0]
+					label=OLD_JOBS[old][1]
+				if place=="" or not Plan.PLACES.has(place):continue
+				var loc:Array=Plan.PLACES[place]
+				var dest:=Vector2(loc[1],loc[2])
+				# 分信改到室内后，不能留在原址倒计时。把剩下的工作放回队首，到台前再继续。
+				var left:Variant=a.get("remaining")
+				if is_same(task,tasks[0]) and left is float and left>0. and old is String and OLD_JOBS.has(old):
+					if a.get("zone")!=loc[0] or (a.get("p") is Vector2 and a.p.distance_to(dest)>.25):
+						task["duration"]=left
+						a["remaining"]=0.
+						a["busy"]=""
+					else:
+						a["busy"]=label
+				task["z"]=loc[0]
+				task["goal"]=dest
+				task["label"]=label
+				continue
+			var here:Variant=task.get("label","")
+			if here is String and here.begins_with("同行 · "):
+				var target:String=here.trim_prefix("同行 · ")
+				# 保留同行时指定的编队偏移。
+				if OLD_PLACES.has(target):task["label"]="同行 · "+OLD_PLACES[target]
+			elif here is String and OLD_PLACES.has(here):
+				var name:String=OLD_PLACES[here]
+				var spot:Array=Plan.PLACES[name]
+				task["z"]=spot[0]
+				task["goal"]=Vector2(spot[1],spot[2])
+				task["label"]=name
+
+func read_at(path:String)->bool:
+	var cfg:=ConfigFile.new()
+	if not FileAccess.file_exists(path) or cfg.load(path)!=OK or cfg.get_value("life","version",0) not in [1,2]:return false
+	var coming:=Days.new()
+	var legacy:bool=cfg.get_value("life","version",0)==1
+	if not legacy:
+		var section:Variant=cfg.get_value("life","days",{})
+		if not section is Dictionary or section.is_empty() or not coming.restore(section):return false
+	var m:Variant=cfg.get_value("life","month",12)
+	var y:Variant=cfg.get_value("life","year",2026)
+	if not m is int or m not in range(1,13) or not y is int or y<2026 or y>9999:return false
+	var v:={}
+	for k in ["teams","saved_teams","selected","people","minutes","date","time","done","book","tree_on","dirt","dirty_dishes","story_seen","greetings","meeting","story","bag"]:
+		if not cfg.has_section_key("life",k):return false
+		v[k]=cfg.get_value("life",k)
+		if k!="bag" and typeof(v[k])!=typeof(get(k)):return false
+	var new_arcade:Dictionary={}
+	if cfg.has_section_key("life","arcade"):
+		var arc:Variant=cfg.get_value("life","arcade",{})
+		if not arc is Dictionary:return false
+		new_arcade=arc
+	if not valid_groups(v.teams) or not (v.saved_teams.is_empty() or valid_groups(v.saved_teams)):return false
+	if v.selected not in range(5) or v.people.size()!=5 or not v.bag is Dictionary:return false
+	if v.date<1 or v.date>31:return false
+	if v.minutes<0 or v.minutes>=1440 or not is_finite(v.minutes) or not is_finite(v.time):return false
+	migrate(v.people,coming)
+	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
+	var occupied:={2:[],3:[]}
+	for a in v.people:
+		if not a is Dictionary:return false
+		for k in people[0]:
+			if k!="round" and (not a.has(k) or typeof(a[k])!=typeof(people[0][k])):return false
+		if a.zone not in range(6) or not nav.allows(a.zone,a.p) or not coming.has_look(a.look) or a.stair>3:return false
+		if a.tasks.is_empty() and (a.stair>=0 or a.remaining>0):return false
+		for task in a.tasks:
+			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
+			if task.z not in range(6) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
+			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float:return false
+			if task.kind=="送礼" and int(task.item) not in range(5):return false
+			if task.has("seat") and (task.kind!="泡澡" or not task.seat is int or task.seat<0 or task.seat>=(2 if task.z==2 else 5)):return false
+		if a.busy.begins_with("泡澡"):
+			if a.zone not in occupied or a.tasks.is_empty() or a.tasks[0].kind!="泡澡":return false
+			var used:Array=occupied[a.zone]
+			var seat:int=a.tasks[0].get("seat",0)
+			while seat in used:seat+=1
+			if seat>=(2 if a.zone==2 else 5):return false
+			a.tasks[0].seat=seat
+			used.append(seat)
+		a.path=PackedVector2Array()
+	if not bag.restore(v.bag):return false
+	days=coming
+	month=m
+	year=y
+	v.erase("bag")
+	for k in v:set(k,v[k])
+	arcade=new_arcade
+	manual=false
+	history.clear()
+	return true

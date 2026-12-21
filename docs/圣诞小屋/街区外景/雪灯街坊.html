@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平安夜的小家 · 雪灯街坊</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#1e3042;color:#fff6de;font:15px/1.5 "Microsoft YaHei",sans-serif}
+canvas{width:100vw;height:100dvh;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+header,footer,#error{position:fixed;left:0;right:0;padding:15px 2%;pointer-events:none}
+header{top:0;display:flex;justify-content:space-between;align-items:start;background:linear-gradient(#07192ba6,transparent)}
+b{font-size:21px;letter-spacing:1px;text-shadow:0 2px 6px #192539}small{display:block;text-shadow:0 1px 4px #122637}
+button,a{pointer-events:auto;display:inline-block;background:#102939ed;border:1px solid #c9e4db60;color:inherit;text-decoration:none;font:inherit;font-size:14px;margin:3px;padding:8px 13px;border-radius:10px;cursor:pointer}
+[hidden]{display:none!important}
+button:hover,a:hover{border-color:#fff4cd}button.on{background:#ffe1a0;color:#37260f}
+nav{scrollbar-width:none;display:flex;justify-content:center;flex-wrap:wrap}nav button:last-child,nav button:nth-child(8){order:-1}footer{bottom:0;text-align:center;padding-top:36px;background:linear-gradient(transparent,#162239cc)}
+#status{width:fit-content;max-width:100%;margin:6px auto;background:#0b2136db;padding:6px 14px;border-radius:13px;font-size:14px}
+#tools{text-align:right}#error{top:35%;white-space:pre-wrap;background:#121923cc}#error:empty,.photo header,.photo footer{display:none}
+@media(max-width:1100px){button,a{padding:6px 9px;font-size:13px}nav{flex-wrap:nowrap;justify-content:flex-start;overflow:auto;pointer-events:auto}nav button{white-space:nowrap}}
+@media(max-width:760px){button,a{padding:6px 8px;font-size:12px;margin:2px}b{font-size:16px}small{display:none}header,footer{padding:8px}nav{flex-wrap:nowrap;justify-content:flex-start;overflow:auto;white-space:nowrap;pointer-events:auto}#status{font-size:12px}#tools{max-width:55%}}
+#liftPanel{position:absolute;right:2%;top:calc(100% - 9px);width:min(304px,95vw);padding:12px 15px;border:1px solid #d9e8ef55;border-radius:14px;background:#102939f2;pointer-events:auto;box-shadow:0 6px 20px #0e142529}
+#liftPanel output{float:right;color:#ffe1a0;font-variant-numeric:tabular-nums}
+#liftPanel input{display:block;width:100%;margin:10px 0 7px;accent-color:#ffe1a0}
+#liftPanel button{margin:2px;padding:6px 9px;font-size:13px}
+#liftPanel div{display:flex;justify-content:space-between}
+</style>
+<canvas tabindex="0" style="outline:none" aria-label="雪灯街坊三维预览"></canvas>
+<header><div><b id="title"></b><small id="keys">WASD 走动 · 拖动环绕 · 双击步道落地 · H 拍照</small></div><div id="tools"><button id="walk">步行 G</button><button id="height" aria-controls="liftPanel" aria-expanded="false">高度</button><button id="reset">复位</button><button id="night">入夜</button><button id="pause"></button><button id="hide">隐藏</button><a href="街区外景.html">看规划</a></div>
+<section id="liftPanel" hidden>
+<label for="level">镜头高度 · Z 降 X 升</label><output id="meter" for="level"></output>
+<input id="level" type="range" min="0.48" max="10" step="0.01" value="1.56">
+<div><button data-h=".8">兔子视角</button><button data-h="1.56">平视</button><button data-h="4.5">高处</button><button data-h="reset">还原</button></div>
+</section></header>
+<footer><div id="status" role="status"></div><div id="controls"></div><nav></nav></footer><div id="error"></div>
+<script>window.onerror=(m,f,n)=>{document.querySelector('#error').textContent=m+' · '+f.split('/').pop()+' '+n}</script>
+<script src="../冬日细节.js"></script><script src="../细作.js"></script><script src="../一户建.js"></script>
+<script src="../雪街.js"></script><script src="../街坊.js"></script><script src="../汤池.js"></script>
+<script src="信号时序.js"></script><script src="冬街绘制.js"></script><script src="街灯与车流.js"></script>
+<script src="雪灯商店街.js"></script><script src="邻里庭院.js"></script>
+<script src="听雪亭.js"></script><script src="动物街坊.js"></script><script src="漫游.js"></script><script src="街坊镜头.js"></script></html>

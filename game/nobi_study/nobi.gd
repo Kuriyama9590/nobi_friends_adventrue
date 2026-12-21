@@ -1,9 +1,11 @@
 extends Node3D
 ## 原画像素为局部长度单位。头顶为一张连续的双瓣曲面，左右共用同一组控制点。
 const Ink=preload("res://nobi_study/ink.gd")
+const PawReach=preload("res://nobi_study/paw_reach.gd")
 const Fur=preload("res://nobi_study/fur.gdshader")
 const Edge=preload("res://nobi_study/edge.gdshader")
 # 下半张脸先放样。颊肉比耳根宽，侧面也要有收腰。
+const BibiHead=preload("res://nobi_study/bibi_turn.res")
 const HEAD_DEPTH:=.84
 const BODY_DEPTH:=.94
 const BACK_RATIO:=.93
@@ -47,17 +49,7 @@ func _arc(shoulder:Vector3,a:float,v:float) -> Vector3:
 		# 中缝最深处留小圆角，避免两条圆弧接出针尖。
 		var inner:=(sqrt(x*x+9.)-3.)/(sqrt(33.*33.+9.)-3.)
 		height=68.-16.*pow(maxf(0.,1.-inner),2.25)
-	if hero=="Bibi":
-		# 中缝略偏杏色一侧，白耳高、折耳低。耳根与后脑共用曲面。
-		var white:=x<9.
-		var peak:float=-35. if white else 45.
-		var top:float=71. if white else 60.
-		if (white and x<peak) or (not white and x>peak):
-			height=top*sqrt(maxf(0.,1.-pow((x-peak)/(89.-absf(peak)),2.)))
-		else:
-			var u:=clampf((sqrt(pow(x-9.,2.)+3.)-sqrt(3.))/(absf(peak-9.)-sqrt(3.)),0.,1.)
-			height=top-(top-43.)*pow(1.-u,2.35)
-	elif hero=="Banban":
+	if hero=="Banban":
 		# 由内侧拱弧接圆耳尖，外缘比内缘更陡。
 		var u:=absf(x)
 		if u<44.:
@@ -179,6 +171,11 @@ func _piece(parent:Node3D,mesh:Mesh,color:Color,feature:int,weight:float) -> Mes
 		mat.set_shader_parameter("marking",COATS[hero])
 		edge.set_shader_parameter("head",true)
 		mat.set_shader_parameter("lines",canvas.get_texture())
+		if hero=="Bibi":
+			# 单独实例化、预览、排练和网页导出共用同一套头耳与毛色。
+			for key in ["round_bibi","soft_bibi","pool_bibi"]:
+				mat.set_shader_parameter(key,true)
+			edge.set_shader_parameter("round_bibi",true)
 		surface=mat
 		outline=edge
 	obj.material_override=mat
@@ -207,7 +204,7 @@ func _ready() -> void:
 		joint.position=BASE[key]
 		parts[key]=joint
 		add_child(joint)
-	var skull:ArrayMesh=load("res://nobi_study/bibi_head.res") if hero=="Bibi" else _loft(CHEEKS,true)
+	var skull:ArrayMesh=BibiHead if hero=="Bibi" else _loft(CHEEKS,true)
 	_piece(parts.head,skull,Color.WHITE,1,2.95)
 	_piece(parts.body,_loft(BELLY,false),Color.WHITE,2,1.8)
 	var paw:=_ball(Vector3(13.2,13.,13.2))
@@ -235,6 +232,7 @@ func animate(pose:Dictionary,cel:String,t:float,walking:bool) -> void:
 			shift.origin.x+=signf(pos.x)*minf(5.,absf(shift.origin.z)*.28)
 		shift.origin+=pos
 		parts[key].transform=shift
+	PawReach.follow(parts,false)
 	if ink.cel!=cel:
 		ink.set_cel(cel)
 		canvas.render_target_update_mode=SubViewport.UPDATE_ONCE

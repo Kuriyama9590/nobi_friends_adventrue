@@ -34,9 +34,6 @@ func _model(key: String):
 	var m = Rabbit.new()
 	m.hero = key.substr(2)
 	root.add_child(m)
-	if m.hero=="Bibi" and "--v17" not in OS.get_cmdline_user_args():
-		var skull:MeshInstance3D=m.parts.head.get_child(0)
-		skull.mesh=preload("res://nobi_study/bibi_round.gd").build(skull.mesh,"--soft" in OS.get_cmdline_user_args())
 	models[key] = m
 	return m
 
@@ -266,7 +263,7 @@ func _tri(key: String) -> TriangleMesh:
 func _seat_gap(a_key: String, b_key: String, t: float) -> float:
 	# 从上层底部采样点正上方垂直向下逐点打三角网，取 下层头表面y - 上层底面y 的最大值：
 	# >0 为底面已压入下层头表面，<0 为悬空；没有任何命中点返回 -99。
-	var out: Array = Lift.sample("stack", t)
+	var out: Array = Lift.sample("stack", t, a_key == "A:Bibi")
 	_apply(a_key, out[0], t)
 	_apply(b_key, out[1], t)
 	var tm := _tri(a_key)
@@ -303,7 +300,7 @@ func _stack_metrics(a_hero: String, b_hero: String) -> void:
 	var hold_pen_t := 0.0
 	for k in 150:
 		var t := k * (5.0 / 150.0)
-		var out: Array = Lift.sample("stack", t)
+		var out: Array = Lift.sample("stack", t, a_hero == "Bibi")
 		_apply(ak, out[0], t)
 		_apply(bk, out[1], t)
 		_check_body(ak, out[0], t, "stack %.2f A" % t)

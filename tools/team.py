@@ -1,0 +1,484 @@
+"""本地协作。默认只查询状态，显式启用的命令文档试点才允许有限自动返修。"""
+
+import argparse
+import json
+import re
+import sys
+import time
+from pathlib import Path
+
+from team_flow import (
+    CODEBOOK,
+    MODELS,
+    ROOT,
+    Ledger,
+    check_model,
+    confirm,
+    freeze,
+    hashes,
+    new_task,
+    require,
+    route,
+    scope,
+    signature,
+    stop,
+    sync,
+    transmit,
+)
+from team_verify import SUITES, current_report, digest, run_suite, suite_files
+
+COMMANDS = "doctor parent start attach status watch stop disable verify check review revise accept close stats mark".split()
+
+
+def connect():
+    from team_api import Client
+
+    c = Client(ROOT)
+    require(c.health().get("isOpenCodeReady"), "OpenCode 未就绪")
+    c.get("info")
+    return c
+
+
+def directory(client, sid):
+    s = client.get_session(sid)
+    require(Path(s["location"]["directory"]).resolve() == ROOT and s["id"] == sid, "项目目录不符")
+    return s
+
+
+def board(client, sid, state):
+    directory(client, sid)
+    client.set_state(sid, state)
+    s = directory(client, sid)
+    require(
+        s["metadata"]["openchamber"]["work"]["state"] == state and not s["time"].get("archived"),
+        "看板状态未生效",
+    )
+
+
+def launch(db, client, a):
+    mode = "build" if a.file else "plan"
+    m = route(a.member, a.variant)
+    require(
+        any(
+            row["providerID"] == m["providerID"]
+            and row["id"] == m["id"]
+            and row.get("enabled")
+            and m["variant"] in [v["id"] for v in row["variants"]]
+            for row in client.get("model")["data"]
+        )
+        and any(r["id"] == mode for r in client.get("agent")["data"]),
+        "本机未启用此组合",
+    )
+    require(
+        directory(client, a.parent)["metadata"]["openchamber"]["work"]["state"] == "open",
+        "父任务未在进行中",
+    )
+    t = new_task(a.task, m, mode, a.file, a.category, a.difficulty)
+    t["parent"] = a.parent
+    if a.cmd == "attach":
+        require(not a.pilot, "已启动的工作不得追授自动返修")
+        t["sid"] = a.sid
+        sess = confirm(client, t)
+        require(not client.get("session/" + a.sid + "/inbox")["data"], "仍有待处理消息")
+        messages = client.get("session/" + a.sid + "/message")["data"]
+        require({"user", "assistant"} <= {m["type"] for m in messages}, "等待实际答复后再接管")
+        user = next(x for x in messages if x["type"] == "user")
+        check_model(next(x for x in messages if x["type"] == "assistant"), t)
+        t.update(state="running", request=signature(user["text"]))
+        db.save(t, "created", ts=sess["time"]["created"] / 1000)
+        db.save(t, "sent", ts=user["time"]["created"] / 1000)
+        sync(db, client, t)
+        return
+    require(a.brief.strip(), "任务目标不能为空")
+    if a.pilot:
+        require(
+            t["files"] == [CODEBOOK] and (not (ROOT / CODEBOOK).exists() or not audit(ROOT)),
+            "试点只授权新增或从合格版本维护命令表",
+        )
+        before = scope(ROOT)
+        t.update(auto=True, original=before.pop(CODEBOOK, None), baseline=signature(before))
+    db.save(t, "created")
+    t.update(sid=client.create(a.task, mode, m, a.parent), state="ready")
+    db.save(t)
+    directory(client, t["sid"])
+    transmit(db, client, t, t["owner"] + "，" + a.brief)
+
+
+def audit(root):
+    path = root / CODEBOOK
+    if not path.is_file() or path.is_symlink():
+        return ["缺少普通文件 " + CODEBOOK]
+    doc = path.read_text(encoding="utf-8")
+    rows = re.findall(r"^\|\s*([a-z]+)\s*\|\s*[^|\s].*\|\s*$", doc, re.M)
+    return [
+        f"{name} 命令条目应有一行，实际 {rows.count(name)}"
+        for name in COMMANDS
+        if rows.count(name) != 1
+    ]
+
+
+def auto_check(db, client, t, root=ROOT):
+    require(t["state"] == "delivered" and t["auto"] and t["files"] == [CODEBOOK], "未启用")
+    now = scope(root)
+    current = now.pop(CODEBOOK, None)
+    errors = audit(root)
+    if (
+        signature(now) != t["baseline"]
+        or (root / CODEBOOK).is_symlink()
+        or current == t.get("original")
+    ):
+        t.update(auto=False, state="review", reason="范围外文件或判据变化")
+        db.save(t, "verified", "REVIEW")
+        return
+    if errors != audit(root) or current != hashes(root, [CODEBOOK])[CODEBOOK]:
+        t.update(auto=False, state="review", reason="检查期间文件变化")
+        db.save(t, "verified", "STALE")
+        return
+    if not errors:
+        t.update(state="passed", checked={CODEBOOK: current}, auto=False, reason="")
+        db.save(t, "verified", "PASS", CODEBOOK)
+        return
+    t.update(state="failed", reason=errors)
+    db.save(t, "verified", "FAIL", CODEBOOK)
+    failures = [error.split()[0] for error in errors]
+    if len(t["repairs"]) >= 2 or set(failures).intersection(t.get("previous", [])):
+        t.update(auto=False, state="review")
+        db.save(t, "escalated")
+        return
+    t["repairs"].append(signature(errors))
+    t["previous"] = failures
+    t["attempt"] += 1
+    transmit(
+        db,
+        client,
+        t,
+        "只修复命令表。复现：逐项核对 tools/team.py 的 COMMANDS 和 "
+        + CODEBOOK
+        + " 中的 | 命令 | 行。\n"
+        + "\n".join(errors),
+        repair=True,
+    )
+
+
+def inspect_task(db, client, t, automated=False):
+    sync(db, client, t)
+    if automated and t["state"] == "delivered" and t["auto"]:
+        auto_check(db, client, t)
+    return {k: v for k, v in t.items() if k not in ("baseline", "request", "checked", "repairs")}
+
+
+def watch(db, client, key, seconds):
+    until = time.monotonic() + seconds
+    down = False
+    while True:
+        t = db.read(key)
+        if not t["watching"] or t["state"] in {"stopping", "stopped", "accepted"}:
+            return t["state"]
+        try:
+            result = inspect_task(db, client, t, True)
+            if down:
+                db.save(t, "restored")
+                down = False
+            left = until - time.monotonic()
+            if t["state"] not in {"sending", "running"} or left <= 0:
+                return result
+            # 事件只用作唤醒信号。恢复后由消息和收件箱对账。
+            start = time.monotonic()
+            for event in client.events(min(10, max(1, int(left)))):
+                if t["sid"] in str(event):
+                    break
+            time.sleep(max(0, min(1, left) - (time.monotonic() - start)))
+        except (ConnectionError, TimeoutError, OSError):
+            if not down:
+                db.save(db.read(key), "outage")
+                down = True
+            if time.monotonic() >= until:
+                raise
+            time.sleep(2)
+        except ValueError:
+            current = db.read(key)
+            if not current["watching"]:
+                return current["state"]
+            raise
+
+
+def match_suite(t, suite):
+    """禁止用无关套件、缺少的产物或对话回复替代任务验收。"""
+    files = set(t["files"])
+    if suite == "hills":
+        return bool(
+            files.intersection(
+                {"tools/team_hills.py", "game/tests/hills_field.gd", "game/tests/hills_edges.gd"}
+            )
+        ) and all(
+            name
+            in {
+                "tools/team_hills.py",
+                "tools/test_team_hills.py",
+                "tools/hills_baseline.json",
+                "game/tests/hills_field.gd",
+                "game/tests/hills_edges.gd",
+            }
+            for name in files
+        )
+    return bool(files) and files.issubset({"tools/" + name for name in suite_files(suite)})
+
+
+def record(db, t, cmd, a, root=ROOT):
+    if cmd == "disable":
+        t.update(auto=False, watching=False)
+        db.save(t, "disabled")
+        return
+    if cmd == "mark":
+        db.save(
+            t,
+            a.action if a.action in ("defect", "outage", "restored") else "manual",
+            a.action,
+            a.evidence,
+        )
+        return
+    require(t["state"] not in {"stopped", "stopping", "accepted"}, "任务已终止")
+    evidence = getattr(a, "evidence", "")
+    if cmd in ("check", "review"):
+        require(
+            evidence
+            and not Path(evidence).is_absolute()
+            and (root / evidence).resolve().is_relative_to(root.resolve())
+            and (root / evidence).is_file()
+            and (root / evidence).suffix.lower() not in (".nobivault", ".env"),
+            "需要可核对的本地证据",
+        )
+    current = hashes(root, t["files"])
+    if cmd == "check":
+        require(t["state"] in {"delivered", "failed", "review", "passed", "reviewed"}, "未交付")
+        require(not t["auto"], "试点先通过 watch 验收")
+        if a.result == "PASS":
+            require(all(current.values()), "缺少交付文件")
+        t.update(
+            state="passed" if a.result == "PASS" else "review",
+            checked=current,
+            evidence_hash={evidence: digest(root / evidence)},
+        )
+        db.save(t, "verified", a.result, evidence)
+        return
+    require(t["state"] == ("passed" if cmd == "review" else "reviewed"), "需要先验收，再独立复核")
+    proof = t.get("evidence_hash", {})
+    if (
+        current != t["checked"]
+        or any(not (root / p).is_file() or digest(root / p) != v for p, v in proof.items())
+        or (t.get("hill_run") and not current_report(root / t["hill_run"], root))
+        or (t.get("suite") and suite_files(t["suite"]) != t["inputs"])
+    ):
+        t.update(state="review")
+        db.save(t, "verified", "STALE")
+        raise ValueError("交付文件已变化，需要重新验证")
+    if cmd == "review":
+        require(t["owner"] != a.reviewer, "不得自行复核")
+        t.update(
+            state="reviewed",
+            reviewer=a.reviewer,
+            evidence_hash={**proof, evidence: digest(root / evidence)},
+        )
+        db.save(t, "review", "PASS", evidence)
+    else:
+        t.update(state="accepted")
+        db.save(t, "accepted")
+
+
+def parser():
+    p = argparse.ArgumentParser(description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in COMMANDS:
+        q = sub.add_parser(name)
+        if name == "parent":
+            q.add_argument("title")
+        if name == "stats":
+            q.add_argument("--full", action="store_true")
+        if name in {"close", "start", "attach"}:
+            q.add_argument("parent")
+        if name not in {"doctor", "parent", "stats", "close", "verify"}:
+            q.add_argument("task", **({"nargs": "?"} if name == "status" else {}))
+        if name in {"start", "attach"}:
+            q.add_argument("brief" if name == "start" else "sid")
+            q.add_argument("--member", choices=MODELS, required=True)
+            q.add_argument("--variant", choices=["low", "high", "max"], required=True)
+            q.add_argument("--file", action="append", default=[])
+            q.add_argument("--category", default="tools")
+            q.add_argument("--difficulty", choices=["low", "normal", "high"], default="normal")
+            q.add_argument("--pilot", action="store_true")
+        if name == "watch":
+            q.add_argument("--seconds", type=int, default=600)
+        if name == "revise":
+            q.add_argument("feedback")
+        if name == "verify":
+            q.add_argument("suite", choices=["hills", *SUITES])
+            q.add_argument("--godot")
+            q.add_argument("--task")
+        if name == "review":
+            q.add_argument("reviewer", choices=["Codex", "GLM", "DeepSeek"])
+        if name == "check":
+            q.add_argument(
+                "result", choices=["PASS", "FAIL", "REVIEW", "STALE", "BLOCKED", "UNTESTED"]
+            )
+        if name in ("check", "review"):
+            q.add_argument("evidence")
+        if name == "mark":
+            q.add_argument(
+                "action", choices="check remind run reassign takeover defect outage restored".split()
+            )
+            q.add_argument("--evidence", default="")
+    return p
+
+
+def run(a):
+    db = Ledger()
+    cmd = a.cmd
+    if cmd == "stats":
+        from team_stats import summarize
+
+        report = summarize(
+            [
+                e
+                for e in db.events()
+                if e["kind"]
+                not in {"dispatch", "testing", "disabled", "cancel", "conflict", "escalated"}
+            ]
+        )
+        if a.full:
+            return report
+
+        def fraction(r):
+            return f"{r['numerator']}/{r['denominator']}" if r["denominator"] else "无有效样本"
+
+        # 脚本首判可能通过，随后独立复核仍可能退回。分别计量，避免掩盖内容问题。
+        def first_delivery(group):
+            tasks = [
+                row
+                for row in report["tasks"]
+                if row["task"] in group["sample"]["task_ids"]
+                and row["accepted"]
+                and row["sent_events"]
+                and not row["stopped"]
+            ]
+            good = sum(
+                row["first_verdict"] == "PASS"
+                and row["sent_events"] == 1
+                and not row["repair_events"]
+                and not row["manual"]["reassign"]
+                and not row["takeover"]
+                for row in tasks
+            )
+            return f"{good}/{len(tasks)}" if tasks else "无已验收样本"
+
+        return [
+            {
+                **g["key"],
+                "任务": g["sample"]["task_ids"],
+                "首次判定通过": fraction(g["first_pass_rate"]),
+                "一次交付免返修": first_delivery(g),
+                "独立交付": fraction(g["independent_delivery_rate"]),
+                "已记录人工介入": g["management_cost"]["manual_total"],
+                "自动返修": g["management_cost"]["auto_repair_events"],
+                "交付后缺陷": g["defects"]["after_delivery"],
+                "派单到交付中位秒": g["durations"]["send_to_delivery"]["median"],
+                "交付到首判中位秒": g["durations"]["delivery_to_verdict"]["median"],
+            }
+            for g in report["groups"]
+        ]
+    if cmd == "verify":
+        from team_verify import run_hills
+
+        def execute(cancel):
+            if a.suite == "hills":
+                return run_hills(a.godot, stopped=cancel)
+            return run_suite(a.suite, stopped=cancel)
+
+        if not a.task:
+            return execute(lambda: False)
+        t = db.read(a.task)
+        require(t["state"] in {"delivered", "review"} and not t["auto"], "未交付或已有专用验收")
+        require(match_suite(t, a.suite), "交付物超出该套件范围，请补充专项证据")
+        before = hashes(ROOT, t["files"])
+        require(all(before.values()), "缺少声明的交付文件")
+        t.update(state="testing")
+        db.save(t, "testing")
+        data = execute(lambda: db.read(a.task)["state"] != "testing")
+        if db.read(a.task)["state"] == "testing":
+            if hashes(ROOT, t["files"]) != before:
+                data.update(status="STALE", reason="交付物在验收期间变化")
+                (ROOT / data["evidence"]).write_text(
+                    json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8"
+                )
+            t.update(
+                state="passed" if data["status"] == "PASS" else "review",
+                checked=before,
+                hill_run=data["evidence"] if a.suite == "hills" else None,
+                suite=data.get("suite"),
+                inputs=data.get("inputs"),
+                evidence_hash={data["evidence"]: digest(ROOT / data["evidence"])},
+            )
+            db.save(t, "verified", data["status"], data["evidence"])
+        else:
+            data.update(status="BLOCKED", reason="该任务已停止或改动，结果不作验收依据")
+        return data
+    if cmd in ("check", "review", "accept", "disable", "mark"):
+        record(db, db.read(a.task), cmd, a)
+        return db.read(a.task)["state"]
+    if cmd == "status" and not a.task:
+        return {t["task"]: t["state"] for t in db.all()}
+    if cmd == "stop":
+        t = db.read(a.task)
+        freeze(db, t)
+        stop(db, connect(), t)
+        return t["state"]
+    c = connect()
+    if cmd == "doctor":
+        return {
+            "directory": c.get("location")["directory"],
+            "ready": True,
+            "agents": [r["id"] for r in c.get("agent")["data"]],
+        }
+    if cmd == "parent":
+        sid = c.create(a.title, "plan", route("glm", "high"))
+        board(c, sid, "open")
+        return sid
+    if cmd == "close":
+        group = [t for t in db.all() if t["parent"] == a.parent]
+        require(group and all(t["state"] in {"stopped", "accepted"} for t in group), "仍有未办结任务")
+        for task in group:
+            if not task.get("sid"):
+                continue
+            child = directory(c, task["sid"])
+            require(child.get("parentID") == a.parent, "子任务归属已变化")
+            require(not c.get("session/" + task["sid"] + "/inbox")["data"], "子任务仍有排队指令")
+            messages = c.get("session/" + task["sid"] + "/message")["data"]
+            require(not messages or messages[0]["type"] == "idle", "子任务仍在执行")
+            board(c, task["sid"], "done")
+        board(c, a.parent, "done")
+        return "done"
+    if cmd in ("start", "attach"):
+        launch(db, c, a)
+        return db.read(a.task)["sid"]
+    if cmd == "watch":
+        return watch(db, c, a.task, a.seconds)
+    t = db.read(a.task)
+    if cmd == "revise":
+        transmit(db, c, t, a.feedback, revise=True)
+        return t["state"]
+    return inspect_task(db, c, t)
+
+
+if __name__ == "__main__":
+    try:
+        args = parser().parse_args()
+        data = run(args)
+        print(json.dumps(data, ensure_ascii=False, indent=2))
+        if args.cmd == "verify" and data["status"] != "PASS":
+            sys.exit(1)
+    except Exception as exc:
+        print(
+            type(exc).__name__,
+            str(exc) if isinstance(exc, ValueError) else "操作未完成，请核对本机服务或任务状态",
+            file=sys.stderr,
+        )
+        sys.exit(2)

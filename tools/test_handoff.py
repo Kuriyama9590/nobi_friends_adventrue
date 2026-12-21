@@ -11,6 +11,24 @@ import handoff
 
 
 class HandoffTests(unittest.TestCase):
+    def test_only_pinned_replacement_retires_an_approved_original(self):
+        source = "game/builds/五小只样角-17/group.png"
+        target = "game/builds/五小只定稿/group.png"
+        old = {source: handoff.RETIRED_17["group.png"], "music/demo.wav": "demo"}
+        pinned = dict(path=target, sha256="new")
+        with patch.object(handoff.assets, "catalog", return_value=[pinned]):
+            self.assertEqual(handoff.missing_assets(old, [pinned]), {"music/demo.wav"})
+            self.assertEqual(handoff.missing_assets(old, []), set(old))
+            self.assertIn(source, handoff.missing_assets(old, [dict(path=target, sha256="local")]))
+            self.assertIn(source, handoff.missing_assets({source: "different"}, [pinned]))
+
+    def test_video_stills_are_unique_and_limited_to_named_images(self):
+        paths = list(handoff.video_stills())
+        self.assertEqual(len(paths), 470)
+        self.assertEqual(len(set(paths)), len(paths))
+        self.assertTrue(all(p.endswith((".png", ".jpg")) and ".." not in p for p in paths))
+        self.assertIn("game/builds/五小只表情册/Nobi/28-Nobi-亲亲-向右.png", paths)
+
     def test_pull_refuses_local_changes_and_ahead(self):
         for changes in (" M game/user.gd", "?? new.txt", ""):
             calls = []

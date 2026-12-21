@@ -12,28 +12,30 @@ func save(label:String,frames:=4) -> void:
 		push_error("保存失败 "+label)
 		failed=true
 
-func angles(hero:String,angles_list:Array,label:String,walk_time:=-1.,elevation:=.035) -> void:
+func angles(hero:String,angles_list:Array,label:String,walk_time:=-1.,elevation:=.035,turn_head:=false) -> void:
 	var actors:=[]
 	var num:=angles_list.size()
+	var compare_nobi:=hero=="Nobi+Bibi"
 	for i in num:
 		var model:Node3D
 		if hero=="Yesbi":
 			model=load("res://nobi_study/yesbi.gd").new()
 		else:
 			model=Studio.Rabbit.new()
-			model.hero=hero
+			model.hero=("Nobi" if i%2==0 else "Bibi") if compare_nobi else hero
 		studio.add_child(model)
 		actors.append(model)
 		model.scale=Vector3.ONE*Studio.SCALE
 		model.position.x=(i-(num-1)*.5)*.85
 		model.rotation.y=deg_to_rad(angles_list[i])
+		if model.hero=="Bibi" and model.parts.head.get_child(0).mesh!=Studio.Rabbit.BibiHead:failed=true
 		model.animate({},"smile",maxf(0.,walk_time),walk_time>=0.)
 		var shade:=studio.shadows[0].duplicate() as Node3D
 		studio.add_child(shade)
 		shade.visible=elevation<.7
 		shade.position=model.position
 		actors.append(shade)
-	studio.camera.size=.555*num
+	studio.camera.size=.96 if turn_head else .555*num
 	studio.camera.rotation.x=-elevation
 	studio.camera.position=Vector3.UP*.38+studio.camera.basis.z*4.
 	await save(label,6)
@@ -117,9 +119,8 @@ func check_ear() -> void:
 
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
-	var soft:="--soft" in OS.get_cmdline_user_args()
-	if soft or "--bibi18" in OS.get_cmdline_user_args():
-		await bibi_round(soft)
+	if "--pool" in OS.get_cmdline_user_args():
+		await bibi_pool_views()
 		quit(1 if failed else 0)
 		return
 	if "--banban" in OS.get_cmdline_user_args():
@@ -191,97 +192,34 @@ func run() -> void:
 	print("Friends review complete")
 	quit(1 if failed else 0)
 
-func bibi_round(soft:bool) -> void:
-	root.size=Vector2i(1280,800)
+func bibi_pool_views() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT+"bibi_pool"))
+	root.size=Vector2i(960,600)
 	studio=load("res://nobi_study/friends.tscn").instantiate()
 	root.add_child(studio)
 	studio.set_process(false)
 	studio.dress(0,0)
 	studio.select_hero(2)
 	studio.clock=0.
-	studio.elevation=.015
+	studio.zoom=.78
+	if studio.models[2].parts.head.get_child(0).mesh!=studio.TurnHead:failed=true
+	await save("bibi_pool/ui")
 	studio.hud.hide()
+	for entry in [["front",25.,52.],["back",-188.,49.],["face",0.,3.],["side",-90.,15.]]:
+		studio.yaw=deg_to_rad(entry[1])
+		studio.elevation=deg_to_rad(entry[2])
+		studio.present()
+		studio.set_piece.hide()
+		await save("bibi_pool/"+entry[0])
+		if studio.models[2].parts.head.get_child(0).mesh!=studio.TurnHead:failed=true
+	studio.models[2].hide()
+	studio.pads[2].hide()
 	studio.set_piece.hide()
-	var folder:="bibi_soft/" if soft else "bibi18/"
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT+folder))
-	if soft:
-		studio.select_hero(0)
-		studio.zoom=.9
-		studio.present()
-		studio.set_piece.hide()
-		await save(folder+"nobi",5)
-		studio.select_hero(2)
-	for version in ([18,20] if soft else [18,17]):
-		if version==17:pair_key(KEY_V)
-		if version==20:pair_key(KEY_G)
-		if studio.bibi_new!=(version!=17) or studio.bibi_soft!=(version==20):
-			failed=true
-			push_error("未能切换到 %d 版"%version)
-			return
-		if version==18:
-			studio.hud.show()
-			await save(folder+"ui")
-			studio.hud.hide()
-		studio.zoom=.9
-		# 背面略转看耳根与后脑，斜前方看垂耳顶端到外沿的过渡。
-		var extra_angles:=[23.,-23.,155.,165.,170.,175.,190.,-32.5,-40.]
-		for i in (8+extra_angles.size() if soft else 8):
-			studio.yaw=-TAU*i/8. if i<8 else deg_to_rad(extra_angles[i-8])
-			studio.present()
-			studio.set_piece.hide()
-			await save(folder+"v%d_%d"%[version,i],5 if i==0 else 2)
-		if soft and OS.get_environment("NOBI_BIBI_CLIP")=="1":
-			for i in 144:
-				studio.yaw=TAU*i/144.
-				studio.clock=i/24.
-				studio.present()
-				studio.set_piece.hide()
-				await save(folder+"turn%d_%03d"%[version,i],3 if i==0 else 2)
-		studio.clock=0.
-		studio.yaw=0.
-		studio.zoom=1.
-	if soft:
-		studio.soft_button.pressed.emit()
-		if studio.bibi_soft or not studio.bibi_new:failed=true
-		return
-	pair_key(KEY_V)
-	if not studio.bibi_new:
-		failed=true
-		return
-	for side in 2:
-		studio.pair_a=2 if side==0 else 1
-		studio.pair_b=1 if side==0 else 2
-		studio.select_hero(-1)
-		studio.pair_action(1)
-		for tick in [20,24,28,60,98]:
-			studio.clock=tick/24.
-			studio.yaw=.10*sin(TAU*tick/120.)
-			studio.present()
-			await save(folder+"hug_%d_%02d"%[side,tick],3)
-		studio.leave_pair()
-	studio.select_hero(2)
-	if OS.get_environment("NOBI_BIBI_CLIP")!="1":return
-	for i in 144:
-		studio.yaw=-TAU*i/144.
-		studio.zoom=.9
-		studio.clock=i/24.
-		studio.present()
-		studio.set_piece.hide()
-		await save(folder+"spin_%03d"%i,4 if i==0 else 2)
-	studio.select_hero(-1)
-	for action in 4:
-		for side in 2:
-			studio.pair_a=2 if side==0 else action%2
-			studio.pair_b=action%2 if side==0 else 2
-			studio.pair_action(action)
-			studio.hud.hide()
-			for i in 120:
-				studio.clock=i/24.
-				studio.yaw=(studio.LIFT_VIEW if action==2 else 0.)+.10*sin(TAU*i/120.)
-				studio.present()
-				await save(folder+"pair_%04d"%((action*2+side)*120+i),4 if i==0 else 2)
-			studio.leave_pair()
-	print("Bibi 18 · 144 个转台帧，960 个互动帧")
+	root.content_scale_size=Vector2i(1600,460)
+	root.size=Vector2i(1600,460)
+	await angles("Bibi",[0,90,-90,180],"bibi_pool/turn",-1.,0.,true)
+	await angles("Nobi+Bibi",[0,0,180,180],"bibi_pool/comparison",-1.,0.,true)
+	print("Bibi four-view: two high views and turnaround ", "failed" if failed else "passed")
 
 func banban_turntable() -> void:
 	root.size=Vector2i(1280,800)

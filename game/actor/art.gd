@@ -782,7 +782,7 @@ func _eye(pos: Vector2, side: int) -> void:
 			_stroke(_curve([-13,0, -8,7, 7,7, 13,0], pos), INK, 4.3)
 		"blink", "brace":
 			_stroke(_curve([-10,2, -4,4, 4,4, 10,2], pos), INK, 4.1)
-		"laugh", "beam", "chew":
+		"laugh", "beam", "chew", "kiss":
 			_stroke(_curve([-12,2, -10,-11, 7,-12, 12,2], pos), INK, 5.2)
 		"squeeze", "ouch":
 			_stroke(PackedVector2Array([pos + Vector2(side * 11,-10),
@@ -829,7 +829,7 @@ func _mouth() -> void:
 			var radius := 13.0 if cel == "yawn" else 8.0
 			_paint(_oval(p.x, p.y + 7, 11, radius), color, 0.0)
 			_paint(_oval(p.x, p.y + 7 + radius * 0.57, 6, radius * 0.26), Color("ff8581"), 0.0)
-		"chew", "munch":
+		"chew", "munch", "kiss":
 			_stroke(_curve([-5,0, 1,-2, 7,3, 0,4, 6,6, 0,11, -5,8], p), color, 3.2)
 		"sleep":
 			_stroke(_curve([-7,3, -2,6, 2,6, 7,3], p), color, 3.5)

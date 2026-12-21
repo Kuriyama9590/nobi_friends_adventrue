@@ -9,7 +9,8 @@
 | 路线 | 上传的参考 WAV | 调性 / 速度 / 时长 | 提示词文件 | 适合用途与说明 |
 | --- | --- | --- | --- | --- |
 | 01 复用主线 001-D | [D - See You Tomorrow - Lead.wav](../test/variations/D%20-%20See%20You%20Tomorrow%20-%20Lead.wav)（沿用已有文件） | G 大调 / 60 BPM / 85 秒 | [01-From-001D-Lyria.txt](01-From-001D-Lyria.txt) | 标题界面、拍合影、晚安雪夜。与主线《晚安，明天见》主题呼应。 |
-| 02 原创《今晚，挤一挤》v3（推荐） | `02-Cozy-Eve-v3-Lead.wav`（本地 [build_cozy_eve_v3.py](build_cozy_eve_v3.py) 生成） | F 大调 / 3/4 拍 / 108 BPM / 60 秒 | [02-Cozy-Eve-v3-Lyria.txt](02-Cozy-Eve-v3-Lyria.txt) | 彻底避开 `001-D`（G 大调 60 BPM 三和弦分解开头），改为零前奏、一听就会哼的极简 3/4 拍小圆舞曲（同音轻敲 `5 5 6` 起步）。 |
+| 02 原创《今晚，挤一挤》v4（最新） | `02-Cozy-Eve-v4-Lead.wav`（本地 [build_cozy_eve_v4.py](build_cozy_eve_v4.py) 生成） | C 大调 / 4/4 拍 / 100 BPM / 67.2 秒 | [02-Cozy-Eve-v4-Lyria.txt](02-Cozy-Eve-v4-Lyria.txt) | **主打抓耳版**：王道温暖进行（`Fmaj7 → G6 → Em7 → Am7`）+ 同音双敲切分三连模进，一听就会哼，完全避开 `001-D` 和儿歌感。 |
+| 02 原创《今晚，挤一挤》v3（留档） | `02-Cozy-Eve-v3-Lead.wav`（本地 [build_cozy_eve_v3.py](build_cozy_eve_v3.py) 生成） | F 大调 / 3/4 拍 / 108 BPM / 60 秒 | [02-Cozy-Eve-v3-Lyria.txt](02-Cozy-Eve-v3-Lyria.txt) | 极简 3/4 拍小圆舞曲版，用户反馈效果一般，留档对照。 |
 | 02 原创《今晚，挤一挤》v2（留档） | `02-Cozy-Eve-Lead.wav`（本地脚本生成） | D 大调 / 80 BPM / 78 秒 | [02-Cozy-Eve-Lyria.txt](02-Cozy-Eve-Lyria.txt) | 旧版“问—答”主题（用户反馈开头与 `001-D` 重合、结构偏复杂），仅留档对照。 |
 | 02-纯文字直出 | **不上传参考音频** | D 大调 / 80 BPM / 约 90～120 秒 | [02-Cozy-Eve-TextOnly-Lyria.txt](02-Cozy-Eve-TextOnly-Lyria.txt) | 直接在 Flow Music 抽卡听全新圣诞旋律，适合与 02 参考版对比。 |
 | 03 传统圣诞歌参考 | `03-We-Wish-Lead.wav`（本地脚本生成） | G 大调 / 120 BPM（3/4 拍）/ 54 秒 | [03-We-Wish-Lyria.txt](03-We-Wish-Lyria.txt) | 公有领域传统颂歌《We Wish You a Merry Christmas》简洁旋律，适合烤饼干/翻礼物等热闹时刻。 |

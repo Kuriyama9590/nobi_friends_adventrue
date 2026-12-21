@@ -1,0 +1,329 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1740" height="1210" viewBox="0 0 1740 1210"><title>雪灯电玩城 · 两层平面与双鼓合奏提案</title><defs>
+<pattern id="roof" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path d="M1 0V8" stroke="#fff" stroke-width="1.8" opacity=".38"/></pattern>
+<pattern id="tile" width="24" height="24" patternUnits="userSpaceOnUse"><path d="M0 24V0H24" fill="none" stroke="#526760" stroke-opacity=".19" stroke-width="1.1"/></pattern>
+<pattern id="stripe" width="26" height="12" patternUnits="userSpaceOnUse"><rect width="26" height="12" fill="#fbebcb"/><rect width="13" height="12" fill="#ca573e"/></pattern>
+<marker id="arr" refX="8" refY="4" viewBox="0 0 9 8" markerWidth="3.5" markerHeight="3.5" orient="auto-start-reverse"><path d="M0 0L9 4L0 8L2 4Z" fill="#bc422d"/></marker>
+</defs>
+<rect x="0" y="0" width="1740" height="1210" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="46" y="39" width="7" height="75" rx="0" fill="#bc422d" stroke="none" stroke-width="1"/>
+<text x="73" y="53" fill="#32756f" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="700" text-anchor="start" >雪 灯 街 坊    /    圣 诞 特 辑      •      规 划 提 案   07</text>
+<text x="70" y="109" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="43" font-weight="700" text-anchor="start" >一楼结伴逛，二楼打双鼓</text>
+<text x="1688" y="55" fill="#bc422d" font-family="Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="end" >02    /    02</text>
+<text x="1688" y="104" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="20" font-weight="500" text-anchor="end" >雪灯电玩城   /   每层 30 × 22 m，南面临广场，北面靠雪松林</text>
+<path d="M46 135 L1694 135" stroke="#173739" stroke-width="2" fill="none"/>
+<g transform="translate(90 276)">
+<text x="0" y="-76" fill="#32756f" font-family="Microsoft YaHei, sans-serif" font-size="32" font-weight="700" text-anchor="start" >1F   游乐大厅</text>
+<text x="720" y="-76" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="end" >标高 ±0.00 m     /     可进入</text>
+<path d="M0 -36 L720 -36" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M0 -44.400000000000006 L0 -12" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M720 -44.400000000000006 L720 -12" stroke="#526760" stroke-width="1" fill="none"/>
+<rect x="312" y="-55.199999999999996" width="96" height="36" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="360" y="-29.04" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >30 m</text>
+<path d="M-36 0 L-36 528" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M-44.64 0 L-12 0" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M-44.64 528 L-12 528" stroke="#526760" stroke-width="1" fill="none"/>
+<g transform="translate(-36 264) rotate(-90)">
+<rect x="-32" y="-12" width="64" height="24" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="0" y="6" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >22 m</text>
+</g>
+<rect x="0" y="0" width="720" height="528" rx="0" fill="#fffcf3" stroke="#173739" stroke-width="7"/>
+<rect x="0" y="0" width="720" height="528" rx="0" fill="url(#tile)" stroke="none" stroke-width="1"/>
+<rect x="552" y="6" width="162" height="102" rx="0" fill="#c6dadd" stroke="#173739" stroke-width="2"/>
+<path d="M629.28 6 L629.28 105.60000000000001" stroke="#173739" stroke-width="2" fill="none"/>
+<rect x="577.9200000000001" y="14.16" width="24.96" height="21.6" rx="0" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<circle cx="590.4000000000001" cy="38.160000000000004" r="9.600000000000001" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<rect x="574.8000000000001" y="102.96000000000001" width="31.200000000000003" height="10.56" rx="0" fill="#fffcf3" stroke="none" stroke-width="1"/>
+<rect x="659.52" y="14.16" width="24.96" height="21.6" rx="0" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<circle cx="672" cy="38.160000000000004" r="9.600000000000001" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<rect x="656.4000000000001" y="102.96000000000001" width="31.200000000000003" height="10.56" rx="0" fill="#fffcf3" stroke="none" stroke-width="1"/>
+<text x="632.64" y="81.6" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >洗手间</text>
+<rect x="609.5999999999999" y="144" width="103.19999999999999" height="180" rx="0" fill="#d8e4dd" stroke="#173739" stroke-width="2"/>
+<path d="M610.8 186.24 L711.5999999999999 186.24" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 195.79199999999997 L711.5999999999999 195.79199999999997" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 205.344 L711.5999999999999 205.344" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 214.89600000000002 L711.5999999999999 214.89600000000002" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 224.448 L711.5999999999999 224.448" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 234 L711.5999999999999 234" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 243.552 L711.5999999999999 243.552" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 253.10399999999998 L711.5999999999999 253.10399999999998" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 262.65599999999995 L711.5999999999999 262.65599999999995" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 272.208 L711.5999999999999 272.208" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 281.76 L711.5999999999999 281.76" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 291.312 L711.5999999999999 291.312" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 300.864 L711.5999999999999 300.864" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M661.2 185.28 L661.2 323.04" stroke="#173739" stroke-width="3" fill="none"/>
+<path d="M633 312V186H684V309" fill="none" stroke="#32756f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M677 294L684 310L691 294" fill="none" stroke="#32756f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<text x="660.96" y="170.88" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >上楼</text>
+<rect x="643.4399999999999" y="360" width="67.19999999999999" height="67.19999999999999" rx="0" fill="#c6dadd" stroke="#173739" stroke-width="2"/>
+<text x="677.28" y="399.59999999999997" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >电梯</text>
+<rect x="639.5999999999999" y="377.52" width="6.959999999999999" height="32.64" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="661.6800000000001" y="345.36" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="600" text-anchor="middle" >楼梯平台</text>
+<text x="664.3199999999999" y="451.91999999999996" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >返回点</text>
+<circle cx="633.36" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="633.36" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="660.96" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="660.96" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="688.5600000000001" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="688.5600000000001" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="5.76" y="6" width="168" height="106.08" rx="0" fill="#dfe9db" stroke="#32756f" stroke-width="1.6"/>
+<rect x="15.600000000000001" y="14.64" width="147.60000000000002" height="18" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="26.400000000000002" cy="21.36" r="5.88" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="44.160000000000004" cy="21.36" r="5.88" fill="#d48a65" stroke="none" stroke-width="1"/>
+<circle cx="61.92" cy="21.36" r="5.88" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<circle cx="79.67999999999999" cy="21.36" r="5.88" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="97.44000000000001" cy="21.36" r="5.88" fill="#d48a65" stroke="none" stroke-width="1"/>
+<circle cx="115.20000000000002" cy="21.36" r="5.88" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<circle cx="132.95999999999998" cy="21.36" r="5.88" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="150.71999999999997" cy="21.36" r="5.88" fill="#d48a65" stroke="none" stroke-width="1"/>
+<text x="90.48" y="71.28" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="middle" >兑换柜台</text>
+<rect x="15.600000000000001" y="84.72" width="146.39999999999998" height="15.120000000000001" rx="0" fill="#b57d56" stroke="#173739" stroke-width="1"/>
+<rect x="216" y="13.440000000000001" width="288" height="158.39999999999998" rx="0" fill="#dfe9db" stroke="#32756f" stroke-width="1.8"/>
+<text x="360" y="43.68" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="19" font-weight="600" text-anchor="middle" >双人气垫球</text>
+<rect x="240" y="62.400000000000006" width="96" height="58.56" rx="8" fill="#32756f" stroke="#173739" stroke-width="2"/>
+<rect x="245.04000000000002" y="67.19999999999999" width="85.92" height="48.96" rx="6" fill="#e8f1da" stroke="#32756f" stroke-width="1"/>
+<path d="M288 67.19999999999999 L288 116.16" stroke="#32756f" stroke-width="1.5" fill="none"/>
+<circle cx="288" cy="91.19999999999999" r="9.120000000000001" fill="none" stroke="#32756f" stroke-width="1"/>
+<circle cx="260.4" cy="83.03999999999999" r="5.28" fill="#bc422d" stroke="none" stroke-width="1"/>
+<circle cx="315.6" cy="99.35999999999999" r="5.28" fill="#bc422d" stroke="none" stroke-width="1"/>
+<rect x="384" y="62.400000000000006" width="96" height="58.56" rx="8" fill="#32756f" stroke="#173739" stroke-width="2"/>
+<rect x="389.04" y="67.19999999999999" width="85.92" height="48.96" rx="6" fill="#e8f1da" stroke="#32756f" stroke-width="1"/>
+<path d="M432 67.19999999999999 L432 116.16" stroke="#32756f" stroke-width="1.5" fill="none"/>
+<circle cx="432" cy="91.19999999999999" r="9.120000000000001" fill="none" stroke="#32756f" stroke-width="1"/>
+<circle cx="404.40000000000003" cy="83.03999999999999" r="5.28" fill="#bc422d" stroke="none" stroke-width="1"/>
+<circle cx="459.59999999999997" cy="99.35999999999999" r="5.28" fill="#bc422d" stroke="none" stroke-width="1"/>
+<text x="360" y="153.60000000000002" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >两桌  /  两边留操作位</text>
+<rect x="13.440000000000001" y="144" width="157.44" height="234.48" rx="0" fill="#f8e5c6" stroke="#b4834e" stroke-width="1.5"/>
+<rect x="19.919999999999998" y="157.44" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="24.48" y="162.48" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="35.76" cy="176.88" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="48" cy="185.51999999999998" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="32.400000000000006" y="201.60000000000002" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="122.64000000000001" y="157.44" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="127.20000000000002" y="162.48" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="138.48000000000002" cy="176.88" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="150.72" cy="185.51999999999998" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="135.12" y="201.60000000000002" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="19.919999999999998" y="234.48" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="24.48" y="239.52" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="35.76" cy="253.92000000000002" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="48" cy="262.56" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="32.400000000000006" y="278.64" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="122.64000000000001" y="234.48" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="127.20000000000002" y="239.52" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="138.48000000000002" cy="253.92000000000002" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="150.72" cy="262.56" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="135.12" y="278.64" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="19.919999999999998" y="311.52" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="24.48" y="316.56000000000006" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="35.76" cy="330.96000000000004" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="48" cy="339.6" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="32.400000000000006" y="355.68" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="122.64000000000001" y="311.52" width="42.24" height="53.760000000000005" rx="4" fill="#b3503d" stroke="#173739" stroke-width="1.2"/>
+<rect x="127.20000000000002" y="316.56000000000006" width="33.12" height="37.2" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="138.48000000000002" cy="330.96000000000004" r="8.879999999999999" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="150.72" cy="339.6" r="8.399999999999999" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="135.12" y="355.68" width="17.28" height="4.08" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<text x="91.67999999999999" y="224.39999999999998" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="middle" >抓</text>
+<text x="91.67999999999999" y="248.88" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="middle" >娃</text>
+<text x="91.67999999999999" y="273.36" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="middle" >娃</text>
+<text x="91.67999999999999" y="297.84000000000003" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="middle" >区</text>
+<rect x="240" y="228" width="240" height="129.60000000000002" rx="6" fill="#f6dfac" stroke="#bc9251" stroke-width="1.5"/>
+<text x="360" y="263.04" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="600" text-anchor="middle" >五人集合区</text>
+<text x="360" y="336" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >10 × 5.4 m</text>
+<circle cx="300" cy="294.96" r="12.72" fill="#bc422d" stroke="#f9f6ec" stroke-width="2"/>
+<circle cx="300" cy="294.96" r="5.76" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="330" cy="294.96" r="12.72" fill="#32756f" stroke="#f9f6ec" stroke-width="2"/>
+<circle cx="330" cy="294.96" r="5.76" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="360" cy="294.96" r="12.72" fill="#c99051" stroke="#f9f6ec" stroke-width="2"/>
+<circle cx="360" cy="294.96" r="5.76" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="390" cy="294.96" r="12.72" fill="#787c9c" stroke="#f9f6ec" stroke-width="2"/>
+<circle cx="390" cy="294.96" r="5.76" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="420" cy="294.96" r="12.72" fill="#ce692d" stroke="#f9f6ec" stroke-width="2"/>
+<circle cx="420" cy="294.96" r="5.76" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="10.8" y="417.59999999999997" width="165.60000000000002" height="98.39999999999999" rx="0" fill="#c6dadd" stroke="#32756f" stroke-width="1.5"/>
+<rect x="24.48" y="432.96" width="58.800000000000004" height="34.8" rx="4" fill="#32756f" stroke="#173739" stroke-width="1"/>
+<circle cx="53.760000000000005" cy="448.79999999999995" r="12.48" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="53.760000000000005" cy="448.79999999999995" r="7.68" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="106.08" y="432.96" width="58.800000000000004" height="34.8" rx="4" fill="#32756f" stroke="#173739" stroke-width="1"/>
+<circle cx="135.35999999999999" cy="448.79999999999995" r="12.48" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="135.35999999999999" cy="448.79999999999995" r="7.68" fill="#173739" stroke="none" stroke-width="1"/>
+<text x="93.6" y="500.64" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >合影亭</text>
+<rect x="451.20000000000005" y="439.20000000000005" width="132" height="78.72" rx="0" fill="#e6e1d4" stroke="#526760" stroke-width="1"/>
+<rect x="460.79999999999995" y="444" width="50.400000000000006" height="23.04" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="472.0799999999999" y="449.28" width="27.839999999999996" height="5.04" rx="0" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<rect x="522" y="444" width="50.400000000000006" height="23.04" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="533.28" y="449.28" width="27.839999999999996" height="5.04" rx="0" fill="#e2aa51" stroke="none" stroke-width="1"/>
+<text x="517.2" y="501.36" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >换币与寄物</text>
+<rect x="312" y="522.96" width="96" height="11.040000000000001" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<path d="M312 528 L360 483.59999999999997" stroke="#32756f" stroke-width="2" fill="none"/>
+<path d="M408 528 L360 483.59999999999997" stroke="#32756f" stroke-width="2" fill="none"/>
+<path d="M360 514V396H551V351H619" fill="none" stroke="#f9f6ec" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M360 514V396H551V351H619" fill="none" stroke="#bc422d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12 8" marker-end="url(#arr)"/>
+<text x="271.20000000000005" y="448.08000000000004" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >门厅净宽 6 m</text>
+<text x="360" y="556.3199999999999" fill="#bc422d" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >南门 4 m   /   出门回广场</text>
+<text x="360" y="208.07999999999998" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >横通道 2.3 m</text>
+<text x="553.6800000000001" y="230.39999999999998" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >主通道</text>
+<text x="553.6800000000001" y="253.92000000000002" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >≥ 3 m</text>
+<rect x="-3.3600000000000003" y="72" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="-3.3600000000000003" y="240" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="-3.3600000000000003" y="408" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="36" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="111.60000000000001" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="187.2" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="489.59999999999997" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="565.2" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="640.8" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+</g>
+<g transform="translate(930 276)">
+<text x="0" y="-76" fill="#bc422d" font-family="Microsoft YaHei, sans-serif" font-size="32" font-weight="700" text-anchor="start" >2F   音乐厅</text>
+<text x="720" y="-76" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="600" text-anchor="end" >标高 +5.00 m     /     可进入</text>
+<path d="M0 -36 L720 -36" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M0 -44.400000000000006 L0 -12" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M720 -44.400000000000006 L720 -12" stroke="#526760" stroke-width="1" fill="none"/>
+<rect x="312" y="-55.199999999999996" width="96" height="36" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="360" y="-29.04" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >30 m</text>
+<path d="M-36 0 L-36 528" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M-44.64 0 L-12 0" stroke="#526760" stroke-width="1" fill="none"/>
+<path d="M-44.64 528 L-12 528" stroke="#526760" stroke-width="1" fill="none"/>
+<g transform="translate(-36 264) rotate(-90)">
+<rect x="-32" y="-12" width="64" height="24" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="0" y="6" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >22 m</text>
+</g>
+<rect x="0" y="0" width="720" height="528" rx="0" fill="#fffcf3" stroke="#173739" stroke-width="7"/>
+<rect x="0" y="0" width="720" height="528" rx="0" fill="url(#tile)" stroke="none" stroke-width="1"/>
+<rect x="552" y="6" width="162" height="102" rx="0" fill="#c6dadd" stroke="#173739" stroke-width="2"/>
+<path d="M629.28 6 L629.28 105.60000000000001" stroke="#173739" stroke-width="2" fill="none"/>
+<rect x="577.9200000000001" y="14.16" width="24.96" height="21.6" rx="0" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<circle cx="590.4000000000001" cy="38.160000000000004" r="9.600000000000001" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<rect x="574.8000000000001" y="102.96000000000001" width="31.200000000000003" height="10.56" rx="0" fill="#fffcf3" stroke="none" stroke-width="1"/>
+<rect x="659.52" y="14.16" width="24.96" height="21.6" rx="0" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<circle cx="672" cy="38.160000000000004" r="9.600000000000001" fill="#f9f6ec" stroke="#526760" stroke-width="1"/>
+<rect x="656.4000000000001" y="102.96000000000001" width="31.200000000000003" height="10.56" rx="0" fill="#fffcf3" stroke="none" stroke-width="1"/>
+<text x="632.64" y="81.6" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >洗手间</text>
+<rect x="609.5999999999999" y="144" width="103.19999999999999" height="180" rx="0" fill="#d8e4dd" stroke="#173739" stroke-width="2"/>
+<path d="M610.8 186.24 L711.5999999999999 186.24" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 195.79199999999997 L711.5999999999999 195.79199999999997" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 205.344 L711.5999999999999 205.344" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 214.89600000000002 L711.5999999999999 214.89600000000002" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 224.448 L711.5999999999999 224.448" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 234 L711.5999999999999 234" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 243.552 L711.5999999999999 243.552" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 253.10399999999998 L711.5999999999999 253.10399999999998" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 262.65599999999995 L711.5999999999999 262.65599999999995" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 272.208 L711.5999999999999 272.208" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 281.76 L711.5999999999999 281.76" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 291.312 L711.5999999999999 291.312" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M610.8 300.864 L711.5999999999999 300.864" stroke="#7a8f90" stroke-width="1" fill="none"/>
+<path d="M661.2 185.28 L661.2 323.04" stroke="#173739" stroke-width="3" fill="none"/>
+<path d="M633 312V186H684V309" fill="none" stroke="#32756f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M626 294L633 310L640 294" fill="none" stroke="#32756f" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<text x="660.96" y="170.88" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >下楼</text>
+<rect x="643.4399999999999" y="360" width="67.19999999999999" height="67.19999999999999" rx="0" fill="#c6dadd" stroke="#173739" stroke-width="2"/>
+<text x="677.28" y="399.59999999999997" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >电梯</text>
+<rect x="639.5999999999999" y="377.52" width="6.959999999999999" height="32.64" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<text x="661.6800000000001" y="345.36" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="13" font-weight="600" text-anchor="middle" >楼梯平台</text>
+<text x="664.3199999999999" y="451.91999999999996" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >返回点</text>
+<circle cx="633.36" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="633.36" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="660.96" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="660.96" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="688.5600000000001" cy="470.88" r="6.24" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="688.5600000000001" cy="470.88" r="2.4000000000000004" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="7.199999999999999" y="9.600000000000001" width="161.52" height="202.79999999999998" rx="0" fill="#e5eadd" stroke="#32756f" stroke-width="1.5"/>
+<text x="88.32000000000001" y="41.28" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >单人练习室</text>
+<rect x="17.28" y="56.64" width="139.2" height="62.16" rx="0" fill="#c4dad4" stroke="#32756f" stroke-width="1"/>
+<rect x="28.08" y="65.75999999999999" width="11.52" height="44.160000000000004" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="59.760000000000005" cy="86.64" r="16.56" fill="#bc422d" stroke="#173739" stroke-width="1"/>
+<circle cx="59.760000000000005" cy="86.64" r="12.24" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="105.35999999999999" cy="86.64" r="12.72" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="148.8" y="70.56" width="15.36" height="34.08" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="17.28" y="129.84" width="139.2" height="62.16" rx="0" fill="#c4dad4" stroke="#32756f" stroke-width="1"/>
+<rect x="28.08" y="138.96" width="11.52" height="44.160000000000004" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<circle cx="59.760000000000005" cy="159.84" r="16.56" fill="#bc422d" stroke="#173739" stroke-width="1"/>
+<circle cx="59.760000000000005" cy="159.84" r="12.24" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="105.35999999999999" cy="159.84" r="12.72" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="148.8" y="143.76" width="15.36" height="34.08" rx="0" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<rect x="216" y="9.600000000000001" width="288" height="288" rx="8" fill="#f2d6be" stroke="#bc422d" stroke-width="2.3"/>
+<rect x="228" y="19.44" width="264" height="33.12" rx="4" fill="#173739" stroke="#173739" stroke-width="2"/>
+<text x="360" y="42.24" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >曲目屏  /  伙伴应援</text>
+<text x="360" y="84.72" fill="#bc422d" font-family="Microsoft YaHei, sans-serif" font-size="21" font-weight="600" text-anchor="middle" >双鼓主舞台</text>
+<circle cx="300.48" cy="134.16" r="29.759999999999998" fill="#173739" stroke="none" stroke-width="1"/>
+<circle cx="300.48" cy="134.16" r="26.880000000000003" fill="#bc422d" stroke="none" stroke-width="1"/>
+<circle cx="300.48" cy="134.16" r="22.080000000000002" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="300.48" cy="134.16" r="17.759999999999998" fill="none" stroke="#da9b75" stroke-width="1.3"/>
+<path d="M282.48 120 L308.88 147.12" stroke="#526760" stroke-width="3" fill="none"/>
+<path d="M318.48 120 L292.08 147.12" stroke="#526760" stroke-width="3" fill="none"/>
+<circle cx="300.48" cy="187.44" r="17.28" fill="#32756f" stroke="none" stroke-width="1"/>
+<text x="300.48" y="193.20000000000002" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >1P</text>
+<circle cx="419.52" cy="134.16" r="29.759999999999998" fill="#173739" stroke="none" stroke-width="1"/>
+<circle cx="419.52" cy="134.16" r="26.880000000000003" fill="#bc422d" stroke="none" stroke-width="1"/>
+<circle cx="419.52" cy="134.16" r="22.080000000000002" fill="#f9f6ec" stroke="none" stroke-width="1"/>
+<circle cx="419.52" cy="134.16" r="17.759999999999998" fill="none" stroke="#da9b75" stroke-width="1.3"/>
+<path d="M401.52 120 L427.9200000000001 147.12" stroke="#526760" stroke-width="3" fill="none"/>
+<path d="M437.52 120 L411.12 147.12" stroke="#526760" stroke-width="3" fill="none"/>
+<circle cx="419.52" cy="187.44" r="17.28" fill="#32756f" stroke="none" stroke-width="1"/>
+<text x="419.52" y="193.20000000000002" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >2P</text>
+<text x="360" y="235.44" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >演奏与转身区</text>
+<path d="M240 247.20000000000002 L480 247.20000000000002" stroke="#b96547" stroke-width="1.6" fill="none"/>
+<circle cx="288" cy="271.44" r="12.72" fill="#e2aa51" stroke="#173739" stroke-width="1.5"/>
+<circle cx="360" cy="271.44" r="12.72" fill="#e2aa51" stroke="#173739" stroke-width="1.5"/>
+<circle cx="432" cy="271.44" r="12.72" fill="#e2aa51" stroke="#173739" stroke-width="1.5"/>
+<text x="360" y="324.48" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >三位伙伴的观众席</text>
+<rect x="9.36" y="262.79999999999995" width="157.68" height="113.76" rx="0" fill="#c6dadd" stroke="#32756f" stroke-width="1.6"/>
+<text x="86.88" y="297.6" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >选曲与试听</text>
+<rect x="27.36" y="312.96" width="29.52" height="40.56" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="30" y="318.24" width="24.240000000000002" height="19.44" rx="0" fill="#f5dfae" stroke="none" stroke-width="1"/>
+<rect x="72.24" y="312.96" width="29.52" height="40.56" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="74.88" y="318.24" width="24.240000000000002" height="19.44" rx="0" fill="#f5dfae" stroke="none" stroke-width="1"/>
+<rect x="117.12" y="312.96" width="29.52" height="40.56" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="119.76" y="318.24" width="24.240000000000002" height="19.44" rx="0" fill="#f5dfae" stroke="none" stroke-width="1"/>
+<rect x="12.24" y="423.84000000000003" width="205.20000000000002" height="91.44" rx="0" fill="#e5eadd" stroke="#32756f" stroke-width="1"/>
+<text x="115.68" y="456" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="600" text-anchor="middle" >休息区</text>
+<rect x="24.48" y="474" width="75.36" height="24" rx="6" fill="#32756f" stroke="#173739" stroke-width="1"/>
+<rect x="126.72" y="474" width="75.36" height="24" rx="6" fill="#32756f" stroke="#173739" stroke-width="1"/>
+<rect x="270" y="439.68" width="298.56" height="78.72" rx="0" fill="#d9e8e8" stroke="#7a8f90" stroke-width="1"/>
+<text x="419.52" y="483.36" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >临窗长椅 · 看商店街落雪</text>
+<path d="M621 354V395H360V339" fill="none" stroke="#f9f6ec" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M621 354V395H360V339" fill="none" stroke="#bc422d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="12 8" marker-end="url(#arr)"/>
+<text x="471.84000000000003" y="378.96" fill="#32756f" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >净宽 3 m</text>
+<text x="357.6" y="556.3199999999999" fill="#32756f" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="600" text-anchor="middle" >南向隔音窗  /  夜间从街上能看见窗边的伙伴</text>
+<text x="553.6800000000001" y="230.39999999999998" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="15" font-weight="600" text-anchor="middle" >主通道</text>
+<text x="553.6800000000001" y="253.92000000000002" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="600" text-anchor="middle" >≥ 3 m</text>
+<rect x="-3.3600000000000003" y="72" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="-3.3600000000000003" y="240" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="-3.3600000000000003" y="408" width="6.720000000000001" height="59.28" rx="0" fill="#32756f" stroke="none" stroke-width="1"/>
+<rect x="36" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="111.60000000000001" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="187.2" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="489.59999999999997" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="565.2" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+<rect x="640.8" y="524.16" width="61.44" height="7.68" rx="0" fill="#94b2bb" stroke="none" stroke-width="1"/>
+</g>
+<path d="M46 866 L1694 866" stroke="#173739" stroke-width="2" fill="none"/>
+<circle cx="91" cy="915" r="16" fill="#bc422d" stroke="#f9f6ec" stroke-width="2"/>
+<text x="91" y="920.5" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" text-anchor="middle" >1</text>
+<text x="120" y="923" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="start" >靠近鼓机</text>
+<text x="79" y="959" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >按 F 选搭档，也可单人练习或双人合作。</text>
+<text x="79" y="988" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >镜头从背后推近，仍能看见两只握着鼓槌。</text>
+<circle cx="664" cy="915" r="16" fill="#bc422d" stroke="#f9f6ec" stroke-width="2"/>
+<text x="664" y="920.5" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" text-anchor="middle" >2</text>
+<text x="693" y="923" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="start" >一首歌里的合作</text>
+<text x="652" y="959" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >轮流领奏四小节，副歌一起敲。台下三只</text>
+<text x="652" y="988" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >拍爪、摇铃、举灯，失误也能听完一曲。</text>
+<circle cx="1218" cy="915" r="16" fill="#bc422d" stroke="#f9f6ec" stroke-width="2"/>
+<text x="1218" y="920.5" fill="#f9f6ec" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" text-anchor="middle" >3</text>
+<text x="1247" y="923" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="22" font-weight="700" text-anchor="start" >散场和返回</text>
+<text x="1206" y="959" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >演出完可留合照、再来一首或退出。</text>
+<text x="1206" y="988" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="17" font-weight="500" text-anchor="start" >恢复原队伍和镜头，从楼梯回一楼。</text>
+<path d="M46 1037 L1694 1037" stroke="#7a8f90" stroke-width="1.3" fill="none"/>
+<rect x="92" y="1107" width="120" height="8" rx="0" fill="#f9f6ec" stroke="#173739" stroke-width="1"/>
+<rect x="92" y="1107" width="24" height="8" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="140" y="1107" width="24" height="8" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<rect x="188" y="1107" width="24" height="8" rx="0" fill="#173739" stroke="none" stroke-width="1"/>
+<text x="92" y="1101" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="500" text-anchor="start" >0</text>
+<text x="212" y="1101" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="14" font-weight="500" text-anchor="middle" >5 m</text>
+<text x="260" y="1109" fill="#173739" font-family="Microsoft YaHei, sans-serif" font-size="18" font-weight="500" text-anchor="start" >室内每格 1 m    /    橙色虚线是主要游玩路线    /    鼓厅 12 × 12 m，楼梯 4.3 × 7.5 m，电梯 2.8 × 2.8 m</text>
+<text x="92" y="1161" fill="#526760" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="500" text-anchor="start" >尺度参照    角色站高约 0.8 m，脚底占位直径 0.48 m。图中角色与鼓图标放大示意。机台区为提案，具体数量和通行距离待白模复核。</text>
+<text x="1690" y="1161" fill="#bc422d" font-family="Microsoft YaHei, sans-serif" font-size="16" font-weight="700" text-anchor="end" >两层均可进入</text>
+</svg>

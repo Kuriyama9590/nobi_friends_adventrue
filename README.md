@@ -12,17 +12,23 @@
 
 ## 开始试玩
 
-用 Godot 4.8 打开 [game/project.godot](game/project.godot)。运行所需的脚本和星河底画都在仓库里，离线相册和演示包可以按需下载。Windows 用户也可以双击下表中的脚本，详见[引擎路径](docs/训练场.md#在-windows-上打开)。
+用 Godot 4.8 打开 [game/project.godot](game/project.godot)。运行所需的脚本和星河底画都在仓库里，离线相册和演示包可以按需下载。Windows 用户双击 [game/开始试玩.cmd](game/开始试玩.cmd)，在弹出的菜单里点下表按钮（按「圣诞街坊、小镇、冒险、角色」四组排列），详见[引擎路径](docs/训练场.md#在-windows-上打开)。
 
-| 想体验什么 | Windows 启动脚本 | 在 Godot 编辑器里运行 |
+| 想体验什么 | 统一入口按钮（双击 [开始试玩.cmd](game/开始试玩.cmd) 后在菜单点选） | 在 Godot 编辑器里运行 |
 |---|---|---|
-| [今晚，挤一挤 · 圣诞家园](docs/圣诞小屋/README.md) · Windows / 安卓 | [试玩圣诞小屋.cmd](game/试玩圣诞小屋.cmd) | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
-| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景（第九站码头、第十站冰市），**F4** 看麦田和羊，**B** 看树，**N** 看花草，**J** 动植物巡游十站，**Page Down** 看住宅 | [试玩山镇.cmd](game/试玩山镇.cmd) | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
-| [3D 磨坊镇 · 第二版](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | [试玩磨坊镇.cmd](game/试玩磨坊镇.cmd) | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
-| [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | [试玩立体小镇.cmd](game/试玩立体小镇.cmd) | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
-| 《旧船的灯》河岸试玩 | [试玩旧船的灯.cmd](game/试玩旧船的灯.cmd) | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |
-| 五小只的动作和战斗预演 | [启动训练场.cmd](game/启动训练场.cmd) | 按 `F5` |
-| 旧船八页素材对照 | [预览旧船素材.cmd](game/预览旧船素材.cmd) | 打开 [preview.tscn](game/old_boat/preview.tscn) 按 `F6` |
+| [今晚，挤一挤 · 圣诞家园](docs/圣诞小屋/README.md) · Windows / 安卓 | 试玩圣诞小屋 | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
+| [五小只过圣诞 · 分队生活试玩](docs/圣诞小屋/生活系统.md) · Windows | 五小只过圣诞 | 打开 [life.tscn](game/snow_street/life.tscn) 按 `F6` |
+| [雪灯街坊 · 07 北口电玩城与外景漫步](docs/圣诞小屋/README.md#雪灯街坊) · Windows | 漫步雪灯街坊 | 打开 [street.tscn](game/snow_street/street.tscn) 按 `F6` |
+| 北口电玩城直达鼓台 · [07 记录](docs/圣诞小屋/街区外景/07雪灯电玩城.md) | 雪灯电玩城 | 打开 [play_menu.tscn](game/play_menu.tscn) 按 `F6` 后选「雪灯电玩城」 |
+| [磨坊镇山城散步](docs/磨坊镇/山镇散步.md) · 默认街头透视，**C** 切视角，**7** 看喷泉，**T** 切昼夜，**F3** 看外景（第九站码头、第十站冰市），**F4** 看麦田和羊，**B** 看树，**N** 看花草，**J** 动植物巡游十站，**Page Down** 看住宅 | 试玩山镇 | 打开 [hills.tscn](game/mill_hills/hills.tscn) 按 `F6` |
+| [3D 磨坊镇 · 第二版](docs/磨坊镇/试玩.md) · 整镇、居民与野餐 | 试玩磨坊镇 | 打开 [street.tscn](game/mill_3d/street.tscn) 按 `F6` |
+| [立体小镇试样](docs/磨坊镇/立体外景试样.md) · 水磨坊与织工家 | 试玩立体小镇 | 打开 [study.tscn](game/mill_3d/study.tscn) 按 `F6` |
+| 五小只的动作和战斗预演 | 启动训练场 | 按 `F5` |
+| 《旧船的灯》河岸试玩 | 试玩旧船的灯 | 打开 [story.tscn](game/old_boat/story.tscn) 按 `F6` |
+| 旧船八页素材对照 | 预览旧船素材 | 打开 [preview.tscn](game/old_boat/preview.tscn) 按 `F6` |
+| [五小只立体样角](docs/圣诞小屋/README.md) · 全员同框与互动试稿 | 预览五小只 | 打开 [friends.tscn](game/nobi_study/friends.tscn) 按 `F6` |
+| [动作排练](docs/圣诞小屋/动作排练.md) · 单人、双人和五人各四段，可连播 | 动作排练 | 打开 [rehearsal.tscn](game/nobi_study/rehearsal.tscn) 按 `F6` |
+| 诺比样角单人对照 · 10、11 版侧脸与尾球 | 预览诺比样角 | 打开 [studio.tscn](game/nobi_study/studio.tscn) 按 `F6` |
 
 ## 试玩磨坊镇
 

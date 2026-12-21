@@ -21,6 +21,48 @@ PACKS = ROOT / "tools/asset_packs.json"
 REFERENCES = {"id": 882752155, "sha256": "970544396f492f6628ea93e5a695f9342ffd2cbe2d0308d7f4f8252c5b197b60"}
 TAG = "asset-sync-20261220"
 
+# 第 17 版仍可从原附件取回。只接受这三张已登记原图向定稿目录的迁移。
+RETIRED_17 = {
+    "group.png": "0831123576c45694037006c185b9a4c14c0f1a777438308342a4552d6355617b",
+    "bibi_detail.png": "eb9cf9580f5385c2ca7b13056800f7bc69ae94ed2117a0bf84a37b82b2fc6604",
+    "bibi_turn.png": "c9fb8f811b0cabe5aeed7602fd49ae45a1e7662166c9fa50716696eaefaef8fc",
+}
+
+
+def missing_assets(old, entries):
+    current = {e["path"]: e["sha256"] for e in entries}
+    missing = old.keys() - current.keys()
+    pinned = {r["path"]: r.get("sha256") for r in assets.catalog()}
+    for name, digest17 in RETIRED_17.items():
+        source = "game/builds/五小只样角-17/" + name
+        target = "game/builds/五小只定稿/" + name
+        if (old.get(source) == digest17 and target in current
+                and current[target] == pinned.get(target)):
+            missing.discard(source)
+    return missing
+
+
+def video_stills():
+    """只交接分镜定名静帧与表情单图，不收试片、账号配置或临时输出。"""
+    faces = json.loads((ROOT / "tools/face_book.json").read_text(encoding="utf-8"))
+    if [f["code"] for f in faces] != [f"{i:02d}" for i in range(1, 31)]:
+        raise ValueError("请核对表情册的 30 个编号")
+    for hero in ("Nobi", "Bobo", "Bibi", "Banban", "Yesbi"):
+        for f in faces:
+            for view in ("正面", "向左", "向右"):
+                yield f"game/builds/五小只表情册/{hero}/{f['code']}-{hero}-{f['name']}-{view}.png"
+    photo = "game/builds/圣诞合影分镜/"
+    for i, name in enumerate(("取景", "玻璃", "挪步", "留位", "自拍", "跑回来", "快门", "合影"), 1):
+        yield f"{photo}{i:02d}-{name}.png"
+    for name in ("03A-认真听", "03B-歪头问"):
+        yield f"{photo}03-表情复测/{name}.png"
+    star = "game/builds/星星接力/静图直出版/"
+    for i, name in enumerate(("第一传", "抱稳再转", "早了一拍", "截住了", "最小的圣诞树",
+                              "再高一点", "灯光踏步", "把这一拍传回来"), 1):
+        yield f"{star}{i:02d}-{name}.jpg"
+        if i in (5, 6):
+            yield f"{star}可选尾图/{i:02d}-{name}-尾图.jpg"
+
 
 def git(*args):
     cmd = ["git", "-c", "core.quotepath=false", *args]
@@ -115,6 +157,7 @@ def recover():
 def selections():
     from restore_assets import validate_entries
     names = {r["path"] for r in assets.catalog() if r["path"].startswith("game/builds/")}
+    names.update(video_stills())
     names.update(["game/builds/verify/nobi/bibi_turn.png", "game/builds/五小只姿势.png", "game/builds/带穿搭.png"])
     names.update(p.relative_to(ROOT).as_posix() for p in (ROOT / "music").rglob("*")
                  if p.suffix.lower() in {".wav", ".mp3"} and p.is_file())
@@ -230,8 +273,9 @@ def sync(command):
     if changed:
         with ZipFile(fetch(spec)) as z:
             old = {e["path"]: e["sha256"] for e in json.loads(z.read("manifest.json"))}
-        if old.keys() - {e["path"] for e in entries}:
-            raise ValueError("本机缺交接素材，请先恢复或核对改名")
+        missing = missing_assets(old, entries)
+        if missing:
+            raise ValueError("本机缺交接素材，请先恢复或核对改名 " + ", ".join(sorted(missing)))
         print("以下素材将更新到 Releases")
         print("\n".join(e["path"] for e in entries if old.get(e["path"]) != e["sha256"]))
     try:
@@ -248,7 +292,7 @@ def sync(command):
                     ".gd", ".tscn", ".res", ".tres", ".uid", ".import", ".gdshader",
                     ".gdshaderinc", ".godot", ".png", ".jpg", ".svg", ".webp", ".gif",
                     ".glb", ".gltf", ".mid", ".py", ".md", ".cmd", ".mjs", ".ps1",
-                    ".html", ".json", ".txt", ".csv"} or
+                    ".html", ".json", ".txt", ".csv", ".js", ".cjs", ".scn"} or
                 path.stat().st_size >= 50 * 1024**2 or
                 any(k in path.name.lower() for k in ("secret", "credential", "password", "token"))):
             raise ValueError("请先人工核查新增文件或改用独立素材包 " + name)

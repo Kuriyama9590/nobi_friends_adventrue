@@ -4,7 +4,7 @@ param(
     [Parameter(Mandatory)]
     [ValidateSet('friends_view','nobi_view','doll_view','christmas','christmas_home','christmas_touch','christmas_tour','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
     [string]$Test,
-    [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','bibi18','soft')]
+    [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
     [string]$Godot = "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64.exe"
 )
@@ -14,8 +14,7 @@ if ($Pose) {
     $valid = switch ($Pose) {
         'pairs' { $Test -eq 'friends_view' }
         'banban' { $Test -eq 'friends_view' }
-        'bibi18' { $Test -eq 'friends_view' }
-        'soft' { $Test -eq 'friends_view' }
+        'pool' { $Test -eq 'friends_view' }
         'movie'   { $Test -in @('friends_view','nobi_view','battle_preview','showcase_preview','diagonal_poses') }
         'approach' { $Test -eq 'battle_preview' }
         'dressed' { $Test -in @('daily_poses','poses') }
