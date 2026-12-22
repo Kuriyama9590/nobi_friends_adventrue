@@ -4,7 +4,7 @@ uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform vec3 anchor;
 uniform vec3 outward;
 uniform int tile;
-uniform bool after_dark;
+uniform float after_dark;
 varying vec3 point;
 void vertex(){
     point=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -21,9 +21,10 @@ void fragment(){
     float depth=tile>=8?14.:8.5;
     vec2 projected=dir/max(facing,.56)+local/depth;
     vec2 uv=.5+projected*vec2(.21882,-.35010);
-    int layer=tile+(after_dark?10:0);
+    int layer=tile;
     vec2 cell=vec2(float(layer%5),float(layer/5));
-    vec3 view=texture(atlas,(cell+clamp(uv,.004,.996))/vec2(5.,4.)).rgb;
+    vec2 tile_uv=(cell+clamp(uv,.004,.996))/vec2(5.,4.);
+    vec3 view=mix(texture(atlas,tile_uv).rgb,texture(atlas,tile_uv+vec2(0.,.5)).rgb,after_dark);
     float grazing=pow(max(.0,1.-facing),3.);
     float streak=smoothstep(.83,.995,cos(local.x*3.+local.y*.97+dir.x*.68));
     vec3 glass=mix(view,vec3(.147,.203,.306),.058+.26*grazing);

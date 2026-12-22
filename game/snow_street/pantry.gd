@@ -12,18 +12,8 @@ const TABLE_BOX := 7
 const SAVE_VERSION := 1
 const INITIAL_MONEY := 150
 
-const PRICES := {
-	"胡萝卜": 3,
-	"牛奶": 4,
-	"面粉": 4,
-	"草莓": 5,
-	"热可可": 5,
-	"茶叶": 4,
-	"鸡蛋": 3,
-	"苹果": 3,
-	"鲜鱼": 8,
-	"花束": 10,
-}
+const Catalog=preload("res://snow_street/shop_catalog.gd")
+const PRICES=Catalog.BASICS
 
 const RECIPES := {
 	"胡萝卜浓汤": {"胡萝卜": 2, "牛奶": 1},
@@ -31,8 +21,6 @@ const RECIPES := {
 	"草莓牛奶": {"草莓": 1, "牛奶": 1},
 }
 
-## 花束是礼物，不属于可直接食用的物品。
-const _INEDIBLE := ["花束"]
 
 var money: int = INITIAL_MONEY
 var error: String = ""
@@ -55,14 +43,14 @@ func items(box: int) -> Dictionary:
 	return _boxes[box].duplicate(true)
 
 
-func buy(who: int, item: String) -> bool:
+func buy(who: int, item: String, shop: String = "") -> bool:
 	if not _valid_person(who):
 		error = "人物编号无效：%d（应为 0～4）" % who
 		return false
-	if not PRICES.has(item):
+	var price:=Catalog.price(shop,item) if shop!="" else int(PRICES.get(item,-1))
+	if price<0:
 		error = "商店不出售「%s」" % item
 		return false
-	var price: int = int(PRICES[item])
 	if money < price:
 		error = "钱不够：购买「%s」需要 %d 元，现有 %d 元" % [item, price, money]
 		return false
@@ -130,7 +118,7 @@ func eat(box: int, item: String) -> bool:
 	if _count(box, item) <= 0:
 		error = "容器 %d 中没有「%s」" % [box, item]
 		return false
-	if item in _INEDIBLE:
+	if not Catalog.is_food(item):
 		error = "「%s」不能吃" % item
 		return false
 	error = ""
@@ -222,7 +210,7 @@ func _valid_person(who: int) -> bool:
 
 
 func _is_known_item(item: String) -> bool:
-	return PRICES.has(item) or RECIPES.has(item)
+	return Catalog.knows_item(item) or RECIPES.has(item)
 
 
 func _count(box: int, item: String) -> int:

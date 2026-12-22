@@ -19,6 +19,27 @@ var using:=""
 var until:=0.
 # 自由留影也保留。主题在 8 个地点和 5 位伙伴之间轮转。
 const TRAIL=["圣诞树","听雪亭","雪灯桥","游戏室","灯笼广场","温泉","静雪花园","客厅"]
+# 原本的 40 张邀请按角色和地点轮换。额外雪景只附在照片上，不影响原进度。
+const SNOW_CARDS=["小雪 · 日间 · Nobi 和 Bobo","纷雪 · 日间 · 任意三只","小雪 · 夜间 · Bibi 和 Yesbi","纷雪 · 夜间 · 五只到齐"]
+static func snow_card(minutes:float)->int:
+	return (2 if minutes<360. or minutes>=1140. else 0)+int(fmod(minutes,30.)>=15.)
+
+static func earned_card(minutes:float,framed:int)->int:
+	var card:=snow_card(minutes)
+	var required:int=[3,0,20,31][card]
+	if card==1:
+		var count:=0
+		for i in 5:
+			if framed&(1<<i):count+=1
+		return card if count>=3 else -1
+	return card if (framed&required)==required else -1
+
+func snow_collection()->Array:
+	var collected:=[]
+	for pic in photos:
+		if pic.has("snow") and pic.snow not in collected:collected.append(pic.snow)
+	return collected
+
 var stamps:=0
 var tracking:=false
 var wave:=0
@@ -38,12 +59,14 @@ func in_frame(sim)->bool:
 	var a:Dictionary=sim.actor()
 	return a.zone==place[0] and a.stair<0. and a.p.distance_to(Vector2(place[1],place[2]))<2.6
 
-func add_print(id:String,label:String,hit:bool)->void:
+func add_print(id:String,label:String,hit:bool,card:=-1)->void:
 	if hit:
 		label="★  "+label
 		stamps+=1
 		tracking=false
-	photos.push_front({"id":id,"label":label})
+	var photo:={"id":id,"label":label}
+	if card>=0:photo.snow=card
+	photos.push_front(photo)
 	wave+=1
 
 # 这轮只用现有菜谱和物品。记住招待过谁，无需玩家重新领取回礼。
@@ -305,6 +328,7 @@ func restore(data:Dictionary)->bool:
 		if not index is int or not has_look(index):return false
 	for pic in data.photos:
 		if not pic is Dictionary or not pic.has_all(["id","label"]):return false
+		if pic.has("snow") and (not pic.snow is int or pic.snow not in range(SNOW_CARDS.size())):return false
 		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
 	for key in example:
 		if key!="ledger":set(key,data[key])

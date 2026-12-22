@@ -4,19 +4,55 @@ import json
 import os
 import re
 import sqlite3
+import tempfile
 import time
 from pathlib import Path
+from urllib.parse import quote
 
+from team_queue import FINAL, lane_tasks, last_dispatched, overlaps, queue_decision, reusable_lane
 from team_verify import LOCAL, ROOT, digest, signature
 
 MODELS = {
+    "kimi": ("kimi-coding", "k3.2-flash", ("max",)),
     "glm": ("zhipuai-coding-plan", "glm-5.3-flash", ("low", "high", "max")),
     "ds": ("workbuddy", "deepseek-v4.1-flash", ("max",)),
+    "hy": ("workbuddy", "hy4flash-free", ("high",)),
     "free": ("opencode", "deepseek-v4.1-flash-free", ("low", "high", "max")),
     "ginka": ("ginka", "deepseek-v4.1-flash-1214", ("high", "max")),
 }
+OWNERS = {"kimi": "Kimi", "glm": "GLM", "ds": "DeepSeek", "hy": "HY4", "free": "DeepSeek", "ginka": "DeepSeek"}
 CODEBOOK = "docs/协作命令.md"
-FINAL = {"accepted", "stopped"}
+RUNNING_STATES = {"sending", "running", "stopping"}
+CONCURRENCY_LIMITS = {"Kimi": 2, "DeepSeek": 2}
+
+
+def slot_key(task):
+    """同一会话排队只占一个运行名额；无会话的派单按任务临时计一次。"""
+    return ("sid", task["sid"]) if task.get("sid") else ("task", task["task"])
+
+
+def has_capacity(tasks, task):
+    """按项目账本、跨父任务统计在途子任务；停止与已交回状态不占名额。"""
+    owner = task.get("owner")
+    limit = CONCURRENCY_LIMITS.get(owner)
+    if limit is None:
+        return True
+    occupied = {
+        slot_key(other)
+        for other in tasks
+        if other.get("task") != task.get("task")
+        and other.get("owner") == owner
+        and other.get("state") in RUNNING_STATES
+    }
+    occupied.add(slot_key(task))
+    return len(occupied) <= limit
+
+
+def require_capacity(tasks, task):
+    owner = task.get("owner")
+    require(has_capacity(tasks, task), f"{owner} 同时运行上限 {CONCURRENCY_LIMITS.get(owner)} 已满，请等待空位")
+
+
 HEADER = (
     "只处理本单，遇阻回报主会话，不再派单。遵守 AGENTS.md，保密，排除凭据和无关私料。"
     "仅在后台静音操作，不开前台窗口，Godot 用 --headless --audio-driver Dummy，"
@@ -27,6 +63,10 @@ HEADER = (
 def require(ok, note):
     if not ok:
         raise ValueError(note)
+
+
+class LedgerChanged(ValueError):
+    """另一个监听器已抢先更新任务，重新读账本，不能重发。"""
 
 
 def route(key, variant):
@@ -90,6 +130,7 @@ def scope(root):
 class Ledger:
     def __init__(self, folder=LOCAL):
         folder.mkdir(parents=True, exist_ok=True)
+        self.pending = folder / "pending"
         self.db = sqlite3.connect(folder / "tasks.sqlite3", timeout=10, isolation_level=None)
         self.db.executescript("""
             CREATE TABLE IF NOT EXISTS task (name TEXT PRIMARY KEY, body TEXT NOT NULL);
@@ -107,7 +148,12 @@ class Ledger:
     def events(self):
         return [json.loads(r[0]) for r in self.db.execute("SELECT body FROM event ORDER BY seq")]
 
-    def save(self, t, kind=None, status="", evidence="", ts=None):
+    def pending_file(self, t):
+        name = t["pending_file"]
+        require(re.fullmatch(r"brief-[\w-]+", name), "排队文件名异常")
+        return self.pending / name
+
+    def save(self, t, kind=None, status="", evidence="", ts=None, *, brief=None):
         key = t["task"]
         require(re.fullmatch(r"[\w.-]{1,64}", key), "请用短任务编号")
         require(
@@ -119,25 +165,55 @@ class Ledger:
             ),
             "证据只记相对位置",
         )
+        pending = None
         self.db.execute("BEGIN IMMEDIATE")
         try:
-            old = self.db.execute("SELECT body FROM task WHERE name=?", (key,)).fetchone()
-            require(
-                (not old and not t.get("rev")) or (old and json.loads(old[0])["rev"] == t.get("rev")),
-                "任务已存在或发生并发修改，请重新查询",
-            )
+            row = self.db.execute("SELECT body FROM task WHERE name=?", (key,)).fetchone()
+            old = json.loads(row[0]) if row else None
+            if old and not t.get("rev"):
+                raise ValueError("任务已存在")
+            if (old or {}).get("rev", 0) != t.get("rev", 0):
+                raise LedgerChanged("任务发生并发修改，请重新查询")
+            tasks = self.all()
+            if brief is not None:
+                require(not old, "任务已存在")
+                # 在同一写事务内选会话和登记任务，避免并发 start 各自新建。
+                lane = reusable_lane(tasks, t)
+                t["lane"] = lane or key
+                if lane:
+                    t.update(state="queued", brief_hash=signature(brief))
+                else:
+                    require_capacity(tasks, t)
+            if t.get("state") in ("sending", "running"):
+                require_capacity(tasks, t)
+                if old and old["state"] == "queued":
+                    head, _ = queue_decision(lane_tasks(tasks, t))
+                    if not (head and head[1]["task"] == key and head[0]["sid"] == t["sid"]
+                            and head[0]["request"] == t["previous_request"]):
+                        raise LedgerChanged("队首或前单状态已变化")
+                elif old and "lane" in t:
+                    require(last_dispatched(lane_tasks(tasks, t))["task"] == key,
+                            "原会话已续派，不能从历史任务重新发送")
+            if old and t["state"] == "stopping" and "lane" in t and t.get("sid"):
+                if last_dispatched(lane_tasks(tasks, t))["task"] != key:
+                    # 旧交付物可能仍在验收。后续工作已经接管会话，不能发 interrupt。
+                    t.update(state="stopped")
+                    kind = "stopped"
             if not old:
-                for other in self.all():
+                for other in tasks:
                     require(not t.get("sid") or t["sid"] != other.get("sid"), "会话已归属其他任务")
-                    if other["state"] not in FINAL:
-                        require(
-                            not {p.casefold() for p in t["files"]}.intersection(
-                                p.casefold() for p in other["files"]
-                            ),
-                            "写入范围重叠，请串行处理",
-                        )
+                    if other["state"] not in FINAL and overlaps(t, other):
+                        require(t["state"] == "queued" and t["lane"] == other.get("lane"),
+                                "写入范围重叠，请串行处理")
+                if t["state"] == "queued":
+                    self.pending.mkdir(exist_ok=True)
+                    with tempfile.NamedTemporaryFile(dir=self.pending, prefix="brief-", delete=False) as f:
+                        pending = Path(f.name)
+                        f.write(brief.encode("utf-8"))
+                    t["pending_file"] = pending.name
             t["rev"] = t.get("rev", 0) + 1
-            self.db.execute("INSERT OR REPLACE INTO task VALUES (?,?)", (key, json.dumps(t)))
+            self.db.execute("INSERT INTO task VALUES (?,?) ON CONFLICT(name) DO UPDATE SET body=excluded.body",
+                            (key, json.dumps(t)))
             if kind:
                 event = {k: t[k] for k in ("task", "category", "difficulty", "owner", "attempt")}
                 m = t["model"]
@@ -154,10 +230,22 @@ class Ledger:
             self.db.commit()
         except BaseException:
             self.db.rollback()
+            if pending:
+                pending.unlink(missing_ok=True)
             raise
+        if old and t["state"] != "queued" and old.get("pending_file"):
+            self.pending_file(old).unlink(missing_ok=True)
+
+
+def check_capacity(db, t):
+    """派单前预查，实际发送名额仍由 save 在写事务内复核，防并发超发。"""
+    require_capacity(db.all(), t)
 
 
 def new_task(key, model, agent, files, category, difficulty, root=ROOT):
+    owner = next((OWNERS[k] for k, (provider, name, _) in MODELS.items()
+                  if (provider, name) == (model["providerID"], model["id"])), None)
+    require(owner is not None, "未登记的模型通道")
     require(
         agent in ("plan", "build") and (agent == "build") == bool(files),
         "build 须声明写入清单，plan 不得声明写入",
@@ -166,7 +254,7 @@ def new_task(key, model, agent, files, category, difficulty, root=ROOT):
     return dict(
         task=key,
         model=model,
-        owner="GLM" if model["id"].startswith("glm") else "DeepSeek",
+        owner=owner,
         agent=agent,
         files=safe_paths(root, files),
         category=category,
@@ -196,6 +284,47 @@ def confirm(client, t):
     return session
 
 
+def advance(db, client, t):
+    """每次最多推进一单。发送前核对原指令、交付、收件箱，发送时再按版本抢占。"""
+    rows = lane_tasks(db.all(), t)
+    prior = last_dispatched(rows)
+    if t["state"] == "queued" and prior and prior["watching"] and prior["state"] in {"running", "sending"}:
+        sync(db, client, prior)
+        rows = lane_tasks(db.all(), t)
+    head, _ = queue_decision(rows)
+    if not head:
+        return
+    prior, waiting = head
+    session = confirm(client, prior)
+    require(not session.get("time", {}).get("archived"), "会话已归档")
+    sid = prior["sid"]
+    messages = latest_turn(client, sid)
+    if not messages or messages[0]["type"] != "idle" or client.get("session/" + sid + "/inbox")["data"]:
+        return
+    replies = [m for m in messages if m["type"] == "assistant"]
+    require(session.get("outcome") == "succeeded" and replies and replies[0]["id"] == prior["reply"]
+            and messages[-1]["type"] == "user" and signature(messages[-1]["text"]) == prior["request"],
+            "原会话的交付或指令已变化，暂停续派")
+    for reply in replies:
+        check_model(reply, prior)
+    if not has_capacity(db.all(), waiting):
+        return
+    path = db.pending_file(waiting)
+    require(not path.is_symlink(), "排队指令文件异常")
+    try:
+        brief = path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        if db.read(waiting["task"])["state"] != "queued":
+            return
+        raise ValueError("排队指令缺失") from None
+    require(signature(brief) == waiting["brief_hash"], "排队指令已变化")
+    safe_paths(ROOT, waiting["files"])
+    waiting.update(sid=sid, state="ready", request=prior["request"])
+    waiting.pop("pending_file")
+    waiting.pop("brief_hash")
+    transmit(db, client, waiting, f'续单 {waiting["task"]}，仅本次清单有效，沿用已有上下文。\n' + brief)
+
+
 def transmit(db, client, t, text, repair=False, revise=False):
     if revise:
         require(
@@ -223,16 +352,26 @@ def transmit(db, client, t, text, repair=False, revise=False):
         for field in ("evidence_hash", "checked", "hill_run", "suite", "inputs", "reviewer", "reply"):
             t.pop(field, None)
     body = HEADER + "允许写入：" + ("、".join(t["files"]) or "无，只读") + "\n" + text
+    check_capacity(db, t)
+    previous = {k: t.get(k) for k in ("state", "previous_request", "request", "pending_since")}
     t.update(
         state="sending",
         previous_request=t.get("request"),
         request=signature(body),
         pending_since=time.time(),
     )
-    if revise:
-        db.save(t, "manual", "reassign")
-    else:
-        db.save(t, "repair" if repair else "dispatch")
+    try:
+        if revise:
+            db.save(t, "manual", "reassign")
+        else:
+            db.save(t, "repair" if repair else "dispatch")
+    except BaseException:
+        for k, v in previous.items():
+            if v is None:
+                t.pop(k, None)
+            else:
+                t[k] = v
+        raise
     # 发送前落盘。超时后只按请求摘要对账，绝不盲重试。
     require(db.read(t["task"])["state"] == "sending", "已叫停")
     client.send(t["sid"], body, t["agent"], t["model"])
@@ -240,12 +379,32 @@ def transmit(db, client, t, text, repair=False, revise=False):
     db.save(t, "sent")
 
 
+def latest_turn(client, sid):
+    """按新到旧查到最近一条用户指令，保留跨分页的模型核对记录。"""
+    endpoint = "session/" + sid + "/message"
+    page = client.get(endpoint)
+    messages = []
+    seen = set()
+    while page["data"]:
+        for item in page["data"]:
+            messages.append(item)
+            if item["type"] == "user":
+                return messages
+        cursor = (page.get("cursor") or {}).get("next")
+        if not cursor:
+            break
+        require(cursor not in seen, "会话分页游标重复，暂停核对")
+        seen.add(cursor)
+        page = client.get(endpoint + "?cursor=" + quote(cursor, safe=""))
+    return messages
+
+
 def sync(db, client, t):
     if t["state"] not in ("running", "sending"):
         return
     session = confirm(client, t)
     endpoint = "session/" + t["sid"]
-    messages = client.get(endpoint + "/message")["data"]
+    messages = latest_turn(client, t["sid"])
     user = next((i for i, msg in enumerate(messages) if msg["type"] == "user"), None)
     actual = signature(messages[user]["text"]) if user is not None else None
     if (
@@ -294,6 +453,14 @@ def sync(db, client, t):
 
 def freeze(db, t):
     require(t["state"] != "accepted", "已终审")
+    if t["state"] == "queued":
+        t.update(state="stopped", watching=False)
+        t.pop("pending_file")
+        t.pop("brief_hash")
+        db.save(t, "stopped")
+        return
+    if t["state"] == "stopped":
+        return
     if t["state"] != "stopping":
         t.update(state="stopping", auto=False, watching=False)
         db.save(t, "cancel")
@@ -301,6 +468,8 @@ def freeze(db, t):
 
 def stop(db, client, t):
     freeze(db, t)
+    if t["state"] == "stopped":
+        return
     if t.get("sid"):
         sid = t["sid"]
         session = client.get_session(sid)

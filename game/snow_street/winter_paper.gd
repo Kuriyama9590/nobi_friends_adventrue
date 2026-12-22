@@ -70,13 +70,13 @@ func refresh(on:bool,t:="",s:="",c:=""):
 func plate(rect:Rect2,tint:String,radius:int,edge:String,width:=2,shade:=true):
 	var s:=StyleBoxFlat.new()
 	s.bg_color=Color(tint)
-	s.set_corner_radius_all(radius)
-	s.set_border_width_all(width)
+	s.set_corner_radius_all(mini(radius,4))
+	s.set_border_width_all(0 if width<=2 else 1)
 	s.border_color=Color(edge)
 	s.anti_aliasing=true
 	if shade:
-		s.shadow_size=4
-		s.shadow_offset=Vector2(0,3)
+		s.shadow_size=2
+		s.shadow_offset=Vector2(0,1)
 		s.shadow_color=Color("441e254a")
 	draw_style_box(s,rect)
 	draw_texture_rect(fleece,rect.grow(-3.),true)
@@ -132,6 +132,16 @@ func _draw():
 			stitches(rect.grow_individual(-24,-6,-24,-6),"c7d9af")
 			icon(8,-12,-7,40)
 			icon(8,size.x-25,-7,40)
+		"diary":
+			var seam:=302 if size.x>980 else 239
+			draw_rect(Rect2(-34,-27,seam+34,size.y+46),Color("d1c29f22"))
+			draw_texture_rect(fleece,rect,true,Color(1,1,1,.42))
+			for i in range(-13,14):
+				draw_line(Vector2(seam+i,-27),Vector2(seam+i,size.y+19),Color(.36,.19,.08,.1*exp(-absf(i)*.22)))
+		"letter":
+			draw_texture_rect(fleece,rect,true)
+			draw_line(Vector2(0,95),Vector2(size.x,95),Color("85533478"),1.)
+			draw_line(Vector2(0,99),Vector2(size.x,99),Color("85533452"),1.)
 		"book":
 			rect=rect.grow_individual(24.,15.,19.,25.)
 			plate(rect,"f0c78a",23,"94513b",2)
@@ -155,6 +165,6 @@ func _draw():
 			star(123,22,8.)
 			txt(132,30,title,16,"ffe4ac",true,66)
 		"hint":
-			plate(rect,PINE,16,"f7d997",2)
+			plate(rect,"172d2be0",3,"f7d997",0,false)
 			star(16,17,6.)
 			star(size.x-16,17,6.)

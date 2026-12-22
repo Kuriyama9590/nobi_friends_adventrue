@@ -22,6 +22,148 @@ var bell_time:=10.0
 var paused:=false
 var current_lights:Node3D
 var keepers:=[]
+var dining:Array[Node3D]=[]
+var trains:Array[Node3D]=[]
+var north_cars:Array[Node3D]=[]
+var north_delay:=0.
+var strollers:Array[Node3D]=[]
+var stroller_origins:=PackedVector3Array()
+# 各组留在自己的街段，停下看摊时朝柜台转身，横街中间留给玩家。
+const STROLLS=[[-28.,-20.,1],[-15.3,-9.4,2],[-5.2,3.4,1],[6.,12.,2],[15.8,24.7,1],[26.3,35.,2],[40.6,50.8,1]]
+func _night_walk()->void:
+	var id:=0
+	stroller_origins.clear()
+	for j in STROLLS.size():
+		var path:Array=STROLLS[j]
+		var phase:=clock*(.174+.009*(j%3))+2.57*j
+		var swing:=sin(phase)
+		var pace:=cos(phase)
+		var x:=lerpf(path[0],path[1],.5+.5*swing)
+		var z:=-43.13-.989*smoothstep(.5,1.,absf(swing))
+		for k in path[2]:
+			var body:=strollers[id]
+			id+=1
+			# 同伴一前一后，停下时并肩。
+			var step:=sin(x*6.3+k*1.73)*absf(pace)
+			body.position=Vector3(x+.94*k,.019+.033*absf(step),z+.58*k)
+			stroller_origins.append(body.position)
+			body.rotation.y=PI-clampf(pace*3.7,-1.57,1.57)
+			body.get_node("Head").rotation.y=.174*sin(clock*1.8+j)
+			for side in [-1,1]:
+				var foot:Node3D=body.get_node("Left" if side<0 else "Right")
+				foot.position=Vector3(0,.041*maxf(0.,step*side),.114*step*side)
+				var paw:Node3D=body.get_node_or_null("PawL" if side<0 else "PawR")
+				if paw:paw.position.z=-.091*step*side
+
+var exhaust:=ShaderMaterial.new()
+var north_beams:=PackedVector4Array()
+# 保持脚底原点。身高和围度分开，头部只跟随部分横向变化。
+func dress_neighbor(body:Node3D,id:int,size_factor:float=1.)->void:
+	var height:float=[.93,1.06,.86,1.02,.95,1.11,.82,1.03,.9,1.09,.97,.89][id%12]
+	var width:float=[1.09,.94,.91,1.13,.88,1.04,.87,.98,1.11,.96,1.07,.92][id%12]
+	body.scale=Vector3(width,height,width)*size_factor
+	var head:Node3D=body.get_node("Head")
+	var roundness:=lerpf(1.,height/width,.56)
+	head.scale=Vector3(roundness,1.,roundness)
+
+func _steam()->void:
+	var sources:=[Vector3(5.,1.34,-50.983),Vector3(8.2,1.34,-50.983),Vector3(34.54,1.228,-46.86),
+		Vector3(-25,1.91,-46.83),Vector3(-2.05,1.29,-52.75),Vector3(-.35,1.29,-52.75),
+		Vector3(-1.69,1.08,-46.02),Vector3(.9,1.08,-46.02),Vector3(47,1.55,-46.77),
+		Vector3(5.94,1.02,-47.16),Vector3(10.45,1.02,-47.16)]
+	var pots:=sources.size()
+	sources.append_array([Vector3(-27.24,9.01,-51.26),Vector3(-3.24,11.93,-51.94),
+		Vector3(19.54,6.09,-50.58),Vector3(44.2,9.01,-51.26)])
+	var mesh:=QuadMesh.new()
+	mesh.size=Vector2.ONE
+	exhaust.shader=preload("res://snow_street/north_steam.gdshader")
+	exhaust.render_priority=122
+	mesh.material=exhaust
+	var vapor:=MultiMesh.new()
+	vapor.transform_format=MultiMesh.TRANSFORM_3D
+	vapor.use_custom_data=true
+	vapor.mesh=mesh
+	vapor.instance_count=sources.size()*6
+	for i in vapor.instance_count:
+		var p:Vector3=sources[i/6]
+		p.x+=.081*((i%3)-1)
+		vapor.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
+		vapor.set_instance_custom_data(i,Color(i*.1671,1. if i>=pots*6 else 0.,0))
+	var steam:=MultiMeshInstance3D.new()
+	steam.multimesh=vapor
+	steam.extra_cull_margin=4.
+	outdoors.add_child(steam)
+
+var north_green:=false
+var north_signal:Node3D
+
+func on_north_crossing()->bool:
+	return false
+const CART_X=[-19.35,-16.65,-9.2,-6.55,5.,8.2,11.4,26.5,29.2,31.9,34.6]
+
+func _make_north()->void:
+	_steam()
+	north_beams.resize(6)
+	for id in [0,11,2,10,1,3,11,2,0,1]:
+		var guest:Node3D=folk[id].duplicate()
+		outdoors.add_child(guest)
+		dress_neighbor(guest,strollers.size()+2)
+		strollers.append(guest)
+	for i in CART_X.size():
+		var clerk:Node3D=folk[[2,10,11,3,0,1,11,2,3,10,1][i]].duplicate()
+		clerk.rotation=Vector3.ZERO
+		clerk.position=Vector3(CART_X[i],.956,-51.7 if i>=4 and i<=6 else -47.58)
+		dress_neighbor(clerk,i+3,.805)
+		clerk.get_node("Shade").hide()
+		outdoors.add_child(clerk)
+		keepers.append(clerk)
+	for i in 6:
+		var vehicle:Node3D=district.get_node("Car%d"%(i%4)).duplicate()
+		outdoors.add_child(vehicle)
+		north_cars.append(vehicle)
+	dining.assign(district.get_node("StoreNorth1/Dining").get_children())
+	var car:Node3D=district.get_node("TramNorth")
+	trains.append(car)
+	for i in range(1,8):
+		var copy:Node3D=car.duplicate()
+		outdoors.add_child(copy)
+		trains.append(copy)
+
+func _move_north()->void:
+	# 只延长桥下这一组信号。队尾未过完或领队停下拍照时，车辆仍等在停止线。
+	var phase:=fposmod(clock-north_delay,24.)
+	if on_north_crossing() and (phase>=7.95 or phase<1.):
+		north_delay+=phase-7.95
+		phase=7.95
+	north_green=phase>=1. and phase<8.
+	var aspect:="Cross" if north_green else "Stop" if phase<9. or phase>=23. else "Go" if phase<21. else "Amber"
+	var lamp:=district.get_node("LampNorth"+aspect)
+	if north_signal!=lamp:
+		if north_signal:north_signal.hide()
+		north_signal=lamp
+		north_signal.show()
+	_night_walk()
+	exhaust.set_shader_parameter("seconds",clock)
+	for v in preload("res://snow_street/north_cars.gd").sample(clock-north_delay):
+		var vehicle:=north_cars[v.id]
+		vehicle.visible=v.x<126. and v.z> -122.
+		vehicle.position=Vector3(v.x,0.,v.z)
+		vehicle.rotation.y=v.yaw
+		vehicle.get_node("Brake").visible=v.brake
+		vehicle.get_node("Tail").visible=not v.brake
+		north_beams[v.id]=Vector4(v.x,v.z,v.yaw,1. if v.brake else .17)
+	surface.set_shader_parameter("north_beams",north_beams)
+	for i in trains.size():
+		var sign_x:=1. if i<4 else -1.
+		var radius:=60.-2.13*sign_x
+		var head:=fposmod(clock*8.6+(103. if i<4 else 47.),286.)-133.
+		var s:=(head-11.96*(i%4))*sign_x
+		var a:=minf(s/radius,0.)
+		var car:=trains[i]
+		car.visible=s> -89. and s<106.
+		car.position=Vector3(21.+radius*sin(a)+maxf(0.,s),8.832,-122.+radius*cos(a))
+		car.rotation.y=a+(0. if i<4 else PI)
+
 var outdoors:=Node3D.new()
 var scenery:=Environment.new()
 
@@ -61,21 +203,24 @@ func _ready()->void:
 	for ceiling in ["MusicLid","HallLid"]:district.get_node(ceiling).show()
 	for k in ["Stop","Cross","Go","Amber"]:
 		district.get_node(k).hide()
+		district.get_node("LampNorth"+k).hide()
 	for child in district.get_children():
 		if child.name.begins_with("Friend"):
 			folk[int(child.name.trim_prefix("Friend"))]=child
+	for id in folk:dress_neighbor(folk[id],id)
 	# 柜台后是与街坊同一套骨架的店员。借用网格，单独摆放和转头。
 	for i in 12:
 		var clerk:Node3D=folk[[2,10,11,0,3,1,10,2,0,11,1,3][i]].duplicate()
 		var row:=floori(i*.5)
 		var side:=1. if i%2 else -1.
 		var z:=-31.5+7.*row+(10. if row>=3 else 0.)
-		clerk.position=Vector3(-49.+6.14*side,.943,z+(.73 if i%3 else -.79))
+		clerk.position=Vector3(-49.+6.14*side,.87,z+side*(1.41 if i%3 else .57))
 		clerk.rotation.y=-side*PI*.5
-		clerk.scale=Vector3.ONE*1.24
+		dress_neighbor(clerk,i,.916)
 		clerk.get_node("Shade").hide()
 		outdoors.add_child(clerk)
 		keepers.append(clerk)
+	_make_north()
 	sky_shader.shader=preload("res://snow_street/sky.gdshader")
 	sky_shader.set_shader_parameter("panorama",texture_for("sky"))
 	var env:=scenery
@@ -203,11 +348,14 @@ func snowfall(eye:Vector3)->void:
 
 func set_night(value:bool)->void:
 	night=value
-	if district.has_node("House/Stones"):district.get_node("House/Stones").material_override.set_shader_parameter("night",float(value))
 	ambience.set_shader_parameter("halo_strength",.73 if value else .43)
-	district.get_node("UpperFront/Glass").material_override.set_shader_parameter("night",float(night))
+	set_twilight(float(value))
+
+func set_twilight(weight:float)->void:
+	if district.has_node("House/Stones"):district.get_node("House/Stones").material_override.set_shader_parameter("night",weight)
+	district.get_node("UpperFront/Glass").material_override.set_shader_parameter("night",weight)
 	for mat in [surface,sky_shader,glint_mat,pool_shader,spray.mesh.material,snow.multimesh.mesh.material]:
-		mat.set_shader_parameter("night",float(night))
+		mat.set_shader_parameter("night",weight)
 
 # 只记录亮过的地砖。所有角色共用，单次上传，不把短暂的光效写入存档。
 var lit_tiles:=PackedFloat32Array()
@@ -237,6 +385,7 @@ func tick(dt:float)->void:
 	var pivot:Node3D=district.get_node("Bell")
 	pivot.rotation.z=-sin(bell_time*10.)*exp(-1.71*bell_time)*.586
 	if confined:
+		_move_north()
 		state=Cycle.sample(clock)
 		surface.set_shader_parameter("seconds",clock)
 		return
@@ -264,9 +413,18 @@ func tick(dt:float)->void:
 		car.show()
 		headlamps[posmod(v.id,4)]=Vector4(car.position.x,car.position.z,bend,1. if v.speed<.24 else .23)
 	surface.set_shader_parameter("headlamps",headlamps)
+	_move_north()
 	var tram:Node3D=district.get_node("Tram")
-	tram.position.x=30.+fposmod(clock*3.6+42.,106.)
-	tram.visible=tram.position.x>59. and tram.position.x<116.
+	# 两节共约 13.3 米，车头中心后方还有 10 米。整列进洞后才回到西洞内。
+	tram.position.x=66.+fposmod(clock*3.6+6.,56.)
+	for i in dining.size():
+		var person:=dining[i]
+		var t:=clock*(3.8+i*.41 if i<2 else 1.4+i*.065)+i*2.51
+		if i<2:
+			person.position=Vector3(.076*sin(t),.034*(1.+cos(t)),.036*sin(t*.87))
+		else:
+			var sip:=smoothstep(.32,.98,sin(t))
+			person.position=Vector3(.016*sin(t),.024*sip,.027*sip)
 	for i in keepers.size():
 		var clerk:Node3D=keepers[i]
 		clerk.get_node("Head").rotation.y=.33*sin(clock*1.05+i*5.)

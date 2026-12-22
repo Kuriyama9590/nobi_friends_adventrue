@@ -1,4 +1,5 @@
 extends "res://snow_street/stage.gd"
+const Shops=preload("res://snow_street/shop_plan.gd")
 const Walk=preload("res://snow_street/walk.gd")
 # 机位保存对焦点、半径、水平角、俯仰角、垂直视场。
 const SHOTS={
@@ -10,7 +11,7 @@ const SHOTS={
 	"灯笼广场":[-49,2.41,-10.1,0,0,-2,74],
 	"便利店":[-51,2.02,35.05,10.1,176,6,51],
 	"街角小店":[-49,4.71,-54.5,22.94,-44.3,-3.88,70],
-	"北巷":[-3,2.76,-32,9.78,166,6,49],
+	"北巷":[-16,2.18,-46,8.5,-29,6,64],
 	"后院":[1.12,2.17,-2.13,7.71,147,19,44],
 	"俯瞰":[-4,.15,9,154,-6,64,52],
 	"远景":[12,15.6,23,0,0,9,65],
@@ -22,7 +23,7 @@ const CLOSE={
 	"商店街":{"走进拱廊":[-49,1.62,14,0,0,-3,70],"北口":[-49,3.38,-35,10.47,177,9,56]},
 	"便利店":{"看后街":[-42,1.63,32.93,0,178,-1,72],"看灯箱":[-51,3.454,34.272,5.7,158,1,46],"售货机":[-56.05,1.16,33.6,3.14,204,6,48],"回看市场":[-51,1.68,33,0,6,-4,61]},
 	"街角小店":{"电玩城":[-49,4.39,-51,15.06,0,2,73],"歇脚处":[-24.5,1.4,-33,7.65,170,10,54],"静雪花园":[46.5,1.55,-32,8.8,184,9,53],"玩具工房":[-54,2.02,52.5,8.37,179,8,66],"照相馆":[-34,2.02,36,9.21,175,8,62],"洗衣房":[48,2.02,53,7.446,180,8,65],"奶茶店":[47,2.02,35.6,9.51,181,8,52]},
-	"北巷":{"邻居 A":[-3,2.31,-39.87,0,180,-8,69],"邻居 B":[23,2.31,-39.87,0,180,-8,69],"东西步行巷":[-14,1.62,-41,0,-91,0,71]},
+	"北巷":{"抱鼓熊":[-58.7,2.67,-37,7.1,180,4,53],"夜市":[-21.62,2.68,-40.18,0,-54,6,62],"围炉":[8.2,1.76,-50.4,7.3,0,8,61],"桥下":[38.5,1.8,-54.6,0,-12,-19,74],"电车":[25,10.17,-62,18.1,29,12,55],"邻居 A":[-3,2.31,-39.87,0,180,-8,69],"邻居 B":[23,2.31,-39.87,0,180,-8,69],"东西步行巷":[-14,1.62,-41,0,-91,0,71]},
 	"后院":{"看雪松":[1.78,2.18,-2.744,4.25,155,7,52],"温泉花坛":[17.1,.79,-4.91,6.29,-34,43,54]},
 	"俯瞰":{"正上方":[-4,0,9,139,0,89,51],"市场上空":[-49,2,-9,61,32,46,58]},
 	"远景":{"北 · 雪山":[12,15.6,23,0,0,9,65],"东 · 河岸":[71,7.3,12,0,-39,14,68],"南 · 杉林":[6,3.41,45,0,-180,6,68],"西 · 旧街":[-46,10,8,0,-270,1,68]},
@@ -153,10 +154,14 @@ func sync_camera()->void:
 	snowfall(camera.position)
 	var message:=notice
 	if walking:
+		var entry:=Shops.action(0,Vector2(pose[0],pose[2]))
+		if entry!="":message=entry+"   ·   切入生活模式"
 		var at_bell:=near_bell()
 		if is_instance_valid(ring_button):ring_button.visible=at_bell
 		if at_bell:message="听雪亭   ·   按 F 拉铃祈愿"
 		elif Vector2(origin.x,origin.z).distance_to(Vector2(-49,-49))<3.5:message="雪灯电玩城    ·    F 带大家进门"
+		elif absf(origin.z+62.)<6.7 and absf(origin.x-38.5)<3.:
+			message="桥下绿灯 · 可以通行" if north_green else "桥下红灯 · 等候过街"
 		elif absf(origin.z-26.8)<5.88:
 			message="请沿斑马线过街"
 			for x in Cycle.CROSSINGS:
@@ -221,6 +226,9 @@ func ring()->void:
 	if not walking:aim([6,1.981,58.14,4.08,180,0,49])
 	if near_bell():bell_time=0.
 
+func on_north_crossing()->bool:
+	return walking and pose[2]> -65.46 and pose[2]< -58.54
+
 func _process(delta:float)->void:
 	var dt:=minf(delta,.125)
 	tick(dt)
@@ -234,7 +242,7 @@ func _process(delta:float)->void:
 			var unit:=motion.normalized().rotated(-deg_to_rad(pose[4]))
 			var next:=nav.advance(Vector2(pose[0],pose[2]),unit*dt*(6.8 if hold.has(KEY_SHIFT) else 2.85))
 			pose[0]=next.x
-			pose[2]=next.y
+			if north_green or not Walk.entering_north_road(Vector2(pose[0],pose[2]),next):pose[2]=next.y
 	if walking:press_tiles(Vector2(pose[0],pose[2]))
 	flush_tiles(dt)
 	var lift:=pressed([KEY_X])-pressed([KEY_Z])
@@ -273,6 +281,11 @@ func _unhandled_input(e:InputEvent)->void:
 			KEY_3:preset(4.5)
 			KEY_M:toggle_tools()
 			KEY_H:hud.visible=not hud.visible
+			KEY_ENTER,KEY_KP_ENTER:
+				var room:=Shops.nearby(Vector2(pose[0],pose[2]))
+				if walking and room>=0:
+					get_tree().set_meta("visit_shop",room)
+					get_tree().change_scene_to_file("res://snow_street/life.tscn")
 			KEY_F:
 				if walking and near_bell():ring()
 				elif (walking and Vector2(pose[0],pose[2]).distance_to(Vector2(-49,-49))<3.5) or (not walking and selected=="街角小店"):visit_arcade()
@@ -368,8 +381,10 @@ func load_default()->void:
 	if not SHOTS.has(v.place) or not valid_pose(v.pose) or not v.back is Array:return
 	if not v.walking is bool or not v.pair is bool or not v.height is float:return
 	if not (v.height>=.48 and v.height<=10. and v.animal in range(6) and v.cross in range(4)):return
-	if v.walking and Walk.at_seat(Vector2(v.pose[0],v.pose[2])):
-		v.pose[2]=Walk.clear_seat(Vector2(v.pose[0],v.pose[2])).y
+	if v.walking:
+		var safe:=nav.restore_point(Vector2(v.pose[0],v.pose[2]))
+		v.pose[0]=safe.x
+		v.pose[2]=safe.y
 	if v.walking and (not valid_pose(v.back) or not nav.allows(Vector2(v.pose[0],v.pose[2]))):return
 	saved_view=v
 

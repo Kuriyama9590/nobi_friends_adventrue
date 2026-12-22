@@ -11,7 +11,9 @@ func check(ok:bool,item:String)->void:
 		errors+=1
 		print("FAIL ",item,"  ",s.message)
 func tap(word:String)->bool:
-	for node in ui.content.find_children("*","Button",true,false):
+	var buttons=ui.content.find_children("*","Button",true,false)
+	if ui.page=="手帐":buttons.append_array(ui.index_page.find_children("*","Button",true,false))
+	for node in buttons:
 		if word in node.text:
 			node.pressed.emit()
 			return true
@@ -39,7 +41,17 @@ func run():
 	s=app.sim
 	key(KEY_J)
 	check(ui.page=="手帐","J 开手帐")
-	tap("委托")
+	tap("房间布置")
+	check(ui.page=="房间布置","手帐直达布置")
+	tap("台灯")
+	tap("转向")
+	check(app.display_home.item(s.arcade,0)==2 and s.arcade.turns[0]==1,"摆灯转向")
+	tap("下一处")
+	tap("松针")
+	check(app.display_home.style(s.arcade,1)==1,"独立选色")
+	tap("查看客厅纪念架")
+	check(ui.page=="手帐" and ui.section_name=="布置","纪念架入口")
+	tap("街坊来信")
 	tap("帮栗色小熊")
 	check(s.actor().tasks.size()==1 and s.days.reserve(s,"slot0:0")==0,"接第一封信")
 	key(KEY_3)
@@ -54,13 +66,14 @@ func run():
 	check(s.bag.money==176 and s.days.ledger.total==3,"三人分工")
 	var amount:int=s.bag.money
 	app.load_game()
+	check(app.display_home.item(s.arcade,0)==2 and s.arcade.turns[0]==1 and app.display_home.style(s.arcade,1)==1,"从生活存档恢复布置")
 	check(s.bag.money==150 and s.days.ledger.total==0 and ui.free_letters()==0,"恢复三人行程")
 	finish()
 	check(s.bag.money==amount and s.days.ledger.total==3,"相同进度只结算一次")
 	ui.open_mail("朋友")
 	tap("邀请栗色小熊")
 	check(s.days.guest=="栗色小熊","邀请街坊")
-	tap("家居")
+	tap("家居与新衣")
 	tap("雪夜水晶球")
 	check(s.bag.money==amount-32 and "globe" in s.days.placed,"实扣买入")
 	tap("收起")
@@ -84,11 +97,11 @@ func run():
 	tap("穿回收藏")
 	check(s.actor().look==9,"收藏还原")
 	ui.open_mail("心愿")
-	tap("煮一锅")
+	tap("煮胡萝卜浓汤")
 	finish()
 	check(s.days.warm(s)=="胡萝卜浓汤","端上桌")
 	ui.rebuild()
-	tap("叫大家回家")
+	tap("回家吃饭")
 	finish()
 	app._process(.02)
 	check(s.story>0 and s.days.visiting=="栗色小熊" and s.days.shared=="胡萝卜浓汤","邀请团聚")

@@ -1,14 +1,169 @@
 extends RefCounted
 ## 世界坐标采用米制。把通行规则与相机分开，键盘和双击共用同一判断。
+# 商店的原步道止于门槛。两处开放小院和北口三组机台前另接人行地面。
+const COURTS:=[
+	[-27.70,-36.1,-21.30,-25.87],[41.82,-36.1,51.18,-23.22],
+	[-17.13,-57.52,-14.8,-55.36],[51.8,-57.20,53.3,-54.02]
+]
+# 机柜中心、正面朝向。只从正面交易，双柜取更近的货道。
+const MACHINES:=[
+	Vector2(-27.072,-33.886),Vector2(-56.193,33.884),
+	Vector2(-62.476,-33.24),Vector2(-62.476,-15.76),Vector2(-62.476,4.76),
+	Vector2(-18.1,-55.9),Vector2(-18.1,-57.196),
+	Vector2(54.28,-55.84),Vector2(54.28,-54.544),
+	Vector2(50.61,-69.14),Vector2(51.906,-69.14)]
+const FRONTS:=[Vector2.UP,Vector2.UP,Vector2.LEFT,Vector2.LEFT,Vector2.LEFT,
+	Vector2.RIGHT,Vector2.RIGHT,Vector2.LEFT,Vector2.LEFT,Vector2.DOWN,Vector2.DOWN]
+
+static func machine_at(p:Vector2)->int:
+	var best:=-1
+	var distance_sq:=2.32*2.32
+	for i in MACHINES.size():
+		var delta:Vector2=p-MACHINES[i]
+		if delta.dot(FRONTS[i])<.68 or absf(delta.cross(FRONTS[i]))>1.14:continue
+		if delta.length_squared()<distance_sq:
+			distance_sq=delta.length_squared()
+			best=i
+	return best
+
 var paths:Array
 func _init(rectangles:Array)->void:
-	paths=rectangles
+	paths=rectangles+COURTS
+
+static func plaza_display(p:Vector2)->bool:
+	return p.y> -38.89 and p.y<= -35.96 and (absf(p.x+58.7)<2.72 or absf(p.x+39.4)<2.44)
+
+# 角色中心到后巷陈设外表面的余量，与街杆碰撞余量一致。旧安全线 -63.65 / -34.35 均在这条线之外。
+const DISPLAY_R:=.33
+
+# 按 tools/snow_craft.js backLane10 的真实朝向逐段计算进深：
+# 西巷墙 x=-62、东巷墙 x=-36；售货机与窗在两侧对置，单车贴窗而海报在另一侧，花坛在东巷同侧。
+static func at_display(p:Vector2)->bool:
+	const R:=DISPLAY_R
+	if p.y< -35.-R or p.y>17.+R:return false
+	if absf(absf(p.x+49.)-13.)>1.7:return false
+	for i in 12:
+		var row:=i>>1
+		var z0:float=-31.5+7.*row+(10. if row>=3 else 0.)
+		if absf(p.y-z0)>=3.5+R:continue
+		var side:float=-1. if i%3==1 else 1.
+		var lx:float
+		var lz:float
+		if i%2==0:
+			if p.x> -62.:continue
+			lx=p.y-z0
+			lz=-62.-p.x
+		else:
+			if p.x< -36.:continue
+			lx=z0-p.y
+			lz=p.x+36.
+		# 墙裙与立柱（宽 6.99，立柱进深约 .14）。
+		if absf(lx)<3.495+R and lz<.15+R:return true
+		# 窗台 side*1.361：宽 2.93，含窗台板进深 .442。
+		if absf(lx-side*1.361)<1.465+R and lz<.442+R:return true
+		if i%4==0:
+			# 自动售货机在 -1.74*side（与窗相对）：柜宽 1.57，含前脸按钮与货格进深 1.11。
+			if absf(lx+1.74*side)<.8+R and lz<1.11+R:return true
+		else:
+			# 平面灯箱海报在 -1.74*side：框宽 1.67，进深 .335。
+			if absf(lx+1.74*side)<.84+R and lz<.34+R:return true
+			if i%4==2:
+				# 单车 cycle07 中心 side*1.134：两轮外沿约 2.08 宽，车把/车筐进深至 1.04。
+				if absf(lx-side*1.134)<1.04+R and lz<1.04+R:return true
+			else:
+				# 花坛 border10 在 side*1.321：花盆宽 2.93、顶沿进深 .95，灌丛与花枝外沿进深按 1.15 预留。
+				if absf(lx-side*1.321)<1.75+R and lz<1.15+R:return true
+	# 东巷贴墙 4 根街灯柱（x=-35.55），沿用街杆中心距余量 .39。
+	if p.x> -36. and p.x< -35.1 and absf(p.x+35.55)<.39:
+		for zp in [-34.,-18.,1.,14.]:
+			if absf(p.y-zp)<.39:return true
+	return false
 
 static func at_seat(p:Vector2)->bool:
+	if plaza_display(p):return true
 	return p.y< -48.49 and p.y>= -50.71 and absf(absf(p.x+49.)-10.65)<2.697
 
 static func clear_seat(p:Vector2)->Vector2:
+	if at_display(p):
+		# 保持原横向位置向巷内退到最近净宽点，避免跨到相邻陈设前；旧安全线本身可直接通行。
+		var west:bool=p.x< -49.
+		var x:float=-62.45 if west else -35.55
+		for k in 80:
+			var q:=Vector2(x,p.y)
+			if (x>=-65.5 if west else x<=-29.7) and not at_display(q) and not at_seat(q):
+				return q
+			x+=(-.05 if west else .05)
+		return Vector2(-63.65 if west else -34.35,p.y)
+	if plaza_display(p):return Vector2(p.x,-39.38)
 	return Vector2(p.x,-48.28) if at_seat(p) else p
+
+static func entering_north_road(a:Vector2,b:Vector2)->bool:
+	return b.y> -65.46 and b.y< -58.54 and (a.y<= -65.46 or a.y>= -58.54)
+
+# 路面矩形画到地块边线。沿墙给身体、帽沿留出半米，另计门柱和墙帽厚度。
+# 街坊.js 的 A/B、E/主宅/F、南移后的 C/D 三排。主宅只在双柱中间开口。
+static func at_edge(p:Vector2)->bool:
+	var x:=p.x
+	var z:=p.y
+	# 北巷侧墙含雪帽的外沿在 -15.92 和 35.92，保留对面店铺的后退空间。
+	if z>=-39.65 and z<=-9. and x>=-16.42 and x<=36.42:return true
+	if z>=-9.6 and z<=21.67 and x>=-29.5 and x<=49.5:
+		return z<15.41 or absf(x-14.)>.62
+	if z>=31.95 and z<62.6 and (absf(x+13.)<=13.5 or absf(x-25.)<=13.5):return true
+	# gardens07 的侧边陈设按实物留余量，两个入口及园内步道全程开放。
+	if z> -35. and z< -23.:
+		if x>=-28. and x<=-21.:
+			if x< -25.82 and z< -32.86:return true # 热饮机
+			if x< -25.65 and z> -32.98 and z< -30.29:return true # 材料箱和工作台
+			if x< -27.04 and absf(z+29.95)<.62:return true
+			if absf(x+25.86)<.44 and absf(z+29.3)<.46:return true
+			if p.distance_squared_to(Vector2(-27.35,-28.55))<1.05:return true
+			if p.distance_squared_to(Vector2(-26.32,-27.42))<.79:return true
+			if x> -22.88 and z> -32.95 and z< -29.4:return true # 柴架
+			if x> -22.22 and z>=-29.5:return true # 亭内暖炉及坐凳
+			if absf(x+23.02)<.45 and absf(z+28.85)<.45:return true
+		if x>41. and x<52.:
+			if absf(absf(x-46.5)-1.72)<.52 and absf(z+33.2)<.55:return true
+			if x<44.73 and z< -32.17 and (z> -34.55 or x<42.53):return true
+			if x>48.41 and absf(z+33.45)<1.16:return true
+			if x<45.14 and z> -30.42 and z< -25.6:return true # 兔灯池
+			if x>48.72 and x<50.94 and z> -30.96 and z< -26.71:return true
+			if x<44.88 and z> -25.58:return true
+			if x>48.45 and z> -26.3:return true
+	# 便利店门口售货机与两根灯柱。桥头灯座比桥栏更宽。
+	if z>32.85 and z<=34.13 and absf(x+51.)<6.6:
+		if absf(x+56.193)<1.25:return true
+		if z>33.54 and absf(absf(x+51.)-1.837)<.59:return true
+	if absf(absf(x-83.5)-9.26)<.85 and absf(absf(z-26.8)-5.65)<.85:return true
+	return false
+
+# 只迁移新增障碍影响的旧位置。按距离找同一侧路面，避免把坏存档传到别区。
+func restore_point(p:Vector2)->Vector2:
+	if not p.is_finite():return p
+	if at_edge(p) and not allows(p):
+		for n in range(1,25):
+			for k in 24:
+				var q:=p+Vector2.RIGHT.rotated(k*TAU/24.)*(n/16.)
+				if allows(q):return q
+	return clear_seat(p)
+
+# 只延伸到暖帘前的踏步，不放开门框、柜台与两侧墙身。按角色半径留出净宽。
+static func on_threshold(p:Vector2)->bool:
+	if p.y>=-35. and p.y<=17.:
+		var side:=signf(p.x+49.)
+		var dx:=absf(p.x+49.)
+		if dx>=3.94 and dx<=4.86:
+			for row in 6:
+				var center:=-31.5+row*7.+(10. if row>=3 else 0.)-2.295*side
+				if absf(p.y-center)<.36:return true
+	if p.y<=-45.82 and p.y>=-46.17:
+		for x in [-27.87,-3.87,19.13,43.13]:
+			if absf(p.x-x)<.32:return true
+	if absf(p.y+16.63)<.32 and p.x<=-19.98 and p.x>=-20.71:return true
+	if absf(p.y+19.87)<.32 and p.x>=39.98 and p.x<=40.71:return true
+	for door in [Vector2(-51,35),Vector2(-54,52.5),Vector2(-34,36),Vector2(48,53),Vector2(47,35.6)]:
+		if absf(p.x-door.x)<.41 and p.y>=door.y-1.18 and p.y<=door.y-.51:return true
+	return false
 
 func allows(p:Vector2)->bool:
 	var x:=p.x
@@ -19,10 +174,12 @@ func allows(p:Vector2)->bool:
 		if x>=r[0] and x<=r[2] and z>=r[1] and z<=r[3]:
 			inside=true
 			break
-	if not inside:return false
+	if not inside and not on_threshold(p):return false
 	# 门厅两边的灯树长椅。北侧贴着橱窗，碰撞留出队员转身余量。
-	if at_seat(p):return false
-	if x> -62 and x< -36 and z> -35.96 and z<17.96 and absf(x+49)>3.96 and absf(z+9)>3.02:return false
+	if at_edge(p) or at_seat(p) or at_display(p):return false
+	if absf(x-12.84)<.39 and absf(z+46.263)<.4:return false
+	if z< -45.84 and z> -48.41 and (absf(x-5.94)<1.52 or absf(x-10.45)<1.52):return false
+	if x>=-62 and x<=-36 and z> -35.96 and z<17.96 and absf(x+49)>3.96 and absf(z+9)>3.02 and not on_threshold(p):return false
 	if z>45 and z<46.32 and x< -44.9 and x> -61:return false
 	if x>=1.65 and x<=10.35:
 		if z>=51 and z<=52.15 and absf(x-6)>1.04:return false
@@ -39,16 +196,26 @@ func allows(p:Vector2)->bool:
 			if absf(c-x)<.37:return false
 	return true
 
+func clear(a:Vector2,b:Vector2)->bool:
+	return preload("res://snow_street/routes.gd").segment_clear(self,a,b)
+
 func advance(p:Vector2,motion:Vector2)->Vector2:
+	var start:=p
 	var count:=maxi(1,ceili(motion.length()/.085))
 	var unit:=motion/count
 	for i in count:
 		if allows(p+Vector2(unit.x,0)):p.x+=unit.x
 		if allows(p+Vector2(0,unit.y)):p.y+=unit.y
+	# 逐轴滑动形成的折线可走，但渲染和跟随用的是两帧间的直线。
+	if p.x!=start.x and p.y!=start.y and not clear(start,p):
+		var slide:=Vector2(p.x,start.y)
+		if clear(start,slide):return slide
+		slide=Vector2(start.x,p.y)
+		return slide if clear(start,slide) else start
 	return p
 
 func nearest(p:Vector2)->Vector2:
-	p=clear_seat(p)
+	p=restore_point(p)
 	if allows(p):return p
 	var best:=INF
 	var picked:=Vector2(10,23)

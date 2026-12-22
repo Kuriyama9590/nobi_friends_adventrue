@@ -6,6 +6,115 @@ function frame(g,x,z,a=0){
     cone:(u,y,v,...p)=>g.cone(x+ca*u+sa*v,y,z+ca*v-sa*u,...p),
     detail:(name,...p)=>lift((...q)=>g.detail(name,...q))(...p)}
 }
+// 凹入门洞共用尺寸。约定门面局部 +v 朝向街外、内退为 -v；z 为外侧门套前沿所在局部 v。
+// 调用方只需保证矩形 cutU×cutY×cutV 内无墙体、窗台或展品：门套三箱恰好填满门洞边槽，净宽 w、净高 h 完全贯通。
+function doorCut10(x,z,w,h,opt={}){
+  const y0=opt.y0===undefined?.05:opt.y0,j=.11,head=opt.head||.12,hw=w/2
+  const innerV=opt.innerV===undefined?z-.34:opt.innerV,vestD=opt.vestD===undefined?1.2:opt.vestD
+  const vBack=innerV-vestD,holeW=w+2*j,topY=y0+h+head
+  const lw=vestD>.4?Math.max(.3,Math.min(opt.leafW||.64,w*.42,(vestD-.42)/.99)):Math.min(opt.leafW||.62,w*.42)
+  return {x,z,w,h,hw,j,head,y0,innerV,vestD,vBack,holeW,topY,lw,
+    holeU0:x-holeW/2,holeU1:x+holeW/2,clearU0:x-hw,clearU1:x+hw,cutV0:vBack-.12,cutV1:z}
+}
+// 一扇沿铰点开进室内的门扇。dirU/dirV 为从铰点指向门扇自由端的局部单位方向，不侵入铰链所在侧门框。
+function doorLeaf10(f,uh,vh,dirU,dirV,lw,y0,lh,wood,glass){
+  const n=Math.hypot(dirU,dirV)||1,exU=dirU/n,exV=dirV/n,ezU=-exV,ezV=exU
+  const r=Math.atan2(-exV,exU),th=.05,st=.068,brass='m#e6ae52'
+  const put=(a,y,b,wLen,h,dep,col)=>f.box(uh+exU*a+ezU*b,y,vh+exV*a+ezV*b,wLen,h,dep,col,r)
+  put(st/2,y0+lh/2,0,st,lh,th,wood)
+  put(lw-st/2,y0+lh/2,0,st,lh,th,wood)
+  put(lw/2,y0+.10,0,lw-2*st,.20,th,wood)
+  put(lw/2,y0+lh-.055,0,lw-2*st,.11,th,wood)
+  const midY=y0+.78
+  put(lw/2,midY+.04,0,lw-2*st,.08,th,wood)
+  const g1y0=y0+.20,g1y1=midY
+  put(lw/2,(g1y0+g1y1)/2,0,lw-2*st,g1y1-g1y0,.016,glass)
+  const g2y0=midY+.08,g2y1=y0+lh-.11
+  if(g2y1>g2y0+.05)put(lw/2,(g2y0+g2y1)/2,0,lw-2*st,g2y1-g2y0,.016,glass)
+  for(const s of [-1,1])put(lw-st/2,y0+.84,s*(th/2+.012),.028,.24,.024,brass)
+}
+// 分段墙内嵌的敞开门框：门扇内开约 83°，中央通道与上方净高无封板、无「请进」牌；vestD>0 时自带封闭灯暖门厅。
+function doorFrame10(f,x,z,w,h,c,opt={}){
+  const sp=doorCut10(x,z,w,h,opt),{hw,j,head,y0,topY,vBack,lw,innerV}=sp
+  const wood=opt.wood||c,glass=opt.glass||'g#ffe1a6',casing=opt.casing||c,sill=opt.sill||'#8f8378'
+  for(const q of [-1,1]){
+    f.box(x+q*(hw+j/2),y0+h/2,(vBack+z)/2,j,h,z-vBack,wood)
+    f.box(x+q*(hw+j/2),y0+h/2,z+.0225,j,h,.045,casing)
+  }
+  f.box(x,y0+h+head/2,(vBack+z)/2,sp.holeW,head,z-vBack,wood)
+  f.box(x,y0+h+head/2,z+.0225,sp.holeW,head,.045,casing)
+  f.box(x,y0+.006,(vBack+z)/2,w,.012,z-vBack,sill)
+  if(sp.vestD>0){
+    f.box(x,(y0+topY)/2,vBack-.06,sp.holeW,topY-y0,.12,'#57372f')
+    f.box(x,y0+h*.43,vBack+.014,w,h*.86,.025,'+ffc984')
+    placeAsset(f,'noren',x,y0,z-.095,{w,h,accent:opt.accent||'#275469'})
+  }else if(opt.glazed){
+    const a=83*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a)
+    for(const q of [-1,1])doorLeaf10(f,x+q*(hw-.045),innerV,-q*ca,-sa,lw,y0+.022,h-.09,wood,glass)
+  }
+  return sp
+}
+// 局部任意两点连一根方杆（长度沿局部 Y，先绕 X 后绕 Y），供抬起的前臂、勺柄与灯架使用。
+function limb10(f,x1,y1,z1,x2,y2,z2,th,col){
+  const dx=x2-x1,dy=y2-y1,dz=z2-z1,dh=Math.hypot(dx,dz),len=Math.hypot(dx,dy,dz)
+  if(len<1e-4)return
+  f.box((x1+x2)/2,(y1+y2)/2,(z1+z2)/2,th,len,th,col,Math.atan2(dx,dz),Math.atan2(dh,dy))
+}
+// 有脸街坊模型 + 围裙 + 头饰 + 按指定世界高度抬起的前臂手掌。opt.hands 元素为 [局部左右 u, 房间/世界绝对 y, 向前的局部 v 偏移]。
+function villager10(g,x,yFloor,z,a,n,opt={}){
+  if(typeof resident06!=='function')return null
+  const lift=yFloor-.03
+  const L={box:(u,y,v,...p)=>g.box(u,y+lift,v,...p),soft:(u,y,v,...p)=>g.soft(u,y+lift,v,...p),
+    ball:(u,y,v,...p)=>{if(p[3]!=='#756b73')g.ball(u,y+lift,v,...p)},detail:(name,u,y,v,...p)=>g.detail(name,u,y+lift,v,...p),
+    cone:(u,y,v,...p)=>g.cone(u,y+lift,v,...p),gable:(u,y,v,...p)=>g.gable(u,y+lift,v,...p)}
+  resident06(L,{x,z,a,n,step:0,pace:0},0,[x-Math.sin(a)*2,0,z-Math.cos(a)*2],true)
+  const id=n%6,size=villagers06[id][4],k=.64*size*((n>=6&&n%3===0)?.9:1)
+  const by=.032+.418*k,hy=.032+1.095*k,f=frame(L,x,z,a)
+  const apron=opt.apron??'#e8dcc4',trim=opt.trim||'#6a4636'
+  if(apron!==false){
+    f.soft(0,by-.02,0,1.22*k,.065*k,.80*k,trim)
+    f.soft(0,by-.13*k,.35*k,.92*k,.28*k,.12*k,apron)
+    f.soft(0,by+.13*k,.36*k,.68*k,.24*k,.11*k,apron)
+    for(const q of [-1,1])limb10(f,q*.24*k,by+.23*k,.36*k,q*.30*k,by+.35*k,.20*k,.032*k,trim)
+    f.box(0,by-.14*k,.414*k,.42*k,.12*k,.012,trim)
+    for(const q of [-1,1])f.ball(q*.20*k,by-.015*k,.405*k,.055*k,.05*k,.04*k,apron)
+  }
+  const hat=opt.hat||'hachimaki',hc=opt.hatCol||'#f6efe2'
+  if(hat==='hachimaki'){
+    f.soft(0,hy+.30*k,0,1.56*k,.10*k,1.26*k,hc)
+    limb10(f,.55*k,hy+.28*k,-.50*k,.80*k,hy+.14*k,-.66*k,.06*k,hc)
+    limb10(f,.50*k,hy+.28*k,-.50*k,.64*k,hy+.08*k,-.72*k,.055*k,hc)
+  }else if(hat==='chef'){
+    f.detail('tin',0,hy+.72*k,-.02*k,.95*k,.16*k,.95*k,hc)
+    f.soft(0,hy+.87*k,-.02*k,1.04*k,.20*k,1.04*k,hc)
+    f.ball(-.22*k,hy+.96*k,-.02*k,.48*k,.26*k,.48*k,hc)
+    f.ball(.22*k,hy+.96*k,-.02*k,.48*k,.26*k,.48*k,hc)
+    f.ball(0,hy+1.00*k,.12*k,.46*k,.26*k,.46*k,hc)
+  }else if(hat==='cap'){
+    f.soft(0,hy+.48*k,.22*k,.98*k,.22*k,.82*k,hc)
+    f.box(0,hy+.40*k,.70*k,.80*k,.04*k,.30*k,hc)
+    f.ball(0,hy+.60*k,.20*k,.10*k,.07*k,.10*k,trim)
+  }else if(hat==='kerchief'){
+    f.soft(0,hy+.33*k,0,1.42*k,.18*k,1.20*k,hc)
+    f.ball(.64*k,hy+.28*k,-.36*k,.22*k,.20*k,.20*k,hc)
+    limb10(f,.64*k,hy+.24*k,-.36*k,.78*k,hy+.08*k,-.46*k,.07*k,hc)
+  }else if(hat==='beret'){
+    f.soft(.08*k,hy+.62*k,.02*k,1.14*k,.17*k,1.02*k,hc,0,.12)
+    f.ball(.08*k,hy+.72*k,.02*k,.09*k,.07*k,.09*k,trim)
+  }
+  // 胸前名牌（小金属别针底 + 亮色牌面，贴在围裙胸片上，不遮脸）。
+  if(apron!==false)f.box(.20*k,by+.17*k,.424*k,.11*k,.055*k,.012,'m#e6ae52')
+  const coat=villagers06[id][1],dress=['#9e4439','#336f6d','#ae454a','#52809a','#687e51','#a64632'][n%6]
+  const hands=opt.hands||[[-.15,yFloor+1.07,.50],[.15,yFloor+1.07,.50]]
+  hands.forEach((h,idx)=>{
+    const s=h[0]<0?-1:1,hyL=h[1]-lift,hz=h[2]
+    const sx=s*.43*k,sy=by+.12*k,sz=.06,ex=s*.26,ey=sy+.6*(hyL-sy),ez=hz*.45
+    limb10(f,sx,sy,sz,ex,ey,ez,.13,dress)
+    limb10(f,ex,ey,ez,h[0],hyL,hz,.115,dress)
+    f.ball(h[0],hyL,hz,.165,.16,.165,coat)
+  })
+  return {k,by,hy}
+}
 const shops06=['鲜花','茶叶','和菓子','杂货','面包','咖啡','鲜鱼','肉铺','豆腐','干货','蔬菜','水果']
 const buildings06=[
   ['雪灯邮局',-24.5,-35,8,10,'#a4372d','寄出明信片'],
@@ -37,21 +146,29 @@ function lantern06(g,x,y,z,k=1,red=true){
 function konbini(g){
   const f=frame(g,-51,35,Math.PI),{box:b,soft:s,ball:o}=f
   strip(g,-57,32.6,-45,35.1,'k#c4c8ca',.033)
-  b(0,.096,-3.5,12,.192,7,'#d8c9b2')
+  b(0,.096,-3.47,12,.192,7.06,'#d8c9b2')
   b(0,1.92,-6.92,12,3.52,.16,plaster)
+  // 正立面以 u=0（世界 x=-51，Plan 街口正前方）为净宽 1.88 的敞开门洞，两侧橱窗与展台成段留门。
   for(const i of [-1,1]){
     b(i*5.88,1.948,-3.5,.24,3.64,7,plaster)
     b(i*5.692,1.789,0,.583,3.58,.457,'#d8c9ab')
-    for(const x of [1.226,3.297,5.425])b(x*i,1.56,.06,.076,2.926,.129,'#213349')
-    b(3.373*i,.256,.034,4.319,.343,.17,'#b0c1c4')
-    b(3.373*i,1.14,.15,4.252,.088,.053,'+38ae99')
+    for(const u of [1.10,3.10,5.3605])b(i*u,1.382,.02,.08,2.38,.24,'#213349')
+    for(const [u0,u1] of [[1.14,3.06],[3.14,5.3205]]){
+      const um=i*(u0+u1)/2,uw=u1-u0
+      b(um,.316,.02,uw,.248,.22,'#d8c9ab')
+      b(um,.47,.02,uw,.06,.22,'p#128075')
+      b(um,2.486,.02,uw,.172,.22,'#324455')
+      b(um,1.18,.02,uw,.055,.12,iron)
+    }
     for(const j of [1,2,3,4,5])b(i*j,2.803,.355,.795,.046,.134,'+fff9d6')
-    for(const j of [.06,1.142])b(i*j,1.395,.134,.071,2.427,.112,iron)
-    b(.6*i,1.36,.189,1.097,.222,.046,'+0a817d')
-    b(.6*i,.256,.154,1.174,.115,.096,iron)
     s(i*1.837,.397,.875,.131,.76,.131,'#e69843')
     s(i*1.837,.731,.875,.154,.134,.154,'+ffebbe')
   }
+  doorFrame10(f,0,.02,1.88,2.26,'#213349',{glazed:true,y0:.192,innerV:-.30,vestD:0,leafW:.62,glass:'g#ffe2a8',casing:'#213349',sill:'#7c868c'})
+  // 门外三级浅石踏步落在便利店前场铺装顶面 .033 上，且退在步行带 z=34.13 之外。
+  b(0,.1115,.15,1.90,.157,.18,'#a9b2b4')
+  b(0,.0855,.33,1.90,.105,.18,'#b4bcbd')
+  b(0,.0595,.51,1.90,.053,.18,'#c2c8c8')
   b(0,2.693,0,11.478,.242,.247,'#324455')
   b(0,3.545,-3.27,12.248,.98,7.893,'#768093')
   b(0,4.087,-3.27,12.44,.151,8.02,frost)
@@ -60,21 +177,15 @@ function konbini(g){
   b(0,3.718,.773,12.3,.065,.041,'+ff882b')
   board06(f,0,0,3.435,.836,4.65,1.02)
   board06(f,22,4.809,3.41,.838,1.14,.527)
-  board06(f,20,-4.587,2.025,.22,1.183,.699)
-  board06(f,21,2.152,2.122,.216,1.496,.682)
+  board06(f,20,-3.81,1.98,.22,1.21,.613)
+  board06(f,21,3.87,1.98,.216,1.39,.614)
+  placeAsset(f,'mug',-4.8,1.737,.306)
+  placeAsset(f,'rice',2.808,1.802,.278)
   b(0,2.951,-3.5,11.77,.17,6.91,'#fffaf4')
   for(let j=0;j<4;j++)b(0,2.828,-.736-1.675*j,10.871,.05,.228,'+fffbea')
   for(const X of [-4.332,-2.266,2.36,4.47,0]){
     const Z=X===0?-5.53:-1.92
-    b(X,.969,Z-.393,1.928,1.554,.108,'#b39169')
-    for(let j=0;j<4;j++){
-      b(X,.281+j*.372,Z,1.982,.072,.807,milk)
-      for(let i=0;i<9;i++){
-        const cx=X-.848+.211*i,cy=.457+j*.372
-        b(cx,cy,Z+.139,.175,.265,.179,['#ff774b','#509078','#e2ac37','#a23446','#f9f4bf'][Math.abs(j+Math.floor(X)+Math.floor(i/3))%5])
-        b(cx,cy,Z+.234,.155,.061,.024,milk)
-      }
-    }
+    placeAsset(f,'rack',X,.185,Z,{seed:Math.floor(X)+5})
   }
   s(5.193,1.139,1.116,1.487,2.22,.93,'p#bf302e')
   s(5.193,2.268,1.116,1.56,.117,.969,frost)
@@ -91,8 +202,14 @@ function shopFront(g,i,windowDisplay=null){
   const [,x,z,w,d,col]=buildings06[i],f=frame(g,x,z,Math.PI),{box:b,soft:s,ball:o}=f
   const h=[4.2,4.86,4.18,4.52,4.52,4.2][i],a=w*.5
   strip(g,x-a,z-(i<2?4:i===4?2:i===5?3:i===3?3.4:1.9),x+a,z+.1,'k#a9988b',.028)
-  b(0,h*.5,-d/2-.12,w,h,d-.24,i===1?plaster:'w#bc9169')
-  b(0,.33,-.026,w,.66,.236,slate)
+  // 门心保持在局部 u=0（即 Plan 各店 street 的 x 对齐位），墙身、墙裙分段留出 1.72×2.36 门洞，不再整板垫底。
+  const dsp=doorCut10(0,-.10,1.72,2.36,{y0:.06,innerV:-.56,vestD:1.15}),hwCut=dsp.holeW/2,bodyCol=i===1?plaster:'w#bc9169'
+  b(0,(dsp.topY+h)*.5,-d/2-.12,w,h-dsp.topY,d-.24,bodyCol)
+  for(const q of [-1,1])b(q*(a+hwCut)*.5,dsp.topY*.5,-d/2-.12,a-hwCut,dsp.topY,d-.24,bodyCol)
+  b(0,dsp.y0*.5,-d/2-.12,dsp.holeW,dsp.y0,d-.24,'w#8c6447')
+  b(0,dsp.y0*.5,-.17,1.72,dsp.y0,.14,'#b8a48e')
+  b(0,(.028+dsp.y0)*.5,-.02,1.72,dsp.y0-.028,.16,'#b8a48e')
+  for(const q of [-1,1])b(q*(a+hwCut)*.5,.33,-.026,a-hwCut,.66,.236,slate)
   b(0,h-.723,-.064,w+.126,1.503,.279,'w'+col)
   for(const j of [-1,1]){
     const W=a-1.917
@@ -100,13 +217,10 @@ function shopFront(g,i,windowDisplay=null){
     for(let k=0;k<=5;k++)b(j*(1.442+W*k/5),1.743,.205,.071,2.149,.12,timber)
     for(const y of [.746,2.307,2.761])b(j*(a/2+.48),y,.199,W+.121,.07,.117,timber)
     b((a-.152)*j,1.634,.081,.186,3.273,.183,timber)
-    b(j*.52,1.358,.027,1.015,2.699,.206,'w#47333b')
-    b(j*.521,1.581,.142,.821,1.978,.038,'+fed184')
-    for(const u of [.14,.9,.476])b(j*u,1.485,.184,.046,2.146,.069,timber)
-    b(j*.156,1.226,.235,.062,.431,.061,gold)
     lantern06(f,j*1.302,2.429,.632,.85,i%2===0)
     for(let k=0;k<7;k++)b(j*(1.429+k*W/7),.482,.228,.097,.549,.171,cedar)
   }
+  doorFrame10(f,0,-.10,1.72,2.36,'w#6b3b2e',{y0:.06,innerV:-.56,vestD:1.15,wood:'w#6b3b2e',casing:'w#8a4d34',glass:'g#ffe3ad',accent:col,goods:i===5?'cup':i===2?'box':'jar'})
   b(0,3.04,.43,w+.27,.143,1.328,slate,0,.152)
   b(0,3.151,.44,w+.34,.097,1.369,frost,0,.152)
   board06(f,14+i,0,h-.55,.387,Math.min(w*.57,4.32),.791)
@@ -122,6 +236,7 @@ function shopFront(g,i,windowDisplay=null){
     b(u,.321,.302,a-1.657,.663,.374,'w#824637')
     b(u,.658,.77,a-1.59,.153,.105,'m#cf9551')
   }
+  if(typeof shopWalls10==='function')shopWalls10(g,f,i,x,z,w,d,h)
   if(windowDisplay && windowDisplay(f,i))return
   if(i===0){
     f.detail('tin',2.704,.91,.939,.68,1.741,.68,'p#d92b25')
@@ -158,6 +273,7 @@ function shopFront(g,i,windowDisplay=null){
       b(u,1.699,.328,.04,.47,.04,milk,0,-.1)
     }
     b(3,1,.353,3.28,.072,.461,timber)
+    for(const u of [1.95,4.05])b(u,.87025,.353,.08,.1875,.36,timber)
   }
 }
 function market06(g){

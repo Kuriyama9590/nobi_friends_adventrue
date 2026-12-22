@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雪灯夜市 · 实景手册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e30;color:#f5e7cc;font:16px/1.6 "Microsoft YaHei",sans-serif}
+main{max-width:1340px;margin:auto;padding:20px 30px 50px}h1{font:700 32px/1.2 KaiTi,serif;letter-spacing:.1em;margin:0}header,nav,footer{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{justify-content:space-between;margin:12px 0 24px}small,footer{color:#acc8cd}button{cursor:pointer;background:#20354a;color:#ebeddf;border:1px solid #486076;border-radius:6px;padding:9px 16px;font:inherit}button[aria-pressed=true]{color:#412716;background:#ffca7d;border-color:#ffc777}button:hover{border-color:#ffdcaa}
+figure{margin:0;position:relative}img{display:block;width:100%;border-radius:7px;aspect-ratio:1.6;object-fit:contain;background:#09121f}
+#hero{max-height:67vh}#strip{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(155px,1fr))}#strip button{padding:5px;line-height:2.1;font-size:14px}footer{margin:12px 0 24px}#label{margin-right:auto;color:#ffca7d;font-size:20px}a{color:#ffce96}#weather{min-width:98px}
+@media(max-width:620px){main{padding:14px}nav{gap:5px}button{padding:6px 9px}#strip{grid-template-columns:1fr 1fr;gap:8px}small{display:block}#label{width:100%}}
+</style>
+<main><header><div><h1>雪灯夜市</h1><small>北口散步　/　Godot 4.8 游戏实拍</small></div>
+<nav><button id="area">逛街</button><button id="focus">近看与留影</button><button id="facets">店屋分面</button><button id="weather">切换黄昏</button></nav></header>
+<figure><a id="full" target="_blank"><img id="hero"></a></figure>
+<footer><strong id="label"></strong><span id="number"></span><button id="prev">← 上一张</button><button id="next">下一张 →</button></footer>
+<div id="strip"></div><p id="help"></p></main>
+<script>
+const $=id=>document.getElementById(id),areas="west hearth plaza bear lamp row sugar metro city sky roof road stand noodle bridge paper garden east alley rear tracks home exit lane".split(" ")
+const titles="夜市西口 围炉座 琴键广场 抱鼓熊 夜市大灯笼 东西步行巷 甜食摊 双线电车 城市天际线 抬头看街 俯瞰摊车 车灯与桥墩 章鱼烧 酱油拉面 斑马线 花纸屋 玻璃花房 松风茶屋 穿过小巷 背街 轨道 家门口 电玩城散场 北巷街景".split(" ")
+const names="炭火串烧 章鱼烧 烤红薯 鲷鱼烧 关东煮 酱油拉面 锅贴 三色团子 草莓大福 苹果糖 热柚子茶 栗子炉房 暖汤食堂 糖画铺 松风茶屋 花纸屋 玻璃花房 抱鼓熊合影 大灯笼合影 坐下烤火 高架电车 桥北看台".split(" ")
+const angles="南 东南 东 东北 北 西北 西 西南 俯视".split(" ")
+let mode='area',night=true,index=0,rows=[]
+function select(n){
+index=(n+rows.length)%rows.length
+const [name,src]=rows[index]
+$('hero').src=$('full').href='north-'+src+'.png'
+$('hero').alt=$('label').textContent=name
+$('number').textContent=(index+1)+' / '+rows.length
+Array.from($('strip').children).forEach((item,i)=>item.setAttribute('aria-pressed',i===index))
+}
+function show(key,n=0){
+mode=key
+for(const k of ['area','focus','facets'])$(k).setAttribute('aria-pressed',mode===k)
+$('weather').hidden=key!=='area'
+$('weather').textContent=night?'切换黄昏':'切换夜间'
+rows=key==='area'?areas.map((v,i)=>[titles[i],(night?'night-':'day-')+v]):key==='focus'?names.map((v,i)=>[v,'focus-'+i]):Array.from({length:54},(_,i)=>[names[11+Math.floor(i/9)]+' · '+angles[i%9],'facet-'+i])
+$('strip').replaceChildren(...rows.map(([title,src],i)=>{
+let b=document.createElement('button'),pic=new Image();pic.loading='lazy';pic.alt='';pic.src='north-'+src+'.png';b.append(pic,title);b.onclick=()=>select(i);return b}))
+$('help').textContent=key==='facets'?'分面检查隐藏了邻楼和高架。地上的阴影保留了整街烘焙结果。':'在生活模式按 M，选「出发」前往北口。靠近按 F，按 P 拍照，再按 F 回到队伍。'
+select(n)
+}
+for(const k of ['area','focus','facets'])$(k).onclick=()=>show(k)
+$('weather').onclick=()=>{night=!night;show(mode,index)}
+$('prev').onclick=()=>select(index-1)
+$('next').onclick=()=>select(index+1)
+document.onkeydown=e=>{if(e.key==='ArrowRight')select(index+1);if(e.key==='ArrowLeft')select(index-1)}
+show('area')
+</script></html>

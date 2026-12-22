@@ -1,12 +1,14 @@
 // 商店街 · 同样的开间，各户分别制作暖帘、货架、器皿与货品。
 const trades07=['#ad3d55','#175951','#993e50','#254965','#985321','#713f30','#175072','#a6382e','#2a6d77','#5d4550','#456232','#b35325']
 function lettering07(signs){
-  for(let i=0;i<12;i++)signs[i+2][1]=trades07[i]
+  const names=['小椿花舍','青岚茶行','月兔堂','七宝杂货','麦穗巷','半刻咖啡','海鸥鲜铺','福满家','石磨小院','松子仓','田野集','红果篮']
+  names.forEach((name,i)=>{signs[i+2][0]=name;signs[i+2][1]=trades07[i]})
+  ;['小铁轨','拾光写真','白鲸洗衣','鹿角奶茶'].forEach((name,i)=>signs[i+16][0]=name)
   const board=document.createElement("canvas")
   board.width=board.height=2048
   const ctx=board.getContext('2d')
   ctx.drawImage(signBoard06(signs),0,0)
-  const labels=['小花束','焙茶','冬团子','雪人偶','奶油包','手冲','今日鲜鱼','切片','嫩豆腐','煎豆','胡萝卜','苹果','冬日限定','本日推荐','手制','新品','北口','南口','游乐厅','观景窗','练习','兑换处','上楼','下楼','雪夜合奏','热饮','请进','合影','音乐厅','欢迎','电梯','留影']
+  const labels=['小花束','焙茶','冬团子','雪人偶','奶油包','手冲','今日鲜鱼','切片','嫩豆腐','煎豆','胡萝卜','苹果','冬日限定','本日推荐','手制','新品','北口','南口','游乐厅','观景窗','练习','兑换处','上楼','下楼','雪夜合奏','热饮','取货','合影','音乐厅','欢迎','电梯','留影']
   labels.forEach((label,i)=>{
     ctx.save();ctx.translate(i%4*512,Math.floor(i/4)*128+1024)
     ctx.fillStyle=i<16?'#ffe3b5':'#1e4549';ctx.fillRect(0,0,512,128)
@@ -80,6 +82,7 @@ function stall07(f,i){
   const old=[1,2,6,8,9].includes(i),bakery=i===4||i===5,fresh=i>9||!i
   const wood=old?'w#542c25':bakery?'w#64392b':fresh?'w#a25930':'w#633430'
   const counter=[.78,.95,.98,.74,.86,.97,.82,.86,.84,.91,.77,.82][i]
+  backLane10(f,i,wood)
   b(0,2.2,-5.53,6.98,4.423,4.94,wood)
   b(0,.128,-1.594,6.98,.26,3.19,oak07)
   b(0,3.96,-3.922,6.989,1.036,8.25,wood)
@@ -94,27 +97,39 @@ function stall07(f,i){
     b(q*3.381,1.86,-1.499,.194,3.72,3.229,wood)
     b(q*3.37,2.177,.041,.234,4.38,.213,wood)
     for(let h of [.17,.58,2.87])b(q*3.37,h,.064,.3,.081,.255,brass07)
-    const x=q*2.47
-    b(x,1.597,-1.804,1.38,2.63,.111,wood)
-    for(let j=0;j<3;j++){
-      const y=.919+j*.558
-      b(x,y,-1.571,1.51,.089,.569,oak07)
-      for(let k=0;k<4;k++){
-        const u=x-.506+k*.337
-        const col=palette07[(i+j+(k>>1))%5]
-        if(fresh){
-          o(u,y+.201,-1.466,.31,.284,.298,j%2?'#cc4522':'#ecaa22')
-          o(u+.036,y+.351,-1.464,.134,.07,.147,'#435b24')
-        }else if(i===4){
-          o(u,y+.169,-1.49,.296,.235,.36,'#cf752e')
-        }else{
-          disk07(f,u,y+.22,-1.49,.247,.339,col,0)
-          disk07(f,u,y+.408,-1.49,.245,.047,brass07,0)
-          b(u,y+.24,-1.357,.162,.104,.018,cream)
+    // 左侧高货柜移到门后视线之外（仅保留右侧 q>0 高柜），门内改由 marketCounter10 做通透门厅。
+    if(q>0){
+      const x=q*2.47
+      b(x,1.597,-1.804,1.38,2.63,.111,wood)
+      for(let j=0;j<3;j++){
+        const y=.919+j*.558
+        b(x,y,-1.571,1.51,.089,.569,oak07)
+        for(let k=0;k<4;k++){
+          const u=x-.506+k*.337
+          const col=palette07[(i+j+(k>>1))%5]
+          if(fresh){
+            o(u,y+.201,-1.466,.31,.284,.298,j%2?'#cc4522':'#ecaa22')
+            o(u+.036,y+.351,-1.464,.134,.07,.147,'#435b24')
+          }else if(i===4){
+            o(u,y+.169,-1.49,.296,.235,.36,'#cf752e')
+          }else{
+            disk07(f,u,y+.22,-1.49,.247,.339,col,0)
+            disk07(f,u,y+.408,-1.49,.245,.047,brass07,0)
+            b(u,y+.24,-1.357,.162,.104,.018,cream)
+          }
         }
       }
     }
-    if(old||i===0){
+    if(q<0){
+      // 左侧旧吊灯原悬在门正前方，改挂到门洞中线上方、底沿高于门楣，照亮入口又不挡视线。
+      if(old||i===0){
+        lantern06(f,-2.295,2.86,.10,.70,i!==8&&i!==0)
+      }else{
+        b(-2.295,3.20,.10,.03,.43,.03,navy07)
+        tin09(f,-2.295,2.95,.10,.40,.07,navy07)
+        o(-2.295,2.80,.10,.34,.23,.34,'+ffdf96')
+      }
+    }else if(old||i===0){
       lantern06(f,q*2.73,2.23,.486,1.28,i!==8&&i!==0)
       b(q*2.73,2.908,.486,.046,.621,.045,navy07)
     }else{
@@ -146,6 +161,21 @@ function stall07(f,i){
   }
   board06(f,i+2,0,3.991,.257,old?3.54:3.26,.807)
   b(0,3.468,-1.13,5.36,.059,.215,'+ffefbb')
+  // 靠左留出入店通道。柜台、货品和玻璃罩一起缩进。
+  marketCounter10(f,i,counter,wood)
+  const display={}
+  for(const key of ['box','soft','ball','detail']){
+    display[key]=(...v)=>{
+      const k=key==='detail'?1:0
+      v[k]=v[k]*.704+.89
+      v[k+3]*=.704
+      f[key](...v)
+    }
+  }
+  wares07(display,i,counter,wood,old,cream,fresh)
+}
+function wares07(f,i,counter,wood,old,cream,fresh){
+  const {box:b,soft:s,ball:o}=f
   s(0,counter*.5,.086,5.9,counter,.939,wood)
   for(let j=0;j<19;j++)b((j-9)*.307,counter*.49,.581,.024,counter*.854,.046,oak07)
   for(const h of [.135,counter-.155])b(0,h,.624,5.919,.069,.096,oak07)
@@ -170,7 +200,7 @@ function stall07(f,i){
       b(u,table-.112,.721,.664,.216,.019,'@'+(64+id)+'#ffffff')
     }
   }
-  if(i===0)for(const u of [-2.9,2.9])bunch07(f,u,.028,.562,i)
+  if(i===0)for(const u of [2.65])bunch07(f,u,.028,.562,i)
   if(i===1||i===5){
     const x=-1.11
     b(x,1.066,-1.215,1.306,1.601,.707,wood)
@@ -241,9 +271,20 @@ function goods07(f,i,j,x,y){
       if(j===1)o(u,h+.196,v,.09,.104,.101,ruby07)
     }else if(i===4){
       const h=y+.154
-      o(u,h,v,.315,.278,.434,j%2?'#b55725':'#e99843')
-      for(let l=-1;l<=1;l++)o(u,h+.117,v+l*.105,.201,.064,.052,'#ffcd78',.34)
-      if(k%3===1)o(u,h+.198,v,.286,.173,.346,'#cf7928')
+      if((k+j)%3===0){
+        s(u,y+.128,v,.298,.255,.317,'#b96029')
+        for(let m=-1;m<2;m++)o(u,y+.249,v+.1*m,.292,.103,.131,'#ed9f48')
+        s(u,y+.128,v+.159,.256,.211,.012,'#ffdb92')
+      }else if((k+j)%3===1){
+        cup(u,y+.09,v,.296,.178,'#d88738')
+        for(let t=0;t<16;t++){
+          const a=.621*t,r=.008+.007*t
+          o(u+r*Math.cos(a),y+.183,v+r*Math.sin(a),.026,.026,.049,'#8e4827',-a)
+        }
+      }else{
+        o(u,h-.023,v,.288,.256,.374,j%2?'#c26726':'#e99843')
+        for(let l=-1;l<=1;l++)o(u,h+.089,v+l*.091,.168,.054,.038,'#ffcd78',.34)
+      }
     }else if(i===6){
       const h=y+.109
       o(u,h,v,.143,.165,.358,'m#4396ae',.21)
@@ -413,14 +454,13 @@ function laneways07(g){
     }
     for(let j=-2;j<=2;j++){
       const u=j*.395
-      b(u,2.357,.436,.366,.748,.04,'f'+buildings06[i][5],0,-.102)
-      star07(f,u,2.26,.493,.12,ivory07)
+      b(u,2.45,.436,.366,.56,.04,'f'+buildings06[i][5],0,-.102)
+      star07(f,u,2.38,.46,.11,ivory07)
     }
   }
   const shop=frame(g,-51,35,Math.PI)
   for(const q of [-1,1]){
     swag07(shop,q*3.461,2.674,.386,3.88,.246,q)
-    shop.box(q*.564,.774,.221,.136,.374,.116,brass07)
     for(let i=0;i<2;i++){
       const x=q*(2.56+i*1.35)
       shop.soft(x,.667,-.588,1.299,.88,.674,'#bdac93')

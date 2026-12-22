@@ -1,7 +1,9 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled;
+uniform vec4 bed_tones[5];
 varying vec3 up;
-void vertex(){ up=NORMAL; }
+varying float bed_x;
+void vertex(){ up=NORMAL; bed_x=VERTEX.x; }
 float band(float q,float r){
 	float e=max(.0006,fwidth(q)*.58);
 	return 1.-smoothstep(r-e,r+e,abs(q));
@@ -18,6 +20,8 @@ void fragment(){
 	vec3 cream=vec3(1.,.918,.76);
 	float l=UV2.x;
 	if(l>1.5 && l<2.5){
+		vec4 tint=bed_tones[clamp(int(floor((bed_x-2.)/1.6)),0,4)];
+		c=mix(c,tint.rgb*max(c.r,max(c.g,c.b))*1.35,tint.a);
 		vec2 warp=p*5.14;
 		float tartan=band(fract(warp.x)-.5,.13)+band(fract(warp.y)-.5,.13);
 		c*=.92+.073*tartan;

@@ -4,10 +4,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from team import COMMANDS, auto_check, match_suite, record, run
+from team import COMMANDS, auto_check, describe, launch, match_suite, parser, record, run, watch
 from team_flow import (
     CODEBOOK,
     Ledger,
+    advance,
     new_task,
     route,
     scope,
@@ -98,6 +99,174 @@ class Exercise(unittest.TestCase):
         self.c.complete()
         sync(self.db, self.c, self.t)
         auto_check(self.db, self.c, self.t, self.root)
+
+    def test_per_owner_limit_across_parents(self):
+        for member in ["kimi", "ds", "glm"]:
+            rows = []
+            for i in range(4):
+                key = member + str(i)
+                row = new_task(key, route(member, "max"), "plan", [], "docs", "normal", self.root)
+                row.update(parent="board" + str(i), sid=key, state="sending" if i == 0 else "running")
+                if i == 2 and member != "glm":
+                    with self.assertRaisesRegex(ValueError, "上限 2"):
+                        self.db.save(row)
+                    rows[0].update(state="delivered")
+                    self.db.save(rows[0])
+                    rows[1].update(state="stopped")
+                    self.db.save(rows[1])
+                self.db.save(row)
+                rows.append(row)
+
+    def queued_pair(self):
+        self.t.update(lane="test", auto=False)
+        self.send()
+        second = new_task("second", self.t["model"], "build", ["docs/b.md"], "docs", "normal")
+        second.update(parent="p")
+        self.db.save(second, "created", brief="只改第二项")
+        self.c.complete()
+        sync(self.db, self.c, self.t)
+        return second
+
+    def test_queue_restart_lost_ack_and_history_stop(self):
+        second = self.queued_pair()
+        self.assertTrue(self.db.pending_file(second).exists())
+        self.assertNotIn("只改第二项", str(self.db.all()))
+        reopened = Ledger(self.root / ".local")
+        self.addCleanup(reopened.db.close)
+        self.c.lost = True
+        with self.assertRaises(TimeoutError):
+            advance(reopened, self.c, second)
+        self.assertFalse(self.db.pending_file(second).exists())
+        self.assertEqual(reopened.read("second")["state"], "sending")
+        advance(self.db, self.c, self.t)
+        sync(reopened, self.c, reopened.read("second"))
+        self.assertEqual(self.db.read("second")["state"], "running")
+        stop(self.db, self.c, self.t)
+        self.assertFalse(self.c.interrupted)
+        self.assertEqual(self.c.sent, 2)
+
+    def test_queue_changed_message_or_brief_fails_closed(self):
+        second = self.queued_pair()
+        original = self.c.messages[-1]["text"]
+        self.c.messages[-1]["text"] = "另一条指令"
+        with self.assertRaisesRegex(ValueError, "指令已变化"):
+            advance(self.db, self.c, second)
+        self.c.messages[-1]["text"] = original
+        self.db.pending_file(second).write_text("被改动", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "排队指令已变化"):
+            advance(self.db, self.c, second)
+        self.assertEqual(self.c.sent, 1)
+
+    def test_queue_concurrent_starts_share_one_reservation(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        barrier = Barrier(2)
+
+        def start_one(key):
+            db = Ledger(self.root / ".local")
+            try:
+                task = new_task(key, route("kimi", "max"), "plan", [], "test", "normal")
+                task.update(parent="p")
+                barrier.wait(timeout=5)
+                db.save(task, "created", brief=key)
+                return task
+            finally:
+                db.db.close()
+
+        with ThreadPoolExecutor(2) as pool:
+            rows = list(pool.map(start_one, ["first", "next"]))
+        self.assertEqual(len({r["lane"] for r in rows}), 1)
+        self.assertCountEqual([r["state"] for r in rows], ["creating", "queued"])
+        queued = next(r for r in rows if r["state"] == "queued")
+        record(self.db, queued, "disable", SimpleNamespace(), self.root)
+        stop(self.db, self.c, queued)
+        self.assertEqual(self.db.read(queued["task"])["state"], "stopped")
+        self.assertFalse(self.c.interrupted)
+
+    def test_queue_disabled_previous_never_sends(self):
+        second = self.queued_pair()
+        record(self.db, self.t, "disable", SimpleNamespace(), self.root)
+        report = watch(self.db, self.c, second["task"], 0)
+        self.assertIn("停用", report["queue_wait"])
+        self.assertEqual(self.c.sent, 1)
+        self.assertNotIn("pending_file", report)
+
+    def test_topic_prefers_same_session_even_at_capacity(self):
+        def submit(key, topic, category):
+            task = new_task(key, route("kimi", "max"), "plan", [], category, "normal")
+            task.update(parent="p", topic=topic)
+            self.db.save(task, "created", brief=key)
+            if task["state"] == "creating":
+                task.update(state="ready", sid=key)
+                self.db.save(task)
+                task.update(state="running")
+                self.db.save(task)
+            return task
+
+        first = submit("store", "门店", "model")
+        second = submit("food", "门店", "art")
+        self.assertEqual(second["state"], "queued")
+        self.assertEqual(second["lane"], first["lane"])
+        self.assertEqual(submit("river", "河岸", "model")["state"], "running")
+        self.assertEqual(submit("clerk", "门店", "art")["lane"], first["lane"])
+        with self.assertRaisesRegex(ValueError, "上限 2"):
+            submit("bridge", "桥梁", "model")
+
+    def test_queue_competing_watchers_claim_once(self):
+        second = self.queued_pair()
+        other = Ledger(self.root / ".local")
+        self.addCleanup(other.db.close)
+        original_save = self.db.save
+
+        def race(task, *args, **kw):
+            if task["state"] == "sending":
+                advance(other, self.c, second)
+            return original_save(task, *args, **kw)
+
+        with patch.object(self.db, "save", side_effect=race):
+            report = watch(self.db, self.c, "second", 0)
+        self.assertEqual(report["state"], "running")
+        self.assertEqual(self.c.sent, 2)
+        self.assertEqual(describe(self.db, self.t)["queue"], [])
+
+    def test_default_subscription_and_no_credit_fallback(self):
+        args = parser().parse_args(["start", "p", "links", "只读核对链接"])
+        model = route("kimi", "max")
+        self.assertEqual(model, dict(providerID="kimi-coding", id="k3.2-flash", variant="max"))
+        self.assertEqual(new_task("links", model, "plan", [], "docs", "normal")["owner"], "Kimi")
+        rows = [{**route("ds", "max"), "enabled": True, "variants": [{"id": "max"}]}]
+        self.c.get = lambda path: {"data": rows if path == "model" else [{"id": "plan"}]}
+        with self.assertRaisesRegex(ValueError, "未启用此组合"):
+            launch(self.db, self.c, args)
+        self.assertEqual(self.c.sent, 0)
+        rows.append({**model, "enabled": True, "variants": [{"id": "max"}]})
+        with patch("team.directory", return_value=self.c.parent), \
+                patch.object(self.c, "create", create=True, return_value="s") as create, \
+                patch("team.transmit") as send:
+            launch(self.db, self.c, args)
+            create.assert_called_once_with("links", "plan", model, "p")
+            self.assertEqual(send.call_args.args[2]["owner"], "Kimi")
+        args.member = "ds"
+        with self.assertRaisesRegex(ValueError, "--variant"):
+            launch(self.db, self.c, args)
+
+    def test_hy4_free_channel_and_owner(self):
+        model = route("hy", "high")
+        self.assertEqual(model, dict(providerID="workbuddy", id="hy4flash-free", variant="high"))
+        task = new_task("night", model, "plan", [], "docs", "normal", self.root)
+        self.assertEqual(task["owner"], "HY4")
+        for changed in [dict(id="hy4flash"), dict(providerID="opencode")]:
+            with self.assertRaises(ValueError):
+                new_task("other", {**model, **changed}, "plan", [], "docs", "normal", self.root)
+        with self.assertRaises(ValueError):
+            route("hy", "max")
+        self.t["owner"] = "HY4"
+        self.send()
+        self.write(COMMANDS)
+        self.finish()
+        with self.assertRaisesRegex(ValueError, "不得自行复核"):
+            record(self.db, self.t, "review", SimpleNamespace(reviewer="HY4", evidence=CODEBOOK), self.root)
 
     def test_complete_loop(self):
         self.send()
@@ -195,6 +364,32 @@ class Exercise(unittest.TestCase):
             self.db.save(other, "created")
         with self.assertRaises(ValueError):
             self.db.save(dict(other, files=[], task="test"), "created")
+
+    def test_delivery_after_compaction(self):
+        self.send()
+        self.c.complete()
+        original = self.c.get
+        def paged(path):
+            if path.endswith("/message"):
+                return dict(data=self.c.messages[:2] + [{"type": "compaction"}], cursor={"next": "n+/="})
+            if path.endswith("?cursor=n%2B%2F%3D"):
+                return dict(data=self.c.messages[2:], cursor={"next": "older"})
+            if "?cursor=" in path:
+                self.fail("读取超出本轮")
+            return original(path)
+        self.c.get = paged
+        sync(self.db, self.c, self.t)
+        self.assertEqual(self.t["state"], "delivered")
+        self.assertEqual(self.t["reply"], "reply")
+        self.assertEqual(self.c.sent, 1)
+
+    def test_repeated_cursor_is_not_a_delivery(self):
+        self.send()
+        self.c.complete()
+        self.c.get = lambda path: dict(data=self.c.messages[:2], cursor={"next": "loop"})
+        with self.assertRaisesRegex(ValueError, "游标重复"):
+            sync(self.db, self.c, self.t)
+        self.assertNotIn(self.t["state"], ("delivered", "accepted"))
 
     def test_changed_prompt(self):
         self.send()

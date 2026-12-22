@@ -1,0 +1,113 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>雪灯街坊 · 建模素材库</title>
+<style>
+*{box-sizing:border-box}body{background:#f8f6ee;color:#243e41;font:15px/1.6 system-ui;margin:0}main{display:grid;grid-template-columns:260px 1fr;min-height:100vh}aside{padding:28px 18px;background:#193837;color:#f4eacc}h1,h2{font:700 26px Georgia,KaiTi,serif;margin:8px 0 16px}input,select,button{font:inherit;color:inherit;cursor:pointer}input,select{width:100%;background:#fff9ed;color:#263b3b;border:0;padding:8px}button{background:none;border:none;text-align:left;padding:7px 12px}nav button{display:block;width:100%;border-bottom:1px solid #ffffff18}button[aria-current=true],button:hover{background:#d0af70;color:#182f2d}nav{max-height:72vh;overflow:auto}section{padding:4vh 5%;min-width:0}canvas{width:100%;height:56vh;display:block;touch-action:none;cursor:grab;background:radial-gradient(#fff,#e1e8e4)}header,footer{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header h2,footer span{flex:1}small{letter-spacing:.16em;color:#bf9956}pre{white-space:pre-wrap;background:#e6e7db;padding:16px;color:#305654}select{width:auto}footer{margin:12px 0} @media(max-width:700px){main{grid-template-columns:1fr}nav{max-height:11em}}
+</style>
+<main><aside><small>雪 灯 街 坊　/　11</small><h1>建模素材库</h1><input placeholder="搜索模型或分类" id="query"><p id="amount"></p><nav id="list"></nav></aside>
+<section><header><h2 id="title"></h2><select id="kind"></select><button id="home">重置视角</button></header>
+<canvas id="model"></canvas><footer><span id="metrics"></span>拖动旋转　滚轮缩放</footer>
+<strong>放置代码</strong>　局部正面 +Z，单位米。尺寸按当前实例的实际网格测量。<pre id="code"></pre>
+<p>模型来自街景烘焙用的同一组工厂。这里预览造型和基础色，布料、毛发、动态灯光与店员动作以游戏内为准。</p></section></main>
+<script src="../冬日细节.js"></script>
+<script src="../细作.js"></script>
+<script src="../一户建.js"></script>
+<script src="../雪街.js"></script>
+<script src="../街坊.js"></script>
+<script src="../汤池.js"></script>
+<script src="信号时序.js"></script>
+<script src="冬街绘制.js"></script>
+<script src="街灯与车流.js"></script>
+<script src="雪灯商店街.js"></script>
+<script src="邻里庭院.js"></script>
+<script src="街坊素材库.js"></script><script src="冬日餐桌.js"></script>
+<script src="听雪亭.js"></script>
+<script src="动物街坊.js"></script>
+<script src="漫游.js"></script>
+<script src="../../../tools/snow_arcade.js"></script>
+<script src="../../../tools/snow_market.js"></script>
+<script src="../../../tools/snow_evening.js"></script>
+<script src="../../../tools/snow_north.js"></script>
+<script src="../../../tools/snow_craft.js"></script>
+<script src="../../../tools/snow_shops.js"></script>
+<script>
+const el=id=>document.getElementById(id),canvas=el('model')
+const {mesh,ranges,shapes}=streetMeshes06(),paint=streetPaint06()
+let yaw=.37,tilt=.27,zoom=1,current='noren',verts,bounds
+const rooms=['小椿花舍','青岚茶行','月兔堂','七宝杂货','麦穗巷','半刻咖啡','海鸥鲜铺','福满家','石磨小院','松子仓','田野集','红果篮','栗香记','灯下大排档','糖燕儿','松风茶屋','千羽纸铺','琉璃花房','雪灯便利店','小铁轨','拾光写真','白鲸洗衣','鹿角奶茶','灯下二楼']
+for(const [id] of ROOM10_DEF)el('kind').add(new Option(rooms[id-6],id))
+el('kind').value=28
+function loadMesh(key){
+ const data=[],lo=[Infinity,Infinity,Infinity],hi=lo.map(n=>-n)
+ function put(k,x,y,z,w,h,d,c,a=0,t=0){
+  if(c.startsWith('o#'))return
+  const [start,len]=ranges[k],[r,g,b,mat]=paint(c)
+  const ca=Math.cos(a),sa=Math.sin(a),ct=Math.cos(t),st=Math.sin(t)
+  for(let i=start*6;i<(start+len)*6;i+=6){
+   const X=mesh[i]*w,Y=mesh[i+1]*h,Z=mesh[i+2]*d,V=Y*st+Z*ct
+   const p=[x+ca*X+sa*V,y+Y*ct-Z*st,z+ca*V-sa*X]
+   for(let j=0;j<3;j++){lo[j]=Math.min(lo[j],p[j]);hi[j]=Math.max(hi[j],p[j])}
+   const A=mesh[i+3]/w,B=mesh[i+4]/h,C=mesh[i+5]/d,D=B*st+C*ct
+   const l=mat===1?1.2:.76+.31*((ca*A+sa*D)*(-.48)+(B*ct-C*st)*.74+(ca*D-sa*A)*.46)/(Math.hypot(A,B,C)||1)
+   data.push(...p,r*l,g*l,b*l)
+  }
+ }
+ const kit={box:(...v)=>put(0,...v),ball:(...v)=>put(1,...v),soft:(...v)=>put(4,...v),gable:(...v)=>put(3,...v),cone:(x,y,z,r,h,c)=>put(2,x,y,z,r*2,h,r*2,c),detail:(n,...v)=>put(shapes[n],...v)}
+ const [id,kind]=ROOM10_DEF.find(r=>r[0]===+el('kind').value)
+ const room=streetAssets[key].group==='室内'
+ el('kind').hidden=!room
+ const opt=room?{id,kind}:{}
+ placeAsset(kit,key,0,0,0,opt)
+ if(!data.length||!data.every(Number.isFinite))throw Error(key)
+ const size=hi.map((h,i)=>h-lo[i])
+ bounds=[lo.map((n,i)=>n+size[i]/2),Math.hypot(...size)]
+ verts=new Float32Array(data)
+ el('metrics').textContent='宽 × 高 × 深　'+size.map(n=>n.toFixed(2)).join(' × ')+' m　 /　'+verts.length/18+' 三角面'
+ el('title').textContent=streetAssets[key].title
+ el('code').textContent="placeAsset(g, '"+key+"', x, y, z, "+JSON.stringify(opt)+")"
+}
+const gl=canvas.getContext('webgl2',{antialias:true})
+if(gl){
+ const program=gl.createProgram()
+ function shader(type,src){
+  const sh=gl.createShader(type)
+  gl.shaderSource(sh,'#version 300 es\n'+src);gl.compileShader(sh)
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh))
+  gl.attachShader(program,sh)
+ }
+ shader(gl.VERTEX_SHADER,'layout(location=0) in vec3 pos; layout(location=1) in vec3 rgb; uniform vec3 origin,scale; uniform vec4 rot; out vec3 color; void main(){vec3 p=pos-origin;vec2 xz=mat2(rot.x,-rot.y,rot.y,rot.x)*p.xz;vec2 yz=mat2(rot.z,rot.w,-rot.w,rot.z)*vec2(p.y,xz.y);gl_Position=vec4(vec3(xz.x,yz)*scale,1.);color=rgb;}')
+ shader(gl.FRAGMENT_SHADER,'precision highp float; in vec3 color; out vec4 c; void main(){c=vec4(color,1.);}')
+ gl.linkProgram(program);gl.useProgram(program);gl.enable(gl.DEPTH_TEST)
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,3,gl.FLOAT,false,24,12*i)}
+ const uniform=n=>gl.getUniformLocation(program,n)
+ window.draw=()=>{
+  const w=canvas.width=canvas.clientWidth*devicePixelRatio,h=canvas.height=canvas.clientHeight*devicePixelRatio,k=1.82*zoom/bounds[1]
+  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  gl.uniform3fv(uniform('origin'),bounds[0]);gl.uniform3f(uniform('scale'),k*Math.min(1,h/w),k*Math.min(1,w/h),-1/bounds[1])
+  gl.uniform4f(uniform('rot'),Math.cos(yaw),Math.sin(yaw),Math.cos(tilt),Math.sin(tilt))
+  gl.drawArrays(gl.TRIANGLES,0,verts.length/6)
+ }
+}else{el('metrics').after('需要 WebGL 2 才能预览模型');window.draw=()=>{}}
+function list(){
+ const entries=Object.entries(streetAssets).filter(([k,v])=>(v.group+v.title+k).includes(el('query').value))
+ el('amount').textContent=entries.length+' 项素材'
+ el('list').replaceChildren()
+ for(const [k,a] of entries){
+  const b=document.createElement('button')
+  b.textContent=a.group+'　'+a.title;b.setAttribute('aria-current',k===current)
+  b.onclick=()=>select(k);el('list').append(b)
+ }
+}
+function select(k){
+ current=k;loadMesh(k);list()
+ if(gl)gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW)
+ draw()
+}
+canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId)
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){yaw+=e.movementX*.009;tilt=Math.max(-1.5,Math.min(1.5,tilt+e.movementY*.009));draw()}}
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.min(4,Math.max(.35,zoom*Math.exp(-e.deltaY*.001)));draw()}
+el('home').onclick=()=>{yaw=.37;tilt=.27;zoom=1;draw()}
+el('kind').onchange=()=>select(current);el('query').oninput=list;window.onresize=draw
+select(current)
+</script></html>

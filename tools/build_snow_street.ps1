@@ -2,6 +2,10 @@
 [CmdletBinding()]
 param(
     [switch]$Bake,
+    [switch]$North,
+    [switch]$Shops,
+    [switch]$NorthCheck,
+    [switch]$SnowCards,
     [switch]$Badges,
     [switch]$Friends,
     [switch]$Rooms,
@@ -18,6 +22,7 @@ param(
     [switch]$MotionReel,
     [switch]$PlayMenu,
     [switch]$Visits,
+    [switch]$FirstNight,
     [string]$Godot = $env:GODOT_EXE
 )
 $ErrorActionPreference = 'Stop'
@@ -34,10 +39,12 @@ if (-not ('Nobi.RenderTest' -as [type])) {
     Add-Type -TypeDefinition $match.Groups[1].Value
 }
 
-function Invoke-SnowStreetGodot([string]$Script, [string]$Expected) {
-    $log = "$work\$( [IO.Path]::GetFileNameWithoutExtension($Script) ).log"
+function Invoke-SnowStreetGodot([string]$Script, [string]$Expected, [string]$Phase = '') {
+    $log = "$work\$( [IO.Path]::GetFileNameWithoutExtension($Script) )$Phase.log"
     $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --quit-after 2400 --resolution 1280x800 --script res://{3}' -f $exe,$game,$log,$Script
+    if ($NorthCheck) { $arguments += " --headless" }
     if ($Rooms -and $Script.StartsWith("..")) { $arguments += " -- --inside" }
+    if ($Phase) { $arguments += " -- $Phase" }
     $code = [Nobi.RenderTest]::Run($exe,$arguments,$game)
     $lines = Get-Content -LiteralPath $log -Encoding UTF8
     $lines
@@ -46,6 +53,28 @@ function Invoke-SnowStreetGodot([string]$Script, [string]$Expected) {
 
 $previous = $env:APPDATA
 try {
+    if ($NorthCheck) {
+        if ($PSBoundParameters.Keys | Where-Object { $_ -notin @('NorthCheck','Godot') }) { throw 'Run -NorthCheck separately' }
+        $work = [IO.Directory]::CreateDirectory("$work\checks-$([guid]::NewGuid())").FullName
+        $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
+        Write-Output $work
+        Invoke-SnowStreetGodot 'tests/snow_north_walk.gd' '^SUMMARY checks=188 errors=0$'
+        Invoke-SnowStreetGodot 'tests/snow_north_edges.gd' '^North edges 1x tried 31 restricted 17 windows 6 errors 0$'
+        Invoke-SnowStreetGodot 'tests/snow_north_route.gd' '^North routes OK 13 x 5, [1-9][0-9]* ticks, 10 s hold$'
+        Invoke-SnowStreetGodot 'tests/snow_north_traffic.gd' '^Traffic scene frames 1801 visible [1-9][0-9]* .* errors 0$'
+        Invoke-SnowStreetGodot 'tests/north_cars.gd' '^North cars: [1-9][0-9]* checks, 0 failed$'
+        return
+    }
+    if ($FirstNight) {
+        if ($PSBoundParameters.Keys | Where-Object { $_ -notin @('FirstNight','Godot') }) { throw 'Run -FirstNight separately' }
+        $work = [IO.Directory]::CreateDirectory("$work\night-$([guid]::NewGuid())").FullName
+        $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
+        Write-Output $work
+        foreach ($phase in 'start','resume') {
+            Invoke-SnowStreetGodot 'tests/snow_first_night.gd' "^First night $phase [1-9][0-9]* checks, 0 failures$" $phase
+        }
+        return
+    }
     $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
     if ($Bake -or $Rooms) {
         $node = (Get-Command node.exe).Source
@@ -65,6 +94,17 @@ try {
     if ($Friends) { Invoke-SnowStreetGodot '../tools/export_christmas_friends.gd' '^mesh count '; return }
     if ($Badges) { Invoke-SnowStreetGodot 'tests/snow_badges.gd' '^Five badges saved'; return }
     if ($Rooms -and !$Life) { return }
+    if ($SnowCards) { Invoke-SnowStreetGodot 'tests/snow_cards.gd' '^Snow cards saved 4 and free 1'; return }
+    if ($Shops) {
+        Invoke-SnowStreetGodot 'tests/snow_shops.gd' '^Shop checks [1-9][0-9]* failures 0' '--photos'
+        return
+    }
+    if ($North) {
+        Invoke-SnowStreetGodot 'tests/snow_north_detail.gd' '^North detail saved 22 / 54'
+        Invoke-SnowStreetGodot 'tests/snow_north_view.gd' '^North views saved 48'
+        Copy-Item -LiteralPath "$PSScriptRoot\snow_north_gallery.html" -Destination "$work\雪灯夜市.html" -Force
+        return
+    }
     if ($Windows) { Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Window views saved 0'; return }
     if ($Lens) { Invoke-SnowStreetGodot 'tests/snow_lens_reel.gd' '^Lens frames '; return }
     if ($MotionReel) { Invoke-SnowStreetGodot 'tests/snow_motion_reel.gd' '^Motion frames '; return }

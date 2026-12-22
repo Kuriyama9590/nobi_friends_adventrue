@@ -121,7 +121,7 @@ func run()->void:
 	press(KEY_SPACE)
 	app._process(1.)
 	expect(cabinet.phase=="end" and cabinet.reward==3 and sim.arcade.tickets==10,"经典三星保持 3 张奖券")
-	expect(cabinet.grade=="抓到雪人了！" and sim.arcade.claw_score==6 and sim.arcade.claw_hits==3,"经典模式不写挑战纪录")
+	expect(cabinet.grade=="抓到小企鹅了！" and sim.arcade.claw_score==6 and sim.arcade.claw_hits==3,"经典模式不写挑战纪录")
 	expect(cabinet.finish_cheer=="" and cabinet.last_record==false,"经典模式不打挑战纪录标记")
 	press(KEY_ESCAPE)
 	expect(not cabinet.active and not cabinet.challenge,"离场清理挑战状态")
@@ -217,10 +217,13 @@ func run()->void:
 	press(KEY_ESCAPE)
 
 	# 新纪录随生活存档保存。
+	var plush_count:int=cabinet.balance("plush_2")
+	expect(plush_count>=4 and cabinet.plush_total()==1,"连抓和经典都记入同一款，奖券数不等于玩偶数")
 	var cfg:="user://test_arcade_challenge.cfg"
 	expect(sim.save_at(cfg),"保存含挑战纪录的生活档")
 	sim.arcade.clear()
 	expect(sim.read_at(cfg),"读回生活档")
+	expect(cabinet.balance("plush_2")==plush_count,"读回已抓到的玩偶数")
 	expect(sim.arcade.get("tickets")==30 and sim.arcade.get("claw_score")==6 and sim.arcade.get("claw_hits")==3,"读回奖券和抓娃娃纪录")
 	expect(sim.arcade.get("hockey_time")==0 and sim.arcade.get("hockey_diff")==5,"读回气垫球纪录")
 	expect(sim.arcade.get("hockey_time") is int and sim.arcade.get("hockey_diff") is int,"纪录保持整数类型")

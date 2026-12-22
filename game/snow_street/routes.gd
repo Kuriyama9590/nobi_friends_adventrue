@@ -2,7 +2,7 @@ extends RefCounted
 ## 雪街室外寻路。只通过传入对象的 allows(p) 读取通行规则，网格在首次需要时建立并复用。
 
 const GRID_STEP := 0.3
-const GRID_MIN := Vector2(-78.0, -52.0)
+const GRID_MIN := Vector2(-78.0, -72.0)
 const GRID_MAX := Vector2(97.0, 60.6)
 const CLEAR_STEP := 0.1
 const CLEAR_MIN_STEP := 0.0002
@@ -19,9 +19,12 @@ func _init(nav) -> void:
 
 ## 检查线段上每一点都允许通行，包含两个端点。
 func clear_line(a: Vector2, b: Vector2) -> bool:
-	if _nav == null or not a.is_finite() or not b.is_finite():
+	return segment_clear(_nav, a, b)
+
+static func segment_clear(nav, a: Vector2, b: Vector2) -> bool:
+	if nav == null or not a.is_finite() or not b.is_finite():
 		return false
-	if not _nav.allows(a) or not _nav.allows(b):
+	if not nav.allows(a) or not nav.allows(b):
 		return false
 	var delta := b - a
 	var length := delta.length()
@@ -32,25 +35,25 @@ func clear_line(a: Vector2, b: Vector2) -> bool:
 	var previous := a
 	for i in range(1, count + 1):
 		var next := a + delta * (float(i) * inv)
-		if i < count and not _nav.allows(next):
+		if i < count and not nav.allows(next):
 			return false
-		if not _interval_clear(previous, next):
+		if not _interval_clear(nav, previous, next):
 			return false
 		previous = next
 	return true
 
 ## 细分靠近边界的区间，避免粗采样从墙角或斑马线角点的微小缺口跨过去。
-func _interval_clear(a: Vector2, b: Vector2) -> bool:
+static func _interval_clear(nav, a: Vector2, b: Vector2) -> bool:
 	var delta := b - a
 	var length := delta.length()
 	if length <= CLEAR_MIN_STEP:
 		return true
 	var middle := (a + b) * 0.5
-	if not _nav.allows(middle):
+	if not nav.allows(middle):
 		return false
 	var perpendicular := Vector2(-delta.y, delta.x) * (length / delta.length_squared()) * length
-	if not _nav.allows(middle + perpendicular) or not _nav.allows(middle - perpendicular):
-		return _interval_clear(a, middle) and _interval_clear(middle, b)
+	if not nav.allows(middle + perpendicular) or not nav.allows(middle - perpendicular):
+		return _interval_clear(nav, a, middle) and _interval_clear(nav, middle, b)
 	return true
 
 ## 返回不含起点、包含终点的折线；起点或终点非法、二者不连通时返回空。

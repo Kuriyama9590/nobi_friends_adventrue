@@ -1,0 +1,204 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="816" viewBox="0 0 1280 816">
+<style>text{font-family:"Microsoft YaHei",sans-serif;font-weight:600;text-anchor:middle;dominant-baseline:central;fill:#173e46}</style>
+<rect x="0" y="0" width="1280" height="816" fill="#dfebea" rx="0"/>
+<rect x="0" y="0" width="1280" height="75" fill="#153f49" rx="0"/>
+<text x="238" y="36" font-size="30" style="fill:#fff9eb">雪灯街坊　/　北口夜市草图</text>
+<text x="1044" y="38" font-size="18" style="fill:#ffce78">上北下南　·　布局方向已确认</text>
+<rect x="381" y="92" width="145" height="75" fill="#aac3ca" rx="8"/>
+<rect x="376" y="87" width="145" height="75" fill="#536e87" rx="8"/>
+<text x="448.5" y="111" font-size="17" style="fill:#fff9eb">8 层 公寓</text>
+<rect x="387" y="134" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="408.1666666666667" y="134" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="429.3333333333333" y="134" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="450.5" y="134" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="471.6666666666667" y="134" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="492.8333333333333" y="134" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="561" y="104" width="112" height="75" fill="#aac3ca" rx="8"/>
+<rect x="556" y="99" width="112" height="75" fill="#536e87" rx="8"/>
+<text x="612" y="123" font-size="17" style="fill:#fff9eb">13 层 塔楼</text>
+<rect x="567" y="146" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="582.6666666666666" y="146" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="598.3333333333334" y="146" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="614" y="146" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="629.6666666666666" y="146" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="645.3333333333334" y="146" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="699" y="89" width="153" height="75" fill="#aac3ca" rx="8"/>
+<rect x="694" y="84" width="153" height="75" fill="#536e87" rx="8"/>
+<text x="770.5" y="108" font-size="17" style="fill:#fff9eb">7 层 公寓</text>
+<rect x="705" y="131" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="727.5" y="131" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="750" y="131" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="772.5" y="131" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="795" y="131" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="817.5" y="131" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="890" y="101" width="156" height="75" fill="#aac3ca" rx="8"/>
+<rect x="885" y="96" width="156" height="75" fill="#536e87" rx="8"/>
+<text x="963" y="120" font-size="17" style="fill:#fff9eb">16 层 塔楼</text>
+<rect x="896" y="143" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="919" y="143" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="942" y="143" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="965" y="143" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="988" y="143" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="1011" y="143" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="1084" y="94" width="146" height="75" fill="#aac3ca" rx="8"/>
+<rect x="1079" y="89" width="146" height="75" fill="#536e87" rx="8"/>
+<text x="1152" y="113" font-size="17" style="fill:#fff9eb">10 层 公寓</text>
+<rect x="1090" y="136" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="1111.3333333333333" y="136" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="1132.6666666666667" y="136" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="1154" y="136" width="9" height="13" fill="#91afb5" rx="2"/>
+<rect x="1175.3333333333333" y="136" width="9" height="13" fill="#ffce78" rx="2"/>
+<rect x="1196.6666666666667" y="136" width="9" height="13" fill="#ffce78" rx="2"/>
+<path d="M210 88 Q324 222 529 222 H1280" fill="none" stroke="#81939a" stroke-width="45" stroke-dasharray="none"/>
+<path d="M210 88 Q324 222 529 222 H1280" fill="none" stroke="#314d5f" stroke-width="32" stroke-dasharray="none"/>
+<path d="M210 88 Q324 222 529 222 H1280" fill="none" stroke="#bbd3cf" stroke-width="20" stroke-dasharray="3 7"/>
+<path d="M210 88 Q324 222 529 222 H1280" fill="none" stroke="#51667a" stroke-width="10" stroke-dasharray="none"/>
+<rect x="684" y="202" width="112" height="40" fill="#f9f2da" rx="6"/>
+<rect x="684" y="228" width="112" height="7" fill="#b64531" rx="0"/>
+<rect x="693" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="713" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="733" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="753" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="773" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="800" y="202" width="112" height="40" fill="#f9f2da" rx="6"/>
+<rect x="800" y="228" width="112" height="7" fill="#b64531" rx="0"/>
+<rect x="809" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="829" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="849" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="869" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="889" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="916" y="202" width="112" height="40" fill="#f9f2da" rx="6"/>
+<rect x="916" y="228" width="112" height="7" fill="#b64531" rx="0"/>
+<rect x="925" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="945" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="965" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="985" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<rect x="1005" y="208" width="14" height="15" fill="#355b6d" rx="2"/>
+<text x="1140" y="221" font-size="18" style="fill:#fff9eb">高架双线电车 →</text>
+
+<path d="M350 234 Q405 277 529 277 H1280" fill="none" stroke="#526b74" stroke-width="42" stroke-dasharray="none"/>
+<path d="M350 234 Q405 277 529 277 H1280" fill="none" stroke="#fff9eb" stroke-width="2" stroke-dasharray="15 10"/>
+<rect x="472" y="258" width="210" height="38" fill="#526b74" rx="8"/>
+<text x="577" y="276" font-size="18" style="fill:#fff9eb">桥下新增双向马路</text>
+<rect x="1045" y="258" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="1045" y="265" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="1045" y="272" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="1045" y="279" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="1045" y="286" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="1045" y="293" width="43" height="4" fill="#fff9eb" rx="0"/>
+<rect x="39" y="207" width="286" height="141" fill="#153f49" rx="14"/>
+<text x="181" y="248" font-size="31" style="fill:#fff9eb">雪灯电玩城</text>
+<text x="181" y="286" font-size="18" style="fill:#ffce78">二楼看广场</text>
+<rect x="140" y="336" width="84" height="12" fill="#ffce78" rx="2"/>
+<path d="M324 476H335V650H346 M486 477V645H450 M1063 474V658H1094" fill="none" stroke="#fff9eb" stroke-width="25"/>
+<rect x="39" y="349" width="286" height="181" fill="#fff9eb" rx="8"/>
+<rect x="39" y="447" width="1190" height="58" fill="#fff9eb" rx="8"/>
+<rect x="129" y="502" width="105" height="252" fill="#fff9eb" rx="8"/>
+<path d="M340 311 H1215 M340 429 H1215" stroke="#fff9eb" stroke-width="19"/>
+<rect x="513" y="299" width="44" height="150" fill="#fff9eb" rx="1"/>
+<rect x="783" y="299" width="44" height="150" fill="#fff9eb" rx="1"/>
+<rect x="1045" y="299" width="44" height="150" fill="#fff9eb" rx="1"/>
+<rect x="347" y="322" width="75" height="96" fill="#277a70" rx="8"/>
+<text x="384.5" y="362" font-size="16" style="fill:#fff9eb">栗子炉房</text>
+<rect x="372.5" y="411" width="24" height="7" fill="#ffce78" rx="0"/>
+<rect x="575" y="322" width="101" height="96" fill="#277a70" rx="8"/>
+<text x="625.5" y="362" font-size="16" style="fill:#fff9eb">暖汤食堂</text>
+<rect x="613.5" y="411" width="24" height="7" fill="#ffce78" rx="0"/>
+<rect x="842" y="322" width="71" height="96" fill="#277a70" rx="8"/>
+<text x="877.5" y="362" font-size="16" style="fill:#fff9eb">糖画铺</text>
+<rect x="865.5" y="411" width="24" height="7" fill="#ffce78" rx="0"/>
+<rect x="1103" y="322" width="106" height="96" fill="#277a70" rx="8"/>
+<text x="1156" y="362" font-size="16" style="fill:#fff9eb">茶屋</text>
+<rect x="1144" y="411" width="24" height="7" fill="#ffce78" rx="0"/>
+<rect x="430" y="378" width="27" height="37" fill="#b64531" rx="4"/>
+<rect x="433" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="471" y="378" width="27" height="37" fill="#c58132" rx="4"/>
+<rect x="474" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="430" y="325" width="27" height="37" fill="#db6647" rx="4"/>
+<rect x="433" y="349" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="471" y="325" width="27" height="37" fill="#b64531" rx="4"/>
+<rect x="474" y="349" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="690" y="335" width="27" height="37" fill="#c58132" rx="4"/>
+<rect x="693" y="359" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="721" y="335" width="27" height="37" fill="#db6647" rx="4"/>
+<rect x="724" y="359" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="752" y="335" width="27" height="37" fill="#b64531" rx="4"/>
+<rect x="755" y="359" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="921" y="378" width="27" height="37" fill="#c58132" rx="4"/>
+<rect x="924" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="951" y="378" width="27" height="37" fill="#db6647" rx="4"/>
+<rect x="954" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="981" y="378" width="27" height="37" fill="#b64531" rx="4"/>
+<rect x="984" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="1011" y="378" width="27" height="37" fill="#c58132" rx="4"/>
+<rect x="1014" y="402" width="21" height="7" fill="#ffce78" rx="1"/>
+<rect x="684" y="384" width="91" height="46" fill="#dbb782" rx="8"/>
+<text x="729" y="406" font-size="16" style="fill:#173e46">围炉座</text>
+<text x="752" y="476" font-size="23" style="fill:#b64531">←　北巷步行小吃街　·　11 辆摊车　→</text>
+<circle cx="385" cy="443" r="6" fill="#b64531"/>
+<circle cx="483" cy="443" r="6" fill="#b64531"/>
+<circle cx="581" cy="443" r="6" fill="#b64531"/>
+<circle cx="679" cy="443" r="6" fill="#b64531"/>
+<circle cx="777" cy="443" r="6" fill="#b64531"/>
+<circle cx="875" cy="443" r="6" fill="#b64531"/>
+<circle cx="973" cy="443" r="6" fill="#b64531"/>
+<circle cx="1071" cy="443" r="6" fill="#b64531"/>
+<circle cx="1169" cy="443" r="6" fill="#b64531"/>
+<rect x="68" y="357" width="58" height="16" fill="#bd8966" rx="8"/>
+<rect x="68" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="76" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="84" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="92" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="100" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="108" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="116" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="238" y="357" width="58" height="16" fill="#bd8966" rx="8"/>
+<rect x="238" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="246" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="254" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="262" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="270" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="278" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<rect x="286" y="391" width="6" height="16" fill="#87ada7" rx="1"/>
+<text x="181" y="418" font-size="18" style="fill:#173e46">琴键广场</text>
+<circle cx="66" cy="443" r="14" fill="#995536"/>
+<circle cx="118" cy="443" r="14" fill="#995536"/>
+<circle cx="92" cy="464" r="34" fill="#ba7143"/>
+<circle cx="82" cy="460" r="3" fill="#153f49"/>
+<circle cx="102" cy="460" r="3" fill="#153f49"/>
+<circle cx="92" cy="469" r="5" fill="#603927"/>
+<circle cx="92" cy="496" r="22" fill="#b64531"/>
+<circle cx="92" cy="496" r="16" fill="#ffce78"/>
+<text x="92" y="496" font-size="14" style="fill:#173e46">鼓</text>
+<text x="185" y="483" font-size="18" style="fill:#b64531">抱鼓熊</text>
+<text x="277" y="481" font-size="15" style="fill:#173e46">灯笼</text>
+<rect x="42" y="532" width="86" height="47" fill="#ecc58e" rx="8"/>
+<rect x="237" y="532" width="86" height="47" fill="#ecc58e" rx="8"/>
+<text x="84" y="555" font-size="16" style="fill:#173e46">花店</text>
+<text x="280" y="555" font-size="16" style="fill:#173e46">茶叶</text>
+<rect x="42" y="586" width="86" height="47" fill="#ecc58e" rx="8"/>
+<rect x="237" y="586" width="86" height="47" fill="#ecc58e" rx="8"/>
+<text x="84" y="609" font-size="16" style="fill:#173e46">团子</text>
+<text x="280" y="609" font-size="16" style="fill:#173e46">杂货</text>
+<rect x="42" y="640" width="86" height="47" fill="#ecc58e" rx="8"/>
+<rect x="237" y="640" width="86" height="47" fill="#ecc58e" rx="8"/>
+<text x="84" y="663" font-size="16" style="fill:#173e46">面包</text>
+<text x="280" y="663" font-size="16" style="fill:#173e46">咖啡</text>
+<text x="181" y="604" font-size="18" style="fill:#173e46">原商店街</text>
+<text x="180" y="721" font-size="18" style="fill:#b64531">↓ 馄饨摊</text>
+<rect x="351" y="523" width="92" height="76" fill="#a4c4b1" rx="8"/>
+<text x="397" y="561" font-size="19" style="fill:#153f49">歇脚处</text>
+<rect x="351" y="614" width="92" height="76" fill="#277a70" rx="8"/>
+<text x="397" y="652" font-size="19" style="fill:#fff9eb">花纸屋</text>
+<rect x="505" y="537" width="220" height="123" fill="#b3cdcd" rx="8"/>
+<text x="615" y="597" font-size="19" style="fill:#153f49">邻居 A</text>
+<rect x="782" y="537" width="220" height="123" fill="#b3cdcd" rx="8"/>
+<text x="892" y="597" font-size="19" style="fill:#153f49">邻居 B</text>
+<rect x="1092" y="523" width="120" height="76" fill="#a4c4b1" rx="8"/>
+<text x="1152" y="561" font-size="19" style="fill:#153f49">静雪花园</text>
+<rect x="1092" y="614" width="120" height="76" fill="#277a70" rx="8"/>
+<text x="1152" y="652" font-size="19" style="fill:#fff9eb">玻璃花房</text>
+<text x="750" y="711" font-size="18" style="fill:#173e46">↓　往家门口和便利店　　　　　　　　　　　　　　　原河边电车桥 →</text>
+<rect x="0" y="760" width="1280" height="56" fill="#153f49" rx="0"/>
+<text x="640" y="788" font-size="18" style="fill:#fff9eb">深绿　新增店屋　　　橘红　小摊　　　米白　步行道　　　蓝灰　远景楼群　　　高架与马路上下叠放，图中错开画</text>
+</svg>

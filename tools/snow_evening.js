@@ -22,7 +22,7 @@ function eveningAtlas08(layers,sites){
       pixels[p]=channel===1?Math.max(v,pixels[p]):Math.min(255,pixels[p]+v*(1-pixels[p]/255))
     }
   }
-  for(const key of ['House','Garden','Ground','Neighbors','Market','Laneways','Shop','Shell','Square','Rest','Store2','Store3','Store4','Store5','Evening']){
+  for(const key of ['House','Garden','Ground','Neighbors','Market','Laneways','Shop','Shell','Square','Rest','Store2','Store3','Store4','Store5','Evening','North',...northShops09.map((_,i)=>'StoreNorth'+i)]){
     for(const [shape,x,y,z,w,h,d,R,G,B,tag,a,t] of layers[key]){
       if(Math.abs(x)>96||Math.abs(z)>85||y<.07||y>7.6)continue
       const base=y-h*.5
@@ -213,9 +213,9 @@ function winterStreet08(g,poles){
   // 便利店玻璃上只用窄角标，保留饭团和热饮陈列。
   const shop=frame(g,-51,35,Math.PI)
   for(const q of [-1,1]){
-    const u=q*1.532
+    const u=q*1.55
     firRing08(shop,u,2.145,.241,.351,1)
-    for(let j=0;j<3;j++)star07(shop,q*(1.964+j*.44),1.762+.138*Math.sin(j*4),.189,.081+j*.021,ivory07)
+    for(let j=0;j<3;j++)star07(shop,q*(1.806+j*.361),1.462+.138*Math.sin(j*4),.189,.081+j*.021,ivory07)
     for(let j=0;j<16;j++){
       const x=q*(.145+j*.374)
       shop.ball(x,4.14,.686,.496,.104+.063*Math.sin(j*4),.274,frost)

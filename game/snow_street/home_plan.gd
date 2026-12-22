@@ -1,6 +1,7 @@
 extends RefCounted
 ## 街上 0、一层 1、二层 2、后院 3、电玩城一层 4、电玩城二层 5。
 ## 室内使用房间原稿的米制坐标；电玩城的两层都用世界米制坐标，局部 (u,v) 加 (-64,-73)。
+const Shops=preload("res://snow_street/shop_plan.gd")
 const Walk=preload("res://snow_street/walk.gd")
 const DOORS={0:[Vector2(14,15.65),Vector2(14,12.9)],2:[Vector2(18.8,8.85),Vector2(17,8.85)],3:[Vector2(6,-1.5),Vector2(6,1.18)],
 	4:[Vector2(-49,-50.35),Vector2(-49,-51.9)],5:[Vector2(-35.4,-58.9),Vector2(-37.5,-58.9)]}
@@ -8,13 +9,16 @@ const PLACES={
 	"家门口":[0,14,21.85],"便利店":[0,-51,33.2],"商店街":[0,-49,12],"灯笼广场":[0,-49,-9],"奶茶店":[0,47,33.8],
 	"听雪亭":[0,6,57.25],"雪灯桥":[0,81,23],"雪场":[0,-37,52.6],
 	"电玩城广场":[0,-49,-48],"街角歇脚处":[0,-24.5,-37],"静雪花园":[0,46.5,-37],
+	"抱鼓熊":[0,-58.7,-40.5],"雪灯夜市":[0,8.2,-44.4],"大灯笼":[0,-39.4,-40.5],
+	"栗子炉房":[0,-25,-45],"暖汤食堂":[0,-1,-45],"糖画铺":[0,21.5,-45],"松风茶屋":[0,47,-45],
+	"花纸屋":[0,-19,-19],"玻璃花房":[0,39,-17.5],"高架电车":[0,38.5,-56],"桥北看台":[0,38.5,-67.63],
 	"客厅":[1,5.6,5.2],"厨房":[1,14.55,2.05],"冰箱":[1,17.9,2.95],"餐桌":[1,7.6,8.15],"圣诞树":[1,9.45,3.95],
 	"沙发":[1,2.84,4.6],"玄关":[1,14,12.4],"楼梯":[1,17,8.85],"卧室":[2,6,5],"游戏室":[2,13,6.1],"浴室":[2,17.5,4.4],
 	"后院":[3,6,-4.1],"温泉":[3,13.75,-4.9],
 	"电玩城":[4,-49,-54],"抓娃娃":[4,-60.18,-62.2],"气垫球":[4,-52,-67.05],"合影亭":[4,-60,-56],
-	"兑换台":[4,-60,-67.85],"上楼":[4,-37.5,-58.9],"一楼电梯":[4,-38,-56.55],
+	"兑换台":[4,-60,-67.85],"上楼":[4,-37.5,-58.9],"一楼电梯":[4,-38,-53.6],
 	"双鼓舞台":[5,-49,-64.6],"练习鼓":[5,-59.55,-66.4],"选曲台":[5,-60,-58.05],"观景窗":[5,-48,-53.4],
-	"下楼":[5,-35.4,-58.9],"二楼电梯":[5,-38,-56.55]}
+	"下楼":[5,-35.4,-58.9],"二楼电梯":[5,-38,-53.6]}
 ## 楼层通行关系。树状：0 连住宅一层与电玩城，1 连二层和后院，4 连电玩城二层。
 const LINKS={0:[1,4],1:[0,2,3],2:[1],3:[1],4:[0,5],5:[4]}
 const BOUNDS=[[],[.57,.62,19.47,13.4],[2.49,1.6,19.48,13.39],[.65,-8.25,22.1,-.5],[-63.5,-72.5,-34.5,-51.5],[-63.5,-72.5,-34.5,-51.5]]
@@ -28,12 +32,12 @@ const BLOCKS=[[],[
 	[11.06,11.7,13.12,14],[2,12.6,4.5,14],[13.5,12.5,16,14]
 ],[[14,-7.93,21,-2.19],[0,-5.7,3.5,-.5],[0,-8.25,2.9,-5.4],[10,-2,22.1,0]],[
 	# 电玩城一层：共用井道和三面墙，加本层机台。
-	[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.3,-58.1,-34,-55],
+	[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.84,-55.62,-34,-51.38],
 	[-64,-73,-56.6,-68.2],[-64,-67.2,-61.15,-57.1],[-59.2,-67.2,-56.72,-57.1],[-64,-55.68,-56.4,-51],
-	[-54.5,-70.8,-49.55,-67.54],[-48.45,-70.8,-43.5,-67.54],[-45.4,-54.75,-39.6,-51]
+	[-54.5,-70.8,-49.55,-67.54],[-48.45,-70.8,-43.5,-67.54],[-45.56,-54.34,-39.44,-51]
 ],[
 	# 电玩城二层：共用井道，加鼓台与观景窗一带。
-	[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.3,-58.1,-34,-55],
+	[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.84,-55.62,-34,-51.38],
 	[-64,-73,-60.5,-64],[-64,-62.1,-56.9,-58.15],[-64,-55.5,-54.8,-51],[-53,-52.65,-40,-51],
 	[-55,-73,-43,-70.4],[-53.1,-68.9,-49.9,-65.95],[-48.11,-68.9,-44.9,-65.95]
 ]]
@@ -49,6 +53,8 @@ func _init(rects:Array)->void:
 ## 从当前楼层走向目标楼层的第一跳。层级关系是一棵树，按最短路回到共同祖先。
 static func next_zone(from:int,to:int)->int:
 	if from==to:return to
+	if from>=Shops.FIRST or (from==0 and to>=Shops.FIRST):return Shops.next_zone(from,to)
+	if to>=Shops.FIRST:to=0
 	var queue:Array=[from]
 	var came:Dictionary={from:-1}
 	while not queue.is_empty():
@@ -65,6 +71,7 @@ static func next_zone(from:int,to:int)->int:
 
 ## 已存在门和新增门的两端：DOORS[0] 街↔一楼，[2] 二楼↔一楼，[3] 后院↔一楼，[4] 街↔电玩城一层，[5] 二层↔一层。
 static func door_edge(a:int,b:int)->int:
+	if maxi(a,b)>=Shops.FIRST:return maxi(a,b)
 	if (a==0 and b==1) or (a==1 and b==0):return 0
 	if (a==1 and b==2) or (a==2 and b==1):return 2
 	if (a==1 and b==3) or (a==3 and b==1):return 3
@@ -73,6 +80,8 @@ static func door_edge(a:int,b:int)->int:
 	return 0
 
 static func door(edge:int,zone:int)->Vector2:
+	if edge==Shops.UPSTAIRS:return Shops.STAIRS
+	if edge>=Shops.FIRST:return Shops.street(edge) if zone==0 else Shops.DOOR
 	var side:=0
 	if edge==0 or edge==4:side=0 if zone==0 else 1
 	else:side=0 if zone==edge else 1
@@ -80,9 +89,9 @@ static func door(edge:int,zone:int)->Vector2:
 
 func allows(zone:int,p:Vector2)->bool:
 	if not zone:return street.allows(p)
-	var b:Array=BOUNDS[zone]
+	var b:Array=Shops.FLOOR if zone>=Shops.FIRST else BOUNDS[zone]
 	if p.x<b[0] or p.y<b[1] or p.x>b[2] or p.y>b[3]:return false
-	for r in BLOCKS[zone]:
+	for r in (Shops.obstacles(zone) if zone>=Shops.FIRST else BLOCKS[zone]):
 		if p.x>=r[0] and p.x<=r[2] and p.y>=r[1] and p.y<=r[3]:return false
 	return true
 
@@ -90,21 +99,18 @@ func ground(zone:int,p:Vector2)->float:
 	if zone==1:return .52 if (p.x<9 and p.y<8.25) or p.y>11.62 else .46
 	if zone==2:return 4.10
 	if zone==3:return clampf((p.y+3.)*.45,0.,.45)
-	if zone==4:return .06
+	if zone==4 or zone>=Shops.FIRST:return .06
 	if zone==5:return 5.06
 	return .05+street.floor_at(p)
 
 func clear(zone:int,a:Vector2,b:Vector2)->bool:
-	# 室内用线段与矩形精确求交，避免 0.064 米采样的空隙。街面仍按步行规则密集采样。
+	# 室内用线段与矩形精确求交，街面沿用步行和寻路共用的墙角细分检查。
 	if zone:
 		if not allows(zone,a) or not allows(zone,b):return false
-		for r in BLOCKS[zone]:
+		for r in (Shops.obstacles(zone) if zone>=Shops.FIRST else BLOCKS[zone]):
 			if _crosses(a,b,r):return false
 		return true
-	var count:=maxi(1,ceili(a.distance_to(b)/.064))
-	for i in range(1,count+1):
-		if not allows(zone,a.lerp(b,float(i)/count)):return false
-	return true
+	return outside.clear_line(a,b)
 
 ## Liang-Barsky 闭合裁剪：线段碰到矩形边界也算相交，与 allows 的闭区间阻挡一致。
 func _crosses(a:Vector2,b:Vector2,r:Array)->bool:
@@ -129,10 +135,16 @@ func _crosses(a:Vector2,b:Vector2,r:Array)->bool:
 
 func step(zone:int,p:Vector2,move:Vector2)->Vector2:
 	if not zone:return street.advance(p,move)
+	var start:=p
 	var count:=maxi(1,ceili(move.length()/.08))
 	for i in count:
 		for part in [Vector2(move.x/count,0),Vector2(0,move.y/count)]:
 			if allows(zone,p+part):p+=part
+	# 分轴滑动可能在一帧内绕过拐角。最终画面只连起止两点，不能切过柜角。
+	if zone>=Shops.FIRST and not clear(zone,start,p):
+		for slide in [Vector2(p.x,start.y),Vector2(start.x,p.y)]:
+			if slide!=start and clear(zone,start,slide):return slide
+		return start
 	return p
 
 func point(zone:int,target:Vector2,limit:=1.5)->Vector2:

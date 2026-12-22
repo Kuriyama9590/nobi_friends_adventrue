@@ -172,7 +172,7 @@ function lowPartitions(g){
     s(x,.848,8,w,.081,.163,timber)
   }
 }
-function upperRooms(g){
+function upperRooms(g,custom=false){
   const {b,s,o}=kit(g,4.05)
   b(9,-.11,7.5,14,.22,13,'#d29464')
   b(18,-.11,5.32125,4,.22,8.6425,'#eac494')
@@ -189,7 +189,7 @@ function upperRooms(g){
   for(let i=0;i<13;i++)b(16,.5,9.724+.348*i,.066,1,.065,timber)
   s(16,1.04,11.82,.154,.096,4.36,cedar)
   washroom(g)
-  household(g,true)
+  household(g,true,custom)
   o(13,.052,4.53,4.65,.093,4.4,'#347c76')
   o(13,.112,4.53,4.19,.073,4.01,'#45978a')
   s(13,.485,4.53,1.88,.164,1.55,'w'+cedar)
@@ -445,7 +445,7 @@ function places(g,pose){
   }
 }
 // 各层的小物只沿已有家具和墙边摆放，留出地毯、床尾和楼梯平台。
-function household(g,up){
+function household(g,up,custom=false){
   const {b,s,o,c}=kit(g,up?4.05:.45)
   function plant(x,y,z,r){woodyPlant(g,x,y+(up?4.05:.45),z,r,up?2:1)}
   if(!up){
@@ -476,19 +476,21 @@ function household(g,up){
   b(6,.54,1.196,7.866,1.076,.28,cedar)
   for(let i=0;i<5;i++){
     const x=2.8+1.6*i,col=[cherry,pine,'#cb854f',gold,'#46565e'][i]
+    if(!custom){
     s(x,.621,1.336,1.477,.702,.081,timber)
     s(x,.641,1.385,1.342,.552,.04,col)
     for(let j=-2;j<=2;j++)o(x+.243*j,.793,1.427,.074,.074,.031,milk)
+    }
     pictureBook(g,x,4.149,4.385,.601,.099,.458,col,i*.109,i)
 
-    if(i%2===0){
+    if(!custom&&i%2===0){
       g.detail('tin',x,5.179,1.308,.276,.098,.276,'w'+timber)
       g.detail('shade',x,5.448,1.308,.459,.373,.459,'h#ffe797')
       g.detail('ring',x,5.261,1.308,.449,.022,.449,'m#d49c51')
       g.detail('ring',x,5.635,1.308,.247,.021,.247,'m#d49c51')
     }
   }
-  for(const x of [3.886,8.146,10.957,15.047])drapery(g,x,5.981,1.386,.924,1.782,'#296c67')
+  for(const x of [3.886,8.146,10.957,15.047])drapery(g,x,custom&&x<10?6.383:5.981,1.386,.924,custom&&x<10?.978:1.782,'#296c67')
   // 游戏室加棋盘、积木列车与唱片机。
   s(13,.599,4.53,1.349,.063,1.082,'w'+timber)
   for(let i=0;i<5;i++)for(let j=0;j<4;j++){

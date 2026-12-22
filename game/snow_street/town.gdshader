@@ -2,11 +2,15 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 // 实例自定义数据保存 sRGB 和原场景的材质编号。
 uniform sampler2D portraits : filter_linear_mipmap, repeat_disable;
+uniform sampler2D market_ink : filter_linear_mipmap, repeat_disable;
 uniform sampler2D shop : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lights : filter_linear_mipmap, repeat_disable, hint_default_black;
 #include "res://snow_street/radiance.gdshaderinc"
+uniform bool shop_room=false;
+uniform bool diner_room=false;
 uniform float beat=0.0;
 uniform vec4 headlamps[4];
+uniform vec4 north_beams[6];
 uniform vec4 contact_points[5];
 uniform float tile_glow[46];
 uniform float night = 0.0;
@@ -38,6 +42,41 @@ void vertex(){
     fiber=VERTEX*size;
     if(size.y>max(size.x,size.z))fiber=fiber.yzx;
     else if(size.z>size.x)fiber=fiber.zxy;
+}
+// 河道水面专用辅助（仅供下方 material==4 水块调用；曲线与岸灯参数对应 邻里庭院.js 的 riverCurve06 / bankLampPos06）。
+vec2 riverCurveW(float z){
+    float u1=(z-26.8)/11.5;
+    float u2=(z+4.)/10.;
+    float meander=1.-max(exp(-u1*u1),exp(-u2*u2));
+    float cx=83.2+meander*(4.4*sin(z*.049+.6)+2.2*sin(z*.108-1.1)+1.2*sin(z*.019));
+    float hw=7.8;
+    if(z<-4.){
+        float t=clamp((-4.-z)/112.,0.,1.);
+        hw=7.8-4.6*t*t*(3.-2.*t)+meander*.4*sin(z*.11);
+    }else if(z>26.8){
+        float t=clamp((z-26.8)/108.,0.,1.);
+        hw=7.8-3.8*t*t*(3.-2.*t)+meander*.4*sin(z*.11+2.);
+    }
+    return vec2(cx,hw);
+}
+vec3 bankLampPosW(float z,float side,int k){
+    if(abs(z-26.8)<8.||abs(z+4.)<6.5)return vec3(0.,-999.,0.);
+    if(k==5||k==10||(side<0.&&(k==3||k==6||k==11)))return vec3(0.,-999.,0.);
+    vec2 rc=riverCurveW(z);
+    float x=rc.x+side*(rc.y+2.85)-side*.42;
+    return vec3(x,2.283,z);
+}
+float riverHouseZ(int i){
+    if(i==0)return -64.;
+    if(i==1)return -32.;
+    if(i==2)return -21.5;
+    if(i==3)return 46.;
+    if(i==4)return 58.;
+    if(i==5)return -61.;
+    if(i==6)return -34.;
+    if(i==7)return -23.;
+    if(i==8)return 44.;
+    return 56.;
 }
 void fragment(){
     vec3 eye=CAMERA_POSITION_WORLD;
@@ -89,17 +128,91 @@ void fragment(){
     float hall=square*(1.-smoothstep(-51.,-43.,p.y))*smoothstep(-74.,-72.,p.y);
     float light=hall*.68+lane*.96+market*.69+home+store*.7+.72*shopLight;
     base*=mix(vec3(1.),vec3(.48,.55,.72),night);
-    if(p.x>76.&&p.x<91.&&world.y< -2.7&&material==4.){
-      float flow=seconds*.62;
-      float wave=.53*sin(p.y*8.3+cos(3.*p.x+flow)+flow*1.7)+.54*sin(p.y*13.-p.x+flow);
-      wave+=.38*cos(p.x*5.+p.y*3.+sin(p.y*11.+flow))+.36*sin(p.y*35.-p.x*2.7+flow);
-      float reed=sin(p.x*3.1+sin(p.y*.69)+wave*1.28);
-      float lamp=pow(max(0.,cos(3.14159*(p.x-75.)+.57*wave)),10.)*exp(-.17*abs(p.y+3.));
-      lamp+=.92*pow(max(0.,cos(1.0472*(p.x-74.5)+.49*wave)),8.)*exp(-.18*abs(abs(p.y-26.8)-6.));
-      base=mix(vec3(.105,.235,.326),vec3(.055,.116,.211),night)+vec3(.018,.026,.038)*(wave+.37*reed);
-      base+=vec3(.96,.72,.36)*lamp*.44;
-      base*=.58+.42*smoothstep(4.,8.,abs(p.y-26.8));
-      light=0.;
+    if(material==4.&&world.y< -2.5){
+      vec2 rc=riverCurveW(p.y);
+      if(abs(p.x-rc.x)<rc.y+1.4){
+        float waterY=-2.81;
+        float flowT=seconds*.85;
+        // 顺河切向与横向坐标，波纹沿蜿蜒河身流动
+        float cxA=riverCurveW(p.y+1.).x,cxB=riverCurveW(p.y-1.).x;
+        vec2 fdir=normalize(vec2(cxA-cxB,2.));
+        vec2 ndir=vec2(fdir.y,-fdir.x);
+        float along=dot(p,fdir);
+        float across=dot(p,ndir)-dot(vec2(rc.x,p.y),ndir);
+        float wave=.5*sin(along*2.1-flowT*2.2+across*1.7)+.3*sin(along*3.9-flowT*3.1-across*2.6)+.2*cos(along*7.3-flowT*4.5+across*4.2);
+        float ripple=.5*sin(across*9.5+along*3.1+wave*1.8-flowT*2.6)+.5*sin(across*17.-along*5.3+flowT*3.4);
+        float fres=pow(1.-clamp(V.y,0.,1.),3.);
+        vec3 R=normalize(vec3(-V.x+ripple*.09,max(V.y,.05),-V.z+wave*.09));
+        vec3 deep=mix(vec3(.075,.19,.29),vec3(.022,.06,.13),night);
+        vec3 shallow=mix(vec3(.12,.29,.38),vec3(.04,.11,.2),night);
+        float edgeDist=rc.y-abs(p.x-rc.x);
+        float edgeT=clamp(edgeDist/2.4,0.,1.);
+        vec3 wb=mix(shallow,deep,edgeT);
+        vec3 skyRef=mix(vec3(.34,.45,.6),vec3(.11,.19,.34),night);
+        wb=mix(wb,skyRef,clamp(.16+.56*fres,0.,.85));
+        wb+=vec3(.05,.08,.11)*max(0.,wave+ripple*.4)*(.4+.6*fres);
+        // 雪岸水缘薄冰亮线
+        float iceRim=(1.-smoothstep(.04,.32,edgeDist))*(.65+.35*sin(along*5.+seconds));
+        wb+=vec3(.2,.28,.36)*iceRim;
+        // 岸灯倒影：镜像光点与反射光线求最近距离，波纹打散成金色碎光
+        vec3 reflAcc=vec3(0.);
+        for(int k=0;k<16;k++){
+            float zk=-114.+float(k)*16.;
+            for(int s=0;s<2;s++){
+                float side=s==0?-1.:1.;
+                vec3 lp=bankLampPosW(zk,side,k);
+                if(lp.y< -100.)continue;
+                if(abs(lp.z-p.y)>42.)continue;
+                vec3 Lm=vec3(lp.x,2.*waterY-lp.y,lp.z);
+                vec3 seg=Lm-world;
+                float t=max(0.,dot(seg,R));
+                float d=length(seg-R*t);
+                float core=exp(-d*d*16.)*1.15+exp(-d*d*2.4)*.3;
+                reflAcc+=vec3(1.,.68,.28)*core*exp(-t*.026);
+            }
+        }
+        // 红桥四角灯与拱肋灯倒影
+        for(int bi=0;bi<4;bi++){
+            float bx=bi<2?74.24:92.76;
+            float bz=(bi==0||bi==2)?21.15:32.45;
+            vec3 Lm=vec3(bx,2.*waterY-2.301,bz);
+            vec3 seg=Lm-world;
+            float t=max(0.,dot(seg,R));
+            float d=length(seg-R*t);
+            reflAcc+=vec3(1.,.74,.34)*(exp(-d*d*12.)*1.2+exp(-d*d*1.8)*.35)*exp(-t*.03);
+        }
+        float bu=(p.y-26.8)/8.;
+        float bridgeBand=exp(-bu*bu);
+        float archRipple=.6+.4*cos(p.x*2.6+wave*2.2+flowT*.6);
+        wb+=vec3(.2,.05,.03)*bridgeBand*archRipple*(.4+.6*fres);
+        wb+=vec3(.32,.2,.08)*bridgeBand*pow(max(0.,cos(p.x*3.14159+wave)),8.)*.45;
+        // 沿河屋舍窗户倒影：反射光线与各家临河立面求交，按真实窗格位置着色
+        vec3 winAcc=vec3(0.);
+        for(int i=0;i<10;i++){
+            float hz=riverHouseZ(i);
+            if(abs(hz-p.y)>62.)continue;
+            float side=i<5?-1.:1.;
+            vec2 hrc=riverCurveW(hz);
+            float fx=hrc.x+side*(hrc.y+3.8);
+            if(abs(R.x)<.015)continue;
+            float t=(fx-world.x)/R.x;
+            if(t<=0.)continue;
+            float hy=waterY+R.y*t;
+            float dz=(p.y+R.z*t)-hz;
+            float du=abs(mod(dz+.875,1.75)-.875);
+            float win=(1.-smoothstep(.43,.53,du))*(1.-smoothstep(.5,.61,abs(hy-1.62)));
+            win*=.8+.2*smoothstep(.014,.04,du);
+            float loft=(1.-smoothstep(.34,.44,abs(dz)))*(1.-smoothstep(.26,.35,abs(hy-3.95)));
+            float wall=(1.-smoothstep(2.7,3.05,abs(dz)))*(1.-smoothstep(3.2,4.2,abs(hy-2.1)));
+            winAcc+=(vec3(1.,.62,.23)*win+vec3(1.,.7,.32)*loft*.75+vec3(.55,.34,.16)*wall*.12)*exp(-t*.03);
+        }
+        base=wb+(reflAcc+winAcc)*(.5+.5*fres);
+        // 远景雾色渐隐，河流通向远山峡口而看不到末端硬切
+        float haze=max(1.-smoothstep(-134.,-102.,p.y),smoothstep(112.,146.,p.y));
+        vec3 hazeCol=mix(vec3(.4,.49,.63),vec3(.14,.22,.36),night);
+        base=mix(base,hazeCol,haze*.94);
+        light=0.;
+      }
     }
     base+=vec3(.41,.225,.067)*light*max(.21,lit)*(.36+color.r*.6);
     if(material==12.)base+=vec3(.37,.22,.096)*lane*pow(1.-abs(dot(V,n)),2.);
@@ -201,12 +314,14 @@ void fragment(){
             float scatter=sin(p.x*137.+sin(p.y*31.))*cos(p.y*163.+sin(p.x*61.));
             float wet=pow(1.-abs(V.y),2.)*(.64+.25*scatter);
             base+=vec3(.192,.131,.066)*radiance*wet;
-            if(abs(p.y-26.8)<4.22){
-                float road=1.-smoothstep(1.71,2.21,abs(p.y-26.8));
+            bool underpass=p.y< -57.8 && p.x> -32.;
+            if(abs(p.y-26.8)<4.22 || underpass){
+                float road=underpass?1.-smoothstep(2.8,3.4,abs(p.y+62.)):1.-smoothstep(1.71,2.21,abs(p.y-26.8));
                 float grain=fract(sin(dot(floor(p*82.),vec2(45.353,1.456)))*17375.37);
                 base*=1.+road*(.082*grain-.057+.022*sin(p.y*24.));
-                for(int k=0;k<4;k++){
-                    vec4 car=headlamps[k];
+                for(int k=0;k<6;k++){
+                    if(!underpass && k>=4)break;
+                    vec4 car=underpass?north_beams[k]:headlamps[min(3,k)];
                     float c=cos(car.z),s=sin(car.z);
                     vec2 q=mat2(vec2(c,s),vec2(-s,c))*(p-car.xy);
                     float dx=q.x-1.46;
@@ -285,27 +400,37 @@ void fragment(){
       base+=min(light,.95)*vec3(.128,.072,.014)*coat;
       base+=.027*rim;
     }
-    if((material>=32.&&material<64.)||material>=96.){
+    if((material>=32.&&material<64.)||(material>=96.&&material<128.)){
       vec2 uv=vec2(local.x+.5,.5-local.y);
       float k=material-(material>=96.?64.:32.);
       uv=(vec2(mod(k,4.),floor(k/4.))+clamp(uv,.006,.994))/vec2(4.,16.);
       base=texture(shop,uv).rgb;
 
     }
+    if(material>=128.){
+        float k=material-128.;
+        vec2 uv=vec2(local.x+.5,.5-local.y);
+        uv=(vec2(mod(k,4.),floor(k/4.))+clamp(uv,.008,.992))/vec2(4.,8.);
+        base=texture(market_ink,uv).rgb;
+    }
     if((material!=1. && material<21.) || material==26.){
         vec4 irradiance=probe(world+n*(house_grid?.19:.45));
         float sky=irradiance.a;
         float occlusion=1.-sky;
-        vec3 cool=mix(vec3(.82,.91,1.),vec3(.62,.77,1.),night);
+        vec3 cool=mix(vec3(.82,.91,1.),vec3(.67,.79,1.),night);
         // 开阔雪地返蓝，檐下与墙角收暗。室内透窗保留少量冷色。
         base*=1.-occlusion*mix(.25,.16,night);
-        base+=color.rgb*cool*(.045+.075*max(0.,-n.y))*sky;
+        // 雪地反照把背光面从深蓝里托出，保留檐下和物件底部的接触暗部。
+        base+=color.rgb*cool*(.046+.082*max(0.,-n.y))*sky;
+        if(!house_grid && !shop_room)base+=color.rgb*cool*(.021+.048*night)*(1.-abs(n.y))*(.33+.67*sky);
         base+=irradiance.rgb*(.29+color.rgb*.7)*mix(.54,.81,night);
         if(house_grid){
             vec2 edge=min(p,vec2(20.,14.)-p);
             float edge_light=exp(-.71*max(.0,min(edge.x,edge.y)));
             float hearth=exp(-.32*distance(p,world.y<4.?vec2(6.,5.):vec2(12.,5.)));
-            base+=color.rgb*(vec3(.25,.129,.046)*hearth+cool*.13*edge_light);
+            float bounce=.42+.58*max(0.,n.y);
+            base+=color.rgb*(vec3(.24,.139,.071)*hearth+cool*.154*edge_light+vec3(.091,.066,.05)*bounce);
+            base+=vec3(.028,.019,.014)*hearth;
         }
         float gloss=(material==5.||material==4.)?.62:(material==3.||material==12.)?.32:material==2.?.14:.0;
         if(gloss>.0 && distance(eye,world)<42.){
@@ -316,6 +441,70 @@ void fragment(){
             vec3 lamps=reflected_light(world+n*.08,r);
             base+=gloss*fade*(sky_color*(.15+.85*fresnel)+lamps*(.38+1.24*fresnel));
         }
+    }
+    // 夜市的暖面只照向客人的一侧。保留走廊纵深和檐下背光。
+    if(!house_grid && world.y<7.2 && material!=1. && material<32.){
+        if(abs(p.x+58.7)<2.52 && abs(p.y+37.15)<1.34 && world.y>.5){
+            float wrap=.36+.64*max(0.,dot(n,normalize(vec3(-.38,.27,-1.))));
+            base+=color.rgb*vec3(.609,.474,.371)*wrap*(.47+.53*night);
+            base+=vec3(.093,.047,.023)*pow(1.-abs(dot(n,V)),2.);
+        }
+        if(p.y< -42. && p.y> -55. && p.x> -30. && p.x<54.){
+            float heat=exp(-.73*abs(p.y+46.63));
+            if(p.x>3.3&&p.x<12.85)heat+=exp(-.88*abs(p.y+50.68));
+            float stove=exp(-1.68*length((p-vec2(5.94,-47.16))))+exp(-1.68*length((p-vec2(10.45,-47.16))));
+            float lamps=.68+.32*cos(p.x*2.28);
+            float height=1.-smoothstep(1.33,3.58,world.y);
+            base+=color.rgb*vec3(.364,.212,.084)*heat*height*(.65+.35*lamps);
+            base+=vec3(.33,.115,.026)*stove*height*(.94+.06*sin(seconds*8.3));
+            if(n.y>.9 && world.y<.06){
+                float streak=pow(max(0.,cos(p.x*3.1+.11*sin(p.y*21.))),6.);
+                base+=heat*vec3(.256,.105,.038)*(.43+streak)*(.6+night*.55);
+            }
+        }
+        if((abs(p.x-41.)<1.9 && abs(p.y+17.5)<3.56)||(abs(p.x+21.)<1.9 && abs(p.y+19.)<3.56)){
+            base+=vec3(.39,.278,.144)*color.rgb*exp(-.505*abs(world.y-1.55));
+        }
+        if(p.y< -57.&&p.y> -67.&&p.x>=18.){
+            float dx=mod(p.x-24.,15.)-7.5;
+            float pool_light=exp(-.076*dx*dx-.206*pow(abs(abs(p.y+62.)-1.74),2.));
+            base+=vec3(.165,.136,.096)*pool_light*(.76+.24*n.y)*smoothstep(18.,23.,p.x)*(1.-smoothstep(3.,5.,abs(p.y+62.)));
+        }
+    }
+    // 敞厅后厨的灯带照向案板，四盏桌灯在地面形成相互衔接的暖光。
+    if(!shop_room && abs(p.x+1.)<4. && p.y< -46.8 && p.y> -54.49 && world.y<3.4 && material!=1. && material<32.){
+        vec2 d=vec2(abs(p.x+1.)-1.44,abs(p.y+50.09)-.89);
+        float table=exp(-.53*dot(d,d));
+        vec2 k=(p-vec2(-1.2,-53.33))*vec2(.36,.68);
+        float stove=exp(-dot(k,k));
+        float lamp=.29+.45*table+.78*stove;
+        base+=lamp*vec3(1.,.715,.417)*(.12+.71*color.rgb)*(.87+.13*n.y);
+    }
+    // 各店共用局部坐标，不让住宅或后院的光照探针投到货架上。
+    if(shop_room && material!=1. && material<32.){
+        float pool_light=exp(-.21*length((p-vec2(3.5,3.4))*vec2(.93,1.15)));
+        float side=max(0.,min(p.x,12.-p.x));
+        pool_light=max(pool_light,exp(-.19*length((p-vec2(9.5,2.8))*vec2(1.,.78))));
+        float window_light=exp(-1.4*side);
+        float edge=min(side,min(p.y,7.4-p.y));
+        // 台面和后厨各有一片柔光。釉面朝上更亮，立面保留木色。
+        vec2 overhead=(p-vec2(9.51,1.66))*vec2(.56,1.14);
+        float counter=1./(1.+dot(overhead,overhead));
+        vec3 warm=vec3(1.024,.905,.771)*(.65+.39*pool_light);
+        warm+=vec3(.155,.126,.093)*counter*(.6+.4*n.y);
+        vec3 side_light=mix(vec3(.43,.54,.68),vec3(.19,.27,.49),night)*window_light;
+        base=mix(base,color.rgb*(warm+side_light)*lit,.82);
+        if(diner_room)base+=vec3(.19,.12,.062)*(.21+color.rgb)*pool_light;
+        base*=.77+.23*smoothstep(0.,.67,max(edge,world.y*.55));
+        if(material==4.||material==5.)base+=.19*pow(1.-abs(dot(n,V)),3.);
+    }
+    if(material==27.){
+        float rim=clamp(n.y,0.,1.);
+        float slope=dot(n,normalize(vec3(-.55,.68,.48)));
+        float fine=fract(sin(dot(floor(world.xz*114.),vec2(51.13,33.77)))*3113.);
+        vec3 snow_tone=mix(vec3(.84,.895,.997),vec3(.35,.465,.73),night);
+        float scatter=.64+.21*rim+.174*slope+.027*(fine-.5);
+        base=mix(base,snow_tone*scatter,.72)+color.rgb*.036*rim;
     }
     // 贴地的软阴影跟着队伍移动，限于脚下的平面，楼板与桌面不串色。
     if(n.y>.82 && distance(eye,world)<32. && material!=1.){
@@ -334,5 +523,5 @@ void fragment(){
 
     vec3 rgb=mix(base,mix(vec3(.379,.447,.604),vec3(.126,.174,.303),night),fog*(.9-.18*night));
     ALBEDO=pow(max(vec3(0.),rgb),vec3(2.2));
-    if(material==1.) ALBEDO*=1.38;
+    if(material==1.) ALBEDO*=mix(1.34,1.16,smoothstep(.75,1.,color.b));
 }

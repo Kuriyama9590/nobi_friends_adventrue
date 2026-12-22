@@ -19,6 +19,7 @@
   }
   // 团状灌木：深绿底团 + 顶雪。
   function clump(g, x, y, z, w, h, d, c, s) {
+    if (g.detail && typeof shrub10 === 'function' && w>0.5) return shrub10(g,x,y,z,w,h,d);
     g.ball(x, y, z, w, h, d, c);
     g.ball(x, y + h * 0.36, z, w * 0.84, (s || 0.2), d * 0.84, SNOW);
   }
@@ -155,8 +156,24 @@
     for (s = -1; s <= 1; s += 2) {
       var run = (w - 1.9) / 2, bx = cx + s * (0.95 + run / 2);
       g.box(bx, 0.21, edge, run, 0.42, 0.18, '#8793a8');
-      g.box(bx, 0.54, edge, run - 0.12, 0.46, 0.14, o.hedge || HEDGE);
-      g.box(bx, 0.8, edge, run - 0.08, 0.06, 0.17, SNOW);
+      if (g.detail && typeof hedgeRun10 === 'function') {
+        hedgeRun10(g, bx - run / 2 + 0.18, edge, bx + run / 2 - 0.18, edge, 0.4, 0.56, 0.36, cx * 2.3 + bx, { snowSide: -1 });
+      } else {
+        g.box(bx, 0.54, edge, run - 0.12, 0.46, 0.14, o.hedge || HEDGE);
+        g.box(bx, 0.8, edge, run - 0.08, 0.06, 0.17, SNOW);
+      }
+      // 前院角封口：门前矮墙外端接到地块侧墙 x=cx±12.77，石墩把侧墙端头与院墙连成一体。
+      var cxa = cx + s * 9.8, cxb = cx + s * 12.86, bcx = (cxa + cxb) / 2, bw = Math.abs(cxb - cxa);
+      g.box(bcx, 0.21, edge, bw, 0.42, 0.2, '#8793a8');
+      g.box(bcx, 0.44, edge, bw + 0.02, 0.05, 0.22, SNOW);
+      for (var k2 = 0; k2 < 3; k2++) {
+        var hx2 = cx + s * (10.45 + k2 * 0.88);
+        g.ball(hx2, 0.62, edge, 0.74, 0.48, 0.38, o.hedge || HEDGE);
+        g.ball(hx2, 0.85, edge, 0.62, 0.12, 0.32, SNOW);
+      }
+      g.box(cx + s * 12.77, 0.56, edge, 0.32, 1.12, 0.32, '#7d899e');
+      g.box(cx + s * 12.77, 1.15, edge, 0.4, 0.08, 0.4, trim);
+      g.box(cx + s * 12.77, 1.23, edge, 0.42, 0.07, 0.42, SNOW);
     }
     for (s = -1; s <= 1; s += 2) {
       g.box(cx + s * 1.05, 0.52, edge, 0.18, 1.04, 0.18, trim);
@@ -441,6 +458,17 @@
     return local
   }
 
+  // 铁路 z=-4 两侧山体隧洞及高架引桥占位，院内树木与后排绿篱避让这些范围。
+  // 邻里庭院.js 西洞木格护坡的最西缘，东巷和 F 宅后院都在这条线以西。
+  const WEST_SLOPE_X=53.15
+  function clearOfRailWorks(x, z, pad) {
+    var r = pad || 0;
+    if (x + r > WEST_SLOPE_X && x - r < 71 && z + r > -13.6 && z - r < -2.2) return false;
+    if (x + r > 103.4 && x - r < 137.4 && z + r > -14.2 && z - r < 5.4) return false;
+    if (x + r > 63.5 && x - r < 105.5 && z + r > -6.8 && z - r < -1.2) return false;
+    return true;
+  }
+
   function garden(g,o) {
     const {x,z,f,w,d}=o,back=z-f*d,end=back-f*9
     const deck=back-f*1.08
@@ -449,15 +477,24 @@
     for(const k of [-1,1]){
       g.box(x+k*12.77,.43,z-f*8,.26,.86,29.8,'#596579')
       g.box(x+k*12.77,.89,z-f*8,.3,.074,29.8,SNOW)
-      g.box(x+k*11.45,.458,z+6.91*f,2.94,.92,.23,HEDGE)
-      g.box(x+k*11.45,.95,z+6.91*f,2.94,.091,.26,SNOW)
+      if(g.detail&&typeof hedgeRun10==='function'){
+        hedgeRun10(g,x+k*11.45-1.38,z+6.91*f,x+k*11.45+1.38,z+6.91*f,.02,.82,.46,x+k*13.1+z,{snowSide:-f})
+      }else{
+        g.box(x+k*11.45,.458,z+6.91*f,2.94,.92,.23,HEDGE)
+        g.box(x+k*11.45,.95,z+6.91*f,2.94,.091,.26,SNOW)
+      }
       pane(g,x+k*6,1.79,back,3.18,1.63,-f,o.trim,o.glow)
       pane(g,x+k*5.7,4.33,back,2.92,1.32,-f,o.trim,k<0?o.glow:'#577387')
       paneX(g,x+k*10,4.21,z-f*3,2.29,1.37,k,o.trim,o.glow)
       paneX(g,x+k*10,1.75,z-f*10,2.12,1.4,k,o.trim,'#728a9a')
       for(const j of [0,1]){
         const tx=x+k*(9.23+j*.98),tz=back-f*(5.74-j*3.62)
+        if(!clearOfRailWorks(tx,tz,2.3))continue
         const h=2.79+.76*Math.sin(x+k+j)
+        if(g.detail && typeof yardTree10==='function'){
+          yardTree10(g,tx,tz,h*1.54,j)
+          continue
+        }
         g.box(tx,h*.31,tz,.317,h*.62,.317,WOOD)
         for(let a=0;a<3;a++)clump(g,tx,h*(.56+.3*a),tz,3.04-a*.64,h*.575,2.93-a*.65,HEDGE,.31)
       }
@@ -466,10 +503,50 @@
     pane(g,x,4.31,back,2.3,1.37,-f,o.trim,'#526576')
     for(let j=0;j<10;j++)slab(g,x,.32,back-f*(.22+j*.205),7.75,.315,.195,j%2?WOOD:WOOD_D)
     slab(g,x,.16,deck-f*1.35,2.54,.16,.61,WOOD)
-    for(let j=0;j<7;j++)g.ball(x+Math.sin(j+x)*.51,.081,back-f*(3.08+j*.732),1.17,.13,.693,PAVE)
-    for(let j=0;j<14;j++)clump(g,x-11.66+j*1.789,.67,end+f*.64,2.03,1.52,1.22,j%2?GRASS:HEDGE,.24)
+    for(let j=0;j<7;j++){
+      const sx=x+Math.sin(j+x)*.51,sz=back-f*(3.08+j*.732)
+      if(clearOfRailWorks(sx,sz,.65))g.ball(sx,.081,sz,1.17,.13,.693,PAVE)
+    }
+    const hzBack=end+f*.64
+    let hx0=x-11.45,hx1=x+11.45
+    if(!clearOfRailWorks((hx0+hx1)/2,hzBack,.4)){
+      if(hx0<WEST_SLOPE_X)hx1=Math.min(hx1,WEST_SLOPE_X-.6)
+    }
+    if(g.detail&&typeof hedgeRun10==='function'){
+      // 沿原地界连成一片灌丛；山脚的段落收在山体外侧，不埋进隧洞山体。
+      if(hx1-hx0>.4)hedgeRun10(g,hx0,hzBack,hx1,hzBack,.04,1.12,.96,x*3.7+z,{snowSide:-f})
+    }else{
+      for(let j=0;j<14;j++){
+        const cx2=x-11.66+j*1.789
+        if(clearOfRailWorks(cx2,hzBack,1.0))clump(g,cx2,.67,hzBack,2.03,1.52,1.22,j%2?GRASS:HEDGE,.24)
+      }
+    }
+    // 后院左右角封口：石基压边接到侧墙（x=cx±12.77），角柱与后排灌丛端头咬合成闭合院角。
+    for(const k of [-1,1]){
+      const bxC=x+k*12.0,bw2=1.72,bz2=end+f*.64
+      g.box(bxC,.32,bz2,bw2,.64,.28,'#6d7c8f')
+      g.box(bxC,.67,bz2,bw2+.04,.07,.32,SNOW)
+      for(const u of [11.55,12.25]){
+        const mx=x+k*u
+        g.ball(mx,.84,bz2,.72,.5,.62,GRASS)
+        g.ball(mx,1.07,bz2,.6,.13,.52,SNOW)
+      }
+      g.box(x+k*12.77,.58,bz2,.32,1.16,.32,'#5c6b7e')
+      g.box(x+k*12.77,1.19,bz2,.4,.07,.4,SNOW)
+    }
     // 每家不同的庭院角落。
     const k=o.ac?-1:1,tx=x+k*5.7,tz=back-f*4.8
+    if(typeof placeAsset==='function' && g.detail){
+      const face=f>0?Math.PI:0
+      const plot=x-k*5.8
+      if(clearOfRailWorks(plot,back-f*5,2.55)){
+        placeAsset(g,'wood',plot,.08,back-f*6.87,{yaw:face})
+        placeAsset(g,'border',plot,.08,back-f*2.28,{yaw:face})
+        placeAsset(g,'bicycle',plot+k*1.15,.08,back-f*4.52,{yaw:face+.33})
+        placeAsset(g,'hedge',plot-k*2.08,.08,back-f*4.47,{w:3.4,yaw:Math.PI/2})
+        for(let j=0;j<5;j++)g.ball(x-k*(1.6+j*.76),.107,back-f*(5+.47*Math.sin(j)),.88,.117,.65,PAVE)
+      }
+    }
     if(o.laundry){
       for(const side of [-1,1])g.box(tx+side*1.54,1,tz,.09,2,.1,IRON)
       g.box(tx,1.92,tz,3.51,.089,.086,IRON)

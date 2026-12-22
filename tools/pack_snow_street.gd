@@ -5,13 +5,13 @@ const OUTPUT := "res://snow_street/district.scn"
 var scene := Node3D.new()
 var town:=ShaderMaterial.new()
 var glass:=ShaderMaterial.new()
-const ATLAS={"faces":"portraits","lightmap":"lights","signs":"shop"}
+const ATLAS={"faces":"portraits","lightmap":"lights","signs":"shop","north":"market_ink"}
 var meshes := {}
 var camera_shapes:={}
 # 保存与实物同向的外包盒。跳过动态物体、薄地面、细饰件和中空月洞。
 func camera_shape(label:String,shape:int,pos:Vector3,size:Vector3,rotation:Vector3)->void:
-	if label.begins_with("Wall") or label.begins_with("Car") or label.begins_with("Friend"):return
-	if label in ["Horizon","Stop","Cross","Go","Amber","Tram","HallLid","MusicLid","Stairs","Served","Train","Folded"]:return
+	if label.begins_with("Shops/") or label.begins_with("Wall") or label.begins_with("Car") or label.begins_with("Friend"):return
+	if label in ["Horizon","Stop","Cross","Go","Amber","Tram","TramNorth","HallLid","MusicLid","Stairs","Served","Train","Folded"]:return
 	if pos.y+size.y*.5<.86 or shape in [46,47,48] or maxf(size.x,size.z)>90.:return
 	# 室内吊挂饰品虽小，连成一片时会挡住镜头。按挂件尺寸保留轮廓。
 	var hanging:bool=(label=="Lounge" and pos.y>1.96) or (label=="Upper" and pos.y>5.66)
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	glass.shader=preload("res://snow_street/curtain_wall.gdshader")
 	# 环境遮蔽取不透明场景。将幕墙放到全屏处理之后合成。
 	glass.render_priority=120
-	for title in [] if inside else ["sky","faces","signs","lightmap"]:
+	for title in [] if inside else ["sky","faces","signs","north","lightmap"]:
 		var image := Image.new()
 		if image.load_png_from_buffer(FileAccess.get_file_as_bytes(INPUT+title+".png")) != OK:
 			quit(2)
@@ -86,6 +86,7 @@ func _initialize() -> void:
 	else:preload("res://tests/snow_rocks.gd").new().bake(scene)
 	# 编辑器里的街区停在初始时刻。运行后由 stage.gd 驱动。
 	if not inside:
+		scene.get_node("Shops").hide()
 		scene.set_meta("bulbs",bulbs)
 		scene.set_meta("bulb_colors",colors)
 		var state:=preload("res://snow_street/cycle.gd").sample(2.9)
@@ -93,7 +94,8 @@ func _initialize() -> void:
 			var friend:Node3D=scene.get_node("Friend%d"%a.n)
 			friend.position=Vector3(a.x,0,a.z)
 			friend.rotation.y=a.a
-		for k in ["Stop","Go","Amber","Car0","Car1","Car2","Car3"]:scene.get_node(k).hide()
+		scene.get_node("TramNorth").position=Vector3(34.,8.832,-64.13)
+		for k in ["LampNorthStop","LampNorthGo","LampNorthAmber","Stop","Go","Amber","Car0","Car1","Car2","Car3"]:scene.get_node(k).hide()
 		for v in state.cars:
 			var car:Node3D=scene.get_node("Car%d"%posmod(v.id,4))
 			car.position=Vector3(v.x,0,v.z)
@@ -131,6 +133,7 @@ func assemble(label: String, items: Array) -> void:
 	var group := scene
 	for part in label.split("/"):
 		group=branch(group,part)
+	if label.begins_with("Tableware/"):group.get_parent().hide()
 	var batches := {}
 	var actor := label.begins_with("Friend")
 	var friend_id := int(label.trim_prefix("Friend")) if actor else 0
@@ -144,7 +147,7 @@ func assemble(label: String, items: Array) -> void:
 		var basis:=Basis(Vector3.UP,row[11])*Basis(Vector3.RIGHT,row[12])*Basis.from_scale(scale3)
 		camera_shape(label,shape,pos,scale3,Vector3(row[11],row[12],0))
 		var tag:=int(row[10])
-		if tag==1 and shape in [0,1,4] and row[7]>.86 and pos.y>.27 and pos.y<9. and (label in ["Ground","Horizon","Neighbors","Garden","House","Laneways","Market","Evening","Rest","Square"] or label.begins_with("Store")):
+		if tag==1 and shape in [0,1,4] and row[7]>.86 and pos.y>.27 and pos.y<9. and (label in ["Ground","Horizon","Neighbors","Garden","House","Laneways","Market","Evening","North","Rest","Square"] or label.begins_with("Store")):
 			if scale3.x<.96 and scale3.y<1.2 and scale3.z<.96 and scale3.z>.038 and scale3.y>.043 and scale3.x>.04:
 				bulbs.append(Vector4(pos.x,pos.y,pos.z,minf(scale3.x,scale3.y)))
 				colors.append(Color(row[7],row[8],row[9]))
@@ -162,7 +165,7 @@ func assemble(label: String, items: Array) -> void:
 			parent=branch(group,bone)
 		elif label=="Bell" or label=="Tram":
 			offset=group.position
-		elif label in ["Ground","Horizon","Neighbors","House","Market","Garden","Laneways","Hall","Music","Shell","Square","Evening"]:
+		elif label in ["Ground","Horizon","Neighbors","House","Market","Garden","Laneways","Hall","Music","Shell","Square","Evening","North"]:
 			# 分区剔除视锥外的小物件，保留贯穿多区的路面和屋顶。
 			if scale3.length()<20.0:
 				parent=branch(group,"C%d_%d"%[floori(pos.x/16.0),floori(pos.z/16.0)])

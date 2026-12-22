@@ -93,6 +93,35 @@ var grab:=0.
 var caught:=false
 var end_claw:=0.
 var mechanism:Dictionary={}
+# 机台以面向玩家的局部 +Z 为正，机头和奖品各用一个独立烘焙层。
+const TOYS:=["雪兔","蜂蜜熊","小企鹅","橘子猫","薄荷蛙","小海豹","草莓兔","焦糖熊","蓝莓企鹅","奶牛猫","荷叶蛙","桃子海豹","云朵兔"]
+var machine_id:=2
+
+static func cabinet(i:int)->Vector3:
+	if i>=10:return Vector3(-44.29+(i-10)*1.795,0,-52.9)
+	return Vector3(-62.58 if i<5 else -57.74,0,-66.09+(i%5)*1.922)
+
+static func facing(i:int)->Vector3:
+	return Vector3.FORWARD if i>=10 else (Vector3.RIGHT if i<5 else Vector3.LEFT)
+
+static func machine_at(point:Vector2)->int:
+	var best:=INF
+	var index:=-1
+	for i in TOYS.size():
+		var offset:=Vector3(point.x,0.,point.y)-cabinet(i)
+		var depth:=offset.dot(facing(i))
+		if depth<.85 or depth>2.68 or absf(offset.dot(Vector3.UP.cross(facing(i))))>1.05:continue
+		var distance:=offset.length_squared()
+		if distance<best:
+			best=distance
+			index=i
+	return index
+
+func select_machine(i:int)->void:
+	machine_id=i
+	for label in ["Slide","Grab","Prize"]:
+		mechanism[label]=app.district.get_node("Hall/"+label+str(i))
+
 var played:=0
 var intro:=AudioStreamPlayer.new()
 const Drum=preload("res://snow_street/drum_song.gd")
@@ -146,9 +175,11 @@ func play_track(tune)->void:
 func setup(game)->void:
 	app=game
 	sim=app.sim
-	for label in ["Puck","LeftPad","RightPad","Grab","Prize"]:
+	for label in ["Puck","LeftPad","RightPad"]:
 		mechanism[label]=app.district.get_node("Hall/"+label)
+	select_machine(2)
 	size=Vector2(1280,800)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hide()
 	add_child(track)
@@ -238,6 +269,10 @@ func nearby()->void:
 
 func enter(place:String)->void:
 	if active or sim.actor().stair>=0:return
+	if place=="抓娃娃":
+		var index:=machine_at(sim.actor().p)
+		if index<0 or sim.actor().zone!=4:return
+		select_machine(index)
 	intro.stop()
 	previous_hud=app.ui.visible
 	app.ui.hide()
@@ -283,11 +318,12 @@ func enter(place:String)->void:
 		"街角歇脚处":
 			aim(Vector3(-25.76,1.42,-42.79),Vector3(-24.76,.9,-35))
 		"抓娃娃":
-			aim(Vector3(-59.57,1.59,-62.2),Vector3(-62.4,1.46,-62.2))
+			var center:=cabinet(machine_id)
+			aim(center+facing(machine_id)*2.68+Vector3.UP*1.65,center+Vector3.UP*1.25)
 		"气垫球":
 			aim(Vector3(-52,4.96,-69.19),Vector3(-52,.8,-69.21))
 		"兑换台":
-			aim(Vector3(-60,1.97,-65.16),Vector3(-60,1.87,-71))
+			aim(Vector3(-60,1.86,-65.65),Vector3(-60,1.42,-71))
 		"合影亭":
 			aim(Vector3(-60,1.54,-60.2),Vector3(-60,.28,-55.8))
 		"观景窗":
@@ -347,7 +383,7 @@ func claw_settle()->void:
 		claw_hits+=1
 		claw_score+=claw_streak()
 	if claw_results.size()>=3:
-		finish(claw_hits,"抓到雪人了！" if claw_hits>0 else "差一点就抓到了")
+		finish(claw_hits,"抓到"+TOYS[machine_id]+"了！" if claw_hits>0 else "差一点就抓到了")
 		return
 	say_cheer("hit" if hit else "miss")
 	axis=0
@@ -364,6 +400,10 @@ func finish(won:int,description:String)->void:
 	track.stop()
 	reward=won
 	sim.arcade.tickets=balance("tickets")+won
+	if station=="抓娃娃" and won>0:
+		# 奖券按难度计算，玩偶按实际抓中的次数收进本机图鉴。
+		var slot:="plush_%d"%machine_id
+		sim.arcade[slot]=balance(slot)+(claw_hits if challenge else 1)
 	grade=description
 	last_record=false
 	finish_cheer=""
@@ -576,13 +616,17 @@ func update_game(delta:float)->void:
 		if axis==2:
 			grab+=delta
 			drop=sin(minf(1.,grab/.84)*PI)
-			if caught and grab>.42:mechanism.Prize.position.y=.37*(1.-drop)
+			if caught and grab>.42:mechanism.Prize.position.y=.263*(1.-drop)
 			if grab>.96:
 				if challenge:
 					mechanism.Prize.position.y=0.
 					claw_settle()
-				else:finish(3 if absf(locked)+absf(end_claw)<.46 else 1 if caught else 0,"抓到雪人了！" if caught else "差一点就抓到了")
-		mechanism.Grab.position=Vector3(-.295+z*.196,-.21*drop,.158-x*.427)
+				else:finish(3 if absf(locked)+absf(end_claw)<.46 else 1 if caught else 0,"抓到"+TOYS[machine_id]+"了！" if caught else "差一点就抓到了")
+		var front:=facing(machine_id)
+		# 夹住时沿玩偶两侧收拢，滑座留在轨道上，缆绳随夹爪伸缩。
+		var reach:=1.-.84*smoothstep(0.,.42,grab) if caught else 1.
+		mechanism.Slide.position=(front*(z*.196)+Vector3.UP.cross(front)*(.427*x))*reach
+		mechanism.Grab.position=mechanism.Slide.position-Vector3.UP*(.26*drop)
 	elif station=="气垫球" and phase=="play":
 		mechanism.LeftPad.position=Vector3(-.338,0,pad*.00545+.23)
 		mechanism.RightPad.position=Vector3(.338,0,rival*.00545-.23)
@@ -634,9 +678,11 @@ func toggle_pause()->void:
 func command(e:InputEvent)->void:
 	if app.snapping:return
 	var key:=0
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
+		if e.device==InputEvent.DEVICE_ID_EMULATION:return
+		var at:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		for rect in buttons:
-			if rect.has_point(e.position):
+			if rect.has_point(at):
 				key=buttons[rect]
 				break
 	elif e is InputEventKey:
@@ -750,7 +796,54 @@ func snow_star(x:float,y:float,r:float,c:Color)->void:
 		draw_line(pos,pos+arm,c,2.5,true)
 		for q in [-1,1]:draw_line(pos+arm*.55,pos+arm*.55+arm.rotated(q*.78)*.36,c,2.,true)
 
+func plush_total()->int:
+	var total:=0
+	for i in TOYS.size():
+		if balance("plush_%d"%i)>0:total+=1
+	return total
+
+func exchange_ticket()->void:
+	box(179,588,922,186,Color("fff6e6"),16.)
+	machine_button(1176,63,153,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
+	ink(640,627,"奖品柜    ·    玩偶收集 %d / %d"%[plush_total(),TOYS.size()],26,INK,true)
+	box(210,665,860,2,Color("e6d9c7"),0)
+	ink(467,720,grade if grade!="" else "雪花小夜灯   6 张奖券     /     持有 %d 张"%balance("tickets"),22,Color("615448"))
+	machine_button(903,719,284,"兑换" if app.ui.phone else "空格   兑换",KEY_SPACE,true)
+
+func machine_button(x:float,y:float,w:float,label:String,key:int,on:=false)->void:
+	var area:=Rect2(x-w*.5,y-34.,w,68.)
+	buttons[area]=key
+	box(area.position.x,area.position.y,w,68.,Color("a74339") if on else Color("efe5cf"),9.)
+	ink(x,y,label,24,Color.WHITE if on else INK,true)
+
+func machine_ticket()->void:
+	var title:String=TOYS[machine_id]
+	var again:=phase=="end"
+	var hint:="再玩一次" if again else "开始挑战" if challenge else "开始"
+	box(180,582,920,194,Color("fff6e6"),15)
+	box(210,678,860,2,Color("e6d9c7"),0)
+	machine_button(1176,63,153,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
+	if again:
+		ink(640,615,grade,29,INK,true)
+		ink(640,653,"本局 +%d 张奖券    ·    %s × %d    ·    已收集 %d / %d 款"%[reward,title,balance("plush_%d"%machine_id),plush_total(),TOYS.size()]+("    手帐 › 房间布置" if reward>0 else ""),22,Color("844536"))
+		machine_button(343,727,212,"拍照",KEY_P)
+		machine_button(569,727,212,"回到大厅",KEY_ESCAPE)
+	else:
+		var owned:=balance("plush_%d"%machine_id)
+		ink(640,616,title+"   ·   %02d 号机"%[machine_id+1]+("    已收集 ×%d"%owned if owned>0 else ""),29,INK,true)
+		ink(640,654,challenge_info() if challenge else "先定左右，再定前后。两次都瞄准金色区域。",21,Color("615448"))
+		machine_button(343,727,212,"经典",KEY_1,not challenge)
+		machine_button(569,727,212,"三星连抓",KEY_2,challenge)
+		if challenge:ink(640,65,best_line(),21,PAPER,true)
+	machine_button(893,727,326,hint if app.ui.phone else "空格   "+hint,KEY_SPACE,true)
+
 func ticket()->void:
+	if station=="兑换台":
+		exchange_ticket()
+		return
+	if station=="抓娃娃":
+		machine_ticket()
+		return
 	box(130,559,1020,201,Color("1324348c"),14.)
 	box(130,552,1020,201,INK,14.)
 	for x in [131,1149]:
@@ -781,7 +874,7 @@ func ticket()->void:
 		tag(918,702,216,"空格   开始演奏",KEY_SPACE,true)
 	elif challenge_ready():
 		ink(640,590,station+"   ·   "+("进阶挑战" if challenge else "经典模式"),28,GOLD,true)
-		ink(640,631,challenge_info() if challenge else ("让夹子停在金色区域，每一爪都能抓到雪人。" if station=="抓娃娃" else "你守左边。按 W / S 移动球拍，先得三分获胜。"),17)
+		ink(640,631,challenge_info() if challenge else "你守左边。按 W / S 移动球拍，先得三分获胜。",17)
 		ink(640,668,best_line(),17,ICE)
 		tag(319,712,162,"1   经典",KEY_1,not challenge)
 		tag(489,712,162,"2   进阶",KEY_2,challenge)
@@ -841,7 +934,10 @@ func _draw()->void:
 			box(290,47,700,60,INK)
 			ink(640,77,claw_status(),18,GOLD,true)
 		box(290,558,700,183,INK)
-		ink(640,592,"空格  锁定左右" if axis==0 else "空格  锁定前后" if axis==1 else "落爪中…",21,PAPER,true)
+		buttons[Rect2(290,558,700,183)]=KEY_SPACE
+		machine_button(1176,63,153,"离开",KEY_ESCAPE)
+		var hint:String="点这里  " if app.ui.phone else "空格  "
+		ink(640,592,hint+"锁定左右" if axis==0 else hint+"锁定前后" if axis==1 else ("抓起来了！" if caught and grab>.42 else "落爪中…"),21,PAPER,true)
 		if challenge:ink(640,620,"当前连数 ×%d · 已得 %d 星" %[claw_streak()+1,claw_hits],17,ICE)
 		for i in 2:
 			var y:=654.+i*44

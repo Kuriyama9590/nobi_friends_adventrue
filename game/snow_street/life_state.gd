@@ -6,10 +6,10 @@ var days:=Days.new()
 var month:=12
 var year:=2026
 const HEROES=["Nobi","Bobo","Bibi","Banban","Yesbi"]
-const AREAS=["街坊","一楼","二楼","后院","游乐厅","音乐厅"]
+const AREAS=["街坊","一楼","二楼","后院","游乐厅","音乐厅"]+Plan.Shops.NAMES
 const AUTO=["去看圣诞树","摆餐具","看绘本","玩小火车","整理草莓"]
 const DEST=["圣诞树","餐桌","沙发","游戏室","冰箱"]
-const HOURS={"商店街":[8,21],"奶茶店":[9,22],"便利店":[0,24]}
+const HOURS=Pantry.Catalog.LEGACY_HOURS
 const LINE=[Vector2.ZERO,Vector2(-1.27,.05),Vector2(1.27,.01),Vector2(-2.38,.35),Vector2(2.35,.35)]
 const OFFSET=[Vector2.ZERO,Vector2(-1.27,-.24),Vector2(1.27,-.24),Vector2(-.9,1.02),Vector2(.82,1.09)]
 const PARTY=[Vector2(5.61,5.06),Vector2(4.32,4.78),Vector2(6.93,4.6),Vector2(5.4,6.09),Vector2(6.17,6.12)]
@@ -334,7 +334,7 @@ func next_room(i:int)->void:
 	var edge:int=Plan.door_edge(a.zone,to)
 	a.zone=to
 	a.p=Plan.door(edge,to)
-	a.face=PI if edge==3 and to==3 or edge==0 and to==1 else 0.
+	a.face=PI if edge==3 and to==3 or edge==0 and to==1 or to>=Plan.Shops.FIRST else 0.
 
 func at(i:int)->Vector3:
 	var a:Dictionary=people[i]
@@ -349,7 +349,8 @@ func at(i:int)->Vector3:
 	return Vector3(a.p.x,nav.ground(a.zone,a.p),a.p.y)
 
 func open(shop:String)->bool:
-	var hours:Array=HOURS[shop]
+	var hours:=Pantry.Catalog.hours(shop)
+	if hours.is_empty():return false
 	return minutes>=hours[0]*60 and minutes<hours[1]*60
 
 func note(s:String)->void:
@@ -375,12 +376,15 @@ func complete(i:int)->void:
 			return
 		"购物":
 			var shop:="便利店" if task.goal.x< -45 and task.goal.y>29 else "商店街" if task.goal.x<0 else "奶茶店"
-			if not open(shop):
+			if task.z>=Plan.Shops.FIRST:shop=Plan.Shops.cashier(task.z)
+			if shop=="" or not open(shop):
 				say(shop+"已打烊，没扣钱")
 				ok=false
-			elif not bag.buy(i,task.item):
+			elif a.zone!=task.z or not bag.buy(i,task.item,shop):
 				ok=false
 				say(bag.error)
+			else:
+				result=shop+" · "+task.item+" 已装进背包"
 			if not ok and task.has("supper"):
 				a.tasks=a.tasks.filter(func(step):return step.get("supper","")!=task.supper)
 			if not ok and task.has("delivery"):
@@ -438,8 +442,11 @@ func schedule(i:int)->void:
 	var loc:Array=Plan.PLACES[place]
 	queue(i,loc[0],Vector2(loc[1],loc[2]),AUTO[i] if k%2==0 else "歇一会儿","日常","",5.+i)
 
+var north_light:Variant=null
 func crossing(a:Dictionary,p:Vector2,green:bool)->bool:
-	return a.zone==0 and not green and p.y>24.53 and p.y<29.07 and (a.p.y<=24.53 or a.p.y>=29.07)
+	if a.zone!=0:return false
+	if Plan.Walk.entering_north_road(a.p,p):return not (green if north_light==null else north_light)
+	return not green and p.y>24.53 and p.y<29.07 and (a.p.y<=24.53 or a.p.y>=29.07)
 
 func move(a:Dictionary,p:Vector2)->void:
 	var change:Vector2=p-a.p
@@ -528,7 +535,9 @@ func advance(i:int,dt:float,green:bool)->void:
 	a.remaining=task.duration
 	a.busy=task.label
 	if a.remaining==0.:complete(i)
-func follow(dt:float,move_dir:Vector2,green:bool)->void:
+func follow(dt:float,move_dir:Vector2,green:bool)->Array:
+	# 返回本帧已由跟随直接接管的成员，避免随后再 advance 造成同帧二次位移。
+	var followed:Array=[]
 	var a:=actor()
 	if not manual:
 		lead(selected)
@@ -545,14 +554,27 @@ func follow(dt:float,move_dir:Vector2,green:bool)->void:
 	for index in range(1,group.size()):
 		var id:int=group[index]
 		var f:Dictionary=people[id]
-		var goal:Vector2=history[mini(index*7,history.size()-1)]
-		if history.size()<index*7 and a.p.distance_to(f.p)<1.5*index and a.zone==f.zone:continue
+		var lookback:=index*7
+		var slack:=1.5
+		if a.zone>=Plan.Shops.FIRST:
+			# 不同帧率、步速下按路径长度排队，转角不会把队尾甩在门口。
+			slack=1.1
+			lookback=0
+			var distance:=0.
+			while lookback+1<history.size() and distance<index*1.03:
+				distance+=history[lookback].distance_to(history[lookback+1])
+				lookback+=1
+			if distance<index*1.03:lookback=history.size()+1
+		var goal:Vector2=history[mini(lookback,history.size()-1)]
+		if history.size()<lookback and a.p.distance_to(f.p)<slack*index and a.zone==f.zone:continue
 		if f.zone==a.zone and nav.clear(a.zone,f.p,goal):
 			clear(id)
+			followed.append(id)
 			var pos:Vector2=f.p.move_toward(goal,dt*(move_dir.length()+.54))
 			f.waiting=crossing(f,pos,green)
 			if not f.waiting:move(f,pos)
 		elif f.tasks.is_empty():queue(id,a.zone,goal,"跟上队伍")
+	return followed
 
 func update(dt:float,direction:Vector2,green:bool)->void:
 	if pace<=0:return
@@ -577,10 +599,11 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 			story=16.
 		if story==0.:days.night.ending=false
 	var motion:bool=direction.length()>.001 and actor().stair<0.
-	for i in 5:
-		if i!=selected or not motion:advance(i,dt,green)
-	if motion:follow(dt,direction,green)
+	var followed:Array=[]
+	if motion:followed=follow(dt,direction,green)
 	else:manual=false
+	for i in 5:
+		if (not motion or i!=selected) and i not in followed:advance(i,dt,green)
 	settle_beds()
 	days.night.tick(self,dt)
 
@@ -613,13 +636,13 @@ func migrate(list:Array,jobs:Days)->void:
 	for a in list:
 		if not a is Dictionary:continue
 		if a.get("zone")==0 and a.get("p") is Vector2:
-			a.p=Plan.Walk.clear_seat(a.p)
+			a.p=nav.street.restore_point(a.p)
 		var tasks:Variant=a.get("tasks",[])
 		if not tasks is Array:continue
 		for task in tasks:
 			if not task is Dictionary:continue
 			if task.get("z")==0 and task.get("goal") is Vector2:
-				task.goal=Plan.Walk.clear_seat(task.goal)
+				task.goal=nav.street.restore_point(task.goal)
 			if task.get("kind","")=="街坊委托":
 				var token:Variant=task.get("item","")
 				var old:Variant=task.get("label","")
@@ -694,11 +717,11 @@ func read_at(path:String)->bool:
 		if not a is Dictionary:return false
 		for k in people[0]:
 			if k!="round" and (not a.has(k) or typeof(a[k])!=typeof(people[0][k])):return false
-		if a.zone not in range(6) or not nav.allows(a.zone,a.p) or not coming.has_look(a.look) or a.stair>3:return false
+		if a.zone not in range(AREAS.size()) or not nav.allows(a.zone,a.p) or not coming.has_look(a.look) or a.stair>3:return false
 		if a.tasks.is_empty() and (a.stair>=0 or a.remaining>0):return false
 		for task in a.tasks:
 			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
-			if task.z not in range(6) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
+			if task.z not in range(AREAS.size()) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
 			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float:return false
 			if task.kind=="送礼" and int(task.item) not in range(5):return false
 			if task.has("seat") and (task.kind!="泡澡" or not task.seat is int or task.seat<0 or task.seat>=(2 if task.z==2 else 5)):return false

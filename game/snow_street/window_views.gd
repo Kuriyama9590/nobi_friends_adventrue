@@ -62,5 +62,5 @@ func setup(rooms:Node3D,district:Node3D)->void:
 				pane(rooms.get_node("Wall%d%s"%[floor_id,side]),k+(2 if side=="W" else 3),Vector3(x,y+1.921,z),2.,1.562)
 		pane(district.get_node("UpperFront" if top else "LowerFront"),9 if top else 8,Vector3(-49,7.49 if top else 2.49,-50.99),30.,5.)
 
-func lighting(night:bool)->void:
+func lighting(night:float)->void:
 	for mat in panes:mat.set_shader_parameter("after_dark",night)

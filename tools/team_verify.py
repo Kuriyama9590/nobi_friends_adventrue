@@ -162,8 +162,8 @@ def godot_run(args, log, stopped, timeout, cwd=None):
 SUITES = {
     "api": ("api",),
     "stats": ("stats",),
-    "flow": ("flow", "verify"),
-    "team": ("api", "stats", "flow", "verify", "hills"),
+    "flow": ("flow", "queue", "verify"),
+    "team": ("api", "stats", "flow", "queue", "verify", "hills"),
 }
 
 

@@ -30,9 +30,13 @@ var sim:Sim
 var rooms:Node3D
 var dots:Array=[]
 var district:Node3D
+var stores:Node3D
+var current_room:Node3D
 var inside:=false
 var preview:=-1
 var visitors:={}
+var hearth_seat:=-1
+var plaza_pose:=-1
 var mats:={}
 var unit:=SphereMesh.new()
 
@@ -90,7 +94,11 @@ func make_tools(i:int)->void:
 
 func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	sim=world
+	add_child(meal)
 	district=d
+	stores=district.get_node("Shops")
+	stores.reparent(self)
+	for room in stores.get_children():room.hide()
 	rooms=r
 	windows.setup(rooms,district)
 	add_child(decor)
@@ -177,6 +185,44 @@ func splash(i:int,bath:Dictionary,y:float)->void:
 		b.position=Vector3(sin(angle)*r,(.17+.14*sin(j*4.))*bath.hit,cos(angle)*r)
 		b.scale=Vector3(.047,.082,.047)*sqrt(bath.hit)
 		b.rotation=Vector3(.5,angle,0)
+
+const TO_TABLE:="去窗边坐下"
+const AISLE:=[Vector2(10.13,2.79),Vector2(8.87,2.79),Vector2(8.3,6.30),Vector2(10.7,6.30),Vector2(9.5,6.30)]
+const STOOLS:=[Vector2(10.13,3.32),Vector2(8.87,3.32),Vector2(8.3,5.38),Vector2(10.7,5.38),Vector2(9.5,5.38)]
+var table_zone:=-1
+var diners:={}
+var meal:=preload("res://snow_street/meal_tray.gd").new()
+
+func ready_to_share(id:int)->bool:
+	return diners.has(id) and diners.values().all(func(t):return t>=0.) and meal.since<0.
+
+func serve(item:String)->void:
+	meal.set_table(self,item,diners.keys(),sim.time)
+
+
+func leave_table()->void:
+	table_zone=-1
+	meal.clear()
+	diners.clear()
+
+func update_table(zone:int)->void:
+	if table_zone<0:return
+	if zone!=table_zone or sim.manual or sim.meeting:
+		leave_table()
+		return
+	if meal.since>=0. and sim.time-meal.since>=5.4:meal.clear()
+	for i in diners.keys():
+		var a:Dictionary=sim.people[i]
+		if a.zone==zone and a.tasks.size()>0:
+			if a.tasks.back().label==TO_TABLE:continue
+			if diners[i]>=0. and a.tasks.all(func(step):return step.kind=="购物" and step.goal==a.p):continue
+		if a.zone!=zone or a.tasks.size()>0 or a.p.distance_to(AISLE[i])>.04:
+			diners.erase(i)
+			if meal.since>=0.:meal.cups[i].hide()
+		elif diners[i]<0.:
+			diners[i]=sim.time
+			if i==sim.selected:sim.say(["窗边正好能看见飘雪。","这里好暖和呀。","再坐一会儿吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]+"    ·    F 一起享用    ·    G 起身")
+	if diners.is_empty():leave_table()
 
 func animate(i:int,loc:Vector3)->void:
 	var a:Dictionary=sim.people[i]
@@ -316,6 +362,37 @@ func animate(i:int,loc:Vector3)->void:
 	elif fmod(t,4.7)<.11:cel="sleep"
 	var sweeping:bool=zone==0 and a.p.distance_to(Vector2(6.,57.25))<.62 and ("扫净" in task or sim.days.thanks.get(i,{}).get("end",-1.)>sim.time)
 	if sweeping:angle=PI
+	if i==plaza_pose and zone==0:
+		angle=PI
+		cel="beam"
+		pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(19.,28.+6.*sin(6.*t),10.))
+	var at_table:bool=table_zone==zone and diners.get(i,-1.)>=0.
+	if at_table:
+		var seat:Vector2=STOOLS[i]
+		var u:=smoothstep(0.,.42,sim.time-float(diners[i]))
+		center=loc.lerp(Vector3(seat.x,.425,seat.y),u)
+		center.y+=.18*sin(u*PI)
+		angle=atan2(9.5-seat.x,4.35-seat.y)*.7 if seat.y<4.35 else PI+(seat.x-9.5)*.36
+		pitch=.035*sin(t*2.4)
+		cel="beam" if sin(t*1.33)>.63 else "smile"
+		for side in ["left","right"]:
+			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.56),Vector3(0,6,19))
+			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,9.+sin(3.*t),22))
+		if meal.since>=0.:
+			var bite:=.5-.5*cos((sim.time-meal.since)*3.49+i*.4)
+			meal.pose(i,center,angle,RATIO[i],bite)
+			pitch=.045-.13*bite
+			cel="beam" if bite>.56 else "smile"
+			for side in ["left","right"]:
+				pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,16.+37.*bite,28))
+	if i==hearth_seat and zone==0:
+		center=Vector3(6.962,.582,-47.16)
+		angle=-1.42
+		pitch=.065*sin(t*2.4)
+		cel="smile"
+		for side in ["left","right"]:
+			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.56),Vector3(0,6,19))
+			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,9.+sin(3.*t),22))
 	wear(i,0 if bathing or sleeping else preview if preview>=0 and i==sim.selected else a.look)
 	m.position=center
 	m.rotation=Vector3(-1.41 if sleeping else pitch,angle,roll)
@@ -330,10 +407,11 @@ func animate(i:int,loc:Vector3)->void:
 	if sipping:supper.sip(m,i,u_food,drink,dish,sim.time)
 	if cooking:supper.stir(m,u_food,sim.time)
 	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending else loc)+Vector3.UP*.016
-	shadows[i].visible=not sleeping and not bathing
+	shadows[i].visible=not sleeping and not bathing and i!=hearth_seat and not at_table
 	brooms[i].visible=scrubbing
 	if scrubbing:brooms[i].position=center+Vector3(.42+.19*wave,.02,-.29 if sweeping else .18)
 	bags[i].visible=not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
+	if i==hearth_seat or at_table:bags[i].hide()
 	if bags[i].visible:
 		bags[i].position=center+m.basis.x.normalized()*.472*RATIO[i]+Vector3.UP*(.26+.025*wave)*RATIO[i]
 		bags[i].rotation.y=angle
@@ -342,22 +420,22 @@ func animate(i:int,loc:Vector3)->void:
 	icons[i].position=center+Vector3.UP*(1.25*RATIO[i]+.22)
 	icons[i].text=sim.current(i) if task!="" or a.waiting else ("◆  "+Sim.HEROES[i] if i==sim.selected else "")
 	if i==sim.selected:
-		ring.visible=not sleeping and not bathing and not cooking and not sipping
+		ring.visible=not sleeping and not bathing and not cooking and not sipping and not at_table
 		ring.position=loc+Vector3.UP*.038
 
 var hidden_street:Array[Node3D]=[]
 var windows:=preload("res://snow_street/window_views.gd").new()
 
 func isolate(zone:int)->void:
-	district.visible=zone not in [1,2]
-	for panel in windows.fronts:panel.visible=zone>=4
-	if zone>=4 and hidden_street.is_empty():
+	district.visible=zone not in [1,2] and zone<Sim.Plan.Shops.FIRST
+	for panel in windows.fronts:panel.visible=zone in [4,5]
+	if zone in [4,5] and hidden_street.is_empty():
 		for child:Node3D in district.get_children():
 			if child.name in ["Hall","Music","HallLid","MusicLid","Stairs","LowerFront","UpperFront"]:continue
 			if child.visible:
 				hidden_street.append(child)
 				child.hide()
-	elif zone<4:
+	elif zone not in [4,5]:
 		for child in hidden_street:child.show()
 		hidden_street.clear()
 
@@ -368,7 +446,31 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	var stairs:bool=sim.actor().stair>=0
 	rooms.visible=inside
 	isolate(zone)
-	var gaming:=zone>=4
+	stores.visible=zone>=Sim.Plan.Shops.FIRST
+	if stores.visible:
+		var room:Node3D=stores.get_node("Room%d"%zone)
+		if room!=current_room:
+			if current_room:current_room.hide()
+			current_room=room
+			room.show()
+		room.get_node("West").visible=eye.x>.28
+		room.get_node("East").visible=eye.x<11.72
+		var clerk:=room.get_node_or_null("Clerk") as Node3D
+		var work:=room.get_node_or_null("Work") as Node3D
+		if clerk and work:
+			var opened:bool=sim.open(Sim.Plan.Shops.cashier(zone))
+			clerk.visible=opened
+			work.visible=opened
+			if opened:
+				var beat:float=sim.time*(7.7 if zone==28 else 4.1)
+				var preparing:bool=sim.people.any(func(guest):return guest.zone==zone and guest.busy.begins_with("购物"))
+				var mix_work:=1. if preparing else smoothstep(-.22,.42,sin(sim.time*1.9))
+				clerk.position=Vector3(.048*sin(beat*.48),.016*cos(beat),0.)
+				var lift:=.035 if zone==28 else (.004 if zone==27 else .015)
+				work.position=Vector3(clerk.position.x+.042*sin(beat)*mix_work,lift*(1.+cos(beat))*mix_work,.02*sin(beat*.5)*mix_work)
+		room.get_node("Back").visible=eye.z>.29
+		room.get_node("Front").visible=eye.z<7.1
+	var gaming:=zone in [4,5]
 	var upper:bool=zone==5 or (gaming and stairs and sim.at(sim.selected).y>3.)
 	district.get_node("MusicLid").visible=not gaming or (upper and eye.y<9.7 and not stairs)
 	district.get_node("HallLid").visible=not gaming or (not upper and eye.y<4.7 and not stairs)

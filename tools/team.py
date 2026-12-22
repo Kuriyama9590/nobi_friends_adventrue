@@ -10,8 +10,14 @@ from pathlib import Path
 from team_flow import (
     CODEBOOK,
     MODELS,
+    OWNERS,
     ROOT,
     Ledger,
+    LedgerChanged,
+    advance,
+    has_capacity,
+    check_capacity,
+    latest_turn,
     check_model,
     confirm,
     freeze,
@@ -25,6 +31,7 @@ from team_flow import (
     sync,
     transmit,
 )
+from team_queue import lane_tasks, last_dispatched, queue_decision
 from team_verify import SUITES, current_report, digest, run_suite, suite_files
 
 COMMANDS = "doctor parent start attach status watch stop disable verify check review revise accept close stats mark".split()
@@ -57,7 +64,11 @@ def board(client, sid, state):
 
 def launch(db, client, a):
     mode = "build" if a.file else "plan"
-    m = route(a.member, a.variant)
+    variant = a.variant
+    if a.cmd == "start" and a.member == "kimi" and variant is None:
+        variant = "max"
+    require(variant, "指定其他成员时须明确 --variant")
+    m = route(a.member, variant)
     require(
         any(
             row["providerID"] == m["providerID"]
@@ -78,9 +89,11 @@ def launch(db, client, a):
     if a.cmd == "attach":
         require(not a.pilot, "已启动的工作不得追授自动返修")
         t["sid"] = a.sid
+        t.update(state="running")
         sess = confirm(client, t)
+        check_capacity(db, t)
         require(not client.get("session/" + a.sid + "/inbox")["data"], "仍有待处理消息")
-        messages = client.get("session/" + a.sid + "/message")["data"]
+        messages = latest_turn(client, a.sid)
         require({"user", "assistant"} <= {m["type"] for m in messages}, "等待实际答复后再接管")
         user = next(x for x in messages if x["type"] == "user")
         check_model(next(x for x in messages if x["type"] == "assistant"), t)
@@ -97,11 +110,20 @@ def launch(db, client, a):
         )
         before = scope(ROOT)
         t.update(auto=True, original=before.pop(CODEBOOK, None), baseline=signature(before))
-    db.save(t, "created")
+    require(a.topic is None or re.fullmatch(r"[\w.-]{1,64}", a.topic), "主题须为短名称")
+    independent = a.independent or a.pilot or bool(
+        re.search(r"独立(?:复核|审查|验收|复查)|independent review", a.brief, re.I)
+    )
+    t.update(topic=a.topic, independent=independent)
+    brief = t["owner"] + "，" + a.brief
+    db.save(t, "created", brief=brief)
+    if t["state"] == "queued":
+        advance(db, client, t)
+        return
     t.update(sid=client.create(a.task, mode, m, a.parent), state="ready")
     db.save(t)
     directory(client, t["sid"])
-    transmit(db, client, t, t["owner"] + "，" + a.brief)
+    transmit(db, client, t, brief)
 
 
 def audit(root):
@@ -160,11 +182,20 @@ def auto_check(db, client, t, root=ROOT):
     )
 
 
-def inspect_task(db, client, t, automated=False):
-    sync(db, client, t)
-    if automated and t["state"] == "delivered" and t["auto"]:
-        auto_check(db, client, t)
-    return {k: v for k, v in t.items() if k not in ("baseline", "request", "checked", "repairs")}
+def describe(db, t):
+    hidden = {"baseline", "request", "previous_request", "checked", "repairs", "pending_file", "brief_hash"}
+    result = {k: v for k, v in t.items() if k not in hidden}
+    if "lane" in t:
+        tasks = db.all()
+        rows = lane_tasks(tasks, t)
+        result["queue"] = [r["task"] for r in rows if r["state"] == "queued"]
+        result["session"] = (last_dispatched(rows) or {}).get("sid")
+        if result["queue"]:
+            head, why = queue_decision(rows)
+            if head and not has_capacity(tasks, head[1]):
+                why = "等待并发空位"
+            result["queue_wait"] = why or "等待 watch 核对会话空闲及收件箱"
+    return result
 
 
 def watch(db, client, key, seconds):
@@ -175,13 +206,22 @@ def watch(db, client, key, seconds):
         if not t["watching"] or t["state"] in {"stopping", "stopped", "accepted"}:
             return t["state"]
         try:
-            result = inspect_task(db, client, t, True)
+            if t["state"] != "queued":
+                sync(db, client, t)
+                if t["state"] == "delivered" and t["auto"]:
+                    auto_check(db, client, t)
+            if "lane" in t:
+                advance(db, client, t)
+                t = db.read(key)
             if down:
                 db.save(t, "restored")
                 down = False
             left = until - time.monotonic()
-            if t["state"] not in {"sending", "running"} or left <= 0:
-                return result
+            if t["state"] not in {"sending", "running", "queued"} or left <= 0:
+                return describe(db, t)
+            if t["state"] == "queued":
+                time.sleep(min(2, left))
+                continue
             # 事件只用作唤醒信号。恢复后由消息和收件箱对账。
             start = time.monotonic()
             for event in client.events(min(10, max(1, int(left)))):
@@ -195,6 +235,10 @@ def watch(db, client, key, seconds):
             if time.monotonic() >= until:
                 raise
             time.sleep(2)
+        except LedgerChanged:
+            if time.monotonic() >= until:
+                return describe(db, db.read(key))
+            continue
         except ValueError:
             current = db.read(key)
             if not current["watching"]:
@@ -300,12 +344,15 @@ def parser():
             q.add_argument("task", **({"nargs": "?"} if name == "status" else {}))
         if name in {"start", "attach"}:
             q.add_argument("brief" if name == "start" else "sid")
-            q.add_argument("--member", choices=MODELS, required=True)
-            q.add_argument("--variant", choices=["low", "high", "max"], required=True)
+            q.add_argument("--member", choices=MODELS, required=name == "attach", default="kimi")
+            q.add_argument("--variant", choices=["low", "high", "max"], required=name == "attach")
             q.add_argument("--file", action="append", default=[])
             q.add_argument("--category", default="tools")
             q.add_argument("--difficulty", choices=["low", "normal", "high"], default="normal")
             q.add_argument("--pilot", action="store_true")
+        if name == "start":
+            q.add_argument("--topic", help="同岗位的相近工作使用相同短主题")
+            q.add_argument("--independent", action="store_true", help="独立复核或上下文必须隔离")
         if name == "watch":
             q.add_argument("--seconds", type=int, default=600)
         if name == "revise":
@@ -315,7 +362,7 @@ def parser():
             q.add_argument("--godot")
             q.add_argument("--task")
         if name == "review":
-            q.add_argument("reviewer", choices=["Codex", "GLM", "DeepSeek"])
+            q.add_argument("reviewer", choices=["Codex", *dict.fromkeys(OWNERS.values())])
         if name == "check":
             q.add_argument(
                 "result", choices=["PASS", "FAIL", "REVIEW", "STALE", "BLOCKED", "UNTESTED"]
@@ -423,49 +470,60 @@ def run(a):
         return data
     if cmd in ("check", "review", "accept", "disable", "mark"):
         record(db, db.read(a.task), cmd, a)
-        return db.read(a.task)["state"]
+        t = db.read(a.task)
+        if cmd == "accept" and any(r["state"] == "queued" for r in lane_tasks(db.all(), t)):
+            advance(db, connect(), t)
+        return t["state"]
     if cmd == "status" and not a.task:
         return {t["task"]: t["state"] for t in db.all()}
     if cmd == "stop":
         t = db.read(a.task)
+        if t["state"] == "stopped":
+            return t["state"]
         freeze(db, t)
+        if t["state"] == "stopped":
+            return t["state"]
         stop(db, connect(), t)
         return t["state"]
     c = connect()
     if cmd == "doctor":
+        enabled = {(r["providerID"], r["id"]): {v["id"] for v in r.get("variants", [])}
+                   for r in c.get("model")["data"] if r.get("enabled")}
         return {
             "directory": c.get("location")["directory"],
             "ready": True,
+            "members": {key: sorted(enabled.get((p, name), set()).intersection(variants))
+                        for key, (p, name, variants) in MODELS.items()},
             "agents": [r["id"] for r in c.get("agent")["data"]],
         }
     if cmd == "parent":
-        sid = c.create(a.title, "plan", route("glm", "high"))
+        sid = c.create(a.title, "plan", route("kimi", "max"))
         board(c, sid, "open")
         return sid
     if cmd == "close":
         group = [t for t in db.all() if t["parent"] == a.parent]
         require(group and all(t["state"] in {"stopped", "accepted"} for t in group), "仍有未办结任务")
-        for task in group:
-            if not task.get("sid"):
-                continue
-            child = directory(c, task["sid"])
+        for sid in dict.fromkeys(t["sid"] for t in group if t.get("sid")):
+            child = directory(c, sid)
             require(child.get("parentID") == a.parent, "子任务归属已变化")
-            require(not c.get("session/" + task["sid"] + "/inbox")["data"], "子任务仍有排队指令")
-            messages = c.get("session/" + task["sid"] + "/message")["data"]
+            require(not c.get("session/" + sid + "/inbox")["data"], "子任务仍有排队指令")
+            messages = c.get("session/" + sid + "/message")["data"]
             require(not messages or messages[0]["type"] == "idle", "子任务仍在执行")
-            board(c, task["sid"], "done")
+            board(c, sid, "done")
         board(c, a.parent, "done")
         return "done"
     if cmd in ("start", "attach"):
         launch(db, c, a)
-        return db.read(a.task)["sid"]
+        t = db.read(a.task)
+        return t["sid"] if t.get("sid") else describe(db, t)
     if cmd == "watch":
         return watch(db, c, a.task, a.seconds)
     t = db.read(a.task)
     if cmd == "revise":
         transmit(db, c, t, a.feedback, revise=True)
         return t["state"]
-    return inspect_task(db, c, t)
+    sync(db, c, t)
+    return describe(db, t)
 
 
 if __name__ == "__main__":

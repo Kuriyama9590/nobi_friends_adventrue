@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>电玩城散场以后 · 雪灯街坊夜市提案</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf6eb;color:#203d41;font:16px/1.7 "Microsoft YaHei",sans-serif}
+main{max-width:1220px;margin:auto;padding:26px 30px 60px}header{background:#143e46;color:#fff3d7;border-radius:22px;padding:25px 32px;display:flex;align-items:center;justify-content:space-between;gap:20px}
+h1,h2,h3,p{margin:0}h1{font: bold clamp(27px,4vw,46px)/1.45 "SimSun",serif;letter-spacing:.07em}h2{font-size:23px;margin:24px 0 10px}h3{font-size:18px;margin-bottom:5px}header small{color:#ffd793;font-weight:bold;letter-spacing:.18em}
+nav{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0}a{color:#126967}nav a{font-weight:bold;text-underline-offset:4px}
+label{display:inline;cursor:pointer;font-weight:bold;color:#11685f}#map:has(#zoom:checked){grid-template-columns:1fr}#map:has(#zoom:checked) #district{min-width:1000px}#zoom{accent-color:#126967}section,article{background:#fffdf7;border:1px solid #dbd9ca;border-radius:18px;padding:18px;min-width:0}
+.grid,.shots,.floors{display:grid;gap:16px;grid-template-columns:1.04fr 1fr}.shots{grid-template-columns:repeat(3,1fr)}.floors{grid-template-columns:repeat(2,1fr)}
+svg{display:block;width:100%;height:auto;border-radius:11px}svg text{font-family:"Microsoft YaHei",sans-serif;font-weight:bold}p+ p{margin-top:.6em}small,figcaption{font-size:14px;color:#516769}
+button{cursor:pointer;background:#f3ebda;border:1px solid #c7bca6;color:#26494e;padding:8px 14px;font:inherit;font-weight:bold;border-radius:28px}
+button[aria-pressed=true]{background:#a83629;color:white;border-color:#a83629}
+.controls{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}.note{background:#f7e7cc;border-left:4px solid #c75636;padding:10px 14px;margin-top:14px}
+b{color:#993c27}table{border-collapse:collapse;width:100%;font-size:15px}td,th{padding:7px 10px;text-align:left;border-bottom:1px solid #e1dcca}th{background:#e1eee8}.scroll{overflow:auto}
+.shots h3{margin:9px 0 5px}.shots p,.floors p{font-size:15px}.shots article{padding:12px}footer{margin-top:20px;font-size:14px}
+@media(max-width:900px){.grid,.floors{grid-template-columns:1fr}.shots{grid-template-columns:1fr 1fr}main{padding:14px}header{padding:20px}header svg{display:none}}
+@media(max-width:570px){.shots{grid-template-columns:1fr}section{padding:10px}.scroll svg{min-width:485px}table{min-width:675px}button{font-size:14px}}
+@media print{main{padding:0}article,section{break-inside:avoid}.shots{grid-template-columns:1fr 1fr}*{print-color-adjust:exact}}
+</style>
+<main>
+<section style="margin-bottom:22px"><h2 style="margin:0 0 6px">北口夜市 · 已确认的布局方向</h2>
+<p>广场向东逛 11 辆摊车，穿过摊间小巷到高架下看电车。六间新店屋留在街内，高楼作为远景。马路在高架下方，图上错开画。北口方案已在游戏落地。下方是旧街区对照与另行待审的馄饨摊分镜。</p>
+<a href="北口夜市草图.svg"><img style="display:block;width:100%;margin-top:12px;border-radius:12px" src="北口夜市草图.svg" alt="从电玩城广场到新小吃街及高架外景的北口示意图"></a></section>
+<header><div><small>雪灯街坊　/　09　布局与互动提案　·　待确认</small><h1>电玩城散场以后</h1><p>把末场的票根带去灯笼广场。掀开锅盖，摊主给你多舀一勺小馄饨。</p></div><svg id="seal" viewBox="0 0 180 115" style="width:182px" aria-hidden="true"></svg></header>
+<nav><a href="#map">01　回家路</a><a href="#shots">02　六格分镜</a><a href="#list">03　铺面与净宽</a><a href="#floor">04　可进楼层</a></nav>
+<div class="grid" id="map">
+<section><h3>从北口到家门</h3><small>北 ↑　东 →　单位为米　·　红线回家，虚线绕去取蛋糕</small>
+<div><label><input id="zoom" type="checkbox"> 放大总图，查看各店门向与尺寸</label></div><div class="scroll"><svg id="district" viewBox="-70 -78 128 144" role="img" aria-label="雪灯街坊北口至家门等比例路线图"></svg></div>
+<p>金色短线标可进大门，绿色短线标正面。沿两列灯笼往南，过面包摊后向左看。<b>夜摊只占东侧凹处。</b>拿好餐回到中轴，走出南口沿北侧人行道回家。去便利店才需要在 X −49 的斑马线前等绿灯，回来走同一条斑马线。</p></section>
+<section><h3>灯笼广场东侧放大</h3><small>切换时段查看同一位置。营业变化与排队都是提案。</small>
+<div class="controls" id="time"><button>18:00</button><button>21:10</button><button>22:10</button><button>23:30</button></div>
+<div class="scroll"><svg id="plaza" viewBox="-54 -16.2 19.2 13.6" role="img" aria-label="馄饨摊、等候位、取餐与长凳位置"></svg></div>
+<div class="note" id="scene" aria-live="polite"></div>
+<p>摊车与两张长凳都在现有步行带外。排队沿柜台排一行，最南到 Z −10.60。横道南沿在 Z −5.98，剩 <b>4.62 米</b>。五只走散时原地等候，满位只留号。原地转身放在十字中心，座位用坐下动作接入。</p>
+<small>圆点按站位直径 0.9 米预留。三只兔等大，Banban 和 Yesbi 依次为 0.75、0.58 倍。跟随、视线与接触待白模实测。</small></section>
+</div>
+<h2 id="shots">02　从看见热气到捧着碗回家</h2>
+<div class="controls" id="meal"><button>坐下分一碗</button><button>打包带回家</button></div>
+<div class="shots" id="frames"></div>
+<section style="margin-top:16px"><h3>一张盖过章的票根</h3>
+<p>北口南门西侧玻璃贴一张 1.2 × 0.8 米的汤碗海报，写上「末场票根换加菜 · 灯笼广场东侧」。同窗摆出兑换台真有的奖品。看海报时可拉近核对末场时间和摊位方向。新票按演出编号单独记账，手帐中的合奏纪念仍在。</p>
+<p>开盖前先核对余额、公共包和空座。钱不够只看菜单。确认前可按 Esc 取消，原路退镜，不扣款、不盖章。确认后保留订单，交碗时一并扣款、盖章和记录去向。跳过直接交付，读档按订单号防重，收摊前接过的单做完再走。中途切人保留取餐人，伙伴的其他待办不动。</p>
+<p>路过不切镜。进入近景后暂停生活时钟、收起导航，保留原地灯影、服装、地图目标和编队。离开恢复原镜头与速度，送还操作权。帮花栗鼠挂过桥灯，它就把包从凳面挪到脚边。它在家做客时摊边留空，没接过委托也能吃。</p></section>
+<h2 id="list">03　铺面、入口与路面</h2>
+<section><div class="scroll"><table><thead><tr><th>图上位置</th><th>开间 × 进深（米）</th><th>可进与朝向</th><th>停靠、用途与余量</th></tr></thead><tbody id="sizes"></tbody></table></div>
+<p class="note">街面以 Y 0 为基准，生活场景脚底为 +0.05 米。东西车道宽 3.60 米，双侧铺装各 4 米。避开非过街禁行带后，北侧可走 3.53 米，南侧 3.53 米，遇灯杆收至 2.93 米。四处斑马线各净宽 3.54 米，沿 X −49、−25、10、47 布置。两端各留 3.54 × 2 米等候区，车辆信号与盲道前不摆摊。</p>
+<p>北横街宽 4 米，市场西巷 4 米、东巷 7 米。家门廊最窄 1.72 米，五只依次过门。范围外往西接松雪隧道，往东去雪灯桥，桥下是河道。南支路通往听雪亭。夜摊不动桥、河岸和台阶。</p></section>
+<h2 id="floor">04　原有的两处室内</h2>
+<div class="floors" id="rooms"></div>
+<footer>图纸依据　<a href="../../../game/snow_street/home_plan.gd">分层、通行块与门位</a>　<a href="../../../game/snow_street/walk.gd">步行判定</a>　<a href="雪灯商店街.js">铺面</a>　<a href="../../../tools/snow_market.js">摊柜</a>　<a href="../生活玩法待办.md">待办与实测范围</a>。按 cb3a6c6 绘制。橙红色摊车、票根加菜与取货均未接入游戏。</footer>
+</main><script>
+const blocks=[[],[[0,1.62,2.54,7.83],[0,8.15,4.85,10.89],[0,11.9,6.1,14],[5.99,10.75,10.73,13.29],[2.97,6.35,4.64,8],[6.29,5.07,9.16,7.88],[8.58,0,12.36,3.69],[10.34,5,12.37,8.34],[11.56,11,13.2,14],[12,0,20,1.75],[18.12,1,20,3.94],[12.69,4.02,17.51,6.22],[15.57,9.31,20,14]],[[2,1,10.4,4.24],[9.58,0,10.42,8.39],[15.56,0,16.42,8.4],[2,7.56,5.49,8.99],[6.52,7.56,12.45,8.41],[13.57,7.56,16,8.42],[11.59,3.31,14.39,5.69],[16,0,20,3.88],[18.9,3.6,20,6.9],[17.47,6.06,20,6.97],[15.58,9.42,20,14],[11.06,11.7,13.12,14],[2,12.6,4.5,14],[13.5,12.5,16,14]],[[14,-7.93,21,-2.19],[0,-5.7,3.5,-0.5],[0,-8.25,2.9,-5.4],[10,-2,22.1,0]],[[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.3,-58.1,-34,-55],[-64,-73,-56.6,-68.2],[-64,-67.2,-61.15,-57.1],[-59.2,-67.2,-56.72,-57.1],[-64,-55.68,-56.4,-51],[-54.5,-70.8,-49.55,-67.54],[-48.45,-70.8,-43.5,-67.54],[-45.4,-54.75,-39.6,-51]],[[-41.1,-73,-34,-68.4],[-38.8,-67.15,-34,-59.25],[-37.3,-58.1,-34,-55],[-64,-73,-60.5,-64],[-64,-62.1,-56.9,-58.15],[-64,-55.5,-54.8,-51],[-53,-52.65,-40,-51],[-55,-73,-43,-70.4],[-53.1,-68.9,-49.9,-65.95],[-48.11,-68.9,-44.9,-65.95]]]
+
+const $=id=>document.getElementById(id), ink='#173d45', red='#b3402e', snow='#e3efee', green='#18796f', gold='#ffc765', white='#fffaf0'
+const rect=(x,y,w,h,c,r=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`
+const line=(pts,c,w,d='')=>`<polyline points="${pts}" stroke="${c}" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="${w}" stroke-dasharray="${d||'none'}"/>`
+const dot=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`
+const txt=(x,y,v,s=1.45,c=ink,anchor='middle')=>`<text x="${x}" y="${y}" text-anchor="${anchor}" dominant-baseline="central" font-size="${s}" fill="${c}">${v}</text>`
+const road='#fefbf2', pine='#346760', gray='#b6cecb'
+const stalls=['鲜花','茶叶','和菓子','杂货','面包','咖啡','鲜鱼','肉铺','豆腐','干货','蔬菜','水果']
+const sites=[
+['北口电玩城',-64,-73,30,22,'南 · 1F / 2F','广场 29.1 × 7.8。长椅之间可走 15.906 米，正中 6 米留空。门前 (−49, −50.35)'],
+['家',0,0,20,14,'南 · 1F / 2F','宅地 26 × 30。门前 (14, 15.65)，北门通后院'],
+['便利店',-57,35,12,7,'北 · 室外采买','通宵，(−51, 33.2)。西侧售货机前不排队'],
+['奶茶店',42,35.6,10,8,'北 · 室外采买','9 至 22 点，(47, 33.8)，前坪深 2.06'],
+['歇脚处',-28.5,-35,8,10,'北 · 露天互动','热饮，(−24.5, −37)，前坪深 3.06'],
+['静雪花园',41,-35,11,13,'北 · 露天互动','花园，(46.5, −37)，前坪深 3.06'],
+['照相馆',-41,36,14,10,'北 · 外景一层','前坪深 2.46，沿西侧小巷绕行'],
+['玩具工房',-61,52.5,14,10,'北 · 外景一层','前坪深 0.96，退到横巷看橱窗'],
+['洗衣房',42,53,12,10,'北 · 外景一层','前坪深 1.06，退到横巷看滚筒'],
+...[-3,23,-13,25,-16,36].map((x,i)=>['邻居 '+ 'ABCDEF'[i],x-10,[-32,-32,39.6,39.6,0,0][i],20,14,(i<4?'北':'南')+' · 外景两层','院地 26 × 30，前庭深 7。站在院外街巷看'])
+]
+let map=rect(-70,-78,128,144,snow)
+for(let x=-60;x<=50;x+=10)map+=line(`${x},-77 ${x},65`,'#d2e3e1',.12)
+for(let z=-70;z<=60;z+=10)map+=line(`-69,${z} 57,${z}`,'#d2e3e1',.12)
+for(const a of [[-66,-43,119,4],[-66,-39,4,60],[-36,-39,7,60],[-20,-39,4,30],[-36,-13,20,4],[36,-39,4,30],[36,-13,17,4],[49,-9,4,30],[-62,-39,26,60],[-63.55,-50.7,29.1,7.8],[-70,21,128,11.6],[-61,32.6,4,18],[-45,32.6,4,18],[-62,46.6,34,4],[4,32.6,4,23],[38,32.6,4,18],[53,32.6,4,18],[38,47,19,4],[13.14,14,1.72,7.2]])map+=rect(...a,road)
+map+=rect(-70,25,128,3.6,'#789297')+rect(0,-8.25,22,8.25,'#abcfb7')+txt(11,-4.3,'后院 · 温泉',1.8)
+for(let x of [-49,-25,10,47]){
+ map+=rect(x-1.77,22.53,3.54,8.54,'#f6dc95')
+ for(let i=0;i<6;i++)map+=rect(x-1.77,25.23+i*.56,3.54,.29,white)
+}
+for(let x of [-59.65,-38.35])map+=rect(x-2.697,-50.7,5.394,2.21,'#916853',.4)
+const row=(a,b,c,d)=>`<tr><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`
+let list=''
+sites.forEach(([name,x,z,w,h,use,desc],i)=>{
+ const cx=x+w/2,cz=z+h/2
+ map+=rect(x,z,w,h,i<2?ink:i<6?pine:gray,.55)
+ map+=txt(cx,cz-1,name,Math.min(2,w/(name.length+1)),i<6?white:ink)+txt(cx,cz+1.45,`${w}×${h}`,1.38,i<6?'#ffe5b5':ink)
+ const door=i===1?14:cx,edge=use[0]==='南'?z+h:z
+ map+=rect(door-1.08,edge-.32,2.16,.64,i<2?gold:green)
+ list+=row(name,w+' × '+h,use,desc)
+})
+stalls.forEach((name,i)=>{
+ const x=i%2?-44:-62,z=[-31.5,-24.5,-17.5,-.5,6.5,13.5][i>>1]
+ map+=rect(x,z-3.4,8,6.8,'#efd4a5',.4)+txt(x+4,z,name,1.53)+rect(i%2?x:x+7.5,z-2.8,.5,5.6,'#b97651')
+ list+=row(name,'6.98 × 8.00',(i%2?'西':'东')+' · 棚下一层',`柜前参考站位 (${i%2?'−45.6':'−52.4'}, ${z})，只看陈列`)
+})
+$('sizes').innerHTML=list+row('商店街公共采买','两列各六间','室外互动','8 至 21 点，在 (−49, 12) 采买。中轴净宽 7.92')+row('每间摊柜','6.045 × 1.032','面向中轴','台面尺寸。后排铺体 6.98 × 4.94，前台基深 3.19，接缝交叠')+row('馄饨推车 · 提案','3.40 × 1.80','南 · 近景互动','灶台后留 1.00，柜深 0.80。取餐 (−41, −11.3)')+row('广场东侧两凳','2.663 × 0.768','北凳拟开放','凳心 (−38, −12.7 / −5.3)，从北凳南侧入座')
+map+=rect(-43.6,-13.9,3.4,1.8,red)+line('-49,-50.35 -49,-9 -41,-9 -41,-11.3',red,.58)+line('-49,-9 -49,22.6 14,22.6 14,15.65',red,.58)
+map+=line('-49,22.6 -49,30.6 -51,30.6 -51,33.2',red,.56,'1 .9')
+for(const [x,z] of [[-49,-50.35],[-49,-9],[-41,-11.3],[-49,22.6],[-51,33.2],[14,15.65]])map+=dot(x,z,.95,red)+dot(x,z,.45,white)
+map+=txt(-58,-9,'灯笼广场',1.6)+txt(-27,-6,'← 夜摊',2.1,red)+txt(-5,26.8,'车行道 3.60',1.55,white)
+map+=txt(-62,27,'← 隧道',1.5,white)+txt(31,27,'雪灯桥 →',1.5,white)+txt(6,58.3,'↓ 听雪亭',1.7)
+map+=txt(45,-70,'↑ 北',3)+line('32,-62 52,-62',ink,.6)+line('32,-62 42,-62',red,.6)+txt(42,-59,'0　　 10　　 20 m',1.8)
+map+=txt(-28,-69,'路上看什么',2.7,ink,'start')
+;['① 南门玻璃上的末场票根','② 灯笼下，汤锅冒着热气','③ 便利店最后一盒蛋糕','④ 沿街回家，把热汤分给大家'].forEach((t,i)=>map+=txt(-28,-64+4.4*i,t,2,ink,'start'))
+$('district').innerHTML=map
+const times=[
+'天刚暗，市场还亮着。便利店把蛋糕预订海报翻到取货面，每取走一盒，货架就空出一格。摊主支锅，先不接单。',
+'商店街落下半帘，纸条翻到「明天见」。热气从东侧升起。两人等餐，花栗鼠把旁边的座位让出来。',
+'奶茶店熄灯。店员提着保温桶来打包，队伍沿柜台排满五位。后来的人先留号，灯笼下仍能通行。',
+'停止接新单。送完最后一碗，摊主叠凳收灯。便利店还亮着，蛋糕卖完就挂祝福卡，晚归还能买热可可。']
+function plaza(i){
+ const c=i===0?'#e9e0ca':i===3?'#dae3e8':'#cee1df'
+ let p=rect(-54,-16.2,19.2,13.6,c)+rect(-52.96,-16.2,7.92,13.6,road)+rect(-54,-12.02,18,6.04,road)
+ p+=rect(-44,-16.2,8,2.2,gray)+txt(-40,-15.26,'咖啡　·　'+(i?'明天见':'营业'),.56)
+ p+=rect(-44,-4,8,1.4,gray)+txt(-40,-3.35,'肉铺',.52)
+ for(const z of [-12.7,-5.3])p+=rect(-39.3315,z-.384,2.663,.768,'#885839',.09)+txt(-37.85,z,'长凳',.39,white)
+ p+=rect(-43.6,-13.9,3.4,1.8,i===3?'#687a7e':red,.13)+rect(-43.6,-12.9,3.4,.8,'#ecaa57',.08)+txt(-41.9,-13.39,'3.4 × 1.8',.45,white)+txt(-41.9,-12.52,i===3?'收摊':'柜台 · 朝南',.36)
+ p+=rect(-44,-12.02,7.6,1.42,'#f9e1bf')+rect(-44,-10.6,8,4.62,'#d5eada')
+ for(let j=0;j<[0,2,5,0][i];j++)p+=dot(-43.2+j*1.36,-11.3,.45,j===4?green:ink)+txt(-43.2+j*1.36,-11.3,j===4?'店':j+1,.41,white)
+ if(i===1)p+=dot(-38.65,-12.7,.35,green)+txt(-38.65,-12.7,'客',.3,white)
+ p+=line('-49,-16 -49,-9 -41,-9 -41,-10.15',red,.105)+line('-49,-9 -49,-3.2',red,.105,'.25 .19')
+ p+=txt(-50.9,-15.1,'↑ 北口',.56)+txt(-50.9,-3.6,'↓ 回家',.56)+txt(-41,-8.06,'预留通道',.52)+txt(-41,-7.22,'横道原宽 6.04 m',.46)
+ p+=line('-52.96,-5.6 -45.04,-5.6',ink,.055)+rect(-51,-5.94,4,.68,road)+txt(-49,-5.6,'↔ 7.92 m',.52)
+ p+=line('-37.9,-10.6 -37.35,-10.6 -37.35,-5.98 -37.9,-5.98',ink,.06)+txt(-38.2,-8.75,'4.62 m',.45)
+ for(let x of [-52.55,-45.45])for(let z of [-14,-4])p+=dot(x,z,.19,gold)
+ p+=line('-52.25,-12.7 -50.25,-12.7',ink,.1)+txt(-51.25,-13.23,'2 m',.43)
+ $('plaza').innerHTML=p
+ $('scene').textContent=times[i]
+}
+function controls(id,draw,initial){
+ const buttons=[...$(id).querySelectorAll('button')]
+ buttons.forEach((b,i)=>b.onclick=()=>{buttons.forEach(el=>el.setAttribute('aria-pressed',el===b));draw(i)})
+ buttons[initial].click()
+}
+controls('time',plaza,1)
+
+
+const path=(d,c,width=0)=>`<path d="${d}" ${width?`stroke="${c}" stroke-linecap="round" stroke-width="${width}" fill="none"`:`fill="${c}"`}/>`
+const group=(x,y,k,s)=>`<g transform="translate(${x},${y}) scale(${k})">${s}</g>`
+const steam=(x,y,k)=>group(x,y,k,[-14,1,16].map(j=>path(`M${j} 0 q-9 -8 0 -17 t0 -18`,white,3)).join(''))
+const wonton=(x,y)=>group(x,y,1,path('M-9 0Q-10 -11 0 -5Q13 -11 9 0L4 6L-4 5Z','#ffe4a4')+path('M-6 -1Q0 5 5 -2','#cf863f',1.5))
+function bowl(x,y,k,boxed=false){
+ let s=path('M-44 0 Q-40 28 -12 31 L12 31 Q40 28 44 0Z',white)+rect(-16,29,32,6,'#73b5ad',2)+rect(-44,-4,88,10,'#da5b3e',4)
+ if(boxed)s=rect(-34,0,68,44,'#d89250',6)+rect(-38,-4,76,10,white,4)+path('M-18 -6 Q0 -48 18 -6',gold,4)+dot(0,21,12,red)+txt(0,21,'暖',13,white)
+ else s+=`<ellipse rx="41" ry="10" cy="-3" fill="#f7b245"/>`+wonton(-20,-6)+wonton(3,-2)+wonton(19,-8)+dot(10,-6,2,green)+dot(-11,-3,2,green)+steam(2,-19,.78)
+ return group(x,y,k,s)
+}
+$('seal').innerHTML=group(5,49,.91,rect(0,0,65,33,'#fad59c',4)+txt(32,16,'末场',15,red))+bowl(114,65,1.16)
+function face(x,y,s,hat,busy=false){
+ return group(x,y,s,rect(-23,-3,46,35,hat,14)+dot(0,-15,26,'#ffebc3')+dot(-8,-16,2,ink)+dot(8,-16,2,ink)+path('M-4 -10 Q0 -5 4 -10',ink,2)+rect(-27,-42,54,15,hat,7)+dot(0,-44,7,hat)+dot(-18,10,6,'#ffebc3')+(busy?'':dot(18,10,6,'#ffebc3')))
+}
+function frame(n,pack){
+ let s=rect(0,0,320,180,ink)
+ for(let j=0;j<42;j++)s+=dot((j*73+20)%320,j*43%125,1+j%2*.6,'#a7c8c9')
+ let roof=rect(81,39,216,9,'#7f392c')+rect(87,39,7,98,'#9f6445')+rect(280,39,7,98,'#9f6445')
+ for(let j=0;j<6;j++)roof+=rect(81+j*36,25,36,30,j%2?'#963427':'#af4730',4)
+ roof+=rect(78,20,222,10,white,5)+txt(191,41,'小　馄　饨',14,'#fff1c7')+rect(67,33,2,34,gold)+rect(56,58,24,32,gold,10)
+ if(n===0||n===5){
+  s+=path('M0 104L320 104V180H0Z','#b1cdcd')+path('M0 180L145 105H226L320 180','#f2eee0')
+  s+=group(77,5,.72,roof+face(206,95,.75,green)+rect(84,111,210,36,'#995337')+rect(113,90,56,21,'#83b3af',6)+steam(138,86,1.2))
+  s+=face(n?165:65,143,.95,red)+face(n?96:116,143,.95,green)
+  if(!n)s+=face(163,143,.95,'#37659b')+face(212,150,.72,'#763f42')+face(249,156,.56,'#c38428')
+  if(n)s+=pack?bowl(192,149,.44,true):line('213,154 274,154 265,147 274,154 265,161',red,4)
+  else s+=group(12,33,1,rect(0,0,90,40,'#fff1cc',5)+txt(45,12,'末场票根',12,ink)+txt(45,28,'多一勺',12,red))
+ }else if(n===4){
+  s+=rect(0,120,320,60,'#b47c55')+face(101,97,1.1,red)+face(225,97,1.1,green)
+  s+=bowl(160,118,1.22,pack)+dot(119,125,9,'#ffebc3')+dot(203,125,9,'#ffebc3')
+  s+=pack?rect(137,113,46,5,white):line('187,110 222,90',gold,4)
+ }else{
+  s+=rect(0,137,320,43,'#935237')+rect(0,137,320,6,'#edae60')
+  s+=rect(124,95,112,48,'#659699',13)+rect(112,95,136,9,'#a4c5bf',5)+rect(229,109,25,6,gold,2)
+  s+=`<ellipse cx="180" cy="95" rx="53" ry="11" fill="#f6bb6c"/>`+steam(196,80,1.3)+face(n===1?107:75,84,1.1,green,true)
+  if(n===1)s+=`<g transform="rotate(-16 164 56) translate(-25 0)">`+rect(111,53,112,8,'#a4c5bf',4)+rect(156,42,22,13,'#be7844',5)+dot(158,46,9,'#ffebc3')+'</g>'
+  if(n===2)s+=line('96,57 152,49 155,61 108,65','#ffcb78',6)+dot(110,62,9,white)+wonton(155,59)+wonton(163,74)+wonton(174,91)
+  if(n===3)s+=line('103,52 181,78','#b2d6ce',6)+dot(109,54,9,'#ffebc3')+path('M166 73 Q184 107 201 73Z','#9cc3bf')+wonton(183,72)+bowl(232,139,.77)+dot(223,111,3,green)+dot(231,117,3,green)+rect(36,131,61,34,'#ffe4a5',4)+dot(77,147,12,red)+txt(77,147,'兑',13,white)
+ }
+ return `<svg viewBox="0 0 320 180" aria-hidden="true">${s}</svg>`
+}
+function meal(pack){
+ const steps=[
+ ['热气越过灯笼','跟随镜头。五只走出北半街，灯笼下升起三缕白气。Bibi 停步回头，玩家可以继续赶路。'],
+ ['盖子往哪边开','取餐点按 F，沿柜台推近。摊主用豆豆手提木钮，向自己一侧揭盖。看清汤锅后选堂食或外带。'],
+ ['馄饨一只只滑下去','斜俯锅沿。确认点单后摊主托住竹盘向下倾，三只小馄饨依次落水。Bibi 跟着最后一只点头。'],
+ ['多舀一勺','对准碗沿。摊主握勺捞起，撒葱。出示未盖章的末场票根可多舀一勺。交付才盖章，无票照常盛。'],
+ pack?['给家里留一份','平视柜台。摊主扣好盖子，Yesbi 两爪接稳提环，确认外带进入公共包。同行伙伴侧身让出取餐口。']:['把碗推给你','镜头顺着碗移向北凳。两只先走到凳前，转身坐下。Bibi 扶住碗底往同伴那边推，另一只接住小勺。'],
+ pack?['沿来路退镜','看见提袋落稳，镜头退到取餐点。沿中轴回家，进厨房再从公共包端到桌上，等没出门的伙伴。']:['从凳前起身','可再坐一会儿或起身。放下碗勺，双脚落地，在凳前 (−38, −11.3) 恢复跟随，沿原路走回灯笼下。']]
+ $('frames').innerHTML=steps.map(([a,b],i)=>`<article>${frame(i,pack)}<h3>0${i+1}　${a}</h3><p>${b}</p></article>`).join('')
+}
+controls('meal',meal,0)
+const floors=[
+ [4,'电玩城一楼 · 游乐厅','南门出到广场，两侧长椅外各余 1.203 米，跟随走中间。楼梯在东侧，电梯在楼梯南面。',-64,-73,30,22,[['兑换',-60,-67.85],['抓娃娃',-60.18,-62.2],['合影',-60,-56],['气垫球',-52,-67.05],['楼梯',-37.5,-58.9],['电梯',-38,-56.55],['南门',-49,-51.9]]],
+ [5,'电玩城二楼 · 音乐厅','楼梯平台 +2.56 米，二层 +5.06 米。原梯下楼后再出南门。',-64,-73,30,22,[['练习鼓',-59.55,-66.4],['选曲',-60,-58.05],['双鼓',-49,-64.6],['观景窗',-48,-53.4],['下楼',-35.4,-58.9],['电梯',-38,-56.55]]],
+ [1,'家中一楼 · 玄关与客厅','地面 +0.46 至 +0.52 米。北门接后院，南门回到原门廊。',0,0,20,14,[['后院门',6,1.18],['客厅',5.6,5.2],['餐桌',7.6,8.15],['树',9.45,3.95],['厨房',14.55,2.05],['冰箱',17.9,2.95],['楼梯',17,8.85],['南门',14,12.9]]],
+ [2,'家中二楼 · 卧室与游戏室','二层 +4.10 米，东南楼梯下到玄关旁。',2,.9,18,13.1,[['卧室',6,5],['游戏室',13,6.1],['浴室',17.5,4.4],['下楼',18.8,8.85]]],
+ [3,'后院 · 露天温泉','从一楼北门抵达，沿原门返回客厅。出门向北走 1 米，坡面由 +0.45 米降至 0。',0,-9,22.1,9,[['温泉',13.75,-4.9],['后院',6,-4.1],['回客厅',6,-1.5]]]]
+$('rooms').innerHTML=floors.map(([id,title,detail,x,z,w,h,labels])=>{
+ let s=rect(x,z,w,h,'#d9ece7')
+ for(const [a,b,c,d] of blocks[id])s+=rect(a,b,c-a,d-b,'#8aaca9',.1)
+ if(id!==3)s+=line(id>=4?'-37.5,-58.9 -37.5,-65.9 -35.4,-65.9 -35.4,-58.9':'17,8.85 17,12.7 18.8,12.7 18.8,8.85','#c48432',.64)
+ for(const [v,a,b] of labels)s+=dot(a,b,w*.011,red)+txt(a,b-w*.038,v,w*.033)
+ return `<article><h3>${title}</h3><svg viewBox="${x-.45} ${z-.45} ${w+.9} ${h+.9}">${s}</svg><p>${detail}</p></article>`
+}).join('')+`<article><h3>看图说明</h3><p>各层均为上北下南，按各自外框等比缩放。浅色为楼面，深色为不可穿过的陈设与墙体简图，红点是互动位置，金线是楼梯。后院单列，仍属于两层住宅。</p><p>门外 → 门内的换区点<br>电玩城 (−49, −50.35) → (−49, −51.9)<br>家门 (14, 15.65) → (14, 12.9)<br>后院 (6, −1.5) → (6, 1.18)</p><p>通过「出发」可前往后院。按 F 走出电玩城后停在 (−49, −48)，走出自家后停在 (14, 21.85)。中途换区点与最后停下的位置不同。</p></article>`
+
+</script></html>

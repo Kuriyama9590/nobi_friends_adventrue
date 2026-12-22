@@ -6,7 +6,7 @@
 
 ## Windows 独立试玩
 
-解压后双击 `WinterDemo.exe`，直接从家门口开始。按 J 读纸条、选「五只分工」，汤好了叫大家回家。按 P 留影，Ctrl + S 保存。重新启动后点「继续上次」。独立包、开发工程与已移除的旧版各用各的用户目录。
+解压后双击 `WinterDemo.exe`，直接从家门口开始。[首晚试玩](首晚试玩.md)带你读心愿、分工做汤、回家团聚和留影。重开后先按 **M** 展开菜单，再点「继续上次」。独立包、开发工程与已移除的旧版各用各的用户目录。
 
 **重新构建**　在仓库根目录运行[打包脚本](../../tools/build_winter_demo.ps1)。需要 Windows、Godot 4.8 和匹配的官方导出模板。已安装模板时省略 `-Template`。只检查依赖和启动时改用 `-StageOnly`，无需模板。
 
@@ -15,6 +15,12 @@ pwsh -NoProfile -File tools/build_winter_demo.ps1 -Template "D:\Downloads\Godot_
 ```
 
 每次在 `game/builds/winter-demo/` 下新建一个时间目录，完整构建会生成 `winter-demo.zip`、同名 SHA256 校验文件和 `manifest.txt`。只改暂存工程的启动场景和名称，F5 仍进训练场。试玩包留在构建电脑上，源码同步不带程序和存档。
+
+**开发工程复测**　在仓库根目录运行 `pwsh -NoProfile -File tools/build_snow_street.ps1 -FirstNight`。[首晚回归](../../game/tests/snow_first_night.gd)用隔离桌面先开新档，再另起进程读档。两份日志与测试照片保存在本次新建的 `game/builds/verify/north-window/night-*/`。独立包的启动与玩家操作另验，见[交付待办](生活玩法待办.md#12-月-24-日晚的可玩-demo)。
+
+**09 北口夜市**　[小吃街和桥下散步](街区外景/09北口夜市.md)已接入两种入口。生活模式按 M → 出发 → 抱鼓熊、雪灯夜市或高架电车。靠近按 F 看摊、坐下烤火或摆好合影，按 P 留影。按 J → 留影看四种雪景加拍。
+
+**下轮看图**　[电玩城散场以后](街区外景/散场以后.html)可切换四个时段、堂食与外带。先看灯笼广场东侧能否放下摊车、队伍与取餐点，再看两种退镜方式。图纸待确认。
 
 ## 圣诞特辑短片
 
