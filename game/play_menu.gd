@@ -4,8 +4,7 @@ const GROUPS=[
 	["圣诞街坊","a23c42",[
 		["五小只过圣诞","snow_street/life","分队生活 · 泡汤 · 一起睡"],
 		["雪灯电玩城","snow_street/life","北口广场直达双鼓舞台"],
-		["漫步雪灯街坊","snow_street/street","自由镜头看外景"],
-		["试玩圣诞小屋","christmas/home","圣诞夜的协作小故事"]]],
+		["漫步雪灯街坊","snow_street/street","自由镜头看外景"]]],
 	["小镇","286253",[
 		["试玩山镇","mill_hills/hills","第五版 · 沿山路去集章"],
 		["试玩磨坊镇","mill_3d/street","第二版 · 居民与委托"],

@@ -46,6 +46,11 @@ var expanded:=false
 var compact:Button
 var tray:=Control.new()
 var bottom:=CenterContainer.new()
+var invite_button:Button
+var prompt:Button
+var placement:=-1
+var speaker:PanelContainer
+var words:Label
 
 func toggle_menu()->void:
 	show()
@@ -138,6 +143,20 @@ func setup(app:Node)->void:
 	compact=button(self,"≡   菜单   M",toggle_menu,true,15)
 	compact.position=Vector2(20,17)
 	compact.tooltip_text="队伍、出发、镜头与存档    ·    M"
+	invite_button=button(self,"",func():open_mail("心愿" if sim.time<8. else "相约"),false,15)
+	invite_button.position=Vector2(20,68)
+	invite_button.hide()
+	prompt=button(self,"",answer_moment,true,17)
+	prompt.position=Vector2(495,657)
+	prompt.custom_minimum_size=Vector2(290,42)
+	prompt.hide()
+	speaker=PanelContainer.new()
+	speaker.add_theme_stylebox_override("panel",style("fff4db",14))
+	speaker.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(speaker)
+	words=label(speaker,"",17)
+	words.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	speaker.hide()
 	tray.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(tray)
 	var top:=bar(tray)
@@ -273,6 +292,16 @@ func render()->void:
 		if not motion_off:
 			portrait[i].scale=Vector2(.92,.92)
 			spring(portrait[i],1.,0.,.24)
+	var n:=sim.days.night
+	if n.active>=0 and sim.selected in n.pair() and n.playing() and not n.answer:
+		post.text=n.card()[6]+"   ·   F"
+	var simple:=page=="" and not expanded
+	invite_button.visible=simple and (n.suggest(sim) or (sim.time<8. and n.show_card and sim.days.wishes and sim.days.visits==0 and a.tasks.is_empty() and sim.story<=0. and not sim.meeting))
+	if invite_button.visible:
+		invite_button.text="Bibi 的小纸条   ·   J" if sim.time<8. else Sim.HEROES[n.card()[0]]+" 想约你去"+n.card()[2]+"  ›"
+		invite_button.size=Vector2.ZERO
+	prompt.hide()
+	speaker.hide()
 	var info:="拖动转镜与升降   ·   Shift 画路线   ·   G 开关点地   ·   F 互动" if expanded else ""
 	if game.near_name!="":info=game.near_name+"    ·    F 互动"
 	if game.arcade.near_lamp():info="雪花小夜灯    ·    F 开关"
@@ -287,7 +316,26 @@ func render()->void:
 		if expanded:info+="    ·    剩余 %d 项    ·    WASD 接管"%a.tasks.size()
 	if sim.story>0 and sim.days.shared!="":info=sim.days.last_moment
 	elif sim.story>0:info="平安夜    ·    "+("嘘，快到零点啦" if sim.story>7. else "圣诞快乐！" if sim.story>3. else "明年也一起过吧")
-	if Time.get_ticks_msec()*.001<sim.flash_until:info=sim.message
+	if sim.story<=0 and n.active>=0 and i in n.pair():
+		if n.playing():
+			var reply:=n.elapsed>3.5 or n.answer
+			var who:int=n.card()[1 if reply else 0]
+			if simple:
+				speech(who,n.card()[5 if reply else 4])
+				if not n.answer:offer_action("F    "+n.card()[6])
+			info="按 P 留影    ·    "+n.card()[2]
+		elif a.busy==n.WAIT:info="等另一位伙伴来  ·  J 查看邀约"
+	if sim.story>0 and n.ending:
+		var t:=16.-sim.story
+		var line:=0 if t<2.2 else 1 if t<4.7 else 2 if t<6.9 else 3 if t<9.5 else 4 if t<12.3 else 5
+		var dialogue:=["今天还来得及抱一下吗？","来得及。","先松一下。","刚才那个是昨天的。","圣诞快乐！","下一位。"]
+		if simple:
+			speech([0,1,0,0,0,4][line],dialogue[line])
+			if t>5. and t<9.5 and not n.closer:offer_action("F    再抱紧一点")
+		info="平安夜  ·  23:59" if t<4.7 else "圣诞节  ·  00:00     P 留影    Esc 离开"
+	elif sim.story<=0 and sim.time<8. and a.tasks.is_empty() and not sim.meeting:
+		info="WASD 走动    ·    拖动转镜    ·    J 读小纸条    ·    M 菜单"
+	if not n.ending and not n.playing() and Time.get_ticks_msec()*.001<sim.flash_until:info=sim.message
 	bottom.visible=info!="" and page==""
 	if displayed!=info:
 		displayed=info
@@ -331,6 +379,8 @@ func header(text:String)->void:
 
 func rebuild()->void:
 	if page!="":expanded=false
+	if page=="手帐" and section_name=="布置" and sim.story>0.:
+		section_name="心愿"
 	sync_tray()
 	refreshing=false
 	var id:=sim.selected
@@ -642,7 +692,12 @@ func notebook()->void:
 	row=bar(content)
 	for name in ["心愿","委托","家居","朋友","留影"]:
 		button(row,name,section.bind(name),name==section_name,15)
+	row=bar(content)
+	button(row,"伙伴邀约",section.bind("相约"),section_name=="相约",14)
+	button(row,"纪念架  %d/10"%d.night.collected(),section.bind("布置"),section_name=="布置",14)
 	match section_name:
+		"相约":invitations()
+		"布置":arrange_shelf()
 		"心愿":
 			header("Bibi 的小纸条    /    今晚的约定")
 			label(content,"大家回来时，能有热乎乎的东西\n捧在爪子里就好啦。",17,"823442")
@@ -651,6 +706,8 @@ func notebook()->void:
 				header("桌上已有"+warm+"，等大家回来分一份")
 			else:
 				header("选一件让 "+Sim.HEROES[sim.selected]+" 去做，随时可以改主意")
+				button(content,"五只分工  ·  一起准备晚饭",prep_together,true,15)
+				header("两只挂星、两只摆桌，Yesbi 来煮汤")
 				button(content,"在家煮一锅胡萝卜浓汤",task.bind("厨房","烹饪",5.,"胡萝卜浓汤",true),true)
 				header("用胡萝卜 × 2、牛奶 × 1，冰箱有初始材料")
 				var held:bool=sim.bag.items(sim.selected).has("热可可") or sim.bag.items(5).has("热可可")
@@ -701,7 +758,10 @@ func notebook()->void:
 					header(Sim.Days.LABELS[key]+"   ·   "+action[0])
 					row=bar(content)
 					button(row,"收起" if key in d.placed else "摆好",place_item.bind(key))
-					if key in d.placed:button(row,action[1],play_item.bind(key),true,15)
+					if key in d.placed:
+						button(row,action[1],play_item.bind(key),true,14)
+						var choices:Dictionary={"globe":["慢雪","旋雪","暴雪"],"tea":["向左","向前","向右"],"lamps":["高挂","低垂","斜挂"]}
+						button(row,choices[key][d.night.settings[key]]+" ↻",cycle_setting.bind(key),false,14)
 				else:
 					header(action[0]+"   ·   "+action[1])
 					button(content,Sim.Days.LABELS[key]+"     ¥ "+str(Sim.Days.Ledger.PRICES[key]),buy_item.bind(key),true)
@@ -811,6 +871,114 @@ func favorite(save_it:bool)->void:
 	elif sim.days.favorite.size()==5:
 		for i in 5:sim.people[i].look=sim.days.favorite[i]
 		sim.say("已换回收藏的造型")
+	rebuild()
+
+func answer_moment()->void:
+	game.interact()
+
+func offer_action(text:String)->void:
+	prompt.text=text
+	prompt.show()
+
+func speech(id:int,text:String)->void:
+	var m:Node3D=game.art.models[id]
+	if not m.visible or game.camera.is_position_behind(m.position):return
+	var p:Vector2=game.camera.unproject_position(m.position+Vector3.UP*1.32*Art.RATIO[id])
+	if sim.days.night.ending and id==4:p.y=126.
+	words.text=Sim.HEROES[id]+"   "+text
+	speaker.size=Vector2.ZERO
+	speaker.position=Vector2(clampf(p.x-speaker.size.x*.5,24.,1256.-speaker.size.x),clampf(p.y-speaker.size.y,76.,576.))
+	speaker.show()
+
+func prep_together()->void:
+	if sim.days.night.prepare(sim):
+		show_page("")
+		game.set_hero(4)
+
+func invitations()->void:
+	var n:=sim.days.night
+	var c:=n.card()
+	label(content,Sim.HEROES[c[0]]+"  ×  "+Sim.HEROES[c[1]]+"     /     "+c[2],18,"8d3b36")
+	header(c[4])
+	if n.active<0:
+		row=bar(content)
+		button(row,"一起去",meet_pair,true)
+		button(row,"换个约定",func():n.next_offer(sim);rebuild())
+		button(row,"晚点再去",func():n.mute_until=sim.time+90.;show_page(""),false,14)
+		header("只安排约定的两位，保留原编队和其他行程")
+	else:
+		for id in n.pair():
+			button(content,Sim.HEROES[id]+"    "+sim.current(id),watch_friend.bind(id))
+		button(content,"取消这次邀约",func():n.cancel(sim);rebuild())
+	header("第一次赴约可得到「"+c[3]+"」")
+	if n.last>=0:
+		var souvenir:Array=n.CARDS[n.last]
+		label(content,"上次在"+souvenir[2],17)
+		header(souvenir[5])
+	button(content,"查看纪念架",section.bind("布置"))
+	button(content,"伙伴提醒  ·  "+("开" if n.show_card else "关"),func():n.show_card=not n.show_card;rebuild())
+
+func watch_friend(id:int)->void:
+	show_page("")
+	game.set_hero(id)
+
+func meet_pair()->void:
+	if sim.days.night.join(sim):watch_friend(sim.days.night.card()[0])
+
+func cycle_setting(key:String)->void:
+	var n:=sim.days.night
+	n.settings[key]=(n.settings[key]+1)%3
+	if sim.actor().zone==1:sim.days.use(sim,key)
+	rebuild()
+
+func arrange_shelf()->void:
+	var n:=sim.days.night
+	if sim.actor().zone!=1:
+		button(content,"去客厅看布置",view_shelf,true)
+	header("选一件纪念品，再按从左到右的位置挂好")
+	if placement>=0 and n.counts[placement]==0:placement=-1
+	if placement>=0:
+		label(content,"正在摆放  ·  "+n.CARDS[placement][3],17)
+		row=bar(content)
+		for j in 5:button(row,str(j+1),place_charm.bind(j),n.slots[j]==placement)
+		button(row,"收起",place_charm.bind(-1),false,14)
+		header("位置已占用时交换，两件都会保留")
+	for j in n.CARDS.size():
+		var c:Array=n.CARDS[j]
+		var slot:=n.slots.find(j)
+		if n.counts[j]>0:
+			button(content,("第 %d 格"%(slot+1) if slot>=0 else "收藏中")+"    "+c[3]+"    ×"+str(n.counts[j]),pick_charm.bind(j),placement==j,15)
+		else:
+			button(content,"去"+c[2]+"    ·    "+c[3],pick_trip.bind(j),false,14).disabled=n.active>=0
+	button(content,"按编号摆前五件",reset_charms)
+
+func view_shelf()->void:
+	var a:=sim.actor()
+	if a.tasks.size()>=24 or sim.meeting or sim.story>0.:
+		sim.say("等手头的事忙完再去吧")
+		return
+	sim.visit("客厅",true,"","",0.,true)
+	sim.say("到客厅后就能看到纪念架")
+	rebuild()
+
+func pick_trip(id:int)->void:
+	if sim.days.night.active<0:
+		sim.days.night.cursor=id
+		section("相约")
+
+func pick_charm(id:int)->void:
+	placement=id
+	section("布置")
+
+func place_charm(spot:int)->void:
+	sim.days.night.arrange(placement,spot)
+	rebuild()
+
+func reset_charms()->void:
+	var n:=sim.days.night
+	n.slots.fill(-1)
+	for j in n.CARDS.size():
+		if n.counts[j]>0 and n.slots.has(-1):n.arrange(j,n.slots.find(-1))
 	rebuild()
 
 func open_mail(to:String)->void:

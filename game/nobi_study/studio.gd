@@ -1,7 +1,7 @@
 extends Node3D
 
 const Rabbit=preload("res://nobi_study/nobi.gd")
-const Room=preload("res://christmas/room.gd")
+const Room=preload("res://nobi_study/studio_room/room.gd")
 const Original=preload("res://actor/actor.tscn")
 const GROUP=preload("res://mill_3d/friends.gd")
 const MOODS=["smile","beam","wow","laugh","sleep"]
@@ -39,7 +39,7 @@ var bg:=CanvasLayer.new()
 func _ready() -> void:
 	get_viewport().msaa_2d=Viewport.MSAA_DISABLED
 	get_viewport().msaa_3d=Viewport.MSAA_4X
-	room.house=preload("res://christmas/hearth.gd").new()
+	room.house=preload("res://nobi_study/studio_room/hearth.gd").new()
 	room.data=room.house.area()
 	add_child(room)
 	add_child(camera)

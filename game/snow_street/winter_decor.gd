@@ -15,6 +15,8 @@ var steam:Array=[]
 var materials:={}
 var sphere:=SphereMesh.new()
 var cups:Array=[]
+var keepsakes:Array=[]
+const Visits=preload("res://snow_street/winter_visits.gd")
 
 func part(parent:Node3D,m:Mesh,p:Vector3,d:Vector3,c:String)->MeshInstance3D:
 	var n:=MeshInstance3D.new()
@@ -129,18 +131,68 @@ func make_table():
 		for j in 3:bead(cup,Vector3(-.034+j*.031,.149,.026*cos(j*3.)),.036,MILK)
 		for j in 3:steam.append(bead(vapors,Vector3.ZERO,.03,"fff8e694"))
 
+func make_keepsakes()->void:
+	# 五个挂点在原客厅北墙内侧，不占走道。每位伙伴两款，第二款带花边。
+	for id in Visits.CARDS.size():
+		var token:=Node3D.new()
+		add_child(token)
+		keepsakes.append(token)
+		var dye:String=Visits.COLORS[id%5]
+		branch(token,Vector3.UP*.53,Vector3.UP*.2,.012,GOLD)
+		bead(token,Vector3.UP*.52,.081,GOLD)
+		part(token,sphere,Vector3.ZERO,Vector3(.53,.53,.105),GOLD)
+		part(token,sphere,Vector3(0,0,.039),Vector3(.47,.47,.086),dye)
+		if id>=5:
+			for j in 14:
+				var a:=j*TAU/14.
+				bead(token,Vector3(cos(a)*.236,sin(a)*.236,.062),.046,MILK)
+		match id%5:
+			0:
+				disk(token,Vector3(0,.012,.104),.128,.19,MILK,.43)
+				bead(token,Vector3(0,-.109,.11),.069,GOLD)
+			1:
+				for j in 5:
+					var a:=j*TAU/5.
+					var ray:=part(token,sphere,Vector3(.062*sin(a),.062*cos(a),.092),Vector3(.108,.219,.054),MILK)
+					ray.rotation.z=-a
+			2:
+				for j in 5:
+					bead(token,Vector3(.104*sin(j*TAU/5.),.104*cos(j*TAU/5.),.091),.124,MILK)
+				bead(token,Vector3(0,0,.125),.104,RED)
+			3:
+				bead(token,Vector3(0,-.023,.104),.252,"ff922d")
+				part(token,sphere,Vector3(.05,.112,.14),Vector3(.142,.064,.04),PINE).rotation.z=.4
+			4:
+				for j in [-1.,1.]:
+					part(token,sphere,Vector3(j*.129,0,.1),Vector3(.135,.118,.06),MILK)
+				bead(token,Vector3(0,0,.118),.212,RED)
+				branch(token,Vector3(-.044,-.05,.216),Vector3(.044,.05,.216),.018,MILK)
+
 func _ready()->void:
 	sphere.radial_segments=20
 	sphere.rings=12
 	make_globe()
 	make_stars()
 	make_table()
+	make_keepsakes()
 
 func paint(sim,zone:int)->void:
 	visible=zone==1
 	if not visible:return
 	var d=sim.days
 	var t:float=sim.time
+	var n=d.night
+	for j in keepsakes.size():
+		var spot:int=n.slots.find(j)
+		var token:Node3D=keepsakes[j]
+		token.visible=spot>=0
+		if spot>=0:
+			token.position=Vector3(3.32+spot*1.24,2.24,1.52)
+			token.rotation.z=.045*sin(t*1.83+spot*.8)
+	tea.rotation.y=[0.,PI*.5,PI][n.settings.tea]
+	var style:int=n.settings.lamps
+	garland.position.y=[0.,-.22,.19][style]
+	garland.rotation.z=-.038 if style==2 else 0.
 	var active:String=d.using if t<d.until else ""
 	globe.visible="globe" in d.placed
 	garland.visible="lamps" in d.placed
@@ -152,7 +204,7 @@ func paint(sim,zone:int)->void:
 	if globe.visible:
 		globe.rotation.y=.6*sin(t*5.) if active=="globe" else 0.
 		for j in flakes.size():
-			var u:=fposmod(t*(.76 if active=="globe" else .16)+j*.217,1.)
+			var u:=fposmod(t*(.86 if active=="globe" else [.16,.39,.68][n.settings.globe])+j*.217,1.)
 			var r:=sqrt(u*(1.-u))*(.45+.17*sin(j*13.))
 			flakes[j].position=Vector3(sin(j*2.4+t)*r,.751-u*.504,cos(j*2.4+t)*r)
 	if garland.visible:

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('friends_view','nobi_view','doll_view','christmas','christmas_home','christmas_touch','christmas_tour','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
+    [ValidateSet('friends_view','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
@@ -28,11 +28,6 @@ $game = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
 $log = Join-Path $work "$Test.log"
 $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
-if ($Test -eq 'christmas_tour') {
-    $frames = [IO.Directory]::CreateDirectory("$work\tour-$(Get-Date -Format yyyyMMddHHmmssfff)").FullName
-    $arguments += ' --write-movie "{0}\eve.png" --fixed-fps 24' -f $frames
-    Write-Output $frames
-}
 if ($Pose) { $arguments += " -- --$Pose" }
 if ($Test -eq 'hills_walk' -and $env:NOBI_HILLS_CLIP -eq '1') { $arguments += " --fixed-fps 24" }
 if ($Test -eq 'mill_3d' -and $env:NOBI_3D_CLIP -eq '1') { $arguments += " --fixed-fps 24" }

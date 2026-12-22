@@ -12,11 +12,12 @@
 
 ## 开始试玩
 
+圣诞 Demo 可[单独导出 Windows 试玩包](docs/圣诞小屋/README.md#windows-独立试玩)，解压后直接进入家园。
+
 用 Godot 4.8 打开 [game/project.godot](game/project.godot)。运行所需的脚本和星河底画都在仓库里，离线相册和演示包可以按需下载。Windows 用户双击 [game/开始试玩.cmd](game/开始试玩.cmd)，在弹出的菜单里点下表按钮（按「圣诞街坊、小镇、冒险、角色」四组排列），详见[引擎路径](docs/训练场.md#在-windows-上打开)。
 
 | 想体验什么 | 统一入口按钮（双击 [开始试玩.cmd](game/开始试玩.cmd) 后在菜单点选） | 在 Godot 编辑器里运行 |
 |---|---|---|
-| [今晚，挤一挤 · 圣诞家园](docs/圣诞小屋/README.md) · Windows / 安卓 | 试玩圣诞小屋 | 打开 [home.tscn](game/christmas/home.tscn) 按 `F6` |
 | [五小只过圣诞 · 分队生活试玩](docs/圣诞小屋/生活系统.md) · Windows | 五小只过圣诞 | 打开 [life.tscn](game/snow_street/life.tscn) 按 `F6` |
 | [雪灯街坊 · 07 北口电玩城与外景漫步](docs/圣诞小屋/README.md#雪灯街坊) · Windows | 漫步雪灯街坊 | 打开 [street.tscn](game/snow_street/street.tscn) 按 `F6` |
 | 北口电玩城直达鼓台 · [07 记录](docs/圣诞小屋/街区外景/07雪灯电玩城.md) | 雪灯电玩城 | 打开 [play_menu.tscn](game/play_menu.tscn) 按 `F6` 后选「雪灯电玩城」 |

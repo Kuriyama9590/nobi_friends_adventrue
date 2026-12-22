@@ -1,13 +1,13 @@
 extends Node3D
 
 ## 一米一个单位，X 向东，Z 向南。所有镜头共用这一间屋。
-const Hearth = preload("res://christmas/hearth.gd")
-const Factory = preload("res://christmas/interior.gd")
+const Hearth = preload("res://nobi_study/studio_room/hearth.gd")
+const Factory = preload("res://nobi_study/studio_room/interior.gd")
 var house: Hearth
 var data: Dictionary
 var fixtures := []
 var decor := Factory.new()
-const Weave = preload("res://christmas/weave.gd")
+const Weave = preload("res://nobi_study/studio_room/weave.gd")
 var floor_colors := [["b57b57","ce905e","c68356","d89c68"],["744838","865642","835443","946749"],["ddb994","d8b38f","efcba5","d1a685"],["8e807a","b4a193","997f74","ad9382"]]
 var wall_colors := [["97b5a2","467170","63897b"],["e8b2a6","984b55","b4686c"],["99baca","385471","59718c"],["f6d296","a56838","c58b46"]]
 var photo: Texture2D

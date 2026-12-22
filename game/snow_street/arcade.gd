@@ -7,6 +7,52 @@ const PAPER=Color("fff0d2")
 const GOLD=Color("ffd381")
 const RED=Color("bd3541")
 const ICE=Color("71e2db")
+## 进阶挑战的个人纪录都存在现有 sim.arcade 字典里，随生活存档一起读写：
+## claw_score / claw_hits 为抓娃娃「三星连抓」最高总分与单局最多命中；
+## hockey_time 为气垫球「雪夜快攻」最快获胜（十分之一秒），hockey_diff 为最大分差。
+## tickets / lamp / dark / stub / delay 等旧键保持原义。
+const CHEER={
+	0:{
+		"start":["加油，我在这儿陪着你！","别紧张，慢慢来就好。"],
+		"hit":["好准！","太漂亮了！"],
+		"miss":["没关系，下一爪再来。","差一点点，稳住。"],
+		"goal":["进啦！保持这个节奏。","好球！我替你开心。"],
+		"concede":["别急，守住下一球。","没关系，追回来就好。"],
+		"win":["太棒了，我就知道你能行！","赢啦！要不要再来一局？"],
+		"lose":["差一点，再来一次吧。","我陪你再来！"]},
+	1:{
+		"start":["稳住呼吸，看准了再动。","我在这儿，放心玩吧。"],
+		"hit":["漂亮，时机刚刚好。","这一下真稳。"],
+		"miss":["不急，下一爪找回来。","只差一点，别灰心。"],
+		"goal":["好球，角度很漂亮。","进了，节奏不错。"],
+		"concede":["守好下一球，别慌。","没关系，我们慢慢追。"],
+		"win":["打得真好，恭喜你。","漂亮收尾，要不要再来？"],
+		"lose":["这局有点可惜，再来一次吧。","状态不错，下一局会更好。"]},
+	2:{
+		"start":["哇，要开始啦！加油加油！","我准备好给你鼓掌了！"],
+		"hit":["哇！好厉害！","抓到啦，太棒了！"],
+		"miss":["哎呀，就差一点点！","没关系没关系，再来！"],
+		"goal":["耶！球进啦！","太帅了，再来一球！"],
+		"concede":["别怕别怕，下一球守住！","加油，把比分追回来！"],
+		"win":["赢啦赢啦！太厉害了！","我就知道你会赢！"],
+		"lose":["没关系，下次一定行！","再来一局，我继续给你加油！"]},
+	3:{
+		"start":["稳住，节奏在手心里。","别急，一爪一爪来。"],
+		"hit":["稳！","好手感，继续保持。"],
+		"miss":["沉住气，下一爪调整好。","没事，重新找节奏。"],
+		"goal":["漂亮，压住节奏。","好球，看准了再出手。"],
+		"concede":["别乱，慢慢找机会。","守住，比分还能追。"],
+		"win":["稳扎稳打，赢得漂亮。","好样的，再来一局？"],
+		"lose":["差一点，下局稳住。","别泄气，我们再来。"]},
+	4:{
+		"start":["我帮你数着，别紧张。","准备好了吗？开始吧！"],
+		"hit":["命中！我记下了。","好准，一分到手。"],
+		"miss":["这一下没中，下一爪加油。","我记着呢，别急。"],
+		"goal":["进球！比分我帮你记着。","好球，又得一分！"],
+		"concede":["没事，下一球守回来。","别慌，我陪你数着。"],
+		"win":["赢啦！成绩我记在手帐里了。","太棒了，要再来一局吗？"],
+		"lose":["这局记下了，下次再来。","只差一点，我陪你练。"]}
+}
 var app
 var sim:Sim
 var active:=false
@@ -54,6 +100,15 @@ var worker:=Thread.new()
 var request_id:=0
 var building:=-1
 var waiting:=false
+var challenge:=false
+var claw_hits:=0
+var claw_score:=0
+var claw_results:Array=[]
+var last_record:=false
+var finish_cheer:=""
+var cheer_text:=""
+var cheer_time:=0.
+var cheer_ix:=0
 
 # 创建一次新曲约需一秒。街口预听和机台使用同一个工作线程，保证合成缓存只由一方写入。
 static func synthesize(style:int,simple:bool):
@@ -207,6 +262,15 @@ func enter(place:String)->void:
 	grade=""
 	reward=0
 	paused=false
+	challenge=false
+	last_record=false
+	finish_cheer=""
+	cheer_text=""
+	cheer_time=0.
+	cheer_ix=0
+	claw_hits=0
+	claw_score=0
+	claw_results=[]
 	show()
 	app.camera.h_offset=0.
 	app.district.get_node("MusicLid").visible=sim.actor().zone==5
@@ -247,6 +311,15 @@ func leave()->void:
 	app.surface.set_shader_parameter("seconds",app.clock)
 	active=false
 	waiting=false
+	challenge=false
+	last_record=false
+	finish_cheer=""
+	cheer_text=""
+	cheer_time=0.
+	cheer_ix=0
+	claw_hits=0
+	claw_score=0
+	claw_results=[]
 	for device in mechanism.values():device.position=Vector3.ZERO
 	directions.clear()
 	for stick in sticks:stick.hide()
@@ -260,6 +333,30 @@ func balance(key:String)->int:
 	var n=sim.arcade.get(key,0)
 	return clampi(int(n),-200 if key=="delay" else 0,99999999) if (n is int or n is float) and is_finite(n) else 0
 
+func claw_streak()->int:
+	var n:=0
+	for i in range(claw_results.size()-1,-1,-1):
+		if not claw_results[i]:break
+		n+=1
+	return n
+
+func claw_settle()->void:
+	var hit:=caught
+	claw_results.append(hit)
+	if hit:
+		claw_hits+=1
+		claw_score+=claw_streak()
+	if claw_results.size()>=3:
+		finish(claw_hits,"抓到雪人了！" if claw_hits>0 else "差一点就抓到了")
+		return
+	say_cheer("hit" if hit else "miss")
+	axis=0
+	grab=0.
+	locked=0.
+	end_claw=0.
+	caught=false
+	t=0.
+
 func finish(won:int,description:String)->void:
 	if phase!="play":return
 	phase="end"
@@ -268,13 +365,119 @@ func finish(won:int,description:String)->void:
 	reward=won
 	sim.arcade.tickets=balance("tickets")+won
 	grade=description
+	last_record=false
+	finish_cheer=""
+	cheer_text=""
+	cheer_time=0.
 	if is_music():
 		sim.arcade.record=maxi(song.score,balance("record"))
 		if won>0 and mode>0 and not sim.arcade.has("stub"):
 			sim.arcade.stub="%02d/%02d  %s × %s"%[sim.month,sim.date,Sim.HEROES[sim.selected],Sim.HEROES[cast[partner]]]
+	elif station=="抓娃娃" and challenge:
+		if claw_hits>0:
+			last_record=not sim.arcade.has("claw_score") or claw_score>balance("claw_score")
+			sim.arcade.claw_score=maxi(claw_score,balance("claw_score"))
+			sim.arcade.claw_hits=maxi(claw_hits,balance("claw_hits"))
+		grade=claw_summary(last_record)
+	elif station=="气垫球" and challenge:
+		var tenths:=int(round(elapsed*10.))
+		var margin:=points.x-points.y
+		if points.x>=hockey_target():
+			var first:=not sim.arcade.has("hockey_time")
+			last_record=first or tenths<balance("hockey_time") or margin>balance("hockey_diff")
+			if first or tenths<balance("hockey_time"):sim.arcade.hockey_time=tenths
+			if not sim.arcade.has("hockey_diff") or margin>balance("hockey_diff"):sim.arcade.hockey_diff=margin
+		grade=hockey_summary(last_record)
+	if challenge and station in ["抓娃娃","气垫球"]:
+		var victory:bool=claw_hits>0 if station=="抓娃娃" else points.x>points.y
+		finish_cheer=cheer("win" if victory else "lose")
 	queue_redraw()
 
 func is_music()->bool:return station in ["练习鼓","双鼓舞台","选曲台"]
+
+func challenge_ready()->bool:
+	return station in ["抓娃娃","气垫球"]
+
+func cheer(kind:String)->String:
+	var speakers:Array=[]
+	for member in cast:
+		if member!=sim.selected:speakers.append(member)
+	if speakers.is_empty():return ""
+	var who:int=speakers[cheer_ix%speakers.size()]
+	var lines:Dictionary=CHEER.get(who%5,{})
+	var key:Array=lines.get(kind,[])
+	if key.is_empty():return ""
+	var turn:=int(cheer_ix/speakers.size())
+	var line:String=key[(who+turn)%key.size()]
+	cheer_ix+=1
+	return "%s：%s"%[Sim.HEROES[who],line]
+
+func say_cheer(kind:String)->void:
+	cheer_text=cheer(kind)
+	cheer_time=2.8 if cheer_text!="" else 0.
+
+func stamp(tenths:int)->String:
+	var s:=maxi(0,tenths)
+	return "%d:%02d.%d"%[floori(s/600.),floori(s%600/10.),s%10]
+
+func hockey_target()->int:return 5 if challenge else 3
+
+func claw_summary(record:bool)->String:
+	if not challenge:return ""
+	var line:=""
+	if record:line="   ·   新个人纪录！"
+	elif sim.arcade.has("claw_score"):line="   ·   个人最佳 %d 分"%balance("claw_score")
+	return "三星连抓   %d / 3 星   ·   %d 分%s"%[claw_hits,claw_score,line]
+
+func hockey_summary(record:bool)->String:
+	var score:="比分   %d  /  %d"%[points.x,points.y]
+	if not challenge:return score
+	var time:=stamp(int(round(elapsed*10.)))
+	var line:=""
+	if record:line="   ·   新个人纪录！"
+	elif sim.arcade.has("hockey_time"):line="   ·   最佳 %s"%stamp(balance("hockey_time"))
+	return "雪夜快攻   %s   ·   用时 %s%s"%[score,time,line]
+
+func claw_marks()->String:
+	var text:=""
+	for i in 3:
+		if i<claw_results.size():text+="★" if claw_results[i] else "○"
+		else:text+="·"
+	return text
+
+func claw_status()->String:
+	return "三星连抓  %s   连数 ×%d   得分 %d   奖券 +%d"%[claw_marks(),claw_streak()+1,claw_score,claw_hits]
+
+func hockey_status()->String:
+	var record:="还没有个人纪录"
+	if sim.arcade.has("hockey_time"):
+		record="最快 %s · 最大分差 %d"%[stamp(balance("hockey_time")),balance("hockey_diff")]
+	return "雪夜快攻   先得 %d 分 · 每球加速   ·   %s"%[hockey_target(),record]
+
+func cheer_bar(y:float)->void:
+	if cheer_text=="":return
+	box(300,y,680,46,Color("102637db"),12.)
+	ink(640,y+23,cheer_text,19,GOLD,true)
+
+func challenge_info()->String:
+	if station=="抓娃娃":
+		return "三星连抓　限 3 爪，空格先定左右再定前后；命中乘当前连数，漏抓断连，每星 1 张奖券。"
+	if station=="气垫球":
+		return "雪夜快攻　先得 5 分获胜，每进一球球速加快；结算最快获胜与最大分差，胜 5 张券，负最多 2 张。"
+	return ""
+
+func best_line()->String:
+	if is_music():
+		return "演奏纪录   个人最高 %d 分      ·      共 %d 张奖券"%[balance("record"),balance("tickets")]
+	if station=="抓娃娃":
+		if sim.arcade.has("claw_hits"):
+			return "个人纪录　三星连抓最高 %d 分 · 单局最多 %d 星     奖券共 %d 张"%[balance("claw_score"),balance("claw_hits"),balance("tickets")]
+		return "个人纪录　还没有三星连抓成绩      ·      奖券共 %d 张"%balance("tickets")
+	if station=="气垫球":
+		if sim.arcade.has("hockey_time"):
+			return "个人纪录　雪夜快攻最快 %s · 最大分差 %d     奖券共 %d 张"%[stamp(balance("hockey_time")),balance("hockey_diff"),balance("tickets")]
+		return "个人纪录　还没有雪夜快攻成绩      ·      奖券共 %d 张"%balance("tickets")
+	return ""
 
 func start()->void:
 	if station in ["合影亭","观景窗","静雪花园"]:
@@ -312,11 +515,22 @@ func start()->void:
 	lifted=[0.,0.]
 	reports=["",""]
 	played=0
+	claw_hits=0
+	claw_score=0
+	claw_results=[]
+	last_record=false
+	finish_cheer=""
+	cheer_text=""
+	cheer_time=0.
+	cheer_ix=0
+	elapsed=0.
 	if is_music():
 		phase="loading"
 		request_id+=1
 		waiting=true
 		prepare_music()
+	elif challenge and station in ["抓娃娃","气垫球"]:
+		say_cheer("start")
 	queue_redraw()
 
 func beat_time()->float:
@@ -352,6 +566,9 @@ func update_game(delta:float)->void:
 					var dt:=minf(.006,left)
 					hockey(dt)
 					left-=dt
+	if cheer_time>0.:
+		cheer_time=maxf(0.,cheer_time-delta)
+		if cheer_time==0.:cheer_text=""
 	if station=="抓娃娃" and phase=="play":
 		var x:=claw() if axis==0 else locked
 		var z:=claw() if axis==1 else end_claw
@@ -360,7 +577,11 @@ func update_game(delta:float)->void:
 			grab+=delta
 			drop=sin(minf(1.,grab/.84)*PI)
 			if caught and grab>.42:mechanism.Prize.position.y=.37*(1.-drop)
-			if grab>.96:finish(3 if absf(locked)+absf(end_claw)<.46 else 1 if caught else 0,"抓到雪人了！" if caught else "差一点就抓到了")
+			if grab>.96:
+				if challenge:
+					mechanism.Prize.position.y=0.
+					claw_settle()
+				else:finish(3 if absf(locked)+absf(end_claw)<.46 else 1 if caught else 0,"抓到雪人了！" if caught else "差一点就抓到了")
 		mechanism.Grab.position=Vector3(-.295+z*.196,-.21*drop,.158-x*.427)
 	elif station=="气垫球" and phase=="play":
 		mechanism.LeftPad.position=Vector3(-.338,0,pad*.00545+.23)
@@ -387,11 +608,19 @@ func hockey(dt:float)->void:
 			speed.x=-sign_x*minf(511.,absf(speed.x)*1.12)
 			speed.y=diff*6.2
 		elif absf(puck.x)>365.:
-			if sign_x>0:points.x+=1
+			var scored:=sign_x>0
+			if scored:points.x+=1
 			else:points.y+=1
 			puck=Vector2.ZERO
-			speed=Vector2(-sign_x*232.,109.)
-			if maxi(points.x,points.y)==3:finish(3 if points.x==3 else mini(points.x,1),"比分   %d  /  %d"%[points.x,points.y])
+			var ball_speed:=232.
+			if challenge:ball_speed=minf(361.,232.+29.*maxi(0,points.x+points.y-1))
+			speed=Vector2(-sign_x*ball_speed,109.)
+			if challenge:say_cheer("goal" if scored else "concede")
+			if maxi(points.x,points.y)>=hockey_target():
+				var won:=0
+				if challenge:won=5 if points.x>=hockey_target() else mini(points.x,2)
+				else:won=3 if scored else mini(points.x,1)
+				finish(won,"比分   %d  /  %d"%[points.x,points.y])
 
 func claw()->float:return sin(t*(2.2 if axis==0 else 2.84))
 
@@ -423,6 +652,8 @@ func command(e:InputEvent)->void:
 	if key==KEY_P and phase!="play":app.take_photo();return
 	if phase!="play":
 		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:start()
+		elif challenge_ready() and key==KEY_1:challenge=false
+		elif challenge_ready() and key==KEY_2:challenge=true
 		elif key in [KEY_1,KEY_2,KEY_3] and (key==KEY_1 or partner):mode=key-KEY_1
 		elif key==KEY_TAB and partner:partner=1+partner%(cast.size()-1)
 		elif key==KEY_E:easy=not easy
@@ -532,6 +763,7 @@ func ticket()->void:
 	if phase=="end":
 		ink(640,590,grade,29,GOLD,true)
 		ink(640,630,"本局  +%d 张      ·      共 %d 张奖券"%[reward,balance("tickets")],19)
+		if finish_cheer!="":ink(640,667,finish_cheer,17,ICE,true)
 		tag(437,702,184,"空格   再来一次",KEY_SPACE,true)
 		tag(640,702,177,"P   拍照",KEY_P)
 		tag(846,702,186,"Esc   回到机台",KEY_ESCAPE)
@@ -547,6 +779,13 @@ func ticket()->void:
 		tag(319,702,185,"E   "+("只敲鼓心" if easy else "鼓心与鼓边"),KEY_E,easy)
 		ink(607,702,"←  校准  %+d ms  →"%offset,18,GOLD)
 		tag(918,702,216,"空格   开始演奏",KEY_SPACE,true)
+	elif challenge_ready():
+		ink(640,590,station+"   ·   "+("进阶挑战" if challenge else "经典模式"),28,GOLD,true)
+		ink(640,631,challenge_info() if challenge else ("让夹子停在金色区域，每一爪都能抓到雪人。" if station=="抓娃娃" else "你守左边。按 W / S 移动球拍，先得三分获胜。"),17)
+		ink(640,668,best_line(),17,ICE)
+		tag(319,712,162,"1   经典",KEY_1,not challenge)
+		tag(489,712,162,"2   进阶",KEY_2,challenge)
+		tag(876,712,262,"空格   "+("开始挑战" if challenge else "开始"),KEY_SPACE,true)
 	else:
 		var text:Dictionary={"街角歇脚处":"热可可    ¥ 5     ·     余钱 ¥ %d       /       P 合影"%sim.bag.money,"静雪花园":"在雪花拱门前，和身边的伙伴一起拍张照吧。","抓娃娃":"先定左右，再定前后。让两个夹子都停在金色区域。","合影亭":"把今天一起来玩的伙伴拍进冬日手帐。","观景窗":"从二楼长窗回望整条商店街。","气垫球":"你守左边。按 W / S 移动球拍，先得三分获胜。","兑换台":"雪花小夜灯    /    6 张奖券     ·     现有 %d 张"%balance("tickets")}
 		ink(640,590,station,28,GOLD,true)
@@ -598,17 +837,26 @@ func _draw()->void:
 	elif phase!="play":ticket()
 	elif is_music():lanes()
 	elif station=="抓娃娃":
+		if challenge:
+			box(290,47,700,60,INK)
+			ink(640,77,claw_status(),18,GOLD,true)
 		box(290,558,700,183,INK)
-		ink(640,599,"空格  锁定左右" if not axis else "空格  落爪",21,PAPER,true)
+		ink(640,592,"空格  锁定左右" if axis==0 else "空格  锁定前后" if axis==1 else "落爪中…",21,PAPER,true)
+		if challenge:ink(640,620,"当前连数 ×%d · 已得 %d 星" %[claw_streak()+1,claw_hits],17,ICE)
 		for i in 2:
-			var y:=646.+i*47
+			var y:=654.+i*44
 			box(387,y-7,506,14,Color("365466"))
 			box(585,y-7,110,14,GOLD)
 			if i<=axis:draw_circle(Vector2(640+((locked if i==0 else end_claw) if i<axis else claw())*245,y),14.,RED,true,-1,true)
 	else:
+		if challenge:
+			box(300,115,680,54,INK)
+			ink(640,142,hockey_status(),17,GOLD,true)
 		box(460,47,360,60,INK)
-		ink(640,745,"W / S    移动蓝色球拍       ·       空格暂停",19,PAPER,true)
+		ink(640,745,"W / S  或  ↑ / ↓    移动蓝色球拍       ·       空格暂停",17,PAPER,true)
 		ink(640,78,"你    %d     /     %d    电脑"%[points.x,points.y],25,GOLD,true)
+	if phase=="play" and challenge and station in ["抓娃娃","气垫球"]:
+		cheer_bar(116. if station=="抓娃娃" else 178.)
 	if paused:
 		draw_rect(Rect2(0,0,1280,800),Color("091a32aa"))
 		ink(640,394,"空格    继续这一局",30,PAPER,true)

@@ -9,7 +9,7 @@ var kit
 var cooker:=Node3D.new()
 var booster:=Node3D.new()
 var ladle:=Node3D.new()
-var steam:=Node3D.new()
+var steam:Node3D
 var broth:=Node3D.new()
 var cups:=[]
 var bowls:=[]

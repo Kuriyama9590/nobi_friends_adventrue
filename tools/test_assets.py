@@ -66,6 +66,26 @@ class AssetTests(unittest.TestCase):
         with ZipFile(archive) as out:
             self.assertIn("unexpected", out.namelist())
 
+    def test_handoff_labels(self):
+        raw = json.dumps([self.row]).encode()
+        spec = dict(id=42, manifest=hashlib.sha256(raw).hexdigest())
+        (assets.TOOLS / "asset_packs.json").write_text(json.dumps(spec), encoding="utf-8")
+        self.assertEqual(assets.handoff_manifest(), {})
+        archive = assets.LOCAL / "pack-42.zip"
+        with ZipFile(archive, "w") as z:
+            z.writestr("manifest.json", raw)
+        for digest, expected in [(self.row["sha256"], "交接包一致"), ("a" * 64, "与交接包不同")]:
+            files = [dict(path=path, size=6, sha256=digest)
+                     for path in [self.image.name, "duplicate.png"]]
+            assets.index(dict(files=files, warnings=[], missing=[], references={}),
+                         [], assets.handoff_manifest())
+            self.assertEqual(files[0]["handoff"], expected)
+            self.assertNotIn("handoff", files[1])
+        with ZipFile(archive, "w") as z:
+            z.writestr("manifest.json", "[]")
+        with self.assertRaises(ValueError):
+            assets.handoff_manifest()
+
 
 if __name__ == "__main__":
     unittest.main()

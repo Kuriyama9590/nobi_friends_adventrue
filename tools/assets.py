@@ -64,7 +64,23 @@ def album_links():
         return {}
 
 
-def index(report, rows):
+def handoff_manifest():
+    """只读本机缓存，按当前交接包登记的清单哈希识别可恢复的文件。"""
+    spec_path = TOOLS / "asset_packs.json"
+    if not spec_path.is_file():
+        return {}
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    archive = LOCAL / f"pack-{int(spec['id'])}.zip"
+    if not archive.is_file() or archive.resolve() != archive:
+        return {}
+    with ZipFile(archive) as z:
+        raw = z.read("manifest.json")
+    if hashlib.sha256(raw).hexdigest() != spec["manifest"]:
+        raise ValueError("本机交接清单与登记版本不符")
+    return {entry["path"]: entry["sha256"] for entry in json.loads(raw)}
+
+
+def index(report, rows, manifest=None):
     report["notes"] = [w for w in report["warnings"] if w.startswith("跳过凭据类文件 ")]
     report["warnings"] = [w for w in report["warnings"] if w not in report["notes"]]
     files = {f["path"]: f for f in report["files"]}
@@ -81,6 +97,8 @@ def index(report, rows):
     for f in files.values():
         f["copies"] = counts[f["sha256"]]
         path = f["path"]
+        if manifest and path in manifest:
+            f["handoff"] = "交接包一致" if manifest[path] == f["sha256"] else "与交接包不同"
         if (path.startswith("game/") and not path.startswith("game/builds/")
                 and PurePosixPath(path).suffix.lower() in {
                     ".png", ".jpg", ".webp", ".svg", ".wav", ".mp3", ".ogg",
@@ -140,7 +158,7 @@ def main():
     local_dir()
     rows = catalog()
     if args.command == "scan":
-        report = index(scan(ROOT), rows)
+        report = index(scan(ROOT), rows, handoff_manifest())
         payload = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
         template = (TOOLS / "assets.html").read_text(encoding="utf-8")
         save("inventory.json", payload + "\n")

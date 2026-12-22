@@ -68,6 +68,7 @@ func actor()->Dictionary:return people[selected]
 
 func clear(i:int)->void:
 	var a:Dictionary=people[i]
+	if days.night.active>=0 and i in days.night.pair():days.night.cancel(self)
 	a.tasks=[]
 	a.path=PackedVector2Array()
 	a.waiting=false
@@ -168,6 +169,9 @@ func queue(i:int,zone:int,goal:Vector2,what:String,kind:="",item:="",duration:=0
 	if a.tasks.size()>=24:
 		say("待办已满，先完成几件吧")
 		return
+	if story>0.:
+		story=0.
+		days.night.ending=false
 	a.tasks.append({"z":zone,"goal":goal,"label":what,"kind":kind,"item":item,"duration":duration})
 	a.trail=false
 	a.bath_wait=false
@@ -270,6 +274,10 @@ func relocate(index:int,dir:int)->void:
 	var a:Dictionary=actor()
 	if index<0 or index>=a.tasks.size():return
 	if dir!=0 and (index+dir<0 or index+dir>=a.tasks.size()):return
+	if days.night.active>=0 and selected in days.night.pair():
+		if index==0 and dir==0:days.night.cancel(self)
+		else:say("赴约途中请先取消邀约，再调整顺序")
+		return
 	var keep:Array=a.tasks.duplicate(true)
 	var task:Dictionary=keep.pop_at(index)
 	if dir!=0:
@@ -385,6 +393,8 @@ func complete(i:int)->void:
 			ok=bag.eat(7,task.item)
 			if ok:dirty_dishes+=1
 			else:say(bag.error)
+		"备餐":
+			if i==1:tree_on=true
 		"扫地":dirt=false
 		"洗碗":dirty_dishes=0
 		"叠被子":done["folded"]=true
@@ -463,7 +473,7 @@ func advance(i:int,dt:float,green:bool)->void:
 			else:
 				a.face=[0.,PI/2,PI][j] if a.zone==1 else [0.,-PI/2,PI][j]
 		return
-	if a.busy=="等伙伴上床":return
+	if a.busy in ["等伙伴上床",Days.Visits.WAIT]:return
 	if a.remaining>0:
 		a.remaining-=dt
 		if a.remaining<=0:complete(i)
@@ -506,6 +516,10 @@ func advance(i:int,dt:float,green:bool)->void:
 	if task.kind=="烹饪" and task.item=="胡萝卜浓汤":
 		for other in people:
 			if other.busy=="烹饪 · 胡萝卜浓汤":return
+	if task.kind==Days.Visits.JOB:
+		a.busy=Days.Visits.WAIT
+		a.moving=false
+		return
 	if task.kind=="睡觉":
 		a.busy="等伙伴上床"
 		a.face=PI
@@ -556,13 +570,19 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 		if month==12 and date==25 and not story_seen:
 			note("圣诞快乐！在时光里可以重温平安夜")
 			story_seen=true
-	if story>0.:story=maxf(0.,story-dt)
+	if story>0.:
+		story=maxf(0.,story-dt)
+		if story==0. and not days.night.ending and people.all(func(a):return a.zone==1 and a.tasks.is_empty()):
+			days.night.ending=true
+			story=16.
+		if story==0.:days.night.ending=false
 	var motion:bool=direction.length()>.001 and actor().stair<0.
 	for i in 5:
 		if i!=selected or not motion:advance(i,dt,green)
 	if motion:follow(dt,direction,green)
 	else:manual=false
 	settle_beds()
+	days.night.tick(self,dt)
 
 func save_at(path:String)->bool:
 	var cfg:=ConfigFile.new()
@@ -666,6 +686,7 @@ func read_at(path:String)->bool:
 	if v.selected not in range(5) or v.people.size()!=5 or not v.bag is Dictionary:return false
 	if v.date<1 or v.date>31:return false
 	if v.minutes<0 or v.minutes>=1440 or not is_finite(v.minutes) or not is_finite(v.time):return false
+	if not is_finite(v.story) or v.story<0. or (coming.night.ending and v.story<=0.):return false
 	migrate(v.people,coming)
 	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
 	var occupied:={2:[],3:[]}
@@ -690,6 +711,14 @@ func read_at(path:String)->bool:
 			a.tasks[0].seat=seat
 			used.append(seat)
 		a.path=PackedVector2Array()
+	for i in 5:
+		var invites:Array=v.people[i].tasks.filter(func(task):return task.kind==Days.Visits.JOB)
+		var attending:bool=coming.night.active>=0 and i in coming.night.pair()
+		if invites.size()!=(1 if attending else 0):return false
+		if attending:
+			if v.people[i].tasks[0].kind!=Days.Visits.JOB or invites[0].item!=str(coming.night.active):return false
+			if coming.night.playing() and v.people[i].busy!=Days.Visits.WAIT:return false
+		if v.people[i].busy==Days.Visits.WAIT and not attending:return false
 	if not bag.restore(v.bag):return false
 	days=coming
 	month=m

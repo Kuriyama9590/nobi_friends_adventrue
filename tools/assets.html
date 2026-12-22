@@ -16,6 +16,10 @@ img{width:100%;height:152px;object-fit:contain}a{color:#175943;text-underline-of
 article small{display:block;margin:6px 0}code{font-size:12px;user-select:all}
 .compare{background:#eef1e9;color:#275946;padding:4px 9px;font-size:13px;margin:3px 0}
 aside{max-height:240px;overflow:auto;color:#814926;overflow-wrap:anywhere}
+#shelves button{color:#315344;background:#eef1e9;border-color:transparent;padding:8px 14px}
+#shelves button[aria-pressed=true]{background:#275946;color:white}
+#scope{margin:-5px 0 16px;color:#496557}
+article .state{color:#895023;font-weight:600}
 </style>
 <header><small>诺比小兔和朋友们的冒险　/　本地目录</small>
 <h1>工程与美术资产</h1>
@@ -23,6 +27,8 @@ aside{max-height:240px;overflow:auto;color:#814926;overflow-wrap:anywhere}
 <div id="albums"></div>
 <details id="issues"><summary id="summary"></summary><aside id="warnings"></aside></details>
 </header>
+<nav id="shelves" aria-label="按用途浏览"></nav>
+<p id="scope"></p>
 <nav>
 <input type="search" aria-label="检索" placeholder="搜索文件名、路径、版本、编号或哈希" id="query">
 <select aria-label="分类" id="category"><option value="">所有分类</option></select>
@@ -30,6 +36,8 @@ aside{max-height:240px;overflow:auto;color:#814926;overflow-wrap:anywhere}
 <option value="">全部文件</option><option value="pinned">精选快照</option><option value="id">重点登记</option>
 <option value="duplicate">重复内容</option><option value="large">至少 50 MiB</option>
 <option value="git">Git 跟踪</option><option value="other">Git 未跟踪（含忽略）</option>
+<option value="packed">交接包一致</option><option value="changed">与交接包不同</option>
+<option value="local">未跟踪且未见交接记录</option>
 <option value="unused">运行素材 · 未查到直接引用</option></select>
 <select aria-label="排序" id="order"><option>登记优先</option><option>从大到小</option><option>按路径</option></select>
 <button id="reset">清空筛选</button>
@@ -61,18 +69,46 @@ for(const f of data.files)groups.set(f.category,(groups.get(f.category)||0)+f.si
 for(const [c,bytes] of [...groups].sort((a,b)=>b[1]-a[1])){
   add($('category'),'option',c+' · '+fmt(bytes)).value=c;
 }
+const shelves=[
+  ['常用资产',f=>f.id && f.status!=='资料留存','在用场景、已选造型、表情参考和分镜提案。旧版图片请看「历史对照」。'],
+  ['圣诞试玩',f=>f.collection==='五小只过圣诞','从 life.tscn 进入。这里列出主场景、常用资源和独立预览，完整依赖以工程为准。'],
+  ['角色定稿',f=>['已定稿','已确认'].includes(f.status)||f.id==='HOME-BIBI','认准精修头模、定稿目录和已确认的表情修订。'],
+  ['表情参考',f=>f.id?.startsWith('FACE-')||f.path.startsWith('game/builds/五小只表情册/') && f.path.endsWith('.png'),'先看五张总览，再用角色名、编号或角度找单图。'],
+  ['分镜提案',f=>f.id?.startsWith('SHOT-')||f.path.startsWith('game/builds/圣诞合影分镜/')||f.path.startsWith('game/builds/星星接力/'),'《往左一点》和《星星，等一下！》的参考图与本机制作文件。'],
+  ['历史对照',f=>f.status==='资料留存','保留原来的编号和路径，方便回查旧造型、户型和地图。'],
+  ['全部文件',()=>true,'搜索全部文件，包括工程代码、参考资料和本机测试输出。']
+];
+let shelf=0;
+function choose(i){
+  shelf=i;
+  for(const [n,button] of Array.from($('shelves').children).entries())button.setAttribute('aria-pressed',String(n===i));
+  $('scope').textContent=shelves[i][2];
+  $('query').value='';
+  for(const k of ['category','filter','order'])$(k).selectedIndex=0;
+  search();
+}
+for(const [i,[label,accept]] of shelves.entries()){
+  const b=add($('shelves'),'button',label+'  '+data.files.filter(accept).length);
+  b.onclick=()=>choose(i);
+}
 const tests={pinned:f=>f.pinned,id:f=>f.id,large:f=>f.size>=50*1024**2,duplicate:f=>f.copies>1,
+  packed:f=>f.handoff==='交接包一致',changed:f=>f.handoff==='与交接包不同',local:f=>!f.tracked&&!f.handoff,
   git:f=>f.tracked,other:f=>!f.tracked,unused:f=>f.unreferenced};
 let page=0, matches=[], limit=36;
 function search(){
   const words=$('query').value.toLowerCase().split(/\s+/),cat=$('category').value,test=tests[$('filter').value];
   matches=data.files.filter(f=>{
-    if((cat && cat!==f.category)||(test && !test(f)))return false;
-    const hay=[f.path,f.id,f.name,f.collection,f.version,f.status,f.sha256,f.category].join(' ').toLowerCase();
-    return words.every(w=>hay.includes(w));
+    if(!shelves[shelf][1](f)||(cat && cat!==f.category)||(test && !test(f)))return false;
+    const hay=[f.path,f.id,f.name,f.collection,f.version,f.status,f.category].join(' ').toLowerCase();
+    return words.every(w=>{
+      if(shelves[shelf][0]==='表情参考' && /^\d{1,2}$/.test(w))
+        return f.path.split('/').pop().startsWith(w.padStart(2,'0')+'-');
+      return hay.includes(w)||(w.length>=6 && f.sha256?.includes(w));
+    });
   });
   const cmp=(a,b)=>a.path.localeCompare(b.path,'zh');
-  matches.sort([(a,b)=>Number(!!b.id)-Number(!!a.id),(a,b)=>b.size-a.size,cmp][$('order').selectedIndex]);
+  const rank=f=>f.id==='HOME-LIFE'?0:f.collection==='五小只过圣诞'?1:f.id?2:3;
+  matches.sort([(a,b)=>rank(a)-rank(b),(a,b)=>b.size-a.size,cmp][$('order').selectedIndex]);
   $('count').textContent='找到 '+matches.length+' 项，共 '+fmt(matches.reduce((n,f)=>n+f.size,0));
   page=0;draw();
 }
@@ -92,11 +128,12 @@ function draw(){
       const album=add(card,'a','看相册 ↗');album.href=archived;album.target='_blank';album.rel='noreferrer';
     }
     add(card,'div',f.path);
-    add(card,'small',[fmt(f.size),f.category,f.tracked?'Git 跟踪':'未跟踪',f.copies>1?'相同内容 × '+f.copies:''].filter(Boolean).join(' · '));
+    add(card,'small',[fmt(f.size),f.category,f.tracked?'Git 跟踪':'未跟踪',f.handoff,f.copies>1?'相同内容 × '+f.copies:''].filter(Boolean).join(' · '));
+    if(f.handoff==='与交接包不同')add(card,'small','请核对本机版本').className='state';
     if(f.copies>1){
       const compare=add(card,'button','查看全部相同文件');
       compare.className='compare';
-      compare.onclick=()=>{$('category').value='';$('filter').value='duplicate';$('query').value=f.sha256;search();$('count').scrollIntoView()};
+      compare.onclick=()=>{choose(shelves.length-1);$('filter').value='duplicate';$('query').value=f.sha256;search();$('count').scrollIntoView()};
     }
     const info=add(card,'details','');add(info,'summary','SHA-256');add(info,'code',f.sha256);
     const sources=data.references[f.path];
@@ -109,8 +146,8 @@ function draw(){
   $('prev').disabled=page===0;$('next').disabled=(page+1)*limit>=matches.length;
 }
 for(const key of ['query','category','filter','order'])$(key).oninput=search;
-$('reset').onclick=()=>{$('query').value='';for(const k of ['category','filter','order'])$(k).selectedIndex=0;search()};
+$('reset').onclick=()=>choose(shelf);
 for(const [k,d] of [['prev',-1],['next',1]])$(k).onclick=()=>{page+=d;draw();$('count').scrollIntoView()};
-search();
+choose(0);
 </script>
 </html>

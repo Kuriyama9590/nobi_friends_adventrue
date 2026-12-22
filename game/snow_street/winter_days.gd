@@ -5,6 +5,8 @@ const LABELS={"globe":"雪夜水晶球","lamps":"星星灯串","tea":"冬青茶�
 const USE={"globe":["客厅","摇一摇水晶球"],"lamps":["圣诞树","拨亮星星灯"],"tea":["餐桌","一起喝茶"]}
 const CLOTHES=["rose","mint","ginger"]
 const HOT=["胡萝卜浓汤","热可可"]
+const Visits=preload("res://snow_street/winter_visits.gd")
+var night:=Visits.new()
 var ledger:=Ledger.new()
 var placed:Array=[]
 var favorite:Array=[]
@@ -269,12 +271,15 @@ func use(sim,key:String,who:=-1)->bool:
 	return true
 
 func save()->Dictionary:
-	return {"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
+	return {"night":night.save(),"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
 		"visits":visits,"wishes":wishes,"last_moment":last_moment,"photos":photos.duplicate(true)}
 
 func restore(data:Dictionary)->bool:
 	if data.is_empty():return true
 	var example:=save()
+	example.erase("night")
+	var loaded:=Visits.new()
+	if data.has("night") and not loaded.restore(data.night):return false
 	if not data.has("treats"):data.treats={}
 	if not data.has("stamps"):data.stamps=0
 	if not data.has("tracking"):data.tracking=false
@@ -303,4 +308,5 @@ func restore(data:Dictionary)->bool:
 		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
 	for key in example:
 		if key!="ledger":set(key,data[key])
+	night=loaded
 	return true

@@ -6,7 +6,7 @@
 | --- | --- |
 | 第五版磨坊镇的 81 栋建筑、山路、外景、集章和镜头 | [山镇散步](docs/磨坊镇/山镇散步.md) · [hills.tscn](game/mill_hills/hills.tscn) |
 | 第二版整镇的居民、室内、委托、野餐和钓鱼 | [整镇试玩](docs/磨坊镇/试玩.md) · [street.tscn](game/mill_3d/street.tscn) |
-| 圣诞小屋的协作场景 | [圣诞小屋](docs/圣诞小屋/README.md) · [home.tscn](game/christmas/home.tscn) |
+| 五小只过圣诞的家园、街坊和团聚 | [生活系统](docs/圣诞小屋/生活系统.md) · [life.tscn](game/snow_street/life.tscn) |
 
 两版磨坊镇保留独立入口。修改共用的模型工具、队伍或着色器时复查两个入口。地图变动和通行检查遵守[逐栋独立复核要求](SPEC.md#通行与交互验收)，分别记录脚本覆盖、隔离画面和独立实走。
 

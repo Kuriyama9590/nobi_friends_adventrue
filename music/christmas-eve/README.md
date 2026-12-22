@@ -24,7 +24,7 @@
 
 1. 在 Flow Music 里先听本地的 `*-Preview.wav` 确认旋律满意，再上传对应的纯净单旋律 `*-Lead.wav`（**不要上传 Preview 版**，避免和声干扰 Lyria 对主旋律的识别）。
 2. 成品选 **WAV（48 kHz 立体声）** 下载，保存到本目录或告诉助手路径；后续接入 Godot 时会统一响度、修剪无缝循环并转 OGG 以控制 Windows / 安卓包体积。
-3. 保留 [chimes.gd](../../game/christmas/chimes.gd) 的短音效与现有声音/音乐开关，只替换或增强背景音乐层。
+3. 背景音乐拟接入[五小只过圣诞](../../game/snow_street/life.tscn)，进入电玩城演奏时让出音乐声道，复测切回街道后的音量和续播。
 
 ## 原创版 02 v2 段落结构
 

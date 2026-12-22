@@ -17,6 +17,7 @@ param(
     [switch]$Lens,
     [switch]$MotionReel,
     [switch]$PlayMenu,
+    [switch]$Visits,
     [string]$Godot = $env:GODOT_EXE
 )
 $ErrorActionPreference = 'Stop'
@@ -69,7 +70,8 @@ try {
     if ($MotionReel) { Invoke-SnowStreetGodot 'tests/snow_motion_reel.gd' '^Motion frames '; return }
     if ($Actions) { Invoke-SnowStreetGodot 'tests/snow_actions_view.gd' '^Actions captured'; return }
     if ($Detail) { Invoke-SnowStreetGodot 'tests/snow_detail_view.gd' '^Detail views saved'; return }
-    if ($PlayMenu) { Invoke-SnowStreetGodot 'tests/play_menu.gd' '^Play menu 13'; return }
+    if ($Visits) { Invoke-SnowStreetGodot 'tests/snow_visits.gd' '^Winter visits .* 0 failures'; return }
+    if ($PlayMenu) { Invoke-SnowStreetGodot 'tests/play_menu.gd' '^Play menu 12'; return }
     if ($Camera) { Invoke-SnowStreetGodot 'tests/snow_follow_view.gd' '^Follow views saved'; return }
     if ($Tour) { Invoke-SnowStreetGodot 'tests/snow_evening_tour.gd' '^Evening tour saved'; return }
     if ($Lights) { Invoke-SnowStreetGodot 'tests/snow_evening_view.gd' '^Evening views saved'; return }

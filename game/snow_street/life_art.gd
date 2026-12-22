@@ -1,5 +1,6 @@
 extends Node3D
 ## 角色直接使用立体样角的头模、关节、服装和身高比。
+const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 const Bath=preload("res://snow_street/bath_motion.gd")
 var wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 var drops:=[]
@@ -183,6 +184,10 @@ func animate(i:int,loc:Vector3)->void:
 	var zone:int=a.zone
 	var bathing:bool=a.busy.begins_with("泡澡")
 	var dancing:bool=sim.story>0 and zone==1
+	var n:=sim.days.night
+	var ending:bool=dancing and n.ending
+	var cheek:=Vector4.ZERO
+	var frame:Dictionary={}
 	var scrubbing:bool=a.busy=="扫地" or "扫净" in a.busy
 	var t:=sim.time+i*.43
 	var pose:={}
@@ -195,12 +200,59 @@ func animate(i:int,loc:Vector3)->void:
 	var center:=loc
 	var cooking:bool=task=="烹饪 · 胡萝卜浓汤" and not a.tasks.is_empty()
 	var dish:String=a.tasks[0].item if not a.tasks.is_empty() and a.tasks[0].kind=="吃饭" and task!="" else ""
-	if sim.story>0. and zone==1:dish=sim.days.shared
+	if dancing and not ending:dish=sim.days.shared
 	var sipping:=dish in ["胡萝卜浓汤","热可可","草莓牛奶"]
 	var u_food:=clampf((11.-sim.story-i*.19)/9.7,0.,1.) if sim.story>0. else supper.phase(a) if sipping or cooking else 0.
 	var drink:=0.
 	var sleeping:bool=a.busy=="睡觉"
-	if sleeping:
+	if ending:
+		var beat:=16.-sim.story
+		if i in [0,1]:
+			var second:=beat>=8.4
+			var clock:=clampf(beat-(8.4 if second else 1.62),0.,4.85)
+			var hug:bool=not second or n.closer
+			frame=Cuddle.sample(hug,clock)[1-i]
+			var blend:=Bath.band(beat,0.,1.46,13.35,15.9)
+			center=center.lerp(Vector3(4.98,loc.y,4.94)+frame.pos*(1.06/211.),blend)
+			angle=frame.yaw*blend
+			pose=frame.pose
+			cel=frame.cel
+		else:
+			var room:=Bath.band(beat,0.,1.48,12.5,15.9)
+			if i==3:center.x-=.93*room
+			if i==4:center.x+=.39*room
+			var bounce:=Bath.band(beat,11.3+i*.27,12.3+i*.27,14.9,15.95)
+			cel="beam" if bounce>.04 else "smile"
+			angle=lerp_angle(0.,atan2(4.98-loc.x,4.94-loc.z),Bath.band(beat,0.,1.1,11.7,13.))
+			center.y+=bounce*.075*absf(sin(beat*6.4))
+			pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(4.,bounce*(23.+wave*11.),26.*bounce))
+			pose.head=Transform3D(Basis(Vector3.BACK,.1*sin(beat*2.+i)),Vector3.ZERO)
+	elif n.playing() and i in n.pair():
+		var lead:bool=i==n.card()[0]
+		var friend:int=n.card()[1 if lead else 0]
+		var delta:Vector3=sim.at(friend)-loc
+		var beat:float=n.elapsed-(.0 if lead else .48)
+		var lift:=Bath.band(beat,.1,.76,5.71,6.8)
+		var echo:=lift*(.66+.34*sin(beat*6.)) if n.answer else 0.
+		var turn:=atan2(delta.x,delta.z)
+		var view:=n.camera_side(sim)
+		var toward:=atan2(view.x,view.z)
+		angle=lerp_angle(a.face,lerp_angle(toward,turn,.53),lift)
+		var nod:=sin(beat*4.)*lift
+		var hop:=absf(sin(beat*4.))*(lift*.092 if n.active in [3,9] else .0)
+		if n.active==3:hop+=.14*echo
+		if n.active==9 and not lead:hop-=.07*echo
+		center.y+=hop
+		if n.active in [1,5]:center+=delta.normalized()*(.07*lift+.04*echo)
+		pose.head=Transform3D(Basis(Vector3.BACK,(.085*nod+.12*echo)*(-1 if lead else 1)),Vector3.UP*hop*26.)
+		pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(8.*nod,(20.+12.*nod)*lift,29.*lift))
+		pose.left_hand=Transform3D(Basis.IDENTITY,Vector3(-6.*nod,24.*echo,28.*echo))
+		cel="laugh" if echo>0. or n.active in [2,8] else "beam" if beat>2.4 else "smile"
+		if n.active==5:cel="sleep" if echo>0. else "shy"
+		if n.active in [4,6,7]:pose.right_hand.origin.y+=echo*22.
+		if n.active in [2,8] and echo>0.:pose.head.basis=Basis(Vector3.BACK,.27*nod)
+		if n.active==0 and lead:pose.right_hand.origin.y+=echo*23.*nod
+	elif sleeping:
 		center=Vector3(3.+1.5*i,4.66+.17*RATIO[i]+.009*sin(t*2.1),1.948+.762*RATIO[i])
 		angle=0.
 		cel="sleep"
@@ -268,13 +320,20 @@ func animate(i:int,loc:Vector3)->void:
 	m.position=center
 	m.rotation=Vector3(-1.41 if sleeping else pitch,angle,roll)
 	m.animate(pose,cel,t,a.moving and not bathing and not cooking and not sipping)
+	if i<2:
+		if not frame.is_empty():
+			var head:Transform3D=m.parts.head.transform
+			var normal:=Basis(Vector3.UP,-angle)*(Vector3.RIGHT if i==1 else Vector3.LEFT)
+			var axis:=head.basis.transposed()*normal
+			cheek=Vector4(axis.x,axis.y,axis.z,head.origin.dot(normal)-absf(frame.pos.x)+.3)
+		for mat in [m.surface,m.outline]:mat.set_shader_parameter("cheek_plane",cheek)
 	if sipping:supper.sip(m,i,u_food,drink,dish,sim.time)
 	if cooking:supper.stir(m,u_food,sim.time)
-	shadows[i].position=loc+Vector3.UP*.016
+	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending else loc)+Vector3.UP*.016
 	shadows[i].visible=not sleeping and not bathing
 	brooms[i].visible=scrubbing
 	if scrubbing:brooms[i].position=center+Vector3(.42+.19*wave,.02,-.29 if sweeping else .18)
-	bags[i].visible=not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
+	bags[i].visible=not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
 	if bags[i].visible:
 		bags[i].position=center+m.basis.x.normalized()*.472*RATIO[i]+Vector3.UP*(.26+.025*wave)*RATIO[i]
 		bags[i].rotation.y=angle
@@ -347,7 +406,12 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	rooms.get_node("Train").position.x=1.-cos(TAU*progress)
 	water.visible=zone==2
 	if zone==2:water.material_override.set_shader_parameter("seconds",sim.time)
-	for b in lights:b.visible=zone==1 and sim.tree_on
+	for b in lights:
+		b.visible=zone==1 and sim.tree_on
+		if sim.days.night.ending and sim.story>0.:
+			var chime:float=16.-sim.story-4.7-(b.position.y-1.04)*.48
+			b.scale=Vector3.ONE*.095*(1.+1.15*Bath.band(chime,0.,.17,.26,.7))
+		else:b.scale=Vector3.ONE*.095
 	for c in crumbs:c.visible=zone==1 and sim.dirt
 	for i in 5:
 		wake[i]=Vector4.ZERO

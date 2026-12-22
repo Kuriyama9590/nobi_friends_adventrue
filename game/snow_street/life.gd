@@ -207,11 +207,24 @@ func _update_view(dt:float=0.)->void:
 		look=3.68
 		offset=Vector3(-.05,0,-.999)
 		center.x+=.49
+	var together:bool=sim.days.night.playing() and sim.selected in sim.days.night.pair() and not dressing and not bird
+	if together:
+		var couple:=sim.days.night.pair()
+		center=(sim.at(couple[0])+sim.at(couple[1]))*.5+Vector3.UP*.54
+		look=3.45
+		height=2.18
+		offset=sim.days.night.camera_side(sim)
+		if sim.days.night.active in [2,5,8,9]:height=1.62
 	if sim.story>0 and zone==1 and not dressing:
 		center=Vector3(6.42,1.05,5.63)
 		offset=Vector3(0,0,1)
 		height=2.95
 		look=5.35
+		if sim.days.night.ending:
+			var push:=Art.Bath.band(16.-sim.story,0.,1.5,12.8,15.6)
+			center=center.lerp(Vector3(5.03,1.24,4.89),push)
+			height=lerpf(height,2.13,push)
+			look=lerpf(look,3.56,push)
 	var cooking:bool=a.busy=="烹饪 · 胡萝卜浓汤" and not a.tasks.is_empty() and not bird and not dressing
 	if cooking:
 		var blend:=Art.Bath.band(art.supper.phase(a),0.,.18,.84,1.)
@@ -226,11 +239,16 @@ func _update_view(dt:float=0.)->void:
 		offset=Vector3(sin(yaw),0,cos(yaw))
 		look=clampf(3.24*distance/OPEN_REACH,1.4,8.)
 		height=5.87+height_m-OPEN_HEIGHT
+	if ui.page=="手帐" and ui.section_name=="布置" and zone==1 and not sim.story>0.:
+		center=Vector3(6.92,2.38,1.48)
+		offset=Vector3(0,0,1)
+		height=1.55
+		look=6.84
 	if ui.page!=previous_page:
 		previous_page=ui.page
 		changing=.23
-	var special:bool=cooking or bedtime or (bird and indoors) or pavilion or a.stair>=0. or a.busy.begins_with("泡澡") or (zone==1 and (sim.story>0. or (sim.days.using!="" and sim.time<sim.days.until)))
-	var walking:=not (special or dressing or bird)
+	var special:bool=(ui.page=="手帐" and ui.section_name=="布置" and zone==1) or (together and sim.days.night.active in [0,2,5,8,9]) or cooking or bedtime or (bird and indoors) or pavilion or a.stair>=0. or a.busy.begins_with("泡澡") or (zone==1 and (sim.story>0. or (sim.days.using!="" and sim.time<sim.days.until)))
+	var walking:=not (special or dressing or bird or together)
 	var overhead:bool=oblique and not bird and not dressing and (walking or a.busy.begins_with("泡澡"))
 	var reset:=switched or dt<=0. or ui.motion_off
 	var projection:=Camera3D.PROJECTION_ORTHOGONAL if overhead else Camera3D.PROJECTION_PERSPECTIVE
@@ -314,7 +332,7 @@ func _update_view(dt:float=0.)->void:
 	var ground_mat:ShaderMaterial=interior if zone in [1,2] else surface
 	ground_mat.set_shader_parameter("contact_points",contact_points)
 	arcade.nearby()
-	if snapping or not ui.visible or sim.story>0.:
+	if snapping or not ui.visible or sim.story>0. or together:
 		for dot in art.dots:dot.hide()
 		for icon in art.icons:icon.hide()
 		art.ring.hide()
@@ -341,7 +359,7 @@ func _process(delta:float)->void:
 		return
 	var dt:=minf(delta,.08)
 	var dir:=Vector2.ZERO
-	if not stop_motion and ui.page=="":
+	if not stop_motion and ui.page=="" and sim.story<=0.:
 		dir=Vector2(pressed(KEY_D,KEY_RIGHT)-pressed(KEY_A,KEY_LEFT),pressed(KEY_S,KEY_DOWN)-pressed(KEY_W,KEY_UP))
 		dir=dir.normalized().rotated(-yaw)*(5.35 if held.has(KEY_SHIFT) else 2.75)
 		yaw+=dt*1.6*(pressed(KEY_Q)-pressed(KEY_E))
@@ -369,11 +387,12 @@ func _process(delta:float)->void:
 	if sim.meeting and sim.people.all(func(person):return person.tasks.is_empty()):
 		sim.meeting=false
 		if sim.people.all(func(person):return person.zone==1 and person.p.distance_to(Vector2(5.75,5.02))<2.):
+			sim.days.night.ending=false
+			sim.days.night.closer=false
 			sim.story=11.
 			sim.tree_on=true
 			sim.days.reunion(sim)
 			for person in sim.people:person.face=0.
-			yaw=0.
 	_update_view(dt)
 	ui.render()
 
@@ -521,7 +540,9 @@ func _unhandled_input(e:InputEvent)->void:
 				elif ui.page!="":ui.show_page("")
 				elif ui.expanded:ui.toggle_menu()
 				elif sim.days.using!="" and sim.time<sim.days.until:sim.days.using=""
-				elif sim.story>0:sim.story=0.
+				elif sim.story>0:
+					sim.story=0.
+					sim.days.night.ending=false
 				elif bird:bird=false
 				else:sim.cancel()
 	elif e is InputEventMouseButton:
@@ -591,6 +612,12 @@ func direct(screen:Vector2,append:bool,last:bool)->bool:
 	return true
 
 func interact()->void:
+	if sim.story>0.:
+		if sim.days.night.ending and sim.story>6.5 and sim.story<11.:sim.days.night.closer=true
+		return
+	if sim.days.night.playing() and sim.selected in sim.days.night.pair():
+		sim.days.night.respond(sim)
+		return
 	var a:=sim.actor()
 	if arcade.near_lamp():arcade.switch_lamp()
 	elif a.zone==0 and a.p.distance_to(Vector2(-49,-49.3))<3.1:sim.visit("电玩城")
@@ -614,6 +641,7 @@ func interact()->void:
 func celebrate()->void:
 	if sim.meeting:return
 	sim.days.using=""
+	sim.days.night.ending=false
 	sim.story=0.
 	sim.manual=false
 	sim.history.clear()
