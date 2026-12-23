@@ -7,6 +7,7 @@ param(
     [switch]$NorthCheck,
     [switch]$SnowCards,
     [switch]$Badges,
+    [switch]$Cake,
     [switch]$Friends,
     [switch]$Rooms,
     [switch]$Life,
@@ -58,8 +59,8 @@ try {
         $work = [IO.Directory]::CreateDirectory("$work\checks-$([guid]::NewGuid())").FullName
         $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
         Write-Output $work
-        Invoke-SnowStreetGodot 'tests/snow_north_walk.gd' '^SUMMARY checks=188 errors=0$'
-        Invoke-SnowStreetGodot 'tests/snow_north_edges.gd' '^North edges 1x tried 31 restricted 17 windows 6 errors 0$'
+        Invoke-SnowStreetGodot 'tests/snow_north_walk.gd' '^SUMMARY checks=245 errors=0$'
+        Invoke-SnowStreetGodot 'tests/snow_north_edges.gd' '^North edges 1x tried 32 restricted 16 windows 5 errors 0$'
         Invoke-SnowStreetGodot 'tests/snow_north_route.gd' '^North routes OK 13 x 5, [1-9][0-9]* ticks, 10 s hold$'
         Invoke-SnowStreetGodot 'tests/snow_north_traffic.gd' '^Traffic scene frames 1801 visible [1-9][0-9]* .* errors 0$'
         Invoke-SnowStreetGodot 'tests/north_cars.gd' '^North cars: [1-9][0-9]* checks, 0 failed$'
@@ -93,6 +94,7 @@ try {
     }
     if ($Friends) { Invoke-SnowStreetGodot '../tools/export_christmas_friends.gd' '^mesh count '; return }
     if ($Badges) { Invoke-SnowStreetGodot 'tests/snow_badges.gd' '^Five badges saved'; return }
+    if ($Cake) { Invoke-SnowStreetGodot 'tests/snow_menu_cake.gd' '^Strawberry cake saved '; return }
     if ($Rooms -and !$Life) { return }
     if ($SnowCards) { Invoke-SnowStreetGodot 'tests/snow_cards.gd' '^Snow cards saved 4 and free 1'; return }
     if ($Shops) {

@@ -30,11 +30,17 @@
 <script src="../../../tools/snow_north.js"></script>
 <script src="../../../tools/snow_craft.js"></script>
 <script src="../../../tools/snow_shops.js"></script>
+<script src="../../../tools/snow_fittings.js"></script>
+<script src="../../../tools/snow_keepsakes.js"></script>
+<script src="../../../tools/snow_wares.js"></script>
+<script src="../../../tools/snow_delicacies.js"></script>
+<script src="../../../tools/snow_interiors.js"></script>
+<script src="../../../tools/snow_displays.js"></script>
 <script>
 const el=id=>document.getElementById(id),canvas=el('model')
 const {mesh,ranges,shapes}=streetMeshes06(),paint=streetPaint06()
 let yaw=.37,tilt=.27,zoom=1,current='noren',verts,bounds
-const rooms=['小椿花舍','青岚茶行','月兔堂','七宝杂货','麦穗巷','半刻咖啡','海鸥鲜铺','福满家','石磨小院','松子仓','田野集','红果篮','栗香记','灯下大排档','糖燕儿','松风茶屋','千羽纸铺','琉璃花房','雪灯便利店','小铁轨','拾光写真','白鲸洗衣','鹿角奶茶','灯下二楼']
+const rooms=['小椿花舍','青岚茶行','月兔堂','七宝杂货','麦穗巷','半刻咖啡','海鸥鲜铺','福满家','石磨小院','松子仓','田野集','红果篮','栗香记','灯下大排档','糖燕儿','松风茶屋','千羽纸铺','琉璃花房','雪灯便利店','小铁轨','拾光写真','白鲸洗衣','鹿角奶茶']
 for(const [id] of ROOM10_DEF)el('kind').add(new Option(rooms[id-6],id))
 el('kind').value=28
 function loadMesh(key){

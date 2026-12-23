@@ -1,4 +1,5 @@
 extends RefCounted
+const Spacing=preload("res://snow_street/party_spacing.gd")
 const Plan=preload("res://snow_street/home_plan.gd")
 const Pantry=preload("res://snow_street/pantry.gd")
 const Days=preload("res://snow_street/winter_days.gd")
@@ -544,6 +545,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 		cancel()
 		manual=true
 		history=[a.p]
+	var before:Vector2=a.p
 	var step:=nav.step(a.zone,a.p,move_dir*dt)
 	a.moving=false
 	a.waiting=crossing(a,step,green)
@@ -566,15 +568,55 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 				lookback+=1
 			if distance<index*1.03:lookback=history.size()+1
 		var goal:Vector2=history[mini(lookback,history.size()-1)]
-		if history.size()<lookback and a.p.distance_to(f.p)<slack*index and a.zone==f.zone:continue
-		if f.zone==a.zone and nav.clear(a.zone,f.p,goal):
+		var yield_space:bool=a.zone==0 or Plan.Shops.interior(a.zone)
+		var wait_close:bool=history.size()<lookback and a.p.distance_to(f.p)<slack*index and a.zone==f.zone
+		if wait_close:
+			if not yield_space or not f.tasks.is_empty():continue
+			goal=f.p
+		if f.zone==a.zone and (goal==f.p or nav.clear(a.zone,f.p,goal)):
 			clear(id)
 			followed.append(id)
-			var pos:Vector2=f.p.move_toward(goal,dt*(move_dir.length()+.54))
+			var limit:=dt*(move_dir.length()+.54)
+			var pos:Vector2=Spacing.step(self,group,id,goal,a.p-before,limit) if yield_space else f.p.move_toward(goal,limit)
 			f.waiting=crossing(f,pos,green)
 			if not f.waiting:move(f,pos)
 		elif f.tasks.is_empty():queue(id,a.zone,goal,"跟上队伍")
 	return followed
+
+## 窄货架拐角常有一只仍在追上一个路点。松开方向时再校准一次，
+## 各自步行到空位，避免队尾永远留在过道另一端。保留非跟随任务。
+func settle_aisle()->void:
+	var a:=actor()
+	if not Plan.Shops.interior(a.zone):return
+	var group:=team(selected)
+	var behind:=[]
+	for i in group:
+		var f:Dictionary=people[i]
+		if i==selected or f.zone!=a.zone or f.stair>=0. or f.busy!="":continue
+		if not f.tasks.is_empty() and (f.tasks.size()!=1 or f.tasks[0].label!="跟上队伍"):continue
+		var tail:Vector2=f.p if f.tasks.is_empty() else f.tasks[0].goal
+		if tail.distance_to(a.p)>4.68:behind.append(i)
+	if behind.is_empty():return
+	var occupied:=[a.p]
+	for i in group:
+		if i in behind or i==selected:continue
+		var f:Dictionary=people[i]
+		if f.zone==a.zone:occupied.append(f.p if f.tasks.is_empty() else f.tasks[0].goal)
+	for i in behind:
+		var goal:Vector2=a.p
+		var best:=-INF
+		for rank in range(1,5):
+			var p:=position_for(a.zone,a.p,rank)
+			var gap:=INF
+			for other in occupied:gap=minf(gap,p.distance_to(other))
+			var score:float=minf(1.11,gap)-people[i].p.distance_to(p)*.018
+			if score>best:
+				best=score
+				goal=p
+		if goal==a.p:continue
+		occupied.append(goal)
+		clear(i)
+		queue(i,a.zone,goal,"跟上队伍")
 
 func update(dt:float,direction:Vector2,green:bool)->void:
 	if pace<=0:return
@@ -601,7 +643,11 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	var motion:bool=direction.length()>.001 and actor().stair<0.
 	var followed:Array=[]
 	if motion:followed=follow(dt,direction,green)
-	else:manual=false
+	else:
+		if manual:
+			settle_aisle()
+			if actor().zone==0 or Plan.Shops.interior(actor().zone):Spacing.settle(self)
+		manual=false
 	for i in 5:
 		if (not motion or i!=selected) and i not in followed:advance(i,dt,green)
 	settle_beds()
@@ -610,6 +656,7 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 func save_at(path:String)->bool:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("life","version",2)
+	cfg.set_value("life","shop_plan",1)
 	cfg.set_value("life","month",month)
 	cfg.set_value("life","year",year)
 	cfg.set_value("life","days",days.save())
@@ -710,19 +757,24 @@ func read_at(path:String)->bool:
 	if v.date<1 or v.date>31:return false
 	if v.minutes<0 or v.minutes>=1440 or not is_finite(v.minutes) or not is_finite(v.time):return false
 	if not is_finite(v.story) or v.story<0. or (coming.night.ending and v.story<=0.):return false
-	migrate(v.people,coming)
-	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
-	var occupied:={2:[],3:[]}
+	var furniture:Variant=cfg.get_value("life","shop_plan",0)
+	if not furniture is int or furniture not in [0,1]:return false
 	for a in v.people:
 		if not a is Dictionary:return false
 		for k in people[0]:
 			if k!="round" and (not a.has(k) or typeof(a[k])!=typeof(people[0][k])):return false
+		if not a.p.is_finite() or not is_finite(a.stair) or not is_finite(a.remaining):return false
+	if furniture==0 and not preload("res://snow_street/shop_restore.gd").apply(self,v.people):return false
+	migrate(v.people,coming)
+	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
+	var occupied:={2:[],3:[]}
+	for a in v.people:
 		if a.zone not in range(AREAS.size()) or not nav.allows(a.zone,a.p) or not coming.has_look(a.look) or a.stair>3:return false
 		if a.tasks.is_empty() and (a.stair>=0 or a.remaining>0):return false
 		for task in a.tasks:
 			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
-			if task.z not in range(AREAS.size()) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
-			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float:return false
+			if not task.z is int or task.z not in range(AREAS.size()) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
+			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float or not is_finite(task.duration):return false
 			if task.kind=="送礼" and int(task.item) not in range(5):return false
 			if task.has("seat") and (task.kind!="泡澡" or not task.seat is int or task.seat<0 or task.seat>=(2 if task.z==2 else 5)):return false
 		if a.busy.begins_with("泡澡"):

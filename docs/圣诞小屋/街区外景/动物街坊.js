@@ -183,14 +183,14 @@ function resident06(g,actor,t,eye,rest=false){
   for(const s of [-1,1]){
     const lift=Math.max(0,s*Math.cos(step))*.08*pace
     o(s*.423,.118+lift,.109+s*.177*stride,.351,.243,.411,foot,0,s*.24*stride)
-    o(s*.593,.401+bob,.095-s*.143*stride,.273,.287,.256,id===2&&s===1?trim:foot)
+    if(!actor.working)o(s*.593,.401+bob,.095-s*.143*stride,.273,.287,.256,id===2&&s===1?trim:foot)
     if(near)o(0,.333+s*.063+bob,.392,.05,.05,.04,'#f9d08b',0,0,false)
   }
   const wool=n<6||n>=18?scarf:['#ca6150','#577c96','#ce8e37','#c46b7b'][n%4]
   o(0,.55+bob,.012,1.31,.222,.968,wool)
   o(.336,.401+bob,.392,.177,.406,.089,wool,-.13,.17+.12*stride)
   if(near)for(const v of [.268,.317])o(.336,v+bob,.455,.18,.027,.044,pale,0,0,false)
-  if(n%3===1||n===2){
+  if(!actor.working&&(n%3===1||n===2)){
     const u=-.715,v=.236+bob,w=.117+.134*stride
     body.soft(k*u,Y+k*v,w*k,.322*k,.351*k,.391*k,'j#cb955e')
     body.soft(k*u,Y+k*(v+.171),w*k,.329*k,.034*k,.396*k,'j#ffe1a2')

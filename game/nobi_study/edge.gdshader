@@ -15,6 +15,12 @@ void vertex(){
 		width=mix(width,2.1,UV.x);
 	}
 	VERTEX+=NORMAL*width;
-	POSITION=PROJECTION_MATRIX*(MODELVIEW_MATRIX*vec4(VERTEX,1.)-vec4(0.,0.,retreat,0.));
+	// 透视镜头下只推远深度，保持每个顶点的屏幕坐标。
+	// 直接减 view.z 会让画面两侧的背壳缩向中央，露出一整片黑耳朵。
+	vec4 view=MODELVIEW_MATRIX*vec4(VERTEX,1.);
+	vec4 clip=PROJECTION_MATRIX*view;
+	vec4 behind=PROJECTION_MATRIX*(view-vec4(0.,0.,retreat,0.));
+	clip.z=mix(clip.z,behind.z*clip.w/max(.0001,behind.w),smoothstep(.035,.095,clip.w));
+	POSITION=clip;
 }
 void fragment(){ALBEDO=vec3(.016,.011,.014);}

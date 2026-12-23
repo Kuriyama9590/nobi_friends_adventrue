@@ -80,10 +80,18 @@ static func at_display(p:Vector2)->bool:
 	return false
 
 static func at_seat(p:Vector2)->bool:
+	if at_terrace(p):return true
 	if plaza_display(p):return true
 	return p.y< -48.49 and p.y>= -50.71 and absf(absf(p.x+49.)-10.65)<2.697
 
+static func at_terrace(p:Vector2)->bool:
+	var d:=p-preload("res://snow_street/shop_plan.gd").TERRACE
+	return absf(d.x)<=1.91 and absf(d.y)<=1.57
+
 static func clear_seat(p:Vector2)->Vector2:
+	if at_terrace(p):
+		var center:=preload("res://snow_street/shop_plan.gd").TERRACE
+		return Vector2(p.x,center.y+(-1.76 if p.y<center.y else 1.79))
 	if at_display(p):
 		# 保持原横向位置向巷内退到最近净宽点，避免跨到相邻陈设前；旧安全线本身可直接通行。
 		var west:bool=p.x< -49.
@@ -100,11 +108,35 @@ static func clear_seat(p:Vector2)->Vector2:
 static func entering_north_road(a:Vector2,b:Vector2)->bool:
 	return b.y> -65.46 and b.y< -58.54 and (a.y<= -65.46 or a.y>= -58.54)
 
+# 听雪亭前石径宽 4 米。月洞门两侧的铜沿、花束、地灯在路外，
+# 但旧版允许脚心贴边。按头耳和冬帽的最大横截面留出转身净距。
+# 取最靠近的一排，只在边角作圆弧过渡，避免沿石径行走时被方角绊住。
+# Bibi 垂耳转身的水平半径实测 0.658，另给轻微摆耳、走路起伏与边角留量。
+const GARDEN_MARGIN:=.70
+static func garden_limit(z:float)->float:
+	if z<33.4 or z>50.6:return 4.
+	var bed_z:=37.04+5.06*clampf(roundf((z-37.04)/5.06),0.,2.)
+	var lamp_z:=34.33 if z<36.89 else (39.45 if z<41.98 else (44.51 if z<47.07 else 49.63))
+	var dz:=maxf(0.,absf(z-bed_z)-1.05)
+	var edge:=4.
+	if dz<GARDEN_MARGIN:
+		edge=maxf(edge,3.965+sqrt(GARDEN_MARGIN*GARDEN_MARGIN-dz*dz))
+	dz=maxf(0.,absf(z-lamp_z)-.21)
+	if dz<GARDEN_MARGIN:
+		# 两侧灯帽的实测最外沿为 3.854，含帽沿倒角保留到 3.87。
+		edge=maxf(edge,3.87+sqrt(GARDEN_MARGIN*GARDEN_MARGIN-dz*dz))
+	return edge
+
+static func at_garden(p:Vector2)->bool:
+	if p.y<33.4 or p.y>50.6 or p.x<4. or p.x>8.:return false
+	return minf(p.x,12.-p.x)<garden_limit(p.y)
+
 # 路面矩形画到地块边线。沿墙给身体、帽沿留出半米，另计门柱和墙帽厚度。
 # 街坊.js 的 A/B、E/主宅/F、南移后的 C/D 三排。主宅只在双柱中间开口。
 static func at_edge(p:Vector2)->bool:
 	var x:=p.x
 	var z:=p.y
+	if at_garden(p):return true
 	# 北巷侧墙含雪帽的外沿在 -15.92 和 35.92，保留对面店铺的后退空间。
 	if z>=-39.65 and z<=-9. and x>=-16.42 and x<=36.42:return true
 	if z>=-9.6 and z<=21.67 and x>=-29.5 and x<=49.5:
@@ -140,6 +172,9 @@ static func at_edge(p:Vector2)->bool:
 # 只迁移新增障碍影响的旧位置。按距离找同一侧路面，避免把坏存档传到别区。
 func restore_point(p:Vector2)->Vector2:
 	if not p.is_finite():return p
+	if at_garden(p):
+		var inset:=garden_limit(p.y)+.028
+		return Vector2(clampf(p.x,inset,12.-inset),p.y)
 	if at_edge(p) and not allows(p):
 		for n in range(1,25):
 			for k in 24:

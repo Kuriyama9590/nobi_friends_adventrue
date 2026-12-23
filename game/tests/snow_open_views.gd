@@ -1,16 +1,18 @@
 extends SceneTree
 ## 生活入口三组开放视角实拍，供主会话在隔离桌面复核（本脚本不自行渲染）。
-## 分组1 沿街 23 家正门近景：正侧略斜，看清门前后有无叠模、大排档开口。
+## 分组1 沿街 23 家正门近景：正侧略斜，看清门前后有无叠模、大排档开敞灶台与露天五席开口。
 ## 分组2 静雪花园（x46.5 z−35）、公园与歇脚点、住宅院角、普通与北口兔灯、雪灯桥南北远望（含日夜）、
 ##       河上近郊电车 Tram 出入洞（前车 x=66+fposmod(clock*3.6+6,56)，两洞口 x71/x105 z−4，非 TramNorth）；全部正常可玩高度。
-## 分组3 奶茶 28、大排档 19、花铺 6 营业（12 点）进店：按 G 围桌入座等坐稳、按 F 开各店采买（覆盖 UI）、
-##       奶茶店工作台特写（中心 9.5,1,1.6）；保留 UI 按钮。
+## 分组3 三种店型营业（12 点）对照：窗边桌店（奶茶 28，F 点单+G 围桌入座+席间采买+工作台特写）、
+##       灯下大排档 19（无室内无二楼，街面 F 点单+G 露天五席，街面开敞灶台与原外景保留）、
+##       无餐桌店（花舍 6，F 采买带走、G 提示挑好带走）；保留 UI 按钮。
 ## 进店走真实 Enter 流程（同 snow_shops.gd），G/F 走真实按键；机位沿用 street.gd 与街坊镜头.js 已验收机位，新机位集中在常量里便于微调。
+## 12 月 23 日改版：6..28 仅 22 间室内；19 去室内与二楼（29 只随旧档识别）；商品按店、座位与能否享用判定。
 ## 出图：隔离桌面运行  godot --path game --audio-driver Dummy -- --photos
 ## 语法自测：--headless --audio-driver Dummy --check-only --script res://tests/snow_open_views.gd
 
 const Shops=preload("res://snow_street/shop_plan.gd")
-const OUT="res://builds/verify/open-views/"
+const OUT="res://builds/verify/shop-frame23/views/"
 const W:=320
 const H:=200
 ## 各店营业时间在 shop_catalog.gd（小椿花舍 9-20 等），life_state.open 走 Catalog.hours。
@@ -48,6 +50,9 @@ func ok(value:bool,label:String)->void:
 		print("FAIL ",label)
 		failed+=1
 
+func pend(label:String)->void:
+	print("PEND ",label)
+
 func arrive(zone:int,label:String)->void:
 	for k in 1800:
 		app.sim.update(.05,Vector2.ZERO,true)
@@ -55,8 +60,9 @@ func arrive(zone:int,label:String)->void:
 	for a in app.sim.people:
 		ok(a.zone==zone and a.tasks.is_empty() and app.sim.nav.allows(zone,a.p),label+" "+str(a.zone)+" "+str(a.p))
 	app._update_view()
-	ok(app.art.stores.visible==(zone>=6) and app.district.visible==(zone==0),label+" 隔离")
-	if zone>=6:ok(app.art.current_room.name=="Room%d"%zone,label+" 楼层")
+	ok(app.art.stores.visible==(zone>=Shops.FIRST) and app.district.visible==(zone==0),label+" 隔离")
+	if zone>=Shops.FIRST and Shops.interior(zone):
+		ok(app.art.current_room!=null and app.art.current_room.name=="Room%d"%zone,label+" 楼层")
 
 func press(keycode:int)->void:
 	var event:=InputEventKey.new()
@@ -138,7 +144,7 @@ func group1()->void:
 		var shop:String=Shops.NAMES[z-6]
 		ok(Shops.nearby(p)==z and app.sim.nav.allows(0,p),"第%d家 %s 门位 %s"%[z,shop,p])
 		var v:Array=door_view(z)
-		var extra:="与大排档开口" if z==Shops.DINER else ""
+		var extra:="与大排档开敞灶台、露天五席" if z==Shops.DINER else ""
 		await look("door-%02d-%s"%[z,SHOP_ID[z-6]],index,v[0],v[1],v[2],true,
 			"分组1 第%d家 %s 正门近景（正侧略斜），看门前门后叠模%s"%[z,shop,extra])
 		index+=1
@@ -194,6 +200,14 @@ func sit_steady(label:String)->void:
 	app._update_view()
 	app.ui.render()
 
+## 入座结果核对：桌区归属、席位坐标与街面/店内通行。
+func seat_ok(zone:int,label:String)->void:
+	var sim=app.sim
+	ok(app.art.table_zone==zone and app.art.diners.has(sim.selected),label+" 入座")
+	for i in 5:
+		var a:Dictionary=sim.people[i]
+		ok(a.zone==zone and a.tasks.is_empty() and a.p.distance_to(Shops.aisle(zone,i))<.02 and sim.nav.allows(zone,a.p),label+" 席位"+str(i))
+
 ## F 采买：真实 interact → 各店采买页 → 渲染覆盖 UI（motion_off 让菜单即时出现）。
 func buy_page(label:String)->void:
 	app.interact()
@@ -209,49 +223,64 @@ func group3()->void:
 	app.ui.render()
 	app.sim.minutes=MIN_DAY
 	var index:=0
-	# 鹿角奶茶 28：内景与 F 提示行 → G 入座 → F 采买 → 工作台特写 → 出门。
-	place(Shops.street(28))
-	ok(app.sim.open(Shops.NAMES[28-6]),"奶茶店营业时段")
-	enter();arrive(28,"奶茶店进门")
-	await look("g3-milktea-inside",index,Vector3(4.2,2.82,6.35),Vector3(8.6,1.15,2.6),55.,false,
-		"分组3 鹿角奶茶店内与 F 提示行（F 点单 · G 入座 / 起身，保留 UI 按钮）");index+=1
-	sit_steady("奶茶店")
-	await look("g3-milktea-sit",index,Vector3(7.1,3.65,6.97),Vector3(9.5,1.03,3.94),56.,false,
-		"分组3 鹿角奶茶 G 围桌入座（窗边桌坐稳，F/G 提示行入镜）");index+=1
-	buy_page("奶茶店")
-	await snap("g3-milktea-buy",index)
-	notes.append("g3-milktea-buy.png    分组3 奶茶店 F 点单采买页（覆盖 UI）");index+=1
-	app.ui.show_page("")
-	app.ui.render()
-	await look("g3-milktea-counter",index,Vector3(8.48,2.25,3.85),Vector3(9.5,1.23,1.6),50.,false,
-		"分组3 奶茶店工作台特写（中心 9.5,1,1.6）");index+=1
-	enter();arrive(0,"奶茶店出门")
-	# 灯下大排档 19。
+	# 鹿角奶茶 28：窗边桌店样本（有桌+本店单）：内景与 F 提示行 → G 入座 → F 采买 → 工作台特写 → 出门。
+	if not app.art.stores.has_node("Room28"):
+		pend("Room28 未烘焙，奶茶店近景暂缓")
+		index+=4
+	else:
+		place(Shops.street(28))
+		ok(app.sim.open(Shops.NAMES[28-6]),"奶茶店营业时段")
+		enter();arrive(28,"奶茶店进门")
+		await look("g3-milktea-inside",index,Vector3(4.2,2.82,6.35),Vector3(8.6,1.15,2.6),55.,false,
+			"分组3 鹿角奶茶店内与 F 提示行（F 点单 · G 入座 / 起身，保留 UI 按钮）");index+=1
+		sit_steady("奶茶店")
+		seat_ok(28,"奶茶店")
+		await look("g3-milktea-sit",index,Vector3(7.1,3.65,6.97),Vector3(4.3,1.05,4.45),56.,false,
+			"分组3 鹿角奶茶 G 围桌入座（窗边桌坐稳，F/G 提示行入镜）");index+=1
+		buy_page("奶茶店")
+		await snap("g3-milktea-buy",index)
+		notes.append("g3-milktea-buy.png    分组3 奶茶店 F 点单采买页（覆盖 UI）");index+=1
+		app.ui.show_page("")
+		app.ui.render()
+		await look("g3-milktea-counter",index,Vector3(8.48,2.25,3.85),Vector3(9.5,1.23,1.6),50.,false,
+			"分组3 奶茶店工作台特写（中心 9.5,1,1.6）");index+=1
+		enter();arrive(0,"奶茶店出门")
+	# 灯下大排档 19：无室内无二楼，街面 F 点单、G 露天五席。
 	place(Shops.street(19))
 	ok(app.sim.open(Shops.NAMES[19-6]),"大排档营业时段")
-	enter();arrive(19,"大排档进门")
+	ok(not app.sim.nav.allows(Shops.DINER,Shops.DOOR),"大排档无室内可进")
+	buy_page("大排档")
+	ok(app.ui.shop=="灯下大排档","大排档街面点单")
+	app.ui.show_page("")
+	app.ui.render()
 	sit_steady("大排档")
-	await look("g3-diner-sit",index,Vector3(7.18,3.6,6.97),Vector3(9.5,1.03,3.94),58.,false,
-		"分组3 灯下大排档 G 围桌入座");index+=1
+	seat_ok(0,"大排档")
+	await look("g3-diner-sit",index,Vector3(3.4,2.5,-39.2),Vector3(-1,1.15,-43.32),56.,true,
+		"分组3 灯下大排档 G 露天五席（街面开敞灶台与原外景保留）");index+=1
 	buy_page("大排档")
 	await snap("g3-diner-buy",index)
-	notes.append("g3-diner-buy.png    分组3 大排档 F 点单采买页（覆盖 UI）");index+=1
+	notes.append("g3-diner-buy.png    分组3 大排档露天席间 F 点单（覆盖 UI）");index+=1
 	app.ui.show_page("")
 	app.ui.render()
-	enter();arrive(0,"大排档出门")
-	# 小椿花舍 6。
-	place(Shops.street(6))
-	ok(app.sim.open(Shops.NAMES[6-6]),"花铺营业时段")
-	enter();arrive(6,"花铺进门")
-	sit_steady("花铺")
-	await look("g3-flower-sit",index,Vector3(7.1,3.65,6.97),Vector3(9.5,1.03,3.94),56.,false,
-		"分组3 小椿花舍 G 围桌入座（营业 12 点）");index+=1
-	buy_page("花铺")
-	await snap("g3-flower-buy",index)
-	notes.append("g3-flower-buy.png    分组3 花铺 F 采买页（覆盖 UI）");index+=1
-	app.ui.show_page("")
-	app.ui.render()
-	enter();arrive(0,"花铺出门")
+	# 小椿花舍 6：无餐桌店样本（只带走）：店内 → G 无座提示 → F 采买 → 出门。
+	if not app.art.stores.has_node("Room6"):
+		pend("Room6 未烘焙，花舍近景暂缓")
+	else:
+		place(Shops.street(6))
+		ok(app.sim.open(Shops.NAMES[6-6]),"花铺营业时段")
+		enter();arrive(6,"花铺进门")
+		press(KEY_G)
+		for k in 60:app.sim.update(.05,Vector2.ZERO,true)
+		ok(app.art.table_zone==-1 and app.art.diners.is_empty() and app.sim.message=="这里可以挑好带走。","花铺无桌不设座")
+		app._update_view()
+		await look("g3-flower-inside",index,Vector3(4.2,2.82,6.35),Vector3(9.3,1.15,3.2),55.,false,
+			"分组3 小椿花舍店内（无餐桌，G 提示挑好带走，保留 UI 按钮）");index+=1
+		buy_page("花铺")
+		await snap("g3-flower-buy",index)
+		notes.append("g3-flower-buy.png    分组3 花铺 F 采买页（覆盖 UI）");index+=1
+		app.ui.show_page("")
+		app.ui.render()
+		enter();arrive(0,"花铺出门")
 	if photos:sheet.save_png(OUT+"sheet-g3.png")
 
 func run()->void:
@@ -267,6 +296,7 @@ func run()->void:
 	await group2()
 	await group3()
 	if photos:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 		notes.push_front("open-views 实拍清单 · 原图与拼图小样均在 "+OUT)
 		notes.push_front("运行：隔离桌面 godot --path game --audio-driver Dummy -- --photos（本脚本不自行渲染）")
 		notes.push_front("拼图列 4、每格 320×200；sheet-g1/g2/g3.png 按下列顺序自左向右、自上而下排列")

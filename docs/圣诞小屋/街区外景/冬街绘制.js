@@ -490,6 +490,7 @@ function streetMeshes06(){
   gardenSurfaces06(shapes,ranges,quad,finish)
   animalSurfaces06(shapes,ranges,quad,finish)
   if(typeof snowMeshes10==='function')snowMeshes10(shapes,ranges,quad,finish)
+  if(typeof fittingMeshes23==='function')fittingMeshes23(shapes,ranges,quad,finish)
   return {mesh,ranges,shapes}
 }
 

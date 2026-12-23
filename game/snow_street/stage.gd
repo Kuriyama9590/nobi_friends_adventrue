@@ -40,6 +40,8 @@ func _night_walk()->void:
 		var pace:=cos(phase)
 		var x:=lerpf(path[0],path[1],.5+.5*swing)
 		var z:=-43.13-.989*smoothstep(.5,1.,absf(swing))
+		# 老食客与原有外摆保持原位，散步的街坊沿新桌南侧绕行。
+		if j==2:z=lerpf(-40.62,z,smoothstep(2.16,3.69,absf(x+1.)))
 		for k in path[2]:
 			var body:=strollers[id]
 			id+=1
@@ -70,7 +72,7 @@ func _steam()->void:
 	var sources:=[Vector3(5.,1.34,-50.983),Vector3(8.2,1.34,-50.983),Vector3(34.54,1.228,-46.86),
 		Vector3(-25,1.91,-46.83),Vector3(-2.05,1.29,-52.75),Vector3(-.35,1.29,-52.75),
 		Vector3(-1.69,1.08,-46.02),Vector3(.9,1.08,-46.02),Vector3(47,1.55,-46.77),
-		Vector3(5.94,1.02,-47.16),Vector3(10.45,1.02,-47.16)]
+		Vector3(5.94,1.02,-47.16),Vector3(10.45,1.02,-47.16),Vector3(-1,1.04,-43.32)]
 	var pots:=sources.size()
 	sources.append_array([Vector3(-27.24,9.01,-51.26),Vector3(-3.24,11.93,-51.94),
 		Vector3(19.54,6.09,-50.58),Vector3(44.2,9.01,-51.26)])

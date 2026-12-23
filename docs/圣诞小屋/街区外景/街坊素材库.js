@@ -88,7 +88,10 @@ const streetAssets={
     for(let i=-3;i<4;i++)g.ball(i*.342,1.411,0,.69,.24+.06*Math.sin(i),1.03,frost)
   }),
   table:asset11('室内','窗边五人餐桌',(g,o)=>communalTable10(frame(g,-9.5,-4.35),o.id||28,o.accent||'#9a4328',o.wood||'w#743721')),
-  counter:asset11('室内','收银台和备料台',(g,o)=>workCounters10(frame(g,-9.5,-1),o.accent||'#007662',o.wood||'w#78442c',o.style||'steel')),
+  counter:asset11('室内','收银台和备料台',(g,o)=>{
+    const id=o.id||16,{accent,wood,style}=counterKit23(id)
+    workCounters10(frame(g,-ROOM10_CX,-1),o.accent||accent,o.wood||wood,o.style||style,id)
+  }),
   kitchen:asset11('室内','制作设备组',(g,o)=>workEquip10(frame(g,-9.5,-1),o.kind||'milktea',o.accent||'#bf3f27',o.wood||'w#78442c')),
   worker:asset11('室内','工作服店员',(g,o)=>clerkBuild10(frame(g,-ROOM10_CX,-ROOM10_CZ),ROOM10_DEF.find(r=>r[0]===(o.id||28))))
 }

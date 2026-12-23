@@ -97,6 +97,19 @@ var mechanism:Dictionary={}
 const TOYS:=["雪兔","蜂蜜熊","小企鹅","橘子猫","薄荷蛙","小海豹","草莓兔","焦糖熊","蓝莓企鹅","奶牛猫","荷叶蛙","桃子海豹","云朵兔"]
 var machine_id:=2
 
+# 烘焙球台的坐标由 tools/snow_arcade.js 中的 hockey07 / mallet07 决定。
+const Gear=preload("res://snow_street/hockey_gear.gd")
+const HK_CENTER:=Gear.CENTER
+const HK_PLAT_Y:=Gear.TOP
+var hockey_opp:=1
+var hockey_stage:=Gear.new()
+var hockey_hit:=[0.,0.]
+var hockey_cheer:=[0.,0.]
+var hockey_concede:=[0.,0.]
+var hockey_move:=[0.,0.]
+var hockey_touch_hold:={}
+var hockey_mouse_hold:=0
+
 static func cabinet(i:int)->Vector3:
 	if i>=10:return Vector3(-44.29+(i-10)*1.795,0,-52.9)
 	return Vector3(-62.58 if i<5 else -57.74,0,-66.09+(i%5)*1.922)
@@ -240,6 +253,9 @@ void fragment(){
 		app.art.mesh_at(arm,app.art.unit,Vector3(0,.161,.185),Vector3.ONE*.035,"fff8da")
 	app.art.mesh_at(souvenir,app.art.unit,Vector3(0,.32,.25),Vector3.ONE*.052,"fff8da")
 	souvenir.hide()
+	app.art.add_child(hockey_stage)
+	hockey_stage.build()
+	get_viewport().size_changed.connect(frame_hockey)
 
 func near_lamp()->bool:
 	return souvenir.visible and sim.actor().p.x<12. and sim.actor().p.y>8.33 and sim.actor().p.distance_to(Vector2(LAMP.x,LAMP.z))<1.64
@@ -306,6 +322,24 @@ func enter(place:String)->void:
 	claw_hits=0
 	claw_score=0
 	claw_results=[]
+	hockey_hit=[0.,0.]
+	hockey_cheer=[0.,0.]
+	hockey_concede=[0.,0.]
+	hockey_move=[0.,0.]
+	hockey_touch_hold.clear()
+	hockey_mouse_hold=0
+	if station=="气垫球":
+		hockey_opp=pick_hockey_opponent()
+		partner=pick_hockey_partner_index()
+		mode=1 if partner and station!="练习鼓" else 0
+		if partner>=1 and partner<cast.size():hockey_opp=int(cast[partner])
+		pad=0.
+		rival=0.
+		puck=Vector2.ZERO
+		speed=Vector2(-225,89)
+	else:
+		hockey_opp=1
+	if hockey_stage:hockey_stage.visible=station=="气垫球"
 	show()
 	app.camera.h_offset=0.
 	app.district.get_node("MusicLid").visible=sim.actor().zone==5
@@ -321,7 +355,9 @@ func enter(place:String)->void:
 			var center:=cabinet(machine_id)
 			aim(center+facing(machine_id)*2.68+Vector3.UP*1.65,center+Vector3.UP*1.25)
 		"气垫球":
-			aim(Vector3(-52,4.96,-69.19),Vector3(-52,.8,-69.21))
+			frame_hockey()
+			app.surface.set_shader_parameter("contact_points",PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO]))
+			sync_hockey_mechanism()
 		"兑换台":
 			aim(Vector3(-60,1.86,-65.65),Vector3(-60,1.42,-71))
 		"合影亭":
@@ -356,6 +392,17 @@ func leave()->void:
 	claw_hits=0
 	claw_score=0
 	claw_results=[]
+	paused=false
+	hockey_hit=[0.,0.]
+	hockey_cheer=[0.,0.]
+	hockey_concede=[0.,0.]
+	hockey_move=[0.,0.]
+	app.contact.fingers.clear()
+	app.contact.multiple=false
+	app.contact.touch_id=-1
+	hockey_touch_hold.clear()
+	hockey_mouse_hold=0
+	if hockey_stage:hockey_stage.hide()
 	for device in mechanism.values():device.position=Vector3.ZERO
 	directions.clear()
 	for stick in sticks:stick.hide()
@@ -396,6 +443,9 @@ func claw_settle()->void:
 func finish(won:int,description:String)->void:
 	if phase!="play":return
 	phase="end"
+	if station=="气垫球":
+		clear_hockey_holds()
+		frame_hockey()
 	if is_music():aim(Vector3(-49,8.16,-58.64),Vector3(-49,5.68,-66.25))
 	track.stop()
 	reward=won
@@ -558,6 +608,11 @@ func start()->void:
 	claw_hits=0
 	claw_score=0
 	claw_results=[]
+	hockey_hit=[0.,0.]
+	hockey_cheer=[0.,0.]
+	hockey_concede=[0.,0.]
+	hockey_move=[0.,0.]
+	if station=="气垫球":clear_hockey_holds()
 	last_record=false
 	finish_cheer=""
 	cheer_text=""
@@ -571,6 +626,10 @@ func start()->void:
 		prepare_music()
 	elif challenge and station in ["抓娃娃","气垫球"]:
 		say_cheer("start")
+	if station=="气垫球":
+		frame_hockey()
+		sync_hockey_mechanism()
+		pose_hockey()
 	queue_redraw()
 
 func beat_time()->float:
@@ -589,6 +648,11 @@ func update_game(delta:float)->void:
 	prepare_music()
 	if paused:return
 	elapsed+=delta
+	if station=="气垫球":
+		for k in 2:
+			hockey_hit[k]=maxf(0.,float(hockey_hit[k])-delta*4.5)
+			hockey_cheer[k]=maxf(0.,float(hockey_cheer[k])-delta)
+			hockey_concede[k]=maxf(0.,float(hockey_concede[k])-delta)
 	if phase=="play":
 		if is_music():
 			t=maxf(t,beat_time()) if track.playing else t+delta
@@ -601,11 +665,17 @@ func update_game(delta:float)->void:
 		else:
 			t+=delta
 			if station=="气垫球":
+				var from:=Vector2(pad,rival)
 				var left:=minf(delta,.12)
+				var duration:=maxf(left,.00001)
 				while left>0 and phase=="play":
 					var dt:=minf(.006,left)
 					hockey(dt)
 					left-=dt
+				# 以这一帧实际模拟的秒数换算速度，屏幕刷新率不会改变迈步幅度。
+				var pace:=(Vector2(pad,rival)-from).abs()/duration
+				hockey_move[0]=minf(1.,pace.x/326.)
+				hockey_move[1]=minf(1.,pace.y/153.)
 	if cheer_time>0.:
 		cheer_time=maxf(0.,cheer_time-delta)
 		if cheer_time==0.:cheer_text=""
@@ -627,10 +697,8 @@ func update_game(delta:float)->void:
 		var reach:=1.-.84*smoothstep(0.,.42,grab) if caught else 1.
 		mechanism.Slide.position=(front*(z*.196)+Vector3.UP.cross(front)*(.427*x))*reach
 		mechanism.Grab.position=mechanism.Slide.position-Vector3.UP*(.26*drop)
-	elif station=="气垫球" and phase=="play":
-		mechanism.LeftPad.position=Vector3(-.338,0,pad*.00545+.23)
-		mechanism.RightPad.position=Vector3(.338,0,rival*.00545-.23)
-		mechanism.Puck.position=Vector3(-.34+puck.x*.00514,.01,puck.y*.00545-.29)
+	elif station=="气垫球":
+		sync_hockey_mechanism()
 	for i in 2:lifted[i]=maxf(0.,lifted[i]-delta*4.8)
 	app.surface.set_shader_parameter("beat",maxf(lifted[0],lifted[1]))
 	if is_music():app.surface.set_shader_parameter("seconds",t if phase=="play" else elapsed)
@@ -638,7 +706,8 @@ func update_game(delta:float)->void:
 	queue_redraw()
 
 func hockey(dt:float)->void:
-	var change:=int(directions.has(KEY_S) or directions.has(KEY_DOWN))-int(directions.has(KEY_W) or directions.has(KEY_UP))
+	var kb_change:=int(directions.has(KEY_S) or directions.has(KEY_DOWN))-int(directions.has(KEY_W) or directions.has(KEY_UP))
+	var change:=clampi(kb_change+hockey_touch_dir(),-1,1)
 	pad=clampf(pad+change*326.*dt,-124,124)
 	rival=move_toward(rival,clampf(puck.y*.84,-117.,117.),dt*153.)
 	puck+=speed*dt
@@ -651,11 +720,15 @@ func hockey(dt:float)->void:
 		if absf(diff)<45.:
 			speed.x=-sign_x*minf(511.,absf(speed.x)*1.12)
 			speed.y=diff*6.2
+			hockey_hit[0 if sign_x<0. else 1]=1.
 		elif absf(puck.x)>365.:
 			var scored:=sign_x>0
 			if scored:points.x+=1
 			else:points.y+=1
 			puck=Vector2.ZERO
+			hockey_hit=[0.,0.]
+			hockey_cheer[0 if scored else 1]=1.6
+			hockey_concede[1 if scored else 0]=1.2
 			var ball_speed:=232.
 			if challenge:ball_speed=minf(361.,232.+29.*maxi(0,points.x+points.y-1))
 			speed=Vector2(-sign_x*ball_speed,109.)
@@ -666,6 +739,232 @@ func hockey(dt:float)->void:
 				else:won=3 if scored else mini(points.x,1)
 				finish(won,"比分   %d  /  %d"%[points.x,points.y])
 
+func frame_hockey()->void:
+	if not active or station!="气垫球":return
+	app.camera.projection=Camera3D.PROJECTION_ORTHOGONAL
+	var view:=get_viewport_rect().size
+	app.camera.size=maxf(3.79,6.53*view.y/view.x)
+	if phase=="play":
+		aim(HK_CENTER+Vector3(0.,4.77,3.53),HK_CENTER+Vector3.UP*1.12)
+	else:
+		aim(HK_CENTER+Vector3(0.,3.31,4.37),HK_CENTER+Vector3.UP*.775)
+
+func pick_hockey_opponent()->int:
+	var me:int=sim.selected
+	var my_zone:int=int(sim.actor().zone)
+	var my_p:Vector2=sim.actor().p
+	var best:int=-1
+	var best_d:float=INF
+	for j in sim.team(me):
+		var ji:int=int(j)
+		if ji==me or int(sim.people[ji].zone)!=my_zone or float(sim.people[ji].stair)>=0.:continue
+		var jp:Vector2=sim.people[ji].p
+		var d:float=jp.distance_to(my_p)
+		if d<best_d:
+			best_d=d
+			best=ji
+	if best>=0:return best
+	for j in 5:
+		if j==me or int(sim.people[j].zone)!=my_zone or float(sim.people[j].stair)>=0.:continue
+		var jp:Vector2=sim.people[j].p
+		var d:float=jp.distance_to(my_p)
+		if d<best_d:
+			best_d=d
+			best=j
+	if best>=0:return best
+	# 单人时临时出场：只借用模型与名字，不修改 sim.people 或 sim.teams。
+	for j in sim.team(me):
+		if int(j)!=me:return int(j)
+	return posmod(me+1,5)
+
+# cast 已筛出同层、在地面上的伙伴；默认 partner 优先取第一个同队成员，无同队则取第一位在场伙伴。
+func pick_hockey_partner_index()->int:
+	if cast.size()<=1:return 0
+	for k in range(1,cast.size()):
+		if int(cast[k]) in sim.team(sim.selected):return k
+	return 1
+
+# 多人同层时右端对手由 cast[partner] 给出；单人时由临时出场位 hockey_opp 给出（不碰 sim）。
+func hockey_right_hero()->int:
+	if cast.size()>1 and partner>=1 and partner<int(cast.size()):
+		return int(cast[partner])
+	if hockey_opp==sim.selected:hockey_opp=posmod(sim.selected+1,5)
+	return hockey_opp
+
+func hockey_next_opponent(dir:int=1)->void:
+	if cast.size()>1:
+		partner=1+posmod(partner-1+dir,cast.size()-1)
+		hockey_opp=int(cast[partner])
+		mode=1 if partner and station!="练习鼓" else 0
+	else:
+		var step:int=1 if dir>=0 else -1
+		var n:int=posmod(hockey_opp+step,5)
+		var guard:=0
+		while n==sim.selected and guard<5:
+			n=posmod(n+step,5)
+			guard+=1
+		hockey_opp=n
+		partner=0
+		mode=0
+	queue_redraw()
+
+func cycle_hockey_opponent(dir:int=1)->void:
+	hockey_next_opponent(dir)
+
+func hockey_opp_present()->bool:
+	var rh:int=hockey_right_hero()
+	return rh>=0 and rh<5 and int(sim.people[rh].zone)==int(sim.actor().zone) and float(sim.people[rh].stair)<0.
+
+func hockey_opp_note()->String:
+	var rh:int=hockey_right_hero()
+	if hockey_opp_present():
+		return Sim.HEROES[rh]+" 抢先拿到了红拍。要跟谁比一局？"
+	return "练习伙伴  ·  "+Sim.HEROES[rh]+" 的机台分身"
+
+func clear_hockey_holds()->void:
+	directions.clear()
+	hockey_touch_hold.clear()
+	hockey_mouse_hold=0
+
+func hockey_touch_dir()->int:
+	var up:bool=hockey_mouse_hold==KEY_W or hockey_mouse_hold==KEY_UP
+	var dn:bool=hockey_mouse_hold==KEY_S or hockey_mouse_hold==KEY_DOWN
+	for k in hockey_touch_hold.values():
+		if k==KEY_W or k==KEY_UP:up=true
+		elif k==KEY_S or k==KEY_DOWN:dn=true
+	return int(dn)-int(up)
+
+func hockey_hold_key_at(at:Vector2)->int:
+	for rect in buttons:
+		if rect.has_point(at) and buttons[rect] in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]:return int(buttons[rect])
+	return 0
+
+func sync_hockey_mechanism()->void:
+	mechanism.LeftPad.position=Vector3(-.338,0,pad*.00545+.23)
+	mechanism.RightPad.position=Vector3(.338,0,rival*.00545-.23)
+	mechanism.Puck.position=Vector3(-.34+puck.x*.00514,.01,puck.y*.00545-.29)
+
+func pose_hockey()->void:
+	for stick in sticks:stick.hide()
+	hockey_stage.visible=active and station=="气垫球"
+	app.art.ring.hide()
+	var opponent:=hockey_right_hero()
+	for i in 5:
+		app.art.bags[i].hide()
+		app.art.brooms[i].hide()
+		app.art.icons[i].hide()
+		app.art.drops[i].hide()
+		app.art.models[i].visible=i==sim.selected or i==opponent
+		app.art.shadows[i].visible=app.art.models[i].visible
+	for side in 2:
+		var hero:int=sim.selected if side==0 else opponent
+		var m:Node3D=app.art.models[hero]
+		var ratio:float=Art.RATIO[hero]
+		var to_center:=1. if side==0 else -1.
+		var dz:float=(pad if side==0 else rival)*.00545
+		var won:bool=points.x>points.y if side==0 else points.y>points.x
+		var cheering:bool=hockey_cheer[side]>0. or (phase=="end" and won)
+		var conceding:bool=not cheering and (hockey_concede[side]>0. or (phase=="end" and not won))
+		var swing:float=sin(hockey_hit[side]*PI)
+		var bob:=sin(elapsed*3.2+side)*.8
+		var angle:=to_center*PI*.5
+		var pos:=Vector3(HK_CENTER.x-to_center*(2.194+.204*ratio),HK_PLAT_Y,HK_CENTER.z+dz-.091*ratio)
+		# 两侧都用靠镜头的爪握拍，另一只保持平衡。挥拍时身体和手向前送，脚跟留在踏板上。
+		var ball:=HK_CENTER+Vector3(puck.x*.00514,0.,puck.y*.00545)
+		var yaw:=clampf(wrapf(atan2(ball.x-pos.x,ball.z-pos.z)-angle,-PI,PI),-.62,.62)
+		var look:float=yaw*.36-to_center*(.26 if phase=="play" else .49)
+		var pitch:float=(.012 if phase=="play" else -.09)+.062*swing+.009*bob+(-.115 if cheering else (.125 if conceding else 0.))
+		var motion:={}
+		var lean:=4.+swing*5.
+		if hero!=4:
+			motion.body=Transform3D(Basis(Vector3.RIGHT,.055+.048*swing),Vector3(0.,bob,lean))
+			motion.head=Transform3D(Basis(Vector3.UP,look)*Basis(Vector3.RIGHT,pitch),Vector3(0.,bob*1.5,lean))
+		else:
+			motion.head=Transform3D(Basis(Vector3.UP,look*.5)*Basis(Vector3.RIGHT,pitch*.69),Vector3(0.,bob,lean*.4))
+		var palm:String="left_hand" if side==0 else "right_hand"
+		var free:String="right_hand" if side==0 else "left_hand"
+		motion[palm]=Transform3D(Basis.IDENTITY,Vector3(to_center*(31. if hero==4 else 34.),(-5. if hero==4 else 6.)+5.*swing,(112. if hero==4 else 42.)+swing*8.))
+		var wave:=sin(elapsed*9.+side)
+		motion[free]=Transform3D(Basis.IDENTITY,Vector3(-3.*to_center,28.+wave*7. if cheering else (1. if conceding else 10.+bob),21. if cheering else -9.))
+		var moving:float=hockey_move[side] if phase=="play" else 0.
+		if moving>.01:
+			var stride:=sin(elapsed*15.+side*PI)*moving
+			motion.left_foot=Transform3D(Basis.IDENTITY,Vector3(stride*3.,maxf(0.,stride)*6.,0.))
+			motion.right_foot=Transform3D(Basis.IDENTITY,Vector3(-stride*3.,maxf(0.,-stride)*6.,0.))
+		app.art.wear(hero,int(sim.people[hero].look))
+		m.transform=Transform3D(Basis(Vector3.UP,angle+yaw*.07).scaled(Vector3.ONE*(1.06/211.)*ratio),pos)
+		m.animate(motion,"laugh" if cheering else ("worry" if conceding else ("grin" if swing>.35 else "smile")),elapsed,false)
+		var top:=HK_CENTER+Vector3(-to_center*1.648,1.111,dz)
+		hockey_stage.place(side,m.parts[palm].global_position,top,pos,ratio)
+		app.art.shadows[hero].position=pos+Vector3.UP*.009
+
+func hockey_ticket()->void:
+	box(130,559,1020,201,Color("1324348c"),14.)
+	box(130,552,1020,201,INK,14.)
+	for x in [131,1149]:
+		for j in 10:draw_circle(Vector2(x,563+j*19),4.5,GOLD)
+	box(210,32,860,84,INK,12)
+	machine_button(1176,56,160,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
+	var me_name:String=Sim.HEROES[sim.selected]
+	var opp_name:String=Sim.HEROES[hockey_right_hero()]
+	if phase=="end":
+		ink(640,58,best_line(),22 if app.ui.phone else 19,ICE,true)
+		ink(640,94,finish_cheer if finish_cheer!="" else "%s（你）  对  %s（人机）"%[me_name,opp_name],22,GOLD if finish_cheer!="" else PAPER,true)
+		ink(640,592,grade,24 if challenge else 30,GOLD,true)
+		ink(640,638,"本局 +%d 张奖券      ·      共 %d 张奖券"%[reward,balance("tickets")],24,PAPER)
+		machine_button(295,712,210,"再来一次" if app.ui.phone else "空格 再来一次",KEY_SPACE,true)
+		machine_button(535,712,190,"换对手" if app.ui.phone else "Tab 换对手",KEY_TAB)
+		machine_button(760,712,160,"拍照" if app.ui.phone else "P 拍照",KEY_P)
+		machine_button(990,712,180,"离开",KEY_ESCAPE)
+		return
+	ink(640,58,best_line(),22 if app.ui.phone else 19,ICE,true)
+	ink(640,94,"%s（左端·你）    对    %s（右端·人机）"%[me_name,opp_name],22,GOLD,true)
+	ink(640,588,"气垫球   ·   "+("进阶 · 雪夜快攻" if challenge else "经典对打"),27,GOLD,true)
+	var keys:="按住 ▲ 或 ▼" if app.ui.phone else "按 W / S 或 ↑ / ↓"
+	var rule:="先得 5 分获胜，每球加速，胜方得 5 张奖券" if challenge else "先得 3 分获胜"
+	ink(640,624,keys+" 移动左端蓝拍，"+rule,22 if app.ui.phone else 20,PAPER)
+	ink(640,656,hockey_opp_note(),21 if app.ui.phone else 18,ICE)
+	machine_button(265,712,150,"经典" if app.ui.phone else "1  经典",KEY_1,not challenge)
+	machine_button(445,712,150,"进阶" if app.ui.phone else "2  进阶",KEY_2,challenge)
+	machine_button(665,712,210,"换对手" if app.ui.phone else "Tab 换对手",KEY_TAB)
+	machine_button(965,712,270,("开始挑战" if challenge else "开始") if app.ui.phone else ("空格 开始挑战" if challenge else "空格 开始"),KEY_SPACE,true)
+
+func hockey_play_hud()->void:
+	box(343,23,594,78,Color("081d2ac0"),16)
+	box(343,18,594,78,INK,16)
+	ink(640,55,"·",33,PAPER,true)
+	for side in 2:
+		var sign_x:=-1. if side==0 else 1.
+		var x:=640.+sign_x*50.
+		var hero:int=sim.selected if side==0 else hockey_right_hero()
+		var col:=Color("78e6fa") if side==0 else Color("ff9b86")
+		var beat:=0. if app.ui.motion_off else maxf(.0,(float(hockey_cheer[side])-.94)/.66)
+		draw_texture_rect_region(app.ui.Paper.FACE,Rect2(640.+sign_x*252.-32.,24.,64.,64.),Rect2(hero*192,0,192,192))
+		ink(640.+sign_x*150.,54,Sim.HEROES[hero],25,col,true)
+		for j in hockey_target():
+			var won:bool=j<points[side]
+			draw_circle(Vector2(640.+sign_x*(120.+j*15.),81.),4.3,GOLD if won else Color(col,.32),true,-1,true)
+		ink(x,56.-6.*sin(beat*PI),str(points[side]),34+int(9.*sin(beat*PI)),GOLD,true)
+		if beat>0.:
+			for j in 8:
+				var v:=Vector2.UP.rotated(j*TAU/8.)
+				var tip:=Vector2(x,56.)+v*(56.-28.*beat)
+				draw_line(tip-v*10.,tip,Color(GOLD,beat),3.,true)
+	if challenge:
+		box(277,108,726,49,INK,10)
+		ink(640,132,hockey_status(),22 if app.ui.phone else 19,GOLD,true)
+	machine_button(1176,58,152,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
+	var tdir:int=hockey_touch_dir()
+	var up_on:bool=directions.has(KEY_W) or directions.has(KEY_UP) or tdir<0
+	var dn_on:bool=directions.has(KEY_S) or directions.has(KEY_DOWN) or tdir>0
+	machine_button(112,680,157,"▲ 上移",KEY_W,up_on and not paused)
+	machine_button(290,680,157,"▼ 下移",KEY_S,dn_on and not paused)
+	machine_button(990,680,157,"继续" if paused else "暂停",KEY_SPACE,paused)
+	machine_button(1168,680,157,"重赛",KEY_R,false)
+	box(134,734,1012,55,Color("0f233bc7"),10.)
+	var usage:="守住左端蓝拍，按住 ▲ 或 ▼ 移动，沿两键滑动可以换向" if app.ui.phone else "左端蓝拍   ·   W / S 或 ↑ / ↓ 移动    ·    空格暂停    ·    R 重赛    ·    Esc 离开"
+	ink(640,762,usage,23 if app.ui.phone else 19,PAPER,true)
+
 func claw()->float:return sin(t*(2.2 if axis==0 else 2.84))
 
 func toggle_pause()->void:
@@ -673,10 +972,26 @@ func toggle_pause()->void:
 	paused=not paused
 	track.stream_paused=paused
 	directions.clear()
+	hockey_touch_hold.clear()
+	hockey_mouse_hold=0
 	queue_redraw()
 
 func command(e:InputEvent)->void:
 	if app.snapping:return
+	if station=="气垫球":
+		if e is InputEventScreenTouch and (not e.pressed or e.canceled):
+			hockey_touch_hold.erase(e.index)
+			return
+		if e is InputEventScreenDrag:
+			if hockey_touch_hold.has(e.index):
+				hockey_touch_hold[e.index]=hockey_hold_key_at(get_global_transform_with_canvas().affine_inverse()*e.position)
+			return
+		if e is InputEventMouseButton and not e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			hockey_mouse_hold=0
+			return
+		if e is InputEventMouseMotion and hockey_mouse_hold!=0:
+			hockey_mouse_hold=hockey_hold_key_at(get_global_transform_with_canvas().affine_inverse()*e.position)
+			return
 	var key:=0
 	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
 		if e.device==InputEvent.DEVICE_ID_EMULATION:return
@@ -685,6 +1000,10 @@ func command(e:InputEvent)->void:
 			if rect.has_point(at):
 				key=buttons[rect]
 				break
+		if station=="气垫球" and phase=="play" and not paused and key in [KEY_W,KEY_S,KEY_UP,KEY_DOWN]:
+			if e is InputEventScreenTouch:hockey_touch_hold[e.index]=key
+			else:hockey_mouse_hold=key
+			return
 	elif e is InputEventKey:
 		if e.echo:return
 		key=e.keycode
@@ -697,6 +1016,16 @@ func command(e:InputEvent)->void:
 	if phase=="loading":return
 	if key==KEY_P and phase!="play":app.take_photo();return
 	if phase!="play":
+		if station=="气垫球":
+			if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:start()
+			elif key==KEY_R and phase=="end":start()
+			elif key==KEY_1:challenge=false
+			elif key==KEY_2:challenge=true
+			elif key==KEY_TAB:hockey_next_opponent(1)
+			elif key==KEY_Q or key==KEY_RIGHT:hockey_next_opponent(1)
+			elif key==KEY_LEFT:hockey_next_opponent(-1)
+			queue_redraw()
+			return
 		if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:start()
 		elif challenge_ready() and key==KEY_1:challenge=false
 		elif challenge_ready() and key==KEY_2:challenge=true
@@ -708,6 +1037,7 @@ func command(e:InputEvent)->void:
 			sim.arcade.delay=offset
 		return
 	if key==KEY_SPACE and (station!="抓娃娃" or paused):toggle_pause();return
+	if station=="气垫球" and key==KEY_R:start();return
 	if paused:return
 	if is_music():
 		if key in [KEY_D,KEY_F,KEY_J,KEY_K]:strike(int(key in [KEY_J,KEY_K]),key in [KEY_F,KEY_K])
@@ -722,6 +1052,9 @@ func command(e:InputEvent)->void:
 			caught=absf(locked)+absf(end_claw)<.8
 
 func pose()->void:
+	if station=="气垫球":
+		pose_hockey()
+		return
 	var players:=[sim.selected]
 	if mode and partner:players.append(cast[partner])
 	var j:=0
@@ -838,6 +1171,9 @@ func machine_ticket()->void:
 	machine_button(893,727,326,hint if app.ui.phone else "空格   "+hint,KEY_SPACE,true)
 
 func ticket()->void:
+	if station=="气垫球":
+		hockey_ticket()
+		return
 	if station=="兑换台":
 		exchange_ticket()
 		return
@@ -944,15 +1280,20 @@ func _draw()->void:
 			box(387,y-7,506,14,Color("365466"))
 			box(585,y-7,110,14,GOLD)
 			if i<=axis:draw_circle(Vector2(640+((locked if i==0 else end_claw) if i<axis else claw())*245,y),14.,RED,true,-1,true)
-	else:
-		if challenge:
-			box(300,115,680,54,INK)
-			ink(640,142,hockey_status(),17,GOLD,true)
-		box(460,47,360,60,INK)
-		ink(640,745,"W / S  或  ↑ / ↓    移动蓝色球拍       ·       空格暂停",17,PAPER,true)
-		ink(640,78,"你    %d     /     %d    电脑"%[points.x,points.y],25,GOLD,true)
+	elif station=="气垫球":
+		hockey_play_hud()
 	if phase=="play" and challenge and station in ["抓娃娃","气垫球"]:
 		cheer_bar(116. if station=="抓娃娃" else 178.)
 	if paused:
 		draw_rect(Rect2(0,0,1280,800),Color("091a32aa"))
-		ink(640,394,"空格    继续这一局",30,PAPER,true)
+		if station=="气垫球":
+			buttons.clear()
+			box(320,290,640,340,INK,16)
+			ink(640,352,"已暂停",30,GOLD,true)
+			ink(640,400,"%s  %d : %d  %s"%[Sim.HEROES[sim.selected],points.x,points.y,Sim.HEROES[hockey_right_hero()]],20,PAPER,true)
+			machine_button(445,505,180,"继续" if app.ui.phone else "空格 继续",KEY_SPACE,true)
+			machine_button(640,505,180,"重赛",KEY_R)
+			machine_button(835,505,180,"离开",KEY_ESCAPE)
+			ink(640,590,"重赛会清零比分，重新开局" if app.ui.phone else "Esc 直接离开机台 · 重赛将清零比分重新开局",22 if app.ui.phone else 18,PAPER)
+		else:
+			ink(640,394,"空格    继续这一局",30,PAPER,true)

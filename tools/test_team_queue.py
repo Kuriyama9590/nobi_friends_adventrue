@@ -110,6 +110,23 @@ class QueueFlow(unittest.TestCase):
     def dispatches(self):
         return [e["task"] for e in self.db.events() if e["kind"] == "dispatch"]
 
+    def test_kimi_art_can_isolate_context_but_never_take_reviews(self):
+        p = self.parent()
+        for flag in ("--independent", "--pilot"):
+            with self.assertRaisesRegex(ValueError, "Kimi 不承担"):
+                self.start("review", p, [], "kimi", "max", "art", (flag,))
+        with self.assertRaisesRegex(ValueError, "Kimi 不承担"):
+            self.cli("start", p, "review", "独立复核灯光", "--member", "kimi", "--variant", "max",
+                     "--category", "art", "--fresh")
+        self.assertEqual(self.c.created, [p])
+        self.assertEqual(self.c.sent, [])
+        base = self.start("model", p, [], "kimi", "max", "model")
+        fresh = self.start("other", p, [], "kimi", "max", "model", ("--fresh",))
+        follow = self.start("next", p, [], "kimi", "max", "model")
+        self.assertNotEqual(base["sid"], fresh["sid"])
+        self.assertEqual(follow["lane"], base["lane"])
+        self.assertIn("仅负责前端", self.c.sent[0][1])
+
     def test_same_profile_queues_and_creates_once(self):
         p = self.parent()
         self.start("t1", p, NEW[:1])
@@ -189,7 +206,7 @@ class QueueFlow(unittest.TestCase):
         self.assertEqual(row["state"], "running")
         p2 = self.parent("板二")
         cases = [("tp", dict(parent=p2, files=NEW[2:3])),
-                 ("tm", dict(member="ds", variant="max", files=NEW[3:4])),
+                 ("tm", dict(member="wb", variant="max", category="logic", files=NEW[3:4])),
                  ("tw", dict(files=[])),
                  ("tv", dict(variant="low", files=NEW[4:5])),
                  ("tc", dict(category="tools", files=NEW[5:6]))]

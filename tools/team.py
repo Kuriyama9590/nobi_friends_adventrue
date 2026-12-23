@@ -19,6 +19,8 @@ from team_flow import (
     check_capacity,
     latest_turn,
     check_model,
+    check_role,
+    is_review,
     confirm,
     freeze,
     hashes,
@@ -35,6 +37,7 @@ from team_queue import lane_tasks, last_dispatched, queue_decision
 from team_verify import SUITES, current_report, digest, run_suite, suite_files
 
 COMMANDS = "doctor parent start attach status watch stop disable verify check review revise accept close stats mark".split()
+REVIEWERS = ["Codex", *dict.fromkeys(o for o in OWNERS.values() if o != "Kimi")]
 
 
 def connect():
@@ -64,11 +67,8 @@ def board(client, sid, state):
 
 def launch(db, client, a):
     mode = "build" if a.file else "plan"
-    variant = a.variant
-    if a.cmd == "start" and a.member == "kimi" and variant is None:
-        variant = "max"
-    require(variant, "指定其他成员时须明确 --variant")
-    m = route(a.member, variant)
+    require(a.variant, "派单须明确 --variant")
+    m = route(a.member, a.variant)
     require(
         any(
             row["providerID"] == m["providerID"]
@@ -96,6 +96,7 @@ def launch(db, client, a):
         messages = latest_turn(client, a.sid)
         require({"user", "assistant"} <= {m["type"] for m in messages}, "等待实际答复后再接管")
         user = next(x for x in messages if x["type"] == "user")
+        check_role(t["owner"], t["category"], independent=is_review(user["text"]))
         check_model(next(x for x in messages if x["type"] == "assistant"), t)
         t.update(state="running", request=signature(user["text"]))
         db.save(t, "created", ts=sess["time"]["created"] / 1000)
@@ -103,6 +104,8 @@ def launch(db, client, a):
         sync(db, client, t)
         return
     require(a.brief.strip(), "任务目标不能为空")
+    independent = a.independent or is_review(a.brief)
+    check_role(t["owner"], t["category"], independent=independent, pilot=a.pilot)
     if a.pilot:
         require(
             t["files"] == [CODEBOOK] and (not (ROOT / CODEBOOK).exists() or not audit(ROOT)),
@@ -111,10 +114,7 @@ def launch(db, client, a):
         before = scope(ROOT)
         t.update(auto=True, original=before.pop(CODEBOOK, None), baseline=signature(before))
     require(a.topic is None or re.fullmatch(r"[\w.-]{1,64}", a.topic), "主题须为短名称")
-    independent = a.independent or a.pilot or bool(
-        re.search(r"独立(?:复核|审查|验收|复查)|independent review", a.brief, re.I)
-    )
-    t.update(topic=a.topic, independent=independent)
+    t.update(topic=a.topic, independent=independent, fresh=a.fresh or a.pilot)
     brief = t["owner"] + "，" + a.brief
     db.save(t, "created", brief=brief)
     if t["state"] == "queued":
@@ -317,6 +317,7 @@ def record(db, t, cmd, a, root=ROOT):
         db.save(t, "verified", "STALE")
         raise ValueError("交付文件已变化，需要重新验证")
     if cmd == "review":
+        require(a.reviewer in REVIEWERS, "该成员不承担独立复核")
         require(t["owner"] != a.reviewer, "不得自行复核")
         t.update(
             state="reviewed",
@@ -344,15 +345,16 @@ def parser():
             q.add_argument("task", **({"nargs": "?"} if name == "status" else {}))
         if name in {"start", "attach"}:
             q.add_argument("brief" if name == "start" else "sid")
-            q.add_argument("--member", choices=MODELS, required=name == "attach", default="kimi")
-            q.add_argument("--variant", choices=["low", "high", "max"], required=name == "attach")
+            q.add_argument("--member", choices=MODELS, required=True)
+            q.add_argument("--variant", choices=["low", "high", "max"], required=True)
             q.add_argument("--file", action="append", default=[])
             q.add_argument("--category", default="tools")
             q.add_argument("--difficulty", choices=["low", "normal", "high"], default="normal")
             q.add_argument("--pilot", action="store_true")
         if name == "start":
             q.add_argument("--topic", help="同岗位的相近工作使用相同短主题")
-            q.add_argument("--independent", action="store_true", help="独立复核或上下文必须隔离")
+            q.add_argument("--independent", action="store_true", help="独立复核，禁止派给 Kimi")
+            q.add_argument("--fresh", action="store_true", help="仅隔离上下文，不改变任务职责")
         if name == "watch":
             q.add_argument("--seconds", type=int, default=600)
         if name == "revise":
@@ -362,7 +364,7 @@ def parser():
             q.add_argument("--godot")
             q.add_argument("--task")
         if name == "review":
-            q.add_argument("reviewer", choices=["Codex", *dict.fromkeys(OWNERS.values())])
+            q.add_argument("reviewer", choices=REVIEWERS)
         if name == "check":
             q.add_argument(
                 "result", choices=["PASS", "FAIL", "REVIEW", "STALE", "BLOCKED", "UNTESTED"]
@@ -497,7 +499,7 @@ def run(a):
             "agents": [r["id"] for r in c.get("agent")["data"]],
         }
     if cmd == "parent":
-        sid = c.create(a.title, "plan", route("kimi", "max"))
+        sid = c.create(a.title, "plan", route("glm", "high"))
         board(c, sid, "open")
         return sid
     if cmd == "close":

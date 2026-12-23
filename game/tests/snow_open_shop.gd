@@ -1,25 +1,23 @@
 extends SceneTree
-## 雪灯街坊生活模式 营业/购买/坐下 回归工具（独立QA GLM，只读被测实现）。
+## 雪灯街坊生活模式 营业/购买/同桌 回归工具（独立QA GLM，只读被测实现）。
 ##
-## 覆盖 Room6..Room29 每个房间（基于 life.tscn 真实按键与采买页按钮回调）：
-## - F 采买页：ui.shop==Shops.cashier(zone)（真实店名，29同19）、badge 店名、营业表头
-##   （Catalog.hours + 营业中/已打烊 + 余额）、货架（商品「＋」按钮 get_meta("product"/"price")）
-##   与 Catalog.items 逐一核对价格与禁用态；分类签与入座按钮在 ui.panel 子树（orders.filters）；
-## - 购买：点商品「＋」入购物车（不排队）→ 点 ui.orders.checkout「确认下单」→ solo 购物行程
-##   （z/柜台落点）→ 到店扣款（Catalog.price）与入包 → 手帐「已装进背包」；
-##   坐窗边时行程落点=原地，可直接坐下购买，一次下单可批量多份；
-## - 试吃：坐下持有食物出现「一起享用」（原「尝一口」）按钮，验证一次恰好消耗 1 份；
-## - 余额不足（按钮禁用+「余额不足」角标，点击提示「余额不足，没扣钱」且不扣款不排队）；
-## - 闭店（按钮禁用，点击提示「已打烊，没扣钱」，到店结算二次兜底）；
-## - 串单：行程 z/落点必须与点击时的店一致；街心不提供远程点单，离开店门后旧单失效；
-## - 非食物（花束不能吃）、背包存取（转交公共包/取回）、存档读档（写入隔离 user://）；
-## - G 坐下（shop_sit）：五只各一位（art.diners 五席）、再按 G 起身、随后 Enter 离店；
-##   页面内「去窗边坐一坐/一起起身」按钮同源核对；街上 G 保持 toggle_ground 基线；
-## - Room 下 Clerk/Work 节点：存在即核对此店可见性并记录，未接入记 pending 待同会话联调。
+## 2026-12-23 新契约：商户号 6..28 共 23 家；除 19（灯下大排档，只设露天五席）外
+## 22 家有室内；29 仅用于识别旧存档，楼梯与上下楼玩法已删除。本工具随之改造：
+## - 逐店（interior 6..28）真实 Enter 进出、F 采买页货架/价格/禁用态、正价购买到
+##   Shops.checkout 本店柜台结算入包、余额不足与打烊页面拦截、非食物、背包转交、
+##   隔离存读档（沿用原隔离目录 game/builds/verify/open-shop）；
+## - G 入座仅限 Shops.has_table == {8,10,11,14,18,19,21,24,28}，营业中允许同桌：
+##   五席入座/起身、席间点单送到桌边、「一起享用」恰耗一份；
+##   席间分享只认 shop_catalog.gd 的 SERVED（非本店现成品与随身食材严格反例）；
+## - 无座店严格反例：键（G）与采买页签（鼠标/触控可达 UI）都不得出现入座/堂食入口，
+##   只能买走不摆桌；
+## - 19 灯下大排档：街上 F 点单（即时外带，无行程）、Enter 不得进店（严格反例）、
+##   G 露天五席（art.table_zone==0）、席间 F 点单与 SERVED 分享、G 离席、打烊拦截；
+## - 摊车与自动贩卖机即时购买；远程点单/旧单失效；街上 G 点地基线；
+## - 店员只在营业时段要求可见；打烊离柜回家由独立工具另测，这里不断言整点瞬间可见性。
 ##
-## 与 snow_shop_walk.gd 的分工：23 家进出/回车/外墙四角/错门由该工具单独回归（另跑），
-## 本工具只做最小进出场（真实 Enter/F/G 按键）以满足室内交互前置，不重复通行与边界测量。
-## 自动贩卖机与夜市摊车的即时购买不在本单房间范围内，另列 pending。
+## 与 snow_shop_walk.gd 的分工：23 家进出/外墙/错门由该工具单独回归（另跑），
+## 本工具只做最小进出场（真实 Enter/F/G 按键）以满足室内交互前置，不重复通行测量。
 ##
 ## 运行约束：只允许无头静音后台运行，不截图不调用渲染帧不联网；独立 APPDATA 必须指向
 ## game/builds/verify/open-shop/ 下（启动即断言，保护玩家存档）。
@@ -28,16 +26,19 @@ extends SceneTree
 ##   $env:APPDATA = (Resolve-Path 'game/builds/verify/open-shop/appdata').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" --headless --audio-driver Dummy `
 ##     --path (Resolve-Path 'game').Path --script res://tests/snow_open_shop.gd `
-##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/open-shop').Path 'run.log')
+##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/store-proof23').Path 'open-shop-run.log')
 
 const Sim = preload("res://snow_street/life_state.gd")
 const Shops = preload("res://snow_street/shop_plan.gd")
 const Catalog = preload("res://snow_street/shop_catalog.gd")
+const Art = preload("res://snow_street/life_art.gd")
 
 const DT := 0.05
 const OUT_RES := "res://builds/verify/open-shop"
-const DOWN_LANDING := Vector2(4.89, 6.44)
-const MENU_ZONE_SECTIONS := [7, 8, 10, 11, 18, 19, 20, 21, 28, 29]
+## 采买页会分组显示「招牌现做/食材饮品」的店（与 order_sheet.build 的分组一致）
+const SECTIONED := ["灯下大排档", "松风茶屋", "鹿角奶茶", "半刻咖啡", "青岚茶行", "月兔堂", "麦穗巷", "栗香记"]
+## 新约定：有五人桌（含大排档露天席）的商户号
+const TABLE_ZONES := [8, 10, 11, 14, 18, 19, 21, 24, 28]
 
 var app: Node
 var sim: Sim
@@ -56,6 +57,10 @@ var shop_sit_connected := false
 var clerk_any := false
 var work_any := false
 var sit_pend_done := false
+var terrace_pend_done := false
+var no_table_pend_done := false
+var closing_pend_done := false
+var art_seat_pend_done := false
 var cur_clerk: Node = null
 var cur_work: Node = null
 
@@ -327,7 +332,8 @@ func row_texts(btn: Node) -> Array:
 
 
 func counter_spot(z: int) -> Vector2:
-	return Vector2(7.26, 2.83)
+	# 新契约：结算柜台随店可变（Shops.checkout），不再用旧固定点
+	return Shops.checkout(z)
 
 
 func closed_time_for(name: String) -> int:
@@ -342,7 +348,7 @@ func closed_time_for(name: String) -> int:
 	return close_min
 
 
-func goods_audit(label: String, shop_name: String) -> Dictionary:
+func goods_audit(label: String, shop_name: String, wants_table: bool, street_page := false) -> Dictionary:
 	var info := {"shop": shop_name, "items": [], "header": "", "badge": str(ui.badge.text)}
 	var stock: Dictionary = Catalog.items(shop_name)
 	var h: Array = Catalog.hours(shop_name)
@@ -407,8 +413,8 @@ func goods_audit(label: String, shop_name: String) -> Dictionary:
 			ok(poor_mark, "goods_poor_mark", label + " 余额不足商品缺少角标", {"shop": shop_name, "item": item, "row": to_jsonable(texts)})
 	ok(seen.size() == stock.size(), "goods_set", label + " 页面货架与本店 Catalog.items 不一致", {"page": to_jsonable(seen.keys()), "catalog": to_jsonable(stock.keys())})
 	ok(not seen.is_empty(), "goods_empty", label + " 采买页没有任何商品按钮", {"shop": shop_name})
-	# 分区菜单的排序：招牌现做（非 BASICS）在随手带走（BASICS）之前
-	if int(sim.actor().zone) in MENU_ZONE_SECTIONS:
+	# 分组菜单的排序：招牌现做（非 BASICS）在随手带走（BASICS）之前
+	if shop_name in SECTIONED:
 		var seen_basics := false
 		var order_ok := true
 		for it in order:
@@ -417,16 +423,25 @@ func goods_audit(label: String, shop_name: String) -> Dictionary:
 			elif seen_basics:
 				order_ok = false
 		ok(order_ok, "menu_section_order", label + " 招牌现做/随手带走分区顺序不对", {"order": to_jsonable(order)})
-	# 入座按钮（店内页面：分类签/入座签在 ui.panel 子树，不在货架里）
+	# 入座/堂食入口（ui.panel 子树的签，orders.filters；键 G 之外的鼠标/触控入口）
 	if Catalog.has_shop(shop_name):
 		var sit_btn := ""
 		for b2 in collect_buttons(ui.panel):
 			var bt := str(b2.text)
-			if bt == "去窗边坐一坐" or bt == "一起起身":
+			if bt in ["去窗边坐一坐", "一起起身", "堂食", "取餐后入座"]:
 				sit_btn = bt
 				break
-		var want_sit := "一起起身" if int(app.art.table_zone) == int(sim.actor().zone) else "去窗边坐一坐"
-		ok(sit_btn == want_sit, "page_sit_button", label + " ui.panel 子树的入座/起身按钮文案不对", {"got": sit_btn, "want": want_sit})
+		var indoors := int(sim.actor().zone) >= Shops.FIRST
+		if not indoors:
+			# 街面页（含大排档露天门前）：不得出现任何坐席/堂食入口，服务方式必须是外带
+			ok(sit_btn == "", "page_no_sit_button", label + " 街面外带页不应出现坐席/堂食入口", {"got": sit_btn})
+			if info.header != "":
+				ok(info.header.contains("外带"), "page_takeout_word", label + " 街面页服务方式应标外带", {"header": info.header})
+		elif wants_table:
+			var want_sit := "一起起身" if int(app.art.table_zone) == int(sim.actor().zone) else "去窗边坐一坐"
+			ok(sit_btn == want_sit, "page_sit_button", label + " 入座/起身签文案不对", {"got": sit_btn, "want": want_sit})
+		else:
+			ok(sit_btn == "", "page_no_sit_button", label + " 无座店采买页不应出现任何入座/堂食入口（只能买走）", {"got": sit_btn})
 	return info
 
 
@@ -500,7 +515,7 @@ func click_item(label: String, shop_name: String, want_item: String = "", want_g
 	ok(queued, "buy_task_missing", label + " 确认下单未追加购物行程", {"item": item, "zone": int(leader.zone), "msg": str(sim.message)})
 	ok(qz == int(leader.zone), "buy_task_zone", label + " 购物行程目标区与下单时的店不符（串单）", {"task_z": qz, "zone": int(leader.zone), "item": item})
 	if want_goal.is_finite():
-		ok(goal_ok, "buy_task_goal", label + " 购物行程落点不是本店柜台/所在座位（串单）", {"task_goal": pa(qgoal), "want": pa(want_goal)})
+		ok(goal_ok, "buy_task_goal", label + " 购物行程落点不是本店 Shops.checkout 柜台/所在座位（串单）", {"task_goal": pa(qgoal), "want": pa(want_goal)})
 	ok(str(sim.message).contains("已安排"), "buy_say", label + " 确认下单没有安排提示", {"msg": str(sim.message)})
 	return out
 
@@ -650,10 +665,10 @@ func exit_room(z: int, leader: int, label: String, res: Dictionary) -> bool:
 	return res.exited
 
 
-# ---------------- G 坐下 / 起身（shop_sit 已接入） ----------------
+# ---------------- G 坐下 / 起身（仅 has_table 店） ----------------
 
 func probe_shop_sit(z: int, label: String, res: Dictionary) -> bool:
-	# 立即读 G 的直接反馈（提示/行程/table_zone），再等五只走到窗边核对各一位，最后起身。
+	# 立即读 G 的直接反馈（提示/行程/table_zone），再等五只走到桌边核对各一位，最后起身。
 	send_g()
 	var to_table := 0
 	for i in 5:
@@ -662,7 +677,7 @@ func probe_shop_sit(z: int, label: String, res: Dictionary) -> bool:
 				to_table += 1
 	var table_zone: int = int(app.art.table_zone)
 	var queue_msg := str(sim.message)
-	ok(queue_msg.contains("去窗边坐"), "sit_msg", label + " 第一次按 G 未提示去窗边坐", {"msg": queue_msg})
+	ok(queue_msg.contains("去窗边坐"), "sit_msg", label + " 第一次按 G 未提示去桌边坐", {"msg": queue_msg})
 	ok(table_zone == z, "sit_table_zone", label + " G 后 art.table_zone 未指向本店", {"table_zone": table_zone, "want": z})
 	ok(to_table == 5, "sit_tasks_five", label + " G 后未给五只各排一个座位行程", {"to_table": to_table})
 	var seated := settle_quiet(9.0)
@@ -673,20 +688,50 @@ func probe_shop_sit(z: int, label: String, res: Dictionary) -> bool:
 	for k in diners:
 		if diners[k] >= 0.0:
 			seat_count += 1
-	ok(seated, "sit_settle_timeout", label + " 五只未在限时内走到窗边座位", {"diners": to_jsonable(diners), "states": states_snapshot()})
+	ok(seated, "sit_settle_timeout", label + " 五只未在限时内走到桌边座位", {"diners": to_jsonable(diners), "states": states_snapshot()})
 	ok(seat_count == 5, "sit_all_five", label + " 五只未各占一位（art.diners）", {"diners": to_jsonable(diners)})
 	res.g_sit = {"diners": to_jsonable(diners), "table_zone": table_zone, "msg": queue_msg}
 	if seat_count < 5 and not sit_pend_done:
 		sit_pend_done = true
 		pend("G 坐下未见五只各一位，坐下语义待联调确认", {"zone": z, "diners": to_jsonable(diners)})
-	# 起身
+	if int(app.art.table_zone) == z and seat_count > 0:
+		# 坐席保持：核对起身清桌
+		send_g()
+		var stood := settle_quiet(4.0)
+		ok(str(sim.message).contains("起身"), "stand_msg", label + " 再次按 G 未提示起身", {"msg": str(sim.message)})
+		ok(int(app.art.table_zone) == -1, "stand_table_zone", label + " 起身后 table_zone 未清", {"table_zone": int(app.art.table_zone)})
+		ok(app.art.diners.is_empty(), "stand_diners_clear", label + " 起身后 diners 未清空", {"diners": to_jsonable(app.art.diners)})
+		ok(stood, "stand_settle_timeout", label + " 起身后未停稳", {})
+	elif not art_seat_pend_done:
+		# 坐席未保持（桌边落位仍按固定座位核对）：起身无从谈起，记一条根因待联调
+		art_seat_pend_done = true
+		pend("桌边座位未按 Shops.aisle 落位：life_art 仍按固定座位核对入座，入座保持/起身/席间分食待集成后复测", {"zone": z, "table_zone": int(app.art.table_zone), "diners": to_jsonable(app.art.diners)})
+	return seat_count >= 5
+
+
+func probe_no_table(z: int, label: String, res: Dictionary) -> void:
+	# 无座店严格反例：键（G）不得开桌，买走不摆桌
 	send_g()
-	var stood := settle_quiet(4.0)
-	ok(str(sim.message).contains("起身"), "stand_msg", label + " 再次按 G 未提示起身", {"msg": str(sim.message)})
-	ok(int(app.art.table_zone) == -1, "stand_table_zone", label + " 起身后 table_zone 未清", {"table_zone": int(app.art.table_zone)})
-	ok(app.art.diners.is_empty(), "stand_diners_clear", label + " 起身后 diners 未清空", {"diners": to_jsonable(app.art.diners)})
-	ok(stood, "stand_settle_timeout", label + " 起身后未停稳", {})
-	return false
+	var to_table := 0
+	for i in 5:
+		for t in sim.people[i].tasks:
+			if str(t.label) == "去窗边坐下":
+				to_table += 1
+	var tz := int(app.art.table_zone)
+	var msg := str(sim.message)
+	ok(tz == -1, "no_table_sit_zone", label + " 无座店按 G 不应开桌", {"table_zone": tz, "msg": msg})
+	ok(to_table == 0, "no_table_sit_tasks", label + " 无座店按 G 不应排座位行程", {"to_table": to_table})
+	ok(not msg.contains("坐"), "no_table_sit_msg", label + " 无座店按 G 不应提示入座", {"msg": msg})
+	ok(app.art.diners.is_empty(), "no_table_diners", label + " 无座店不应有任何人入座", {"diners": to_jsonable(app.art.diners)})
+	res.no_table_g = {"table_zone": tz, "to_table": to_table, "msg": msg}
+	if tz >= 0 or to_table > 0:
+		# 现状运行时仍开桌：再按 G 起身还原，避免污染后续步骤
+		send_g()
+		settle_quiet(5.0)
+		if not no_table_pend_done:
+			no_table_pend_done = true
+			pend("无座店按 G 仍入座：按 Shops.has_table 分流尚未接入，待联调后复测", {"zone": z, "table_zone": tz})
+	settle_quiet(4.0)
 
 
 func sit_down(z: int, label: String) -> bool:
@@ -706,9 +751,223 @@ func stand_up(label: String) -> void:
 	ok(stood, "stand_settle_timeout", label + " 起身后未停稳", {})
 
 
+## 仅在坐席保持时起身；坐席未保持（桌边落位未集成）直接返回，避免误触重新入座
+func leave_if_seated(zone: int, label: String) -> void:
+	if int(app.art.table_zone) == zone and not app.art.diners.is_empty():
+		stand_up(label)
+
+
+# ---------------- 同桌分享（SERVED 契约） ----------------
+
+## 严格反例：非本店现成品（item）同桌分享必须被拒绝，不消耗不记账
+func try_share_refuse(label: String, item: String) -> void:
+	var bag0: Dictionary = sim.bag.items(sim.selected)
+	var book0 := int(sim.book.size())
+	ui.share(item)
+	var bag1: Dictionary = sim.bag.items(sim.selected)
+	ok(bags_match(bag1, bag0), "share_cross_refused", label + " 非本店现成品不得同桌分享（" + item + "）", {"bag_after": to_jsonable(bag1), "bag_before": to_jsonable(bag0)})
+	ok(int(sim.book.size()) == book0, "share_cross_note", label + " 被拒绝的分享不得记手帐", {"item": item})
+	if ui.page != "":
+		close_page_quiet()
+
+
+## 单次分享：按钮必须存在且只消耗一份、不扣款、记手帐、关页（调用方保证页面已开）
+func share_once_btn(label: String, item: String) -> void:
+	var share: BaseButton = null
+	for btn in collect_buttons(ui.content):
+		if str(btn.text).begins_with("一起享用") and str(btn.text).contains(item):
+			share = btn
+			break
+	ok(share != null, "share_button_missing", label + " 缺「一起享用 " + item + "」按钮", {"page": ui.page, "bag": to_jsonable(sim.bag.items(sim.selected)), "diners": to_jsonable(app.art.diners)})
+	if share == null:
+		close_page_quiet()
+		return
+	var before := int(sim.bag.items(sim.selected).get(item, 0))
+	var bal := int(sim.bag.money)
+	share.pressed.emit()
+	ok(int(sim.bag.items(sim.selected).get(item, 0)) == before - 1, "share_exact_one", label + " 分享未恰好消耗一份 " + item, {"before": before, "after": int(sim.bag.items(sim.selected).get(item, 0))})
+	ok(int(sim.bag.money) == bal, "share_no_pay", label + " 分享不得扣款", {"bal": bal, "after": int(sim.bag.money)})
+	ok(sim.book.size() > 0 and str(sim.book[0]).contains("大家分着吃了" + item), "share_note", label + " 分享未按所点商品记手帐", {"book0": (str(sim.book[0]) if sim.book.size() else "")})
+	ok(ui.page == "", "share_page_closed", label + " 一起享用后点单页未关闭", {"page": ui.page})
+
+
+## 断言「一起享用」列表只含本店 SERVED 品项（调用方保证页面已开、返回多余行）
+func share_rows_outside_served(label: String, cash: String) -> Array:
+	var served: Array = Catalog.SERVED.get(cash, [])
+	var foreign: Array = []
+	for btn in collect_buttons(ui.content):
+		var bt := str(btn.text)
+		if not bt.begins_with("一起享用"):
+			continue
+		var hit := false
+		for it in served:
+			if bt.contains(str(it)):
+				hit = true
+				break
+		if not hit:
+			foreign.append(bt)
+	ok(foreign.is_empty(), "share_menu_served_only", label + " 一起享用列表出现非本店 SERVED 品项", {"rows": to_jsonable(foreign), "served": to_jsonable(served), "bag": to_jsonable(sim.bag.items(sim.selected))})
+	return foreign
+
+
+# ---------------- 坐下购买 + 本店试吃（首个 SERVED 堂食店） ----------------
+
+func seated_taste_section(label: String, res: Dictionary) -> void:
+	phase = label + " 坐下购买/一起享用"
+	var zone := int(sim.actor().zone)
+	var cash: String = Shops.cashier(zone)
+	var served: Array = Catalog.SERVED.get(cash, [])
+	ok(not served.is_empty(), "served_missing", label + " 堂食店缺 SERVED 清单", {"shop": cash})
+	var food_item := ""
+	for item in Catalog.items(cash):
+		if item in served:
+			food_item = item
+			break
+	if food_item == "":
+		pend(label + " 本店 SERVED 与货架无交集，坐下分食未测", {"cashier": cash})
+		return
+	sim.bag.money = 9999
+	# 混合原料入包：别店可买的食材不属于本店 SERVED，只能外带不得同桌分享
+	if not sim.bag.buy(sim.selected, "胡萝卜", "便利店"):
+		pend(label + " 混合原料 fixture 失败", {"error": sim.bag.error})
+	if not sit_down(zone, label + " 坐下购买"):
+		if int(app.art.table_zone) == zone:
+			stand_up(label + " 坐下购买")
+		elif not art_seat_pend_done:
+			art_seat_pend_done = true
+			pend("桌边座位未按 Shops.aisle 落位：坐下购买/一起享用待集成后复测", {"zone": zone, "table_zone": int(app.art.table_zone)})
+		return
+	if not open_page_f(zone, label + " 坐下采买页"):
+		if int(app.art.table_zone) == zone:
+			stand_up(label + " 坐下购买")
+		return
+	var desk := false
+	for l in collect_labels(ui.content):
+		if str(l.text).contains("送到桌边"):
+			desk = true
+			break
+	ok(desk, "seated_header", label + " 坐下时采买页未提示送到桌边", {"shop": cash})
+	share_rows_outside_served(label + " 席间列表", cash)
+	try_share_refuse(label + " 原料", "胡萝卜")
+	# 反例探针收起页面：重开坐姿采买页再席间点单
+	if not open_page_f(zone, label + " 重开席间页"):
+		leave_if_seated(zone, label + " 坐下购买")
+		return
+	# 坐下购买：加号点 2 份 → 确认下单批量结算（行程落点=座位，一次消耗验证需要 ≥2 份）
+	var b := click_item(label + " 坐下购买", cash, food_item, sim.actor().p, true, 2)
+	if not b.is_empty():
+		finish_buy_success(label + " 坐下购买", b, zone, res)
+		# 重开页面（坐姿 + 持有食物 →「一起享用」按钮出现）
+		if open_page_f(zone, label + " 试吃页"):
+			share_once_btn(label, food_item)
+			close_page_quiet()
+	else:
+		close_page_quiet()
+	leave_if_seated(zone, label + " 坐下购买")
+	res.seated = "ok"
+
+
+# ---------------- 席间跨店分享严格反例（末个 SERVED 堂食店） ----------------
+
+func seated_cross_section(label: String, res: Dictionary) -> void:
+	phase = label + " 跨店分享反例"
+	var zone := int(sim.actor().zone)
+	var cash: String = Shops.cashier(zone)
+	var served: Array = Catalog.SERVED.get(cash, [])
+	sim.bag.money = 9999
+	# fixture：别店现成品 + 混合原料（都不属于本店 SERVED）
+	if not sim.bag.buy(sim.selected, "大排档炒饭", "灯下大排档"):
+		pend(label + " 跨店现成品 fixture 失败", {"error": sim.bag.error})
+	if not sim.bag.buy(sim.selected, "胡萝卜", "便利店"):
+		pend(label + " 混合原料 fixture 失败", {"error": sim.bag.error})
+	if not sit_down(zone, label + " 跨店分享"):
+		if int(app.art.table_zone) == zone:
+			stand_up(label + " 跨店分享")
+		elif not art_seat_pend_done:
+			art_seat_pend_done = true
+			pend("桌边座位未按 Shops.aisle 落位：跨店分享反例待集成后复测", {"zone": zone, "table_zone": int(app.art.table_zone)})
+		return
+	if not open_page_f(zone, label + " 跨店分享页"):
+		leave_if_seated(zone, label + " 跨店分享")
+		return
+	share_rows_outside_served(label + " 席间列表", cash)
+	try_share_refuse(label + " 别店现成品", "大排档炒饭")
+	try_share_refuse(label + " 原料", "胡萝卜")
+	close_page_quiet()
+	# 本店现成品仍可席间点单 + 分享
+	if not open_page_f(zone, label + " 席间点单"):
+		leave_if_seated(zone, label + " 跨店分享")
+		return
+	var food_item := ""
+	for item in Catalog.items(cash):
+		if item in served:
+			food_item = item
+			break
+	if food_item == "":
+		pend(label + " 本店 SERVED 与货架无交集，本店席间点单未测", {"cashier": cash})
+		leave_if_seated(zone, label + " 跨店分享")
+		return
+	var b := click_item(label + " 席间本店点单", cash, food_item, sim.actor().p, true, 1)
+	if not b.is_empty():
+		finish_buy_success(label + " 席间本店点单", b, zone, res)
+		if open_page_f(zone, label + " 本店分享页"):
+			share_once_btn(label, food_item)
+			close_page_quiet()
+	else:
+		close_page_quiet()
+	leave_if_seated(zone, label + " 跨店分享")
+	res.cross = "ok"
+
+
+# ---------------- 街面即时购买（摊车 / 贩卖机 / 大排档露天点单共用） ----------------
+
+func street_instant_buy(label: String, item: String, price: int) -> void:
+	# 加号入车 → 确认下单 → 当场扣款入包；无跑腿行程、不进屋
+	var leader: Dictionary = sim.actor()
+	var hero := sim.selected
+	var before_money := int(sim.bag.money)
+	var bag_before: Dictionary = sim.bag.items(hero)
+	var tasks_before := int(leader.tasks.size())
+	var target := plus_button(item)
+	ok(target != null, "buy_button_missing", label + " 缺商品加号按钮", {"item": item})
+	if target == null:
+		close_page_quiet()
+		return
+	target.pressed.emit()
+	var co: BaseButton = ui.orders.checkout
+	ok(co != null, "checkout_missing", label + " 缺确认下单按钮", {"item": item})
+	if co != null:
+		co.pressed.emit()
+	ok(int(sim.bag.money) == before_money - price, "instant_pay", label + " 街面即时购买扣款金额不对", {"item": item, "before": before_money, "after": int(sim.bag.money), "price": price})
+	ok(int(sim.bag.items(hero).get(item, 0)) == int(bag_before.get(item, 0)) + 1, "instant_bag", label + " 街面即时购买商品未入包", {"item": item})
+	ok(int(leader.tasks.size()) == tasks_before, "instant_no_task", label + " 街面即时购买不应排队跑腿", {"item": item, "tasks": int(leader.tasks.size())})
+	ok(int(sim.actor().zone) == 0, "instant_no_enter", label + " 街面即时购买不得进屋", {"zone": int(sim.actor().zone)})
+
+
+func street_buys_section() -> void:
+	phase = "摊车与贩卖机"
+	# 自动贩卖机：正面站定按 F，当场取货
+	place_team(Vector2(-27.072, -34.85), 3, 0)
+	ok(Sim.Plan.Walk.machine_at(sim.actor().p) >= 0, "vending_spot", "未站进贩卖机正面交易区", {"p": pa(sim.actor().p)})
+	send_f()
+	if ok(ui.page == "采买" and ui.shop == Catalog.VENDING_NAME, "vending_page", "贩卖机前按 F 应开贩卖机货单", {"page": ui.page, "shop": ui.shop}):
+		street_instant_buy("贩卖机购买", "橘子汽水", Catalog.price(Catalog.VENDING_NAME, "橘子汽水"))
+	else:
+		close_page_quiet()
+	# 夜市摊车：Enter 打开本摊专属点单，当场取货
+	place_team(Vector2(-19.35, -45.0), 4, 0)
+	ok(app.north.stall(sim.actor().p, app.CART_X) == "炭火串烧", "cart_spot", "未站进阿炭串烧摊位区", {"p": pa(sim.actor().p), "stall": app.north.stall(sim.actor().p, app.CART_X)})
+	ok(Shops.nearby(sim.actor().p) < 0, "cart_not_shop", "摊位点不得误触商店门", {"nearby": Shops.nearby(sim.actor().p)})
+	press_enter()
+	if ok(ui.page == "采买" and ui.shop == "阿炭串烧", "cart_page", "摊车前按 Enter 应开本摊点单", {"page": ui.page, "shop": ui.shop}):
+		street_instant_buy("摊车购买", "炭火串烧", Catalog.price("阿炭串烧", "炭火串烧"))
+	else:
+		close_page_quiet()
+
+
 # ---------------- 各类房间流程 ----------------
 
-func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool) -> Dictionary:
+func visit_cashier_room(z: int, leader: int, do_storage: bool, seat_flow: String) -> Dictionary:
 	var name: String = Shops.NAMES[z - Shops.FIRST]
 	var label := "z%d %s" % [z, name]
 	phase = label
@@ -722,10 +981,8 @@ func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool
 			if int(sim.actor().zone) == z:
 				press_enter()
 				settle(label + " 兜底出店", 30.0, 0)
-			res.errors_added = errors - start_err
-			results.append(res)
-			return res
-		exit_room(z, leader, label, res)
+		else:
+			exit_room(z, leader, label, res)
 		res.errors_added = errors - start_err
 		results.append(res)
 		return res
@@ -742,19 +999,23 @@ func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool
 	var info_txt := str(ui.current.text)
 	res.ui_info = info_txt
 	ok(info_txt.contains(name), "info_shop_name", label + " 室内提示行缺少店名", {"info": info_txt})
-	# G 坐下 / 起身（每店都测）
+	# G 坐下 / 起身：只允许 has_table 店；无座店按严格反例核对
 	if shop_sit_connected:
-		probe_shop_sit(z, label, res)
+		if Shops.has_table(z):
+			probe_shop_sit(z, label, res)
+		else:
+			probe_no_table(z, label, res)
 	# F 采买页 + 货架
 	if open_page_f(z, label):
-		res.goods = goods_audit(label, cash)
+		res.goods = goods_audit(label, cash, Shops.has_table(z))
 		# 正价购买（页面保持打开：新契约下加号/确认下单都在点单页内）
 		var buy1 := click_item(label + " 正价购买", cash, "", counter_spot(z))
 		if not buy1.is_empty():
 			finish_buy_success(label + " 正价购买", buy1, z, res)
 		else:
 			close_page_quiet()
-		# 闭店（点击即拦截，不排队不扣款）
+		# 闭店（点击即拦截，不排队不扣款）。店员打烊离柜回家由独立工具另测，
+		# 这里只核对交易拒绝，不断言整点瞬间店员可见性。
 		var ct := closed_time_for(cash)
 		if ct == 0:
 			pend(label + " " + cash + " 全天营业，闭店流未测", {"hours": to_jsonable(Catalog.hours(cash))})
@@ -762,17 +1023,6 @@ func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool
 		elif ct > 0:
 			sim.minutes = float(ct)
 			step_frames(3)
-			if cur_clerk != null or cur_work != null:
-				var open_vis := true
-				if cur_clerk != null:
-					var v1: Variant = cur_clerk.get("visible")
-					if v1 != null and bool(v1):
-						open_vis = false
-				if cur_work != null:
-					var v2: Variant = cur_work.get("visible")
-					if v2 != null and bool(v2):
-						open_vis = false
-				ok(open_vis, "clerk_work_closed_visible", label + " 打烊后 Clerk/Work 应隐藏", {"clerk": res.clerk_nodes, "work": res.work_nodes, "minutes": ct})
 			if open_page_f(z, label):
 				var buy2 := click_item(label + " 闭店购买", cash, "", Vector2.INF, false)
 				if not buy2.is_empty():
@@ -780,17 +1030,9 @@ func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool
 				close_page_quiet()
 			sim.minutes = 720.0
 			step_frames(3)
-			if cur_clerk != null or cur_work != null:
-				var reopen_vis := true
-				if cur_clerk != null:
-					var v3: Variant = cur_clerk.get("visible")
-					if v3 != null and not bool(v3):
-						reopen_vis = false
-				if cur_work != null:
-					var v4: Variant = cur_work.get("visible")
-					if v4 != null and not bool(v4):
-						reopen_vis = false
-				ok(reopen_vis, "clerk_work_reopen_hidden", label + " 恢复营业后 Clerk/Work 应重新可见", {"clerk": res.clerk_nodes, "work": res.work_nodes})
+			if not closing_pend_done:
+				closing_pend_done = true
+				pend("打烊离柜回家为独立测试（SNOW-003 另做），本工具不断言整点瞬间店员可见性", {})
 		# 余额不足（点击即拦截，不排队不扣款）
 		var first_price := int(Catalog.price(cash, String(Catalog.items(cash).keys()[0])))
 		sim.bag.money = first_price - 1
@@ -800,10 +1042,12 @@ func visit_cashier_room(z: int, leader: int, extra_room6: bool, taste_room: bool
 				finish_buy_insufficient(label + " 余额不足", buy3, res)
 			close_page_quiet()
 		sim.bag.money = 9999
-	if extra_room6:
+	if do_storage:
 		room6_extras(label, res)
-	if taste_room:
+	if seat_flow == "taste":
 		seated_taste_section(label, res)
+	elif seat_flow == "cross":
+		seated_cross_section(label, res)
 	exit_room(z, leader, label, res)
 	res.errors_added = errors - start_err
 	results.append(res)
@@ -923,97 +1167,42 @@ func room6_extras(label: String, res: Dictionary) -> void:
 	ok(bags_match(sim.bag.items(hero_idx), bag0), "load_bag", label + " 读档后随身包未还原", {"want": to_jsonable(bag0), "got": to_jsonable(sim.bag.items(hero_idx))})
 	ok(sim.actor().p.distance_to(p0) < 0.01, "load_pos", label + " 读档后领队位置未还原", {"want": pa(p0), "got": pa(sim.actor().p)})
 	ok(int(sim.actor().zone) == 6, "load_zone", label + " 读档后不在店内", {"zone": int(sim.actor().zone)})
+	ok(int(sim.actor().zone) < Shops.UPSTAIRS, "load_zone_range", label + " 读档区号必须落在 0..28（29 只识别旧档）", {"zone": int(sim.actor().zone)})
 	res.storage = "ok"
-
-
-# ---------------- 坐下购买 + 试吃（首个含食物货架的店） ----------------
-
-func seated_taste_section(label: String, res: Dictionary) -> void:
-	phase = label + " 坐下购买/试吃"
-	var cash: String = Shops.cashier(sim.actor().zone)
-	# 选一件本店货架上的食物
-	var food_item := ""
-	for item in Catalog.items(cash):
-		if Catalog.is_food(item):
-			food_item = item
-			break
-	if food_item == "":
-		pend(label + " 本店货架无食物，坐下试吃未测", {"cashier": cash})
-		return
-	sim.bag.money = 9999
-	if not sit_down(int(sim.actor().zone), label + " 坐下购买"):
-		stand_up(label + " 坐下购买")
-		return
-	# 坐下状态下开页：表头应改为「送到桌边，取货时扣款」
-	if not open_page_f(int(sim.actor().zone), label + " 坐下采买页"):
-		stand_up(label + " 坐下购买")
-		return
-	var desk := false
-	for l in collect_labels(ui.content):
-		if str(l.text).contains("送到桌边"):
-			desk = true
-			break
-	ok(desk, "seated_header", label + " 坐下时采买页未提示送到桌边", {"shop": cash})
-	# 坐下购买：加号点 2 份 → 确认下单批量结算（行程落点=座位，一次消耗验证需要 ≥2 份）
-	var b := click_item(label + " 坐下购买", cash, food_item, sim.actor().p, true, 2)
-	if not b.is_empty():
-		finish_buy_success(label + " 坐下购买", b, int(sim.actor().zone), res)
-		# 重开页面（坐姿 + 持有食物 →「一起享用    商品 × 1」按钮出现，原「尝一口」）
-		if open_page_f(int(sim.actor().zone), label + " 试吃页"):
-			var share_btn: BaseButton = null
-			for btn in collect_buttons(ui.content):
-				var bt := str(btn.text)
-				if bt.begins_with("一起享用") and bt.contains(food_item):
-					share_btn = btn
-					break
-			ok(share_btn != null, "taste_button", label + " 坐下且持有食物时缺少「一起享用」按钮", {"item": food_item, "diners": to_jsonable(app.art.diners), "ready": bool(app.art.ready_to_share(sim.selected))})
-			if share_btn != null:
-				var bag_before: Dictionary = sim.bag.items(sim.selected)
-				var held := int(bag_before.get(food_item, 0))
-				ok(held >= 2, "taste_stock", label + " 试吃前置不足：应持有至少 2 份才能验证一次只消耗 1 份", {"item": food_item, "held": held})
-				share_btn.pressed.emit()
-				var left := int(sim.bag.items(sim.selected).get(food_item, 0))
-				ok(left == held - 1, "taste_eat", label + " 一起享用未恰好消耗 1 份", {"item": food_item, "before": held, "after": left, "page": ui.page})
-				ok(str(sim.book[0]).contains("大家分着吃了" + food_item), "taste_note", label + " 分享未按所点商品记手帐", {"book0": (str(sim.book[0]) if sim.book.size() else "")})
-				ok(ui.page == "", "taste_page_closed", label + " 一起享用后点单页未关闭", {"page": ui.page})
-			close_page_quiet()
-	# 起身
-	stand_up(label + " 坐下购买")
-	res.seated = "ok"
 
 
 # ---------------- 串单专项（远程与跨店提交） ----------------
 
 func mismatch_section() -> void:
 	phase = "串单专项"
-	var loc:Array=Sim.Plan.PLACES["商店街"]
-	var spot:=Vector2(loc[1],loc[2])
-	place_team(spot,2,0)
+	var loc: Array = Sim.Plan.PLACES["商店街"]
+	var spot := Vector2(loc[1], loc[2])
+	place_team(spot, 2, 0)
 	step_frames(4)
 	app._update_view(0.0)
 	ui.render()
-	ok(app.near_name=="商店街","street_near_name","到达商店街路口",{})
+	ok(app.near_name == "商店街", "street_near_name", "到达商店街路口", {})
 	send_f()
-	ok(ui.page!="采买" and ui.local_counter()=="","street_remote","街心不应直接点单",{})
+	ok(ui.page != "采买" and ui.local_counter() == "", "street_remote", "街心不应直接点单", {})
 	close_page_quiet()
-	place_team(Shops.street(28),2,0)
+	place_team(Shops.street(28), 2, 0)
 	step_frames(4)
 	app._update_view(0.0)
 	send_f()
-	ok(ui.shop==Shops.cashier(28) and ui.page=="采买","local_shop","门前可以外带",{})
-	ui.orders.change(ui,"鹿角奶茶",1)
-	ok(ui.orders.count()==1 and ui.orders.can_pay(ui),"cart_valid","当前位置可结账",{})
-	var before:=int(sim.bag.money)
-	sim.actor().p=Shops.street(24)
+	ok(ui.shop == Shops.cashier(28) and ui.page == "采买", "local_shop", "门前可以外带", {})
+	ui.orders.change(ui, "鹿角奶茶", 1)
+	ok(ui.orders.count() == 1 and ui.orders.can_pay(ui), "cart_valid", "当前位置可结账", {})
+	var before := int(sim.bag.money)
+	sim.actor().p = Shops.street(24)
 	app._update_view(0.)
-	ok(ui.local_counter()==Shops.cashier(24) and not ui.orders.can_pay(ui),"cart_stale","到便利店后奶茶单失效",{})
+	ok(ui.local_counter() == Shops.cashier(24) and not ui.orders.can_pay(ui), "cart_stale", "到便利店后奶茶单失效", {})
 	ui.orders.submit(ui)
-	ui.purchase("鹿角奶茶",Shops.cashier(28))
-	ok(int(sim.bag.money)==before and sim.actor().tasks.is_empty(),"no_cross_charge","旧单不可扣款或安排跑腿",{})
+	ui.purchase("鹿角奶茶", Shops.cashier(28))
+	ok(int(sim.bag.money) == before and sim.actor().tasks.is_empty(), "no_cross_charge", "旧单不可扣款或安排跑腿", {})
 	close_page_quiet()
 
 
-# ---------------- G 基线（街上 toggle_ground） ----------------
+# ---------------- G 基线（街上远离大排档时 toggle_ground） ----------------
 
 func g_baseline() -> void:
 	phase = "G 基线"
@@ -1041,32 +1230,63 @@ func g_baseline() -> void:
 func static_section() -> void:
 	phase = "静态核对"
 	ok(Shops.FIRST == 6 and Shops.DINER == 19 and Shops.UPSTAIRS == 29, "shop_const", "店铺常量变动", {"FIRST": Shops.FIRST, "DINER": Shops.DINER, "UPSTAIRS": Shops.UPSTAIRS})
-	ok(Sim.AREAS.size() == 30, "areas_size", "AREAS 应为 6 区 + 24 店", {"size": Sim.AREAS.size()})
-	for z in range(6, 30):
-		ok(str(Sim.AREAS[z]) == str(Shops.NAMES[z - Shops.FIRST]), "area_name_map", "AREAS 与 NAMES 店名映射不符", {"z": z, "area": str(Sim.AREAS[z]), "name": str(Shops.NAMES[z - Shops.FIRST])})
-		var room: Node = app.art.stores.get_node_or_null("Room%d" % z)
-		ok(room != null, "room_node_missing", "缺少 Room 节点", {"z": z})
-		ok(sim.nav.allows(z, Shops.landing(z)), "landing_walkable", "landing 点不可走", {"z": z, "landing": pa(Shops.landing(z))})
-		if z <= 28:
-			ok(sim.nav.allows(0, Shops.street(z)), "street_walkable", "street 门点不可走", {"z": z, "street": pa(Shops.street(z))})
-			ok(Shops.nearby(Shops.street(z)) == z, "street_nearby", "门点 nearby 指向别店", {"z": z, "nearby": Shops.nearby(Shops.street(z))})
-	# cashier 契约：真实店名，29同19
+	ok(Shops.NAMES.size() == 23, "names_size", "商户名应恰为 23 家（6..28）", {"size": Shops.NAMES.size()})
+	ok(Sim.AREAS.size() == 29, "areas_size", "AREAS 应为 6 区 + 23 店（不再有 29 二楼）", {"size": Sim.AREAS.size()})
+	# interior 契约：6..28 除 19 外都是室内；0 与 29 都不是
 	for z in range(6, 29):
+		ok(Shops.interior(z) == (z != Shops.DINER), "interior_map", "interior(zone) 与新契约不符", {"z": z, "interior": Shops.interior(z)})
+	ok(not Shops.interior(0) and not Shops.interior(29), "interior_edge", "0 与 29 不应是室内", {"i0": Shops.interior(0), "i29": Shops.interior(29)})
+	# has_table 恰为 8,10,11,14,18,19,21,24,28
+	var got_tables: Array = []
+	for z in range(6, 29):
+		if Shops.has_table(z):
+			got_tables.append(z)
+	ok(got_tables == TABLE_ZONES, "has_table_map", "has_table 店集与新约定不符", {"got": to_jsonable(got_tables), "want": to_jsonable(TABLE_ZONES)})
+	# 楼梯玩法删除：不应再有 is_stairs 等楼梯函数（用实例自省核对）
+	var probe: RefCounted = Shops.new()
+	ok(not probe.has_method("is_stairs"), "stairs_fn_removed", "原楼梯函数 is_stairs 应已删除", {})
+	var prop_names: Array = []
+	for p in probe.get_property_list():
+		prop_names.append(str(p.get("name", "")))
+	ok(not prop_names.has("STAIRS"), "stairs_const_removed", "原楼梯落点常量 STAIRS 应已删除", {})
+	# 29 只识别旧存档：无名分店、门点映射回 19、动作提示为空
+	ok(Shops.cashier(29) == "", "cashier_29_blank", "cashier(29) 应为空（29 不是营业分店）", {"cashier": Shops.cashier(29)})
+	ok(Shops.street(29) == Shops.street(19), "street_29_map", "29 的街面门点应映射回 19", {"s29": pa(Shops.street(29)), "s19": pa(Shops.street(19))})
+	ok(Shops.action(29, Vector2(1.32, 5.63)) == "", "action_29_blank", "29 层不应再有下楼动作提示", {"action": Shops.action(29, Vector2(1.32, 5.63))})
+	ok(not sim.nav.allows(29, Shops.landing(29)), "zone29_blocked", "29 区不应可通行（旧档迁移后落在街上）", {})
+	# 19 无室内：区域不可通行，门点只提供露天点单
+	ok(not sim.nav.allows(19, Shops.landing(19)), "diner_zone_blocked", "19 区不应可通行（大排档只有露天席）", {})
+	ok(Shops.nearby(Shops.street(19)) == 19, "diner_nearby", "大排档门点 nearby 应指向 19", {"nearby": Shops.nearby(Shops.street(19))})
+	var diner_act := Shops.action(0, Shops.street(19))
+	ok(diner_act.contains("F 点单") and not diner_act.contains("Enter"), "diner_action", "大排档门点提示只应有露天点单，不得提示 Enter 进店", {"action": diner_act})
+	# 逐店静态核对（6..28）
+	for z in range(6, 29):
+		ok(str(Sim.AREAS[z]) == str(Shops.NAMES[z - Shops.FIRST]), "area_name_map", "AREAS 与 NAMES 店名映射不符", {"z": z, "area": str(Sim.AREAS[z]), "name": str(Shops.NAMES[z - Shops.FIRST])})
 		var c: String = Shops.cashier(z)
 		cash_map[z] = c
 		ok(c == str(Shops.NAMES[z - Shops.FIRST]), "cashier_name", "cashier(zone) 应返回本店真实店名", {"z": z, "cashier": c, "want": str(Shops.NAMES[z - Shops.FIRST])})
 		ok(Catalog.has_shop(c), "catalog_has_shop", "Catalog 缺少本店", {"z": z, "cashier": c})
 		ok(not Catalog.hours(c).is_empty(), "catalog_hours", "Catalog 缺本店营业时间", {"z": z, "cashier": c})
 		ok(not Catalog.items(c).is_empty(), "catalog_items", "Catalog 本店货架为空", {"z": z, "cashier": c})
-		ok(sim.nav.allows(z, counter_spot(z)), "counter_spot_walkable", "本店柜台结账点不可走（购买无法排队）", {"z": z, "spot": pa(counter_spot(z))})
-		for i in 5:
-			ok(sim.nav.allows(z, app.art.AISLE[i]), "aisle_walkable", "窗边座位点不可走（坐下无法到位）", {"z": z, "i": i, "aisle": pa(app.art.AISLE[i])})
-	ok(Shops.cashier(29) == Shops.cashier(19) and Shops.cashier(29) != "", "cashier_29_same_19", "29 的收银店名应与 19 相同（29同19）", {"29": Shops.cashier(29), "19": Shops.cashier(19)})
-	cash_map[29] = Shops.cashier(29)
-	ok(not Catalog.hours(Shops.cashier(29)).is_empty(), "catalog_hours", "29 的收银店（大排档）缺营业时间", {"cashier": Shops.cashier(29)})
-	ok(Shops.street(29) == Shops.street(19), "upstairs_street_map", "29 的街面门点应与 19 相同", {"s29": pa(Shops.street(29)), "s19": pa(Shops.street(19))})
-	ok(Shops.action(Shops.UPSTAIRS, Vector2(3.5, 5.64)) == "Enter 下楼", "upstairs_action", "29 层提示应为下楼", {"action": Shops.action(Shops.UPSTAIRS, Vector2(3.5, 5.64))})
-	ok(Shops.action(Shops.DINER, Shops.landing(19)).contains("Enter 出店"), "diner_action", "19 层落点应提示出店", {"action": Shops.action(Shops.DINER, Shops.landing(19))})
+		ok(Shops.nearby(Shops.street(z)) == z, "street_nearby", "门点 nearby 指向别店", {"z": z, "nearby": Shops.nearby(Shops.street(z))})
+		ok(sim.nav.allows(0, Shops.street(z)), "street_walkable", "street 门点不可走", {"z": z, "street": pa(Shops.street(z))})
+		if z == Shops.DINER:
+			continue
+		var room: Node = app.art.stores.get_node_or_null("Room%d" % z)
+		ok(room != null, "room_node_missing", "缺少 Room 节点", {"z": z})
+		ok(sim.nav.allows(z, Shops.landing(z)), "landing_walkable", "landing 点不可走", {"z": z, "landing": pa(Shops.landing(z))})
+		ok(sim.nav.allows(z, counter_spot(z)), "checkout_walkable", "本店 Shops.checkout 柜台结账点不可走（购买无法排队）", {"z": z, "spot": pa(counter_spot(z))})
+		# 堂食 ⇔ SERVED（除 19 露天席由大排档货单承担）
+		if Shops.has_table(z):
+			ok(Catalog.SERVED.has(c), "served_missing", "有桌店缺 SERVED 堂食清单", {"z": z, "cashier": c})
+			for i in 5:
+				ok(sim.nav.allows(z, Shops.aisle(z, i)), "aisle_walkable", "Shops.aisle 座位接近点不可走（坐下无法到位）", {"z": z, "i": i, "aisle": pa(Shops.aisle(z, i))})
+		else:
+			ok(not Catalog.SERVED.has(c), "served_on_no_table_shop", "无座店不应有 SERVED 堂食清单（只能外带）", {"z": z, "cashier": c, "served": to_jsonable(Catalog.SERVED.get(c, []))})
+	# SERVED 内容自洽：清单里的品项必须本店有售且可食用
+	for c2 in Catalog.SERVED:
+		for it in Catalog.SERVED[c2]:
+			ok(Catalog.sells(str(c2), str(it)) and Catalog.is_food(str(it)), "served_item_valid", "SERVED 清单品项必须本店有售且可食用", {"shop": str(c2), "item": str(it)})
 	# 非食物前置：花束上架但不可食用
 	ok(not Catalog.is_food("花束"), "bouquet_inedible", "花束应不可食用（非食物回归前置）", {"is_food": Catalog.is_food("花束")})
 	ok(Catalog.price("小椿花舍", "花束") == 10, "bouquet_price", "小椿花舍花束价目不符", {"price": Catalog.price("小椿花舍", "花束")})
@@ -1076,7 +1296,9 @@ func static_section() -> void:
 	# Clerk/Work 静态扫描：存在则 enter_room 时逐店核对可见性，未接入记 pending
 	var any_clerk := false
 	var any_work := false
-	for z in range(6, 30):
+	for z in range(6, 29):
+		if z == Shops.DINER:
+			continue
 		var room2: Node = app.art.stores.get_node_or_null("Room%d" % z)
 		if room2 == null:
 			continue
@@ -1090,7 +1312,7 @@ func static_section() -> void:
 		pend("Room 下未发现 Clerk 节点：店员活动未接入，先回现状", {})
 	if not work_any:
 		pend("Room 下未发现 Work 节点：店务活动未接入，先回现状", {})
-	print("MODE shop_sit=", shop_sit_connected, " clerk=", clerk_any, " work=", work_any, " rooms_with_cashier=", cash_map.size())
+	print("MODE shop_sit=", shop_sit_connected, " clerk=", clerk_any, " work=", work_any, " cashier_count=", cash_map.size())
 
 
 func input_selfcheck() -> void:
@@ -1108,66 +1330,103 @@ func input_selfcheck() -> void:
 	ok(dx > 0.8 and app.held.is_empty(), "key_pipeline", "KEY_D 未通过真实输入管线移动领队", {"dx": snappedf(dx, 0.01), "held": to_jsonable(app.held.keys())})
 
 
-# ---------------- 二楼 29 专项（29同19：采买 + 上下楼） ----------------
+# ---------------- 19 灯下大排档 · 露天五席专项 ----------------
 
-func upstairs_section(leader: int) -> void:
-	phase = "z29 灯下大排档二楼"
-	var label := "z29 灯下大排档二楼"
+func diner_section(leader: int) -> void:
+	phase = "z19 灯下大排档 · 露天五席"
+	var label := "z19 灯下大排档露天席"
 	var start_err := errors
-	var res := {"zone": 29, "name": str(Sim.AREAS[29]), "leader": Sim.HEROES[leader], "cashier": Shops.cashier(29), "errors_added": 0}
-	place_team(Shops.street(19), leader, 0)
+	var cash := Shops.cashier(Shops.DINER)
+	var res := {"zone": Shops.DINER, "name": cash, "leader": Sim.HEROES[leader], "cashier": cash, "errors_added": 0}
+	place_team(Shops.street(Shops.DINER), leader, 0)
+	# 门点提示：只提供露天点单，不得提示 Enter 进店
+	var act: String = Shops.action(0, sim.actor().p)
+	ok(act.contains("F 点单") and not act.contains("Enter"), "diner_prompt", label + " 门点提示只应有露天点单", {"action": act})
+	# Enter 严格反例：五只必须仍留在街上，不得进入任何室内区
 	press_enter()
-	var in19 := settle(label + " 先进19", 30.0, 19)
-	ok(in19, "entry_landing", label + " 未能先进入19层", {})
-	var best := Vector2.INF
-	var best_d := INF
-	for ix in range(-16, 17):
-		for iy in range(-16, 17):
-			var q: Vector2 = Shops.STAIRS + Vector2(float(ix), float(iy)) * 0.1
-			if not sim.nav.allows(19, q) or not Shops.is_stairs(19, q):
-				continue
-			if not sim.nav.clear(19, q, Shops.STAIRS):
-				continue
-			var d := q.distance_to(Shops.STAIRS)
-			if d < best_d:
-				best_d = d
-				best = q
-	ok(best.is_finite(), "stairs_point", label + " 未找到楼梯可站点", {})
-	if best.is_finite():
-		place_team(best, leader, 19)
-		var act: String = Shops.action(19, sim.actor().p)
-		ok(act == "Enter 上楼", "stairs_prompt", label + " 楼梯点提示不是上楼", {"action": act})
-		press_enter()
-		var up := settle(label + " 上楼", 30.0, 29)
-		ok(up and sim.actor().p.distance_to(Shops.landing(29)) < 0.6, "up_landing", label + " 上楼后未停在二楼 landing", {"p": pa(sim.actor().p), "landing": pa(Shops.landing(29))})
-		ok(app.art.current_room != null and str(app.art.current_room.name) == "Room29", "current_room", label + " 二楼房间节点不对", {"got": (str(app.art.current_room.name) if app.art.current_room != null else "null")})
-		app._update_view(0.0)
-		ui.render()
-		var info := str(ui.current.text)
-		res.ui_info = info
-		ok(info.contains(str(Sim.AREAS[29])), "info_shop_name", label + " 提示行缺少二楼店名", {"info": info})
-		# F 在二楼打开大排档采买页（29同19）
-		if open_page_f(29, label):
-			res.goods = goods_audit(label, Shops.cashier(29))
-			# 二楼购买（页面保持打开：点加号入车 → 确认下单）
-			var buy := click_item(label + " 二楼购买", Shops.cashier(29), "", counter_spot(29))
-			if not buy.is_empty():
-				finish_buy_success(label + " 二楼购买", buy, 29, res)
-			else:
-				close_page_quiet()
-		# Enter 下楼
-		press_enter()
-		var down := settle(label + " 下楼", 30.0, 19)
-		ok(down and sim.actor().p.distance_to(DOWN_LANDING) < 0.6, "down_landing", label + " 下楼后未落在一楼门内", {"p": pa(sim.actor().p), "want": pa(DOWN_LANDING)})
-		press_enter()
-		var out_done := settle(label + " 离店", 30.0, 0)
-		var nb: int = Shops.nearby(sim.actor().p)
-		ok(out_done and nb == 19, "exit_door", label + " 离店后未回到大排档门口", {"nearby": nb, "p": pa(sim.actor().p)})
+	var enter_settled := settle_quiet(12.0)
+	var zones: Array = []
+	var zero_only := true
+	for i in 5:
+		zones.append(int(sim.people[i].zone))
+		if int(sim.people[i].zone) != 0:
+			zero_only = false
+	ok(enter_settled and zero_only, "diner_enter_blocked", label + " 大排档门点 Enter 后五只必须仍在街上", {"zones": to_jsonable(zones), "states": states_snapshot()})
+	ok(sim.actor().tasks.is_empty(), "diner_enter_no_task", label + " Enter 不得排队进店行程", {"tasks": int(sim.actor().tasks.size())})
+	# 街面外带点单（即时结算，无跑腿行程）
+	if open_page_f(Shops.DINER, label):
+		res.goods = goods_audit(label, cash, true, true)
+		street_instant_buy(label + " 露天外带", "烤年糕", Catalog.price(cash, "烤年糕"))
+	# 打烊拦截（大排档 10–23 营业）
+	sim.minutes = 23. * 60. + 30.
+	step_frames(3)
+	if open_page_f(Shops.DINER, label + " 打烊"):
+		var ct_target := plus_button("烤年糕")
+		ok(ct_target != null and bool(ct_target.disabled), "diner_closed_btn", label + " 打烊后加号按钮应禁用", {"disabled": (bool(ct_target.disabled) if ct_target != null else "null")})
+		var co: BaseButton = ui.orders.checkout
+		ok(co != null and str(co.text) == "已打烊" and bool(co.disabled), "diner_closed_checkout", label + " 打烊后确认下单应禁用且显示已打烊", {"text": (str(co.text) if co != null else "null")})
+		var money_at_closed := int(sim.bag.money)
+		if co != null:
+			co.pressed.emit()
+		ok(int(sim.bag.money) == money_at_closed and sim.actor().tasks.is_empty(), "diner_closed_no_pay", label + " 打烊点击不得扣款或排队", {"money": int(sim.bag.money), "tasks": int(sim.actor().tasks.size())})
+		close_page_quiet()
+	sim.minutes = 720.0
+	step_frames(3)
+	# 室外五席：G 入座（table_zone==0）
+	send_g()
+	var tz := int(app.art.table_zone)
+	var to_table := 0
+	for i in 5:
+		for t in sim.people[i].tasks:
+			if str(t.label) == Art.TO_TABLE or str(t.label) == Art.TERRACE_SEAT:
+				to_table += 1
+	ok(tz == 0, "terrace_table_zone", label + " 入座后 art.table_zone 应为露天席 0", {"table_zone": tz})
+	ok(to_table == 5, "terrace_tasks", label + " G 应给五只各排一个露天席位行程", {"to_table": to_table, "msg": str(sim.message)})
+	var seated := settle_quiet(9.0)
+	var seat_count := 0
+	for k in app.art.diners.keys():
+		if float(app.art.diners[k]) >= 0.0:
+			seat_count += 1
+	ok(seated and seat_count == 5, "terrace_seated", label + " 五只未在限时内坐上露天五席", {"diners": to_jsonable(app.art.diners), "table_zone": tz, "states": states_snapshot()})
+	res.terrace = {"table_zone": tz, "to_table": to_table, "seats": seat_count}
+	if seat_count < 5:
+		if not terrace_pend_done:
+			terrace_pend_done = true
+			pend("露天五席落座未保持：G 已触发入座流程（table_zone=%d）但 diners 为空（桌边落位仍按固定座位核对），露天席间点单/分享/离席待集成后复测" % tz, {"msg": str(sim.message), "diners": to_jsonable(app.art.diners)})
+		# 还原点地开关，避免污染后续区段
+		for retry in 4:
+			if app.allow_ground:
+				break
+			send_g()
+			step_frames(2)
+		ok(app.allow_ground, "ground_restored", label + " 结束时点地开关未恢复开启", {"allow_ground": app.allow_ground})
 	else:
-		pend(label + " 楼梯不可站，上楼/下楼/二楼采买未测", {})
+		# 露天桌只认本店 SERVED：别店现成品不得上桌
+		if not sim.bag.buy(sim.selected, "鹿角奶茶", "鹿角奶茶"):
+			pend(label + " 跨店现成品 fixture 失败", {"error": sim.bag.error})
+		if open_page_f(Shops.DINER, label + " 露天席间"):
+			share_rows_outside_served(label + " 露天席间列表", cash)
+			try_share_refuse(label + " 别店现成品", "鹿角奶茶")
+		# 席间再点单：街上即时扣款入包，不离席
+		if open_page_f(Shops.DINER, label + " 席间点单"):
+			street_instant_buy(label + " 席间点单", "大排档炒饭", Catalog.price(cash, "大排档炒饭"))
+			ok(float(app.art.diners.get(sim.selected, -1.)) >= 0. and int(app.art.table_zone) == 0, "terrace_kept", label + " 席间点单不得离席", {"diners": to_jsonable(app.art.diners), "table_zone": int(app.art.table_zone)})
+			if open_page_f(Shops.DINER, label + " 席间分享"):
+				share_once_btn(label + " 席间", "大排档炒饭")
+			# G 离席
+			send_g()
+			var stood := settle_quiet(6.0)
+			ok(stood, "terrace_leave_settle", label + " 离席未停稳", {"states": states_snapshot()})
+			ok(app.art.diners.is_empty(), "terrace_leave_diners", label + " 离席后餐席未清空", {"diners": to_jsonable(app.art.diners)})
+			ok(int(app.art.table_zone) == -1, "terrace_leave_zone", label + " 离席后 table_zone 未清", {"table_zone": int(app.art.table_zone)})
+			ok(str(sim.message).contains("起身"), "terrace_leave_msg", label + " 离席未提示起身", {"msg": str(sim.message)})
+	# 收尾：停稳且仍在大排档露天席旁
+	var back := settle_quiet(8.0)
+	ok(back, "diner_final_settle", label + " 收尾未停稳", {"states": states_snapshot()})
+	ok(Shops.nearby(sim.actor().p) == Shops.DINER, "diner_final_nearby", label + " 收尾时未在大排档露天席旁", {"nearby": Shops.nearby(sim.actor().p), "p": pa(sim.actor().p)})
 	res.errors_added = errors - start_err
 	results.append(res)
-	print("SHOP z=29 灯下大排档二楼 cashier=", Shops.cashier(29), " errs+=", res.errors_added)
+	print("SHOP z=19 灯下大排档 cashier=", cash, " errs+=", res.errors_added)
 
 
 # ---------------- 主流程 ----------------
@@ -1207,24 +1466,35 @@ func run() -> void:
 	static_section()
 	g_baseline()
 	mismatch_section()
-	# 试吃店：第一个货架含食物的房间（跳过 6：花束房已承载存取专项）
+	street_buys_section()
+	# 席间分食店：首个与末个「有桌且有 SERVED」的室内店（跳过 6：花舍房承载存取专项，且无桌）
 	var taste_zone := -1
-	for z in range(7, 29):
-		for item in Catalog.items(Shops.cashier(z)):
-			if Catalog.is_food(item):
-				taste_zone = z
-				break
-		if taste_zone >= 0:
-			break
+	var cross_zone := -1
+	for z in range(Shops.FIRST, Shops.UPSTAIRS):
+		if z == Shops.DINER or not Shops.has_table(z):
+			continue
+		if not Catalog.SERVED.has(Shops.cashier(z)):
+			continue
+		if taste_zone < 0:
+			taste_zone = z
+		cross_zone = z
 	var idx := 0
 	for z in range(Shops.FIRST, Shops.UPSTAIRS):
+		if z == Shops.DINER:
+			diner_section(idx % 5)
+			idx += 1
+			continue
 		var leader: int = idx % 5
 		idx += 1
-		visit_cashier_room(z, leader, z == 6, z == taste_zone)
-	upstairs_section(1)
+		var seat_flow := ""
+		if z == taste_zone:
+			seat_flow = "taste"
+		elif z == cross_zone:
+			seat_flow = "cross"
+		visit_cashier_room(z, leader, z == 6, seat_flow)
 	# ---- 汇总 ----
 	var elapsed := float(Time.get_ticks_msec() - start_ms) / 1000.0
-	ok(results.size() == 24, "room_coverage", "应覆盖 Room6..Room29 共 24 个房间", {"covered": results.size()})
+	ok(results.size() == 23, "room_coverage", "应覆盖商户 6..28 共 23 家（19 为露天席专项）", {"covered": results.size()})
 	var summary := {
 		"godot": Engine.get_version_info().get("string"),
 		"display": DisplayServer.get_name(),
@@ -1232,18 +1502,19 @@ func run() -> void:
 		"user_dir": ProjectSettings.globalize_path("user://"),
 		"checks": checks,
 		"errors": errors,
-		"rooms_covered": results.size(),
+		"shops_covered": results.size(),
 		"cashier_map": to_jsonable(cash_map),
 		"shop_sit_connected": shop_sit_connected,
 		"clerk_seen": clerk_any,
 		"work_seen": work_any,
 		"taste_zone": taste_zone,
+		"cross_zone": cross_zone,
 		"pending_count": pending.size(),
 		"category_counts": to_jsonable(cat_counts),
 		"elapsed_s": snappedf(elapsed, 0.01),
 	}
 	var report := summary.duplicate(true)
-	report.rooms = results
+	report.shops = results
 	report.failures = failures
 	report.pending = pending
 	var f := FileAccess.open(OUT_RES + "/report.json", FileAccess.WRITE)

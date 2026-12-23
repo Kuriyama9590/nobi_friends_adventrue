@@ -10,7 +10,7 @@ const PUBLIC_BOX := 5
 
 
 ## 汇总在座队员随身包与公共包中的可食物品及份数；非法或空组返回空字典。
-static func available(bag, ids: Array) -> Dictionary:
+static func available(bag, ids: Array, shop: String = "") -> Dictionary:
 	var seats := _valid_seats(ids)
 	if seats.is_empty() or not _valid_bag(bag):
 		return {}
@@ -23,7 +23,7 @@ static func available(bag, ids: Array) -> Dictionary:
 			if typeof(key) != TYPE_STRING:
 				continue
 			var item: String = String(key)
-			if not Catalog.is_food(item):
+			if not Catalog.is_food(item) or (shop!="" and not Catalog.can_serve(shop,item)):
 				continue
 			var raw_amount = stock[key]
 			if typeof(raw_amount) != TYPE_INT:
@@ -37,8 +37,8 @@ static func available(bag, ids: Array) -> Dictionary:
 
 ## 从在座者随身包或公共包扣除 1 份已拥有的可食物品，顺序为在座者顺序 → 公共包。
 ## 不消耗未在座者、冰箱或餐桌里的物品，也不改动金钱。
-static func share(bag, ids: Array, item: String) -> bool:
-	if item.is_empty() or not Catalog.is_food(item):
+static func share(bag, ids: Array, item: String, shop: String = "") -> bool:
+	if item.is_empty() or not Catalog.is_food(item) or (shop!="" and not Catalog.can_serve(shop,item)):
 		return false
 	var seats := _valid_seats(ids)
 	if seats.is_empty() or not _valid_bag(bag):

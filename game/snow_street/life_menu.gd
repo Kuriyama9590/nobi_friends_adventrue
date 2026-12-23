@@ -65,6 +65,7 @@ var speaker:PanelContainer
 var words:Label
 
 func toggle_menu()->void:
+	game.interrupt_moment()
 	show()
 	if page!="":show_page("")
 	expanded=not expanded
@@ -361,11 +362,13 @@ func render()->void:
 	if entry!="" and game.north.active=="":
 		if a.zone>=Sim.Plan.Shops.FIRST:
 			info=Sim.AREAS[a.zone]+"    ·    "+entry
-			if Sim.Plan.Shops.cashier(a.zone)!="":info+="    ·    F 点单    ·    G 入座 / 起身"
+			if Sim.Plan.Shops.cashier(a.zone)!="":info+="    ·    F 点单"
+			if Sim.Plan.Shops.has_table(a.zone):info+="    ·    G 入座 / 起身"
 		elif game.near_name=="":info=entry
 		else:info+="    ·    "+entry
 	if a.zone==0 and Sim.Plan.Walk.machine_at(a.p)>=0:info="自动贩卖机    ·    F 选饮料"
-	elif a.zone==0 and Sim.Plan.Shops.nearby(a.p)>=0 and game.north.active=="" and not game.by_window():info=entry+"    ·    F 外带"
+	elif a.zone==0 and Sim.Plan.Shops.nearby(a.p)>=0 and game.north.active=="" and not game.by_window():
+		info=entry+("    ·    G 露天入座 / 起身" if Sim.Plan.Shops.nearby(a.p)==Sim.Plan.Shops.DINER else "    ·    F 外带")
 	elif a.zone==0 and game.north.stall(a.p,game.CART_X)!="":info+="    ·    Enter 点单"
 	if sim.days.tracking:
 		info="留影  ·  "+sim.days.postcard(sim)+("    /    按 P 拍照" if sim.days.in_frame(sim) else "    /    在手帐查看地点")
@@ -413,7 +416,7 @@ func render()->void:
 			if orders.owner.is_empty() or orders.key(self)!=orders.owner or counter=="":
 				orders.reset()
 				sig=""
-			new_sig+=str([sim.selected,counter,game.art.diners,Meal.available(sim.bag,game.art.diners.keys()),sim.bag.items(i)])
+			new_sig+=str([sim.selected,counter,game.art.diners,game.art.meal.since,Meal.available(sim.bag,game.art.diners.keys(),counter),sim.bag.items(i)])
 		if page=="手帐":new_sig+=str(sim.bag.items(i))+str(sim.bag.items(5))+str(sim.bag.items(6))
 		if page=="生活":
 			for m in 5:new_sig+="1" if sim.nearby(i,m) else "0"
@@ -432,6 +435,8 @@ func free_letters()->int:
 	return maxi(0,n)
 
 func show_page(name:String)->void:
+	if game.workshop.active:game.workshop.close()
+	game.interrupt_moment()
 	# 没有柜台、店门、摊车或贩卖机位置时不打开通用采买页，改为前往店铺导航。
 	if name=="采买" and local_counter()=="":
 		sim.say("先走近店门、摊车或自动贩卖机再点单")
@@ -550,7 +555,7 @@ func rebuild()->void:
 			header("进店逛逛    ·    进门后按 Enter 返回")
 			for room in range(Sim.Plan.Shops.FIRST,Sim.AREAS.size()):
 				if room%3==0:row=bar(content)
-				button(row,Sim.AREAS[room],visit_shop.bind(room),false,14)
+				button(row,Sim.AREAS[room]+(" · 露天" if room==Sim.Plan.Shops.DINER else ""),visit_shop.bind(room),false,14)
 		"编队":
 			header("点击下方成员加入或离开当前队")
 			for j in 5:
@@ -609,8 +614,11 @@ func rebuild()->void:
 		"时光":journal()
 var preview:=-1
 func visit_shop(room:int)->void:
-	var landing:=Sim.Plan.Shops.landing(room)
-	sim.order(room,landing,"进 "+Sim.AREAS[room],append)
+	if room==Sim.Plan.Shops.DINER:
+		sim.order(0,Sim.Plan.Shops.street(room),Sim.AREAS[room],append)
+	elif Sim.Plan.Shops.interior(room):
+		sim.order(room,Sim.Plan.Shops.landing(room),"进 "+Sim.AREAS[room],append)
+	else:return
 	if not append:show_page("")
 
 func travel(spot:String)->void:
@@ -688,7 +696,9 @@ func local_counter()->String:
 func share(item:String)->void:
 	var art=game.art
 	if art.table_zone!=sim.actor().zone or not art.ready_to_share(sim.selected):return
-	if not Meal.share(sim.bag,art.diners.keys(),item):
+	var source:=local_counter()
+	if page!="采买" or not orders.current(self) or not game.can_sit() or not Catalog.can_serve(source,item):return
+	if not Meal.share(sim.bag,art.diners.keys(),item,source):
 		sim.say("这份已经吃完了")
 		rebuild()
 		return
@@ -719,7 +729,7 @@ func purchase(item:String,source:="",batch:=false)->void:
 			if not batch:show_page("")
 		else:sim.say(sim.bag.error)
 		return
-	var cashier:=Vector2(7.26,2.83)
+	var cashier:=Sim.Plan.Shops.checkout(a.zone)
 	if game.art.diners.get(sim.selected,-1.)>=0.:cashier=a.p
 	sim.order(a.zone,cashier,"购物 · "+item,true,"购物",item,1.1,true)
 	sim.say("已安排 "+Sim.HEROES[sim.selected]+" 去"+counter+"买"+item)

@@ -283,11 +283,14 @@ func _unhandled_input(e:InputEvent)->void:
 			KEY_H:hud.visible=not hud.visible
 			KEY_ENTER,KEY_KP_ENTER:
 				var room:=Shops.nearby(Vector2(pose[0],pose[2]))
-				if walking and room>=0:
+				if walking and Shops.interior(room):
 					get_tree().set_meta("visit_shop",room)
 					get_tree().change_scene_to_file("res://snow_street/life.tscn")
 			KEY_F:
-				if walking and near_bell():ring()
+				if walking and Shops.nearby(Vector2(pose[0],pose[2]))==Shops.DINER:
+					get_tree().set_meta("visit_shop",Shops.DINER)
+					get_tree().change_scene_to_file("res://snow_street/life.tscn")
+				elif walking and near_bell():ring()
 				elif (walking and Vector2(pose[0],pose[2]).distance_to(Vector2(-49,-49))<3.5) or (not walking and selected=="街角小店"):visit_arcade()
 			KEY_T:toggle_night()
 			KEY_SPACE:toggle_pause()

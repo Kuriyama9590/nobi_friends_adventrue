@@ -46,10 +46,10 @@ def queue_decision(rows):
 
 def reusable_lane(tasks, task):
     """按最近登记的相近工作选会话，保留仍在创建中的首单。"""
-    if task.get("independent"):
+    if task.get("independent") or task.get("fresh"):
         return None
     for row in reversed(tasks):
-        if "lane" not in row or row.get("independent") or not same_work(task, row):
+        if "lane" not in row or row.get("independent") or row.get("fresh") or not same_work(task, row):
             continue
         group = lane_tasks(tasks, row)
         prior = last_dispatched(group) or group[0]

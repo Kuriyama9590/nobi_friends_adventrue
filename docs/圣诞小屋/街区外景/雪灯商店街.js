@@ -67,7 +67,7 @@ function villager10(g,x,yFloor,z,a,n,opt={}){
   const L={box:(u,y,v,...p)=>g.box(u,y+lift,v,...p),soft:(u,y,v,...p)=>g.soft(u,y+lift,v,...p),
     ball:(u,y,v,...p)=>{if(p[3]!=='#756b73')g.ball(u,y+lift,v,...p)},detail:(name,u,y,v,...p)=>g.detail(name,u,y+lift,v,...p),
     cone:(u,y,v,...p)=>g.cone(u,y+lift,v,...p),gable:(u,y,v,...p)=>g.gable(u,y+lift,v,...p)}
-  resident06(L,{x,z,a,n,step:0,pace:0},0,[x-Math.sin(a)*2,0,z-Math.cos(a)*2],true)
+  resident06(L,{x,z,a,n,step:0,pace:0,working:opt.rigged},0,[x-Math.sin(a)*2,0,z-Math.cos(a)*2],true)
   const id=n%6,size=villagers06[id][4],k=.64*size*((n>=6&&n%3===0)?.9:1)
   const by=.032+.418*k,hy=.032+1.095*k,f=frame(L,x,z,a)
   const apron=opt.apron??'#e8dcc4',trim=opt.trim||'#6a4636'

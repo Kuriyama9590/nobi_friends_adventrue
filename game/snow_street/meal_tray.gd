@@ -10,7 +10,7 @@ func set_table(art,item:String,ids:Array,now:float)->void:
 	clear()
 	since=now
 	drinking=item in DRINKS
-	var key:String={"鹿角奶茶":"Tea","珍珠奶茶":"Tea","草莓奶昔":"Berry","灯下砂锅":"Pot","栗子糕":"Cake"}.get(item,"")
+	var key:String={"鹿角奶茶":"Tea","珍珠奶茶":"Tea","草莓奶昔":"Berry","灯下砂锅":"Pot","栗子糕":"Cake","草莓夹心蛋糕":"Strawberry"}.get(item,"")
 	var source:Node3D=art.rooms.get_node("Tableware/"+key) if key!="" else null
 	var shell:=CylinderMesh.new()
 	shell.radial_segments=20

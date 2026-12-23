@@ -21,9 +21,14 @@ static func accent(shop:String)->String:
 	return "185b59"
 
 static func image(item:String)->AtlasTexture:
+	var art:=AtlasTexture.new()
+	if item=="草莓夹心蛋糕":
+		art.atlas=preload("res://snow_street/menu_cake.res")
+		art.region=Rect2(Vector2.ZERO,art.atlas.get_size())
+		art.filter_clip=true
+		return art
 	var i:int=EXTRA.get(item,ITEMS.find(item))
 	if i<0:i=95
-	var art:=AtlasTexture.new()
 	art.atlas=SHEETS[floori(i/25.)]
 	var cell:=art.atlas.get_size()/5.
 	art.region=Rect2(Vector2(i%5,floori((i%25)/5.))*cell,cell)

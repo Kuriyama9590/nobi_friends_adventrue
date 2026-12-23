@@ -2,7 +2,7 @@ extends RefCounted
 ## 临街窗口的近景。机位不改动角色的寻路位置、朝向和玩家原镜头。
 const STALLS=preload("res://snow_street/shop_catalog.gd").CART_ITEMS
 const Plan=preload("res://snow_street/home_plan.gd")
-const SHOPS=["栗子炉房","暖汤食堂","糖画铺","松风茶屋","花纸屋","玻璃花房"]
+const SHOPS=["栗子炉房","糖画铺","松风茶屋","花纸屋","玻璃花房"]
 const SPOTS=["抱鼓熊","大灯笼","雪灯夜市","高架电车","桥北看台"]
 var active:=""
 var anchor:=Vector2.ZERO

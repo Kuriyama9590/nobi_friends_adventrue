@@ -1,21 +1,29 @@
 extends SceneTree
-## 北口夜市 · 户外实走回归（独立复核 / HY4 Flash）
+## 北口夜市 · 户外实走回归（独立复核 / GLM-5.3 Flash）
 ##
 ## 本单唯一产出：本脚本。只读 game/snow_street 下脚本与 district.scn 的 paths 元数据，
 ## 不改实现/美术、不读写玩家进度、不开窗口、不联网、不做提交。
+##
+## 19 号「暖汤食堂」已改「灯下大排档」：街上原可见街景全保留，店旁另设五人露天席；
+## 只取消独立室内、上下楼和入口。本脚本因此新增：
+## - 大排档契约反例：zone 19/29 一律不可走、next_zone 拒绝进入、无二楼区名；
+## - 主路绕桌：每只从大排档街面出发，沿主路从桌西走到桌东，导航必须绕开露天桌矩形，
+##   且桌所在直线段不可直接穿越（桌是实体，未烘焙为障碍即报告烘焙未更新）。
 ##
 ## 用 life_state 的真实方向移动接口 sim.update(dt, dir, green) → follow() → nav.step()
 ## 驱动五只分别逐段实走：每人只设起点 (-49,-48)，其后每一段都由方向输入走出来，
 ## 不直接设终点。逐帧核对 nav.allows（正/侧边界不越界）、nav.clear（不穿墙/摊/桌/墩），
 ## 斑马线先红灯停、再绿灯过，往返并可回到旧出口，逐项打印日志。
 ##
-## 运行（PowerShell，仓库根目录，纯后台无窗无声）：
-##   $env:APPDATA=(Resolve-Path 'game/builds/verify/north-walk/userdata').Path
+## 运行（PowerShell，仓库根目录，纯后台无窗无声）。user:// 必须在工程根 game/builds/verify/ 之下
+## （原工具 tools/build_snow_street.ps1 -NorthCheck 的 north-window/checks-<guid>/userdata 等隔离目录亦允许）：
+##   $env:APPDATA=(Resolve-Path 'game/builds/verify/street-walk23/north-walk/userdata').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" `
 ##       --headless --audio-driver Dummy --path game --script res://tests/snow_north_walk.gd
 ## 退出码：0=全部通过；1=存在失败（保留日志作为阻塞证据交回主会话）。
 
 const Sim=preload("res://snow_street/life_state.gd")
+const Shops=preload("res://snow_street/shop_plan.gd")
 const Walk=preload("res://snow_street/walk.gd")
 const Cycle=preload("res://snow_street/cycle.gd")
 
@@ -27,6 +35,10 @@ const CROSS_X:=38.5
 const CROSS_SOUTH:=Vector2(CROSS_X,-56.)
 const CROSS_NORTH:=Vector2(CROSS_X,-67.)
 const CROSS_APPROACH:=Vector2(CROSS_X,-57.5)
+## 露天五人桌矩形（与室内同尺寸：半宽 1.91、半深 1.57，中心 Shops.table(19)=TERRACE）。
+const TABLE_HALF:=Vector2(1.91,1.57)
+const TABLE_WEST:=Vector2(-6.8,-44.3)
+const TABLE_EAST:=Vector2(3.4,-44.3)
 
 var sim:Sim
 var checks:=0
@@ -48,6 +60,13 @@ func log_line(s:String)->void:
 
 func run()->void:
 	print("== 北口夜市实走回归 开始 godot=",Engine.get_version_info()["string"]," ==")
+	var user_dir:=ProjectSettings.globalize_path("user://").replace("\\","/").to_lower()
+	var base:=ProjectSettings.globalize_path("res://builds/verify").replace("\\","/").to_lower()
+	if base.ends_with("/"):base=base.substr(0,base.length()-1)
+	if not user_dir.begins_with(base+"/"):
+		print("FAIL user:// 不在工程根 game/builds/verify/ 隔离目录，拒绝运行以保护玩家存档：",ProjectSettings.globalize_path("user://"))
+		quit(2)
+		return
 	var district:Node=load("res://snow_street/district.scn").instantiate()
 	if not district.has_meta("paths"):
 		print("FAIL district.scn 缺 paths 元数据")
@@ -68,6 +87,7 @@ func run()->void:
 	ok(not bool(red_sample["walk"]),"红灯样本 t=12 walk=false")
 	ok(bool(green_sample["walk"]),"绿灯样本 t=3 walk=true")
 	log_line("灯色语义 Cycle: 红 t=12 walk=false / 绿 t=3 walk=true（sim.update 的 green 即行人 walk）")
+	diner_contract()
 
 	sim.choose_preset(0)   # 五只各自成队，保证“五人分别”走动互不跟随。
 	for i in 5:
@@ -77,6 +97,31 @@ func run()->void:
 	print("SUMMARY checks=",checks," errors=",errors)
 	quit(1 if errors>0 else 0)
 
+## 灯下大排档（19 号）新约定反例：街面保留、旧室内与二楼（29）必须不可达。
+func diner_contract()->void:
+	var door:Vector2=Shops.street(19)
+	var terrace:Vector2=Shops.table(19)
+	ok(door==Vector2(-3.87,-45.12),"street(19) 应为北口街面门点")
+	ok(terrace==Shops.TERRACE,"table(19) 应为露天席 TERRACE")
+	ok(not Shops.interior(19),"interior(19) 必须为 false（只留街面，无独立室内）")
+	ok(Shops.has_table(19),"has_table(19) 应为 true（露天五人席）")
+	ok(Shops.next_zone(0,19)==0,"next_zone(0,19) 必须拒入（不得进店）")
+	ok(Shops.next_zone(19,0)==0,"next_zone(19,0) 必须回街面")
+	ok(Shops.next_zone(0,29)==0,"next_zone(0,29) 必须拒入（29 仅识别旧档）")
+	ok(Shops.next_zone(19,29)==0,"next_zone(19,29) 必须拒入（楼梯函数已删）")
+	var diner_probe:RefCounted=Shops.new()
+	ok(not diner_probe.get_method_list().any(func(m):return m.name=="is_stairs"),"shop_plan 不得再有 is_stairs")
+	ok(not diner_probe.get_property_list().any(func(p):return p.name=="STAIRS"),"shop_plan 不得再有 STAIRS 常量")
+	ok(Sim.AREAS.size()==29,"AREAS 只到 28 区，zone 29 不是可去场景")
+	ok(not Sim.AREAS.has("灯下大排档二楼"),"不得再有「灯下大排档二楼」区名")
+	for q in [door,terrace,Vector2(-1,-41.9),Vector2(1.32,5.63)]:
+		ok(not sim.nav.allows(19,q),"zone 19 一律不可走 "+str(q))
+		ok(not sim.nav.allows(29,q),"zone 29 一律不可走 "+str(q))
+	ok(str(Shops.action(0,door)).contains("灯下大排档") and str(Shops.action(0,door)).contains("F 点单"),
+		"street(19) 提示应为 F 点单")
+	ok(not str(Shops.action(0,door)).contains("Enter"),"street(19) 提示不得出现 Enter 进店")
+	log_line("大排档契约：19/29 不可走、next_zone 拒入、无 is_stairs/STAIRS、无二楼区名、街面提示 F 点单")
+
 func key_points()->Array:
 	var a:Array=[]
 	a.append(["旧电玩城出口",OLD_EXIT])
@@ -84,7 +129,7 @@ func key_points()->Array:
 	a.append(["广场景·大灯笼",Vector2(-39.4,-40.5)])
 	a.append(["北巷横街",Vector2(-49,-41)])
 	a.append(["开放铺面·栗子炉房",Vector2(-25,-45)])
-	a.append(["开放铺面·暖汤食堂",Vector2(-1,-45)])
+	a.append(["开放铺面·灯下大排档",Shops.street(19)])
 	a.append(["开放铺面·糖画铺",Vector2(21.5,-45)])
 	a.append(["开放铺面·松风茶屋",Vector2(47,-45)])
 	a.append(["支巷·花纸屋",Vector2(-19,-19)])
@@ -120,10 +165,87 @@ func run_hero(i:int)->void:
 		var a:Dictionary=sim.people[i]
 		ok(a.p.distance_to(goal)<=ARRIVE+.05,hero+" 到达 "+str(entry[0])+" 距%.2f"%a.p.distance_to(goal))
 		log_line("%s %-18s (%.2f,%.2f)"%[hero,str(entry[0]),a.p.x,a.p.y])
+	table_detour(i)
 	crossing(i)
 	return_to_exit(i)
 	boundary(i)
 	log_line("==== "+hero+" 全程结束于 "+str(sim.people[i].p)+" ====")
+
+## 主路绕桌：从桌西沿主路走到桌东，导航必须绕开露天五人桌矩形；直线穿越必须被挡。
+func table_detour(i:int)->void:
+	var hero:String=Sim.HEROES[i]
+	sim.select(i)
+	var a:Dictionary=sim.people[i]
+	ok(a.zone==0,hero+" 绕桌起点应在街面")
+	var table_c:Vector2=Shops.table(19)
+	var rect:=Rect2(table_c-TABLE_HALF,TABLE_HALF*2.0)
+	# 1) 直线段不可穿越：桌是实体，烘焙若未把桌算作障碍则此断言失败（如实报告烘焙未更新）。
+	ok(not sim.nav.clear(0,TABLE_WEST,TABLE_EAST),hero+" 桌西→桌东直线应被露天桌挡住（未挡=烘焙未更新）")
+	# 2) 导航解必须存在且每段都不切过桌矩形。
+	var seg:PackedVector2Array=sim.nav.solve(0,TABLE_WEST,TABLE_EAST)
+	ok(not seg.is_empty(),hero+" 绕桌导航应有解（桌西→桌东）")
+	if seg.is_empty():return
+	var prev:Vector2=TABLE_WEST
+	var cut:=false
+	var min_gap:=INF
+	for w in seg:
+		min_gap=minf(min_gap,seg_rect_gap(prev,w,rect))
+		if seg_crosses_rect(prev,w,rect):cut=true
+		prev=w
+	ok(not cut,hero+" 绕桌路径切过露天桌矩形（桌西→桌东）")
+	log_line("%s 主路绕桌：路径 %d 段，距桌最近 %.2f m" % [hero,seg.size(),min_gap])
+	# 3) 先实走到桌西，再逐帧走该路径；正/侧边界与穿桌检查由 drive_nodes 逐帧把守。
+	var to_west:PackedVector2Array=sim.nav.solve(0,sim.people[i].p,TABLE_WEST)
+	if to_west.is_empty():
+		ok(false,hero+" 到桌西航段无解")
+		return
+	if not drive_nodes(i,to_west,true,"绕桌西端"):return
+	var got_west:Dictionary=sim.people[i]
+	ok(got_west.p.distance_to(TABLE_WEST)<=ARRIVE+.15,hero+" 到达桌西 距%.2f"%got_west.p.distance_to(TABLE_WEST))
+	if not drive_nodes(i,seg,true,"主路绕桌"):return
+	var b:Dictionary=sim.people[i]
+	ok(b.zone==0 and b.p.distance_to(TABLE_EAST)<=ARRIVE+.05,
+		hero+" 绕桌到达桌东 z=%s"%str(b.p))
+	# 4) 贴桌一圈的回转：沿桌南缘自西向东再折回，逐帧允许/穿桌由上层断言把守。
+	var south_a:=table_c+Vector2(-TABLE_HALF.x-0.9,TABLE_HALF.y+0.9)
+	var south_b:=table_c+Vector2(TABLE_HALF.x+0.9,TABLE_HALF.y+0.9)
+	var ring:PackedVector2Array=sim.nav.solve(0,b.p,south_a)
+	if not ring.is_empty() and drive_nodes(i,ring,true,"绕桌南缘去程"):
+		var ring2:PackedVector2Array=sim.nav.solve(0,sim.people[i].p,south_b)
+		if not ring2.is_empty():
+			drive_nodes(i,ring2,true,"绕桌南缘折回")
+	ok(sim.people[i].zone==0,hero+" 绕桌全程不得离开街面（旧场景不可进）")
+	log_line("%s 贴桌回转结束于 (%.2f,%.2f)" % [hero,sim.people[i].p.x,sim.people[i].p.y])
+
+## 线段是否穿过矩形（含端点边界，与 allows 闭区间口径一致）。
+func seg_crosses_rect(a:Vector2,b:Vector2,r:Rect2)->bool:
+	if r.has_point(a) or r.has_point(b):return true
+	var t0:=0.
+	var t1:=1.
+	var d:=b-a
+	for pair in [[-d.x,a.x-r.position.x],[d.x,r.end.x-a.x],[-d.y,a.y-r.position.y],[d.y,r.end.y-a.y]]:
+		var p:float=pair[0]
+		var q:float=pair[1]
+		if absf(p)<1e-12:
+			if q<0.:return false
+			continue
+		var t:=q/p
+		if p<0.:
+			if t>t1:return false
+			t0=maxf(t0,t)
+		else:
+			if t<t0:return false
+			t1=minf(t1,t)
+	return t0<=t1
+
+## 线段到矩形的最近距离（不相交时）；相交返回 0。
+func seg_rect_gap(a:Vector2,b:Vector2,r:Rect2)->float:
+	if seg_crosses_rect(a,b,r):return 0.
+	var best:=INF
+	for p in [a,b]:
+		var q:=Vector2(clampf(p.x,r.position.x,r.end.x),clampf(p.y,r.position.y,r.end.y))
+		best=minf(best,p.distance_to(q))
+	return best
 
 ## 逐节点、逐帧用真实方向接口推进；返回是否全部到达。
 func drive_nodes(i:int,nodes:PackedVector2Array,green:bool,label:String)->bool:

@@ -25,6 +25,9 @@ vec3 floor_reflection(vec3 src,vec3 origin,mat4 clip,mat4 inv,vec2 screen,vec3 e
         if(abs(y-.008)<.004 && abs(p.x+49.)<15. && abs(p.y+47.)<4.)wet=.32;
         water=(abs(y-.506)<.019 && length((p-vec2(17.45,-5.07))/vec2(2.83,2.08))<1.) ||
               (p.x>76. && p.x<91. && y< -2.7);
+    }else if(floor_id>=6){
+        // 店铺使用离线光场，原来的地面强反射会把柜下商品映到脚边。
+        return src;
     }else if(floor_id>=4){
         if(abs(mod(y,5.)-.06)<.007)wet=.23;
     }else{
@@ -74,17 +77,25 @@ void fragment(){
     float d=view_z(uv,INV_PROJECTION_MATRIX);
     vec3 c=textureLod(scene,uv,0.).rgb;
     if(d<110.){
+        // 成对取样抵消斜面的线性深度变化。近景只看数厘米内的遮挡，
+        // 耳朵、花瓣与身后的街面之间的深度断层不参与接触阴影。
         vec2 v=vec2(.81,.59);
         float ao=0.;
-        for(int i=0;i<10;i++){
-            float r=1.+float(i)*1.1;
+        float footprint=(PROJECTION_MATRIX[3][3]>.5?1.:d)*2./(abs(PROJECTION_MATRIX[1][1])*VIEWPORT_SIZE.y);
+        float reach=clamp(.118/max(footprint,.00001),2.,13.);
+        for(int i=0;i<8;i++){
+            float r=1.+float(i)*(reach-1.)/7.;
             vec2 offset=v*r/VIEWPORT_SIZE;
             float a=d-view_z(uv+offset,INV_PROJECTION_MATRIX);
             float b=d-view_z(uv-offset,INV_PROJECTION_MATRIX);
-            ao+=smoothstep(.02,.9,(a+b)/(d*r/VIEWPORT_SIZE.y))*(1.-smoothstep(.45,1.4,max(abs(a),abs(b))));
+            float scale=max(.0025,footprint*r);
+            float gap=max(abs(a),abs(b));
+            float valid=1.-smoothstep(.009+scale*1.3,.026+scale*3.2,gap);
+            ao+=smoothstep(.11,1.42,(a+b)/scale)*valid;
             v=mat2(vec2(-.737,.676),vec2(-.676,-.737))*v;
         }
-        c*=max(.26,1.-ao*.101);
+        vec3 contact=vec3(.043,.047,.049)*ao*(1.-smoothstep(11.,37.,d));
+        c*=1.-min(vec3(.31),contact);
     }
     if(d<38.){
         vec4 pos=INV_PROJECTION_MATRIX*vec4(uv*2.-1.,textureLod(depth_map,uv,0.).r,1.);

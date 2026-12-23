@@ -34,6 +34,7 @@ var queued:=false
 var allow_ground:=true
 var orbit_left:=false
 var touch_drag:=false
+var contact:=preload("res://snow_street/companion_touch.gd").new()
 const PREFS:="user://winter_camera.cfg"
 const CLICK_RADIUS:=7.
 var user_save:=SAVE
@@ -55,6 +56,7 @@ var previous_page:=""
 var changing:=0.
 var stop_motion:=false
 var arcade=preload("res://snow_street/arcade.gd").new()
+var workshop:=preload("res://snow_street/workshop.gd").new()
 
 func _ready()->void:
 	has_swimmers=true
@@ -89,8 +91,10 @@ func _ready()->void:
 	camera.add_child(finish)
 	add_child(ui)
 	ui.setup(self)
+	art.moments.setup(self)
 	add_child(arcade)
 	arcade.setup(self)
+	add_child(workshop)
 	display_home.setup(self)
 	var fast:bool="--arcade" in OS.get_cmdline_user_args() or get_tree().has_meta("arcade_fast")
 	if get_tree().has_meta("arcade_fast"):get_tree().remove_meta("arcade_fast")
@@ -111,11 +115,13 @@ func _ready()->void:
 		get_tree().remove_meta("visit_shop")
 		var door:=Shops.street(shop_id)
 		for i in 5:sim.people[i].p=sim.position_for(0,door,i)
-		shop_door()
+		if shop_id==Shops.DINER:interact()
+		else:shop_door()
 	_update_view()
 	ui.render()
 
 func set_hero(i:int)->void:
+	interrupt_moment()
 	sim.select(i)
 	if ui.page=="背包":ui.origin=i
 	ui.preview=-1
@@ -156,6 +162,7 @@ func follow_aim(aim:Vector3,back:Vector3,dt:float,reset:bool)->Vector3:
 var order_zoom:=0.
 var dusk:=-1.
 var flurries:=-1.
+var shop_lighting:=preload("res://snow_street/shop_light.gd").new()
 
 func _update_view(dt:float=0.)->void:
 	var a:=sim.actor()
@@ -168,8 +175,6 @@ func _update_view(dt:float=0.)->void:
 	if switched:
 		changing=0.
 		confined=indoors
-		surface.set_shader_parameter("shop_room",zone>=Shops.FIRST)
-		surface.set_shader_parameter("diner_room",zone in [19,29])
 		ambience.set_shader_parameter("floor_id",zone)
 		outdoors.visible=not indoors
 		scenery.background_mode=Environment.BG_COLOR if indoors else Environment.BG_SKY
@@ -328,21 +333,24 @@ func _update_view(dt:float=0.)->void:
 	if changing>0. and not ui.motion_off and not switched and camera.position.distance_to(target)<6.:
 		changing=maxf(0.,changing-dt)
 		target=camera.position.lerp(target,1.-exp(-dt*24.))
-	if zone>=Shops.FIRST and not (bird or overhead or dressing):
+	var seated:bool=art.table_zone==zone and art.diners.get(sim.selected,-1.)>=0.
+	if (zone>=Shops.FIRST or seated) and not (bird or overhead or dressing):
 		center.x=lerpf(center.x,6.,.42)
 		center.z=lerpf(center.z,3.6,.38)
-		var seated:bool=art.table_zone==zone and art.diners.get(sim.selected,-1.)>=0.
-		if seated:center=Vector3(9.45,1.05,3.86)
+		if seated:
+			var desk:=Shops.table(zone)
+			center=Vector3(desk.x,1.04,desk.y-.18)
 		var reach_scale:=.95 if seated else 1.38
-		target=center+offset*clampf(look*reach_scale,2.,8.5)+Vector3.UP*maxf(3.1,height+1.13)
+		target=center+offset*clampf(look*reach_scale,2.,8.5)+Vector3.UP*maxf(2.65,height+(.34 if seated else 1.13))
 	var ordering:=zone>=Shops.FIRST and ui.page=="采买"
 	var goal_zoom:=float(ordering)
 	order_zoom=goal_zoom if switched or dt<=0. or ui.motion_off else move_toward(order_zoom,goal_zoom,dt*2.15)
 	var zoom:=smoothstep(0.,1.,order_zoom)
 	if zone>=Shops.FIRST and zoom>0.:
 		var aspect:=get_viewport().get_visible_rect().size.aspect()
-		center=center.lerp(Vector3(9.58+.41*aspect,1.34,1.08),zoom)
-		target=target.lerp(Vector3(9.73,1.92,3.4),zoom)
+		var cx:=Shops.counter_x(zone)
+		center=center.lerp(Vector3(cx+.41*aspect,1.34,1.08),zoom)
+		target=target.lerp(Vector3(cx+.15,1.92,3.4),zoom)
 		tilt*=1.-zoom
 	if special or zone>=Shops.FIRST:
 		boom.length_m=-1.
@@ -367,6 +375,7 @@ func _update_view(dt:float=0.)->void:
 	dusk=twilight if dusk<0. else move_toward(dusk,twilight,dt*.43)
 	flurries=wind if flurries<0. else move_toward(flurries,wind,dt*.45)
 	set_twilight(dusk)
+	shop_lighting.update(art,surface,zone,sim.minutes)
 	art.windows.lighting(dusk)
 	art.water.material_override.set_shader_parameter("night",dusk)
 	ambience.set_shader_parameter("halo_strength",.21 if indoors else lerpf(.43,.73,dusk))
@@ -383,6 +392,14 @@ func _update_view(dt:float=0.)->void:
 				shift_z=maxf(shift_z,1.13*(1.-smoothstep(.14,1.45,gap)))
 			guest.position.z+=shift_z
 	art.paint(camera.position,zone,dressing)
+	var tint:=Vector3.ONE.lerp(Vector3(.74,.793,.941),dusk)
+	if indoors:tint=Vector3(.97,.934,.897).lerp(Vector3(.938,.841,.759),dusk)
+	if Shops.interior(zone):
+		tint=Vector3(.471,.532,.682).lerp(tint,shop_lighting.lamps)
+	elif zone==0:
+		var near_terrace:=1.-smoothstep(1.78,4.75,a.p.distance_to(Shops.TERRACE))
+		tint=tint.lerp(Vector3(1.046,.869,.722),near_terrace*(.63+.37*dusk))
+	art.fill_light(Vector3.ONE if dressing else tint)
 	if north.active in north.STALLS or north.active in north.SHOPS or north.active in ["桥北看台","高架电车"]:
 		# 柜台镜头从客人眼前看，避免帽檐截在屏幕下缘。
 		for i in 5:
@@ -443,6 +460,7 @@ func on_north_crossing()->bool:
 
 func _process(delta:float)->void:
 	if arcade.active:
+		if not art.moments.current.is_empty() or pointing:interrupt_moment()
 		arcade.update_game(delta)
 		return
 	var dt:=minf(delta,.08)
@@ -482,8 +500,11 @@ func _process(delta:float)->void:
 			sim.tree_on=true
 			sim.days.reunion(sim)
 			for person in sim.people:person.face=0.
+	contact.step(self,dt)
+	art.moments.step(self,dt)
 	_update_view(dt)
 	ui.render()
+	if workshop.active:workshop.tick(dt)
 
 func pressed(k:int,alt:=0)->int:return 1 if held.has(k) or held.has(alt) else 0
 
@@ -552,6 +573,10 @@ func load_game()->void:
 		sim.say("正在留影，请稍后再继续上次")
 		return
 	if sim.read_at(user_save):
+		if workshop.active:workshop.close()
+		interrupt_moment()
+		art.moments.reset()
+		art.leave_table(false)
 		held.clear()
 		ui.page=""
 		ui.rebuild()
@@ -569,21 +594,32 @@ func pause_game()->void:
 
 func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		interrupt_moment()
+		contact.fingers.clear()
+		contact.multiple=false
+		if workshop.active:workshop.cancel_press()
 		if arcade.active and not arcade.paused:arcade.toggle_pause()
 		held.clear()
 		pointing=false
 		navigating=false
 
 func _input(e:InputEvent)->void:
+	if e is InputEventScreenTouch:contact.observe(self,e)
+	if workshop.active:
+		get_viewport().set_input_as_handled()
+		if not (e is InputEventMouse and contact.simulated(e)):workshop.command(e)
+		return
 	if arcade.active:
 		get_viewport().set_input_as_handled()
 		arcade.command(e)
 		return
+	if e is InputEventMouse and contact.simulated(e):return
 	if e is InputEventKey and not e.pressed:held.erase(e.keycode)
 	if e is InputEventMouseButton and not e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT:navigating=false
 		# 松手落在界面上时，GUI 会吃掉释放事件。
 		if e.button_index==MOUSE_BUTTON_LEFT and get_viewport().gui_get_hovered_control()!=null:
+			contact.cancel(self)
 			pointing=false
 
 func street_controls()->bool:
@@ -609,8 +645,23 @@ func ground_enabled()->bool:
 	return ui.page=="" and sim.actor().busy!="睡觉" and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
+	if workshop.active:return
+	if e is InputEventMouse and contact.simulated(e):return
+	if e is InputEventScreenTouch:
+		if contact.multiple or e.canceled:return
+		if e.pressed:
+			contact.touch_id=e.index
+			point_begin(e.position,true,false)
+		elif contact.touch_id==e.index:
+			contact.touch_id=-1
+			point_end(e.position)
+		return
+	if e is InputEventScreenDrag:
+		if e.index==contact.touch_id and not contact.multiple and pointing:point_travel(e.position,e.relative,false)
+		return
 	if e is InputEventKey:
 		if not e.pressed or e.echo or e.alt_pressed or e.meta_pressed:return
+		interrupt_moment()
 		if e.ctrl_pressed:
 			if e.keycode==KEY_S:save_game()
 			return
@@ -627,7 +678,7 @@ func _unhandled_input(e:InputEvent)->void:
 			KEY_Z:lift(-.1)
 			KEY_X:lift(.1)
 			KEY_G:
-				if sim.actor().zone>=Shops.FIRST:shop_sit()
+				if sim.actor().zone>=Shops.FIRST or dining_id()==Shops.DINER:shop_sit()
 				else:toggle_ground()
 			KEY_M:ui.toggle_menu()
 			KEY_H:ui.visible=not ui.visible
@@ -649,10 +700,11 @@ func _unhandled_input(e:InputEvent)->void:
 				else:sim.cancel()
 	elif e is InputEventMouseButton:
 		if e.button_index==MOUSE_BUTTON_RIGHT:
-			pointing=false
+			interrupt_moment()
 			navigating=e.pressed
 			return
 		if e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			interrupt_moment()
 			var k:=1. if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1.
 			pointing=false
 			if e.shift_pressed or navigating:lift(k*.35)
@@ -661,41 +713,59 @@ func _unhandled_input(e:InputEvent)->void:
 			elif street_controls():orbit_street(0.,-.78*k)
 			else:distance=clampf(distance*exp(-.115*k),1.35,26.)
 		if e.button_index==MOUSE_BUTTON_LEFT and not navigating:
-			if e.pressed:
-				touch_drag=e.device==InputEvent.DEVICE_ID_EMULATION
-				orbit_left=false
-				pointing=true
-				dragged=false
-				press_point=e.position
-				gesture_pos=Vector2.INF
-				queued=e.shift_pressed
-			elif pointing:
-				pointing=false
-				if orbit_left or not ground_enabled():return
-				if not dragged and not touch_drag and e.position.distance_to(press_point)>CLICK_RADIUS:return
-				if not dragged:
-					for i in 5:
-						if not art.models[i].visible:continue
-						var body:Vector3=art.models[i].position+Vector3.UP*.5*Art.RATIO[i]
-						if camera.is_position_behind(body):continue
-						var size:float=clampf(450./camera.position.distance_to(body),18.,86.)*Art.RATIO[i]
-						if camera.projection==Camera3D.PROJECTION_ORTHOGONAL:size=get_viewport().get_visible_rect().size.y*.56*Art.RATIO[i]/camera.size
-						if camera.unproject_position(body).distance_to(e.position)<size:
-							set_hero(i)
-							return
-				if allow_ground or touch_drag:direct(e.position,queued or dragged,true)
+			if e.pressed:point_begin(e.position,e.device==InputEvent.DEVICE_ID_EMULATION,e.shift_pressed)
+			else:point_end(e.position)
 	elif e is InputEventMouseMotion:
 		if navigating:
 			if not e.button_mask&MOUSE_BUTTON_MASK_RIGHT:navigating=false
 			else:orbit_drag(e.relative,e.ctrl_pressed)
 		elif pointing:
-			if not e.button_mask&MOUSE_BUTTON_MASK_LEFT:pointing=false
-			elif touch_drag or queued:
-				if ground_enabled() and (touch_drag or allow_ground) and e.position.distance_to(press_point)>16:
-					if direct(e.position,queued or dragged,false):dragged=true
-			elif orbit_left or e.position.distance_to(press_point)>CLICK_RADIUS:
-				orbit_drag(e.relative if orbit_left else e.position-press_point,e.ctrl_pressed)
-				orbit_left=true
+			if not e.button_mask&MOUSE_BUTTON_MASK_LEFT:
+				contact.cancel(self)
+				pointing=false
+			else:point_travel(e.position,e.relative,e.ctrl_pressed)
+
+func interrupt_moment()->void:
+	contact.cancel(self)
+	contact.touch_id=-1
+	pointing=false
+	art.moments.halt()
+
+func finish_consumed_touch(id:int)->void:
+	if contact.touch_id==id and not contact.fingers.has(id):
+		contact.touch_id=-1
+		contact.cancel(self)
+		pointing=false
+
+func point_begin(screen:Vector2,touch:bool,shift:bool)->void:
+	touch_drag=touch
+	orbit_left=false
+	pointing=true
+	dragged=false
+	press_point=screen
+	gesture_pos=Vector2.INF
+	queued=shift
+	contact.begin(self,screen)
+	art.moments.halt()
+
+func point_travel(screen:Vector2,delta:Vector2,ctrl:bool)->void:
+	if contact.travel(self,screen):return
+	if touch_drag or queued:
+		if ground_enabled() and (touch_drag or allow_ground) and screen.distance_to(press_point)>16.:
+			if direct(screen,queued or dragged,false):dragged=true
+	elif orbit_left or screen.distance_to(press_point)>CLICK_RADIUS:
+		orbit_drag(delta if orbit_left else screen-press_point,ctrl)
+		orbit_left=true
+
+func point_end(screen:Vector2)->void:
+	if not pointing:return
+	pointing=false
+	if orbit_left or not ground_enabled():
+		contact.cancel(self)
+		return
+	if contact.finish(self,screen):return
+	if not dragged and not touch_drag and screen.distance_to(press_point)>CLICK_RADIUS:return
+	if allow_ground or touch_drag:direct(screen,queued or dragged,true)
 
 func direct(screen:Vector2,append:bool,last:bool)->bool:
 	var zone:int=sim.actor().zone
@@ -714,32 +784,43 @@ func direct(screen:Vector2,append:bool,last:bool)->bool:
 	return true
 
 # 先走到桌边的可存档落脚点，入座偏移只施加到模型，不把导航点塞到家具里。
-func shop_sit()->void:
+func dining_id()->int:
 	var a:=sim.actor()
-	if a.zone<Shops.FIRST or sim.story>0. or sim.meeting:return
-	if ui.page!="":ui.show_page("")
-	if art.table_zone==a.zone:
-		for i in art.diners:
-			var steps:Array=sim.people[i].tasks
-			if steps.size()==1 and steps[0].label==Art.TO_TABLE:sim.clear(i)
-			elif steps.size()>1 and steps.back().label==Art.TO_TABLE:steps.pop_back()
+	if a.zone==0:return Shops.DINER if Shops.nearby(a.p)==Shops.DINER else -1
+	return a.zone if Shops.interior(a.zone) and Shops.has_table(a.zone) else -1
+
+func can_sit()->bool:
+	var id:=dining_id()
+	return id>=0 and sim.open(Shops.cashier(id)) and not sim.meeting and sim.story<=0. and not sim.days.night.playing()
+
+func shop_sit()->void:
+	interrupt_moment()
+	var a:=sim.actor()
+	if sim.story>0. or sim.meeting or sim.days.night.playing():return
+	if art.table_zone==a.zone and art.diners.has(sim.selected):
+		if ui.page!="":ui.show_page("")
 		art.leave_table()
 		sim.say("起身啦，继续逛逛吧。")
 		return
+	if not can_sit():
+		sim.say("打烊啦，明天再来吧。" if dining_id()>=0 else "这里可以挑好带走。")
+		return
+	if ui.page!="":ui.show_page("")
 	art.leave_table()
 	art.table_zone=a.zone
 	sim.manual=false
 	sim.history.clear()
 	for i in 5:
 		var friend:Dictionary=sim.people[i]
+		if a.zone==0 and (i not in sim.team(sim.selected) or friend.p.distance_to(Shops.TERRACE)>9.):continue
 		if friend.zone!=a.zone or friend.tasks.size()>=24:continue
 		if friend.tasks.any(func(step):return step.z!=a.zone):continue
 		art.diners[i]=-1.
-		sim.queue(i,a.zone,Art.AISLE[i],Art.TO_TABLE)
+		sim.queue(i,a.zone,Shops.aisle(a.zone,i),Art.TERRACE_SEAT if a.zone==0 else Art.TO_TABLE)
 	if art.diners.is_empty():
 		art.leave_table()
 		sim.say("还有别的行程，先办完再来坐吧。")
-	else:sim.say("去窗边坐一会儿。坐好按 F 一起享用，G 起身。")
+	else:sim.say("去灯笼下坐吧。" if a.zone==0 else "去窗边坐一会儿。")
 
 func shop_door()->void:
 	if ui.page!="" or sim.story>0. or sim.days.night.playing() or sim.meeting:return
@@ -751,18 +832,16 @@ func shop_door()->void:
 			ui.show_page("采买")
 			return
 		var room:=Shops.nearby(a.p)
-		if room<0:return
+		if not Shops.interior(room):return
 		north.active=""
 		sim.order(room,Shops.landing(room),"进 "+Sim.AREAS[room])
-	elif a.zone==Shops.UPSTAIRS or Shops.is_stairs(a.zone,a.p):
-		var up:bool=a.zone==Shops.DINER
-		sim.order(Shops.UPSTAIRS if up else Shops.DINER,(Shops.landing(Shops.UPSTAIRS) if up else Vector2(4.89,6.44)),"上楼" if up else "下楼")
 	elif a.zone>=Shops.FIRST:
 		sim.order(0,Shops.street(a.zone),"回到店门口")
 
 func by_window()->bool:
 	if not near_name in north.SHOPS:return false
 	var room:=Shops.nearby(sim.actor().p)
+	if room==Shops.DINER:return false
 	if room<0:return true
 	var delta:Vector2=sim.actor().p-Shops.street(room)
 	return absf(delta.y if room in [22,23] else delta.x)>1.1
@@ -836,6 +915,7 @@ func snow_subjects()->int:
 
 func take_photo()->void:
 	if snapping:return
+	interrupt_moment()
 	if ui.preview>=7:
 		sim.say("先选一套已经拥有的衣服吧")
 		return

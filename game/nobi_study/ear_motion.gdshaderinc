@@ -1,5 +1,6 @@
 uniform float flick=0.;
 uniform float breath=0.;
+uniform float ear_touch=0.;
 uniform mat4 ear_motion;
 uniform bool round_bibi=false;
 // 同一接触平面投到两张脸的局部空间，毛色和描边一起压平。
@@ -9,6 +10,10 @@ uniform vec4 cheek_plane=vec4(0.);
 // 同一张皮肤上，脸不动，耳根随头顶呼吸，垂耳末端随关节摆动。
 void bend_ear(inout vec3 p,inout vec3 n,float weight){
 	float tip=smoothstep(41.,96.,p.y);
+	float side=sign(ear_touch);
+	float pressure=smoothstep(1.,33.,p.x*side)*abs(ear_touch)*tip*tip;
+	p+=pressure*vec3(3.3*side,-8.6,-4.7);
+	n=normalize(n+pressure*vec3(.08*side,.039,-.075));
 	vec3 root=p+tip*vec3(1.8*breath,0.,flick+.038*p.x*breath);
 	if(weight>0.){
 		p=mix(root,(ear_motion*vec4(p,1.)).xyz,weight);

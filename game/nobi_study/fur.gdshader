@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_back;
 uniform sampler2D lines : source_color, filter_linear, repeat_disable;
 uniform vec3 coat : source_color = vec3(1.0);
+uniform vec3 environment_tint=vec3(1.);
 uniform int marking=0;
 uniform bool soft_bibi=false;
 uniform bool pool_bibi=false;
@@ -142,7 +143,8 @@ void fragment(){
 		float roll=smoothstep(-.55,.84,dot(n,normalize(vec3(-.45,.74,.55))));
 		light=mix(light, mix(vec3(.45,.37,.39),vec3(1.17,1.12,1.08),roll),.64*ear*(1.-root));
 	}
-	float edge=clamp(n.z,0.0,1.0);
+	// 画面边缘也按真实视线计算轮廓。斜向拍摄时不能把侧脸涂成黑块。
+	float edge=clamp(PROJECTION_MATRIX[3][3]>.5?n.z:dot(n,normalize(VIEW)),0.0,1.0);
 	float pen=1.0-smoothstep(.07,.12,edge);
 	if(feature==1) {
 		pen*=1.-mix(smoothstep(10.,26.,p.y),smoothstep(26.,49.,p.y),ear);
@@ -150,5 +152,5 @@ void fragment(){
 	if (feature==1 && normal_in_model.y<-.30) {
 		pen=max(pen,1.0-smoothstep(-51.3,-50.25,p.y-0.00078*p.x*p.x-0.00023*p.z*p.z));
 	}
-	ALBEDO=mix(fur*light*tint,vec3(.016,.011,.014),max(pen,fold_line));
+	ALBEDO=mix(fur*light*tint,vec3(.016,.011,.014),max(pen,fold_line))*environment_tint;
 }

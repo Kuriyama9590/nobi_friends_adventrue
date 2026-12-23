@@ -106,7 +106,8 @@ func refresh(ui)->void:
 	var nearby:bool=a.zone==0 and ui.Sim.Plan.Shops.nearby(a.p)>=0
 	var cart:bool=a.zone==0 and g.north.stall(a.p,g.CART_X)!="" and not nearby
 	var closeup:bool=g.north.active!=""
-	var seated:bool=inside and g.art.table_zone==a.zone
+	var terrace:bool=g.dining_id()==ui.Sim.Plan.Shops.DINER
+	var seated:bool=g.art.table_zone==a.zone and g.art.diners.has(ui.sim.selected)
 	ui.tray.hide()
 	drawer.visible=ui.expanded
 	if is_instance_valid(shop_button):
@@ -118,12 +119,12 @@ func refresh(ui)->void:
 	ui.bottom.position.y=123. if inside else 578.
 	if inside:ui.invite_button.hide()
 	actions.visible=ui.page=="" and not ui.expanded and ui.sim.story<=0.
-	door.visible=not closeup and (inside or nearby or cart)
-	door.text="小摊点单" if cart else ("进店" if nearby else ("下楼" if a.zone==29 else ("上楼" if ui.Sim.Plan.Shops.is_stairs(a.zone,a.p) else "出店")))
-	sit.visible=inside
+	door.visible=not closeup and (inside or (nearby and not terrace) or cart)
+	door.text="小摊点单" if cart else ("进店" if nearby else "出店")
+	sit.visible=not closeup and (seated or g.can_sit())
 	sit.text="起身" if seated else "入座"
 	first.visible=closeup or inside or nearby or g.near_name!="" or ui.local_counter()!="" or g.arcade.near_lamp()
-	first.text="返回" if closeup else ("点单 / 分享" if seated else "点单") if inside else ("看橱窗" if nearby and g.by_window() else "外带") if nearby else ("选饮料" if ui.local_counter()==ui.Catalog.VENDING_NAME else "互动")
+	first.text="返回" if closeup else ("点单 / 分享" if seated else "点单") if inside or terrace else ("看橱窗" if g.by_window() else "外带") if nearby else ("选饮料" if ui.local_counter()==ui.Catalog.VENDING_NAME else "互动")
 	actions.reset_size()
 	actions.position=Vector2(right-actions.size.x,670)
 	for i in names.size():names[i].modulate=Color.WHITE if i==ui.sim.selected else Color("cdc8bf")

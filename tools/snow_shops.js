@@ -1,6 +1,5 @@
-// 进门镜头使用本地米制坐标（各房 x∈[0,12]、z∈[0,7.4]，门心 x=1.32、楼梯口与大排档左半家具坐标不变）。
-// 6..17 商店街，18..23 北口，24..28 南街，29 大排档楼上。
-// 每房固定产出 Shops/Room{id}/Clerk 与 .../Work 两个节点；二者网格用房间绝对坐标，主会话衔接上下/左右位移。
+// 进店共用局部坐标。仅对有室内的店铺产出房间。门心 x=1.32，家具尺寸见 shop_plan.gd。
+// 柜台工具沿用旧锚点的工艺参数，放入房间时整体平移。店员改用脚底局部原点。
 const ROOM10_CX=9.58,ROOM10_CZ=1.02,ROOM10_WX=9.58,ROOM10_WZ=1.63,ROOM10_YF=.055
 const ROOM10_DEF=[
   [6,'flower',2,'#f3e8d2','#3d6b52','kerchief','#7c4d38'],
@@ -26,35 +25,8 @@ const ROOM10_DEF=[
   [26,'photo',4,'#3b3d47','#b7c2cc','beret','#2e3038'],
   [27,'laundry',8,'#4b8fa8','#f2f6f8','kerchief','#e8f4f8'],
   [28,'milktea',1,'#b37442','#4f2d20','cap','#c98b52'],
-  [29,'upstairs',11,'#8c3b3c','#e8c886','hachimaki','#f3e3c2']
-]
-const ROOM10_MOTION={
-  flower:'包花束：Work 花束与包装纸整体缓慢左右 ±.04m、上下 ±.02m',
-  tea:'称茶入罐：Work 茶则连茶叶与接茶碗自含移动，左右 ±.04m、上下 ±.03m',
-  wagashi:'捏菓子：Work 木模与菓子轻按上下 -.04~0m、左右 ±.02m',
-  goods:'杂货打包：Work 包裹与捆绳左右 ±.05m、上下 ±.02m 整理',
-  bakery:'揉面：Work 木案与面团上下 -.03~0m、左右 ±.04m 推揉（木案自含不穿台）',
-  coffee:'手冲注水：Work 手冲壶、细水流、滤杯与分享壶同体左右画小圈 ±.03m、上下 ±.02m',
-  fish:'处理鲜鱼：Work 砧板、鱼段与刀同体上下 -.05~0m、左右 ±.02m（不穿台面）',
-  meat:'分割切肉：Work 木墩肉盘与菜刀同体上下 -.05~0m、左右 ±.015m',
-  tofu:'搅浆点卤：Work 木勺连豆浆流与接浆桶同体左右 ±.035m、上下 ±.02m',
-  dry:'干货装袋：Work 木勺连干货与纸袋同体左右 ±.04m、上下 ±.025m',
-  veg:'扎捆蔬菜：Work 菜束与草绳左右 ±.05m、上下 ±.02m 缠扎',
-  fruit:'果篮装礼：Work 果篮与提手果实整体左右 ±.035m、上下 ±.02m 轻摆',
-  chestnut:'糖炒栗子：Work 铁铲连栗子同体上下 ±.05m、左右 ±.06m 翻炒',
-  diner:'端盘出餐：Work 托盘连菜碗平稳左右 ±.03m、上下 ±.015m',
-  candy:'糖画浇糖：Work 铜勺、糖丝与糖片竹签同体左右 ±.04m、上下 ±.02m 浇画',
-  teahouse:'煎茶点汤：Work 急须壶、茶水流与茶碗同体上下 ±.02m、左右 ±.025m',
-  paper:'折千羽纸：Work 半折纸鹤与彩纸左右 ±.03m、上下 ±.03m 对折不展开',
-  greenhouse:'修剪花枝：Work 花枝与修枝剪同体左右 ±.03m、上下 ±.025m',
-  konbini:'饭团便当打包：Work 饭团与便当盒左右 ±.05m、上下 ±.025m 轻递',
-  toy:'上发条玩具：Work 铁皮小火车连发条钥匙左右 ±.03m、上下 ±.015m 轻晃',
-  photo:'暗房显影：Work 镊子夹相纸左右 ±.05m、上下 ±.02m 显影轻晃',
-  laundry:'蒸汽熨烫：Work 蒸汽熨斗连蒸汽建议主会话只给 x 左右 ±.06m、y 不动',
-  milktea:'奶茶摇杯（快节拍）：建议 Clerk 与 Work 同 x 往复 ±.06m，Work 附加 y 上下 ±.04m',
-  upstairs:'二楼茶水传菜：Work 茶壶、水流与茶碟杯同体左右 ±.025m、上下 ±.02m'
-}
 
+]
 function cyl10(g,x,y,z,d,h,c,axis='y'){
   if(axis==='x')g.detail('tin',x,y,z,d,h,d,c,Math.PI/2,Math.PI/2)
   else if(axis==='z')g.detail('tin',x,y,z,d,h,d,c,0,Math.PI/2)
@@ -188,10 +160,10 @@ function curatedShelf10(g,end,wood,kind){
 }
 
 // 工作区固定柜体：整块 x∈[7.45,11.7]、z∈[0,2.35]。背台 z∈[.19,.57]、主台 z∈[1.50,2.02]、台面顶 .92。
-function workCounters10(g,accent,wood,style){
+function workCounters10(g,accent,wood,style,id=16){
   const x0=7.55,x1=11.60,xm=(x0+x1)/2,w=x1-x0
   const topCol=style==='mint'?'#f7f5e7':style==='steel'?'m#b8c2c8':style==='tile'?'g#f0ece2':wood
-  const panelCol=style==='mint'?'#dcefe7':style==='steel'?'m#87939c':'w#7c4b33'
+  const panelCol=palette23(id).front
   g.box(xm,.4575,.38,w,.805,.34,wood) // 背台柜身 y .055..86
   g.box(xm,.89,.38,w+.06,.06,.38,topCol) // 台面 y .86..92，z∈[.19,.57]
   for(let i=0;i<6;i++){
@@ -202,25 +174,82 @@ function workCounters10(g,accent,wood,style){
   for(const x of [7.58,11.57])g.box(x,1.70,.22,.06,1.56,.06,wood)
   g.box(xm,1.70,.205,3.93,1.56,.03,style==='mint'?'#16776c':'w#8b583b')
   g.box(xm,2.505,.24,w,.05,.30,wood)
-  g.box(xm,1.74,.32,w-.16,.04,.20,wood) // 中层架 y 1.72..1.76（顶 1.76）
+  g.box(xm,1.74,.383,w-.16,.04,.326,wood) // 中层架 y 1.72..1.76（顶 1.76）
   for(const x of [7.78,11.37])g.box(x,1.665,.30,.035,.11,.16,wood) // 托架底 1.61 高于背台器物
-  for(let k=0;k<4;k++){
-    const x=8.05+k*1.02
-    g.box(x,2.26,.232,.66,.24,.024,'#f7e8c8')
-    g.box(x-.19,2.26,.249,.16,.13,.01,k%2?accent:'#c46d35')
-    g.box(x+.08,2.30,.249,.28,.03,.01,'#6b4733')
-    g.box(x+.08,2.23,.249,.20,.025,.01,'#9c6a45')
+  // 背板按工艺分区。装价目牌的铺子、横向抽屉与出杯口各用不同正面。
+  const hardware='m#e6b86b'
+  const tiled=[12,14,24,27].includes(id),fabric=[6,8,20,21,22,23].includes(id)
+  const drawers=[7,9,11,15,25,26].includes(id),cup=[11,21,28].includes(id)
+  if([7,9,15,22].includes(id)){
+    for(let i=0;i<10;i++){
+      const x=xm+(i-4.5)*.361
+      g.soft(x,2.287,.259,.312,.276,.112,wood)
+      g.soft(x,2.288,.326,.211,.114,.033,hardware)
+      g.box(x,2.291,.348,.171,.076,.016,'#fcdfad')
+    }
+  }else if(fabric||id===10){
+    for(let k=-3;k<=3;k++){
+      const x=xm+k*.498
+      const height=.315+.087*(1.-Math.abs(k)*.31)
+      g.soft(x,2.476-height/2,.303,.486,height,.044,'f'+accent)
+      g.soft(x,2.522-height,.331,.472,.017,.011,'f#f7d599')
+      if(k%2===0)g.ball(x,2.304,.34,.103,.103,.023,'#ffdfa1')
+    }
+  }else if(id!==16&&id!==17){
+    g.soft(xm,2.274,.265,2.745,.36,.107,panelCol)
+    for(let k=-2;k<=2;k++){
+      const x=xm+k*.508
+      g.soft(x,2.274,.325,.406,.216,.021,'#f9e6b3')
+      g.box(x-.118,2.27,.343,.083,.11,.023,k%2?accent:'#c46d35')
+      for(let j=0;j<2;j++)g.box(x+.067,2.303-j*.062,.347,.146-.036*j,.02,.023,'#80533e')
+    }
+  }else for(let k=-3;k<=3;k++){
+    const x=xm+k*.426
+    for(let q=0;q<2;q++)g.soft(x,2.305-q*.129,.269,.383,.101,.106,q?'w#875735':'w#ad7249')
+    g.ball(x,2.184,.331,.057,.047,.047,hardware)
   }
-  g.box(xm,.4575,1.76,w,.805,.48,wood) // 主台柜身 z∈[1.52,2.00]
-  g.box(xm,.89,1.76,w+.07,.06,.52,topCol) // 主台面 y .86..92，z∈[1.50,2.02]
-  for(let i=0;i<6;i++){
-    const x=x0+.34+i*.67
-    g.box(x,.45,2.005,.58,.66,.01,panelCol)
-    for(const h of [.171,.727])g.soft(x,h,2.022,.501,.033,.026,wood)
-    for(const q of [-1,1])g.soft(x+q*.231,.45,2.022,.036,.536,.027,wood)
-    for(const h of [.497,.623])g.soft(x+.163,h,2.035,.044,.044,.059,brass12)
-    g.soft(x+.163,.56,2.067,.029,.162,.028,brass12)
+  g.box(xm,.4575,1.76,w,.805,.48,wood)
+  g.soft(xm,.89,1.76,w+.07,.06,.52,topCol)
+  g.soft(xm,.829,2.002,w,.026,.021,hardware)
+  if(tiled){
+    for(let k=0;k<18;k++)for(let j=0;j<3;j++){
+      const color=j===2&&k%3===0?panelCol:(k+j)%2?'g#e4e2cf':'g#fcf0d3'
+      g.soft(xm+(k-8.5)*.222,.23+j*.229,2.012,.216,.223,.034,color)
+    }
+    g.soft(xm,.732,2.042,w,.067,.056,panelCol)
+  }else if(fabric){
+    g.soft(xm,.426,2.009,w-.05,.71,.034,panelCol)
+    for(let j=0;j<12;j++){
+      const x=xm+(j-5.5)*.327
+      g.soft(x,.464,2.036,.32,.62,.037,'f'+accent)
+      g.soft(x,.238,2.057,.32,.022,.008,'f#efd095')
+      if(j%3===1){
+        for(let i=0;i<5;i++)g.ball(x+.081*Math.sin(i*1.25664),.493+.081*Math.cos(i*1.25664),2.065,.087,.088,.021,ivory07)
+        g.ball(x,.493,2.077,.084,.084,.033,hardware)
+      }
+    }
+  }else if(drawers){
+    const n=id===9||id===15?7:4,d=(w-.086)/n
+    for(let k=0;k<n;k++)for(let j=0;j<2;j++){
+      const x=xm+(k-(n-1)*.5)*d,y=.289+.349*j
+      g.soft(x,y,2.018,d-.026,.328,.071,(k+j)%3?panelCol:wood)
+      g.soft(x,y+.049,2.065,d*.446,.073,.047,hardware)
+      g.soft(x,y-.049,2.047,d*.372,.082,.038,'k#ffdc9f')
+    }
+  }else{
+    const n=id===13?4:id===28?3:5
+    const d=(w-.05)/n
+    for(let k=0;k<n;k++){
+      const x=xm+(k-(n-1)*.5)*d
+      g.soft(x,.449,2.009,d-.06,.677,.041,panelCol)
+      if(id===16||id===17||id===10){
+        for(let j=-2;j<=2;j++)g.soft(x+j*d*.166,.452,2.033,.041,.571,.026,wood)
+      }else for(let q of [-1,1])g.soft(x+q*(d*.42-.01),.449,2.04,.028,.572,.041,hardware)
+      for(let q of [-1,1])g.soft(x,.449+q*.292,2.041,d*.866,.029,.038,wood)
+      g.soft(x+.23*d,.486,2.068,.047,.183,.056,hardware)
+    }
   }
+  if(cup)g.soft(xm,.776,1.986,w-.059,.022,.062,'+ffda96')
   g.box(xm,.09,2.002,w-.1,.07,.012,bean09)
 }
 
@@ -236,7 +265,7 @@ function machine10(g,x,y0,z,w,h,d,body,accent){
 // 背台器物收在 z∈[.26,.54]、高 ≤.62，躲开 Clerk 脑后（z≥.61）与上方托架（y≥1.61）。
 function workEquip10(g,kind,accent,wood){
   const {box:b,soft:s,ball:o}=g,CT=.92,BT=.92,HT=1.76
-  const hutch=(x,z)=>g.box(x,HT+.006,z,.02,.012,.02,wood) // 不画额外，下面直接按层摆
+  backStock23(g,kind)
   if(kind==='milktea'){
     // 封杯机（右）：底座、立柱、机头、横置卷膜、压杯座、控制键
     const mx=10.52,mz=1.76
@@ -278,8 +307,6 @@ function workEquip10(g,kind,accent,wood){
       b(x,BT+.39,.38,.025,.16,.025,'m#d6dde2')
       b(x+.04,BT+.46,.40,.11,.025,.03,'m#d6dde2')
     }
-    // 中架杯套与茶巾
-    for(const [x,c] of [[8.2,'#d95338'],[9.0,'#2b7c6d'],[10.4,'#e6b45a']])cyl10(g,x,HT+.11,.32,.20,.22,c)
   }else if(kind==='coffee'){
     machine10(g,8.22,CT,1.74,.72,.58,.42,'m#c8d0d5','#7b3f2a')
     for(const x of [8.05,8.38]){cyl10(g,x,CT+.38,1.99,.09,.06,iron,'z');b(x,CT+.36,2.09,.035,.035,.16,bean09)}
@@ -287,8 +314,6 @@ function workEquip10(g,kind,accent,wood){
     cyl10(g,8.70,CT+.09,1.72,.22,.18,coal09);g.cone(8.70,CT+.32,1.72,.14,.26,'m#c8d0d5')
     for(const x of [10.48,10.84])bottle10(g,x,CT,1.74,.22,.36,'k#b88b58','#5e3a26')
     for(let k=0;k<3;k++)cyl10(g,11.24,CT+.05+k*.09,1.74,.17,.08,'g#f4ead6')
-    for(const [x,c] of [[8.1,'#c46d35'],[8.8,'#2b7c6d'],[10.4,'#7b3f2a'],[11.1,'#d9a441']])cyl10(g,x,BT+.20,.39,.24,.40,c)
-    for(let k=0;k<5;k++)cyl10(g,8.2+k*.55,HT+.12,.32,.16,.24,'g#f4ead6')
   }else if(kind==='tea'){
     // 黄铜戥秤与焙茶炉、茶海品茗杯
     b(8.12,CT+.02,1.74,.36,.04,.24,wood);b(8.12,CT+.24,1.74,.03,.44,.03,'m#e6ae52');b(8.12,CT+.46,1.74,.40,.025,.025,'m#e6ae52')
@@ -296,18 +321,23 @@ function workEquip10(g,kind,accent,wood){
     b(8.68,CT+.10,1.74,.34,.20,.34,'k#5a3c32');cyl10(g,8.68,CT+.28,1.74,.26,.16,iron)
     for(let k=0;k<3;k++)cyl10(g,10.45+k*.22,CT+.045,1.78,.13,.09,'g#f4ead6')
     b(11.22,CT+.03,1.74,.34,.06,.26,'w#c49a64')
-    for(const [x,c] of [[8.0,'#1e5b52'],[8.7,'#8e3a2f'],[10.5,'#c4974c'],[11.2,'#3d6b52']])cyl10(g,x,BT+.24,.39,.26,.48,c)
-    for(let k=0;k<5;k++)cyl10(g,8.2+k*.62,HT+.14,.32,.20,.28,'g#'+['1f5f58','8e3a2f','c4974c','3d6b52','6b4c38'][k])
   }else if(kind==='bakery'){
     // 揉面案板已在台面，面粉袋、发酵篮、醒发烤盘与擀面杖
     s(8.0,CT+.20,1.72,.34,.40,.26,'#eadec6');b(8.0,CT+.405,1.72,.20,.02,.16,'w#b99362')
     for(const x of [8.48,8.86]){cyl10(g,x,CT+.10,1.74,.28,.20,'k#c49b64');cyl10(g,x,CT+.205,1.74,.29,.03,'w#9e7444')}
     b(10.86,CT+.015,1.74,.90,.03,.40,'m#aeb8bf')
-    for(let k=0;k<4;k++)s(10.58+k*.19,CT+.07,1.74,.16,.08,.28,'#d88b3a')
+    for(let k=0;k<3;k++)placeAsset(g,'milkLoaf',10.588+k*.272,CT+.03,1.74,{scale:.632,dark:k===1,cut:k===2})
     cyl10(g,8.3,CT+.04,1.94,.07,.44,'w#c9975a','x') // 横擀面杖（轴线 X）
-    for(const [x,w] of [[8.0,.34],[8.7,.42],[10.5,.38],[11.1,.30]])s(x,BT+.12,.39,w,.24,.24,'#cf8a42')
-    for(let k=0;k<4;k++)s(8.2+k*.72,HT+.11,.32,.40,.22,.16,'#dca054')
-  }else if(kind==='flower'||kind==='greenhouse'){
+  }else if(kind==='greenhouse'){
+    // 苗床摆在浅锌盘里，另一端留一把黄铜喷壶。
+    b(8.394,CT+.017,1.761,1.351,.034,.423,'m#718b83')
+    for(let i=0;i<4;i++)placeAsset(g,'nurseryPot',7.91+.325*i,CT+.034,1.757,{scale:.718,bloom:i===2,color:'g#b45b3e',yaw:i*.703})
+    g.detail('kettle',10.742,CT+.156,1.766,.333,.312,.306,'m#a87543')
+    limb10(g,10.627,CT+.11,1.757,10.396,CT+.361,1.751,.04,'m#d09c4a')
+    g.detail('ring',10.918,CT+.169,1.771,.217,.04,.214,'m#a87543',0,Math.PI*.5)
+    tin09(g,10.742,CT+.34,1.766,.114,.066,'m#d09c4a')
+    placeAsset(g,'nurseryPot',11.29,CT,1.764,{scale:.897,bloom:true})
+  }else if(kind==='flower'){
     // 花桶插满花枝与包装纸架
     for(const [x,c] of [[7.95,'m#aebfc2'],[8.45,'g#4b7c74'],[10.75,'g#d9b3be']]){
       cyl10(g,x,CT+.17,1.74,.26,.34,c)
@@ -318,23 +348,17 @@ function workEquip10(g,kind,accent,wood){
       }
     }
     for(let k=0;k<3;k++)cyl10(g,11.22+k*.0,CT+.24,1.56+k*.18,.11,.48,'k#'+['c49b6b','d8b98c','9f7c54'][k])
-    for(const [x,c] of [[8.0,'g#d98ca0'],[8.6,'g#e8e0d2'],[10.5,'g#5b8f88'],[11.1,'g#d9a441']]){cyl10(g,x,BT+.16,.39,.24,.32,c);blossom10(g,x,BT+.44,.39,.13,'#e86a7c')}
-    for(let k=0;k<5;k++)cyl10(g,8.2+k*.68,HT+.11,.32,.18,.22,palette07[k])
   }else if(kind==='wagashi'){
     for(const [x,c] of [[7.95,'#d97b8c'],[8.22,'#7fa66a'],[8.50,'#f3dfae']]){cyl10(g,x,CT+.07,1.74,.20,.14,c);blossom10(g,x,CT+.16,1.74,.07,c)}
     for(const x of [10.45,10.78]){b(x,CT+.05,1.74,.26,.10,.20,'w#b98652');cyl10(g,x,CT+.105,1.74,.10,.01,'#6e4428')}
     // 竹蒸笼两屉带盖（左侧后方 z 收在主台面内）
     for(let p=0;p<2;p++)cyl10(g,8.75,CT+.07+p*.14,1.56,.34,.14,'k#d4b378')
-    for(const [x,c] of [[8.0,'g#f0c9d2'],[8.6,'g#9bc28e'],[10.5,'g#f2d98e'],[11.1,'g#e89aa8']])cyl10(g,x,BT+.13,.39,.26,.26,c)
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.10,.32,.36,.20,.18,k%2?'w#c9975a':'w#9c6b42')
   }else if(kind==='goods'){
     // 算盘、牛皮纸卷架、麻绳球与包装纸盒
     b(8.12,CT+.08,1.72,.52,.16,.05,bean09)
     for(let r=0;r<3;r++)for(let k=0;k<5;k++)b(7.96+k*.08,CT+.04+r*.045,1.755,.045,.025,.015,'#d8a54c')
     cyl10(g,8.68,CT+.13,1.74,.22,.26,'k#c9a26f');cyl10(g,8.68,CT+.13,1.74,.25,.03,ruby07)
     for(const [x,h] of [[10.45,.22],[10.95,.32]]){b(x,CT+h/2,1.74,.34,h,.28,'k#c49b6b');b(x,CT+h/2,1.885,.03,h,.01,'f#b63232')}
-    for(const [x,c] of [[8.0,'#c49b6b'],[8.7,'#b98c58'],[10.5,'#d2a874'],[11.1,'#c49b6b']])b(x,BT+.16,.39,.38,.32,.26,c)
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.12,.32,.28,.24,.20,'p#'+['b93238','13716a','e89032','5889b6','d9a3b4'][k])
   }else if(kind==='fish'){
     // 碎冰鲜鱼台与鱼箱
     s(8.12,CT+.05,1.74,.80,.10,.46,'#dff4f8')
@@ -343,16 +367,12 @@ function workEquip10(g,kind,accent,wood){
     }
     crate10(g,10.85,CT,1.74,.66,.44,.32,'#2c7b8c')
     for(let k=0;k<3;k++)o(10.72+k*.14,CT+.26,1.74,.12,.12,.18,'#d7edf4')
-    for(const [x,c] of [[8.0,'#3d86a6'],[8.7,'#d7edf4'],[10.5,'#b94335'],[11.1,'#3d86a6']])bottle10(g,x,BT,.39,.22,.44,c)
-    for(let k=0;k<4;k++)b(8.2+k*.75,HT+.12,.32,.32,.24,.18,'g#'+['7fc4d6','4d96b2','bfe8ef','2c7b8c'][k])
   }else if(kind==='meat'){
     // 厚木墩、铁挂钩横梁与包肉纸
     cyl10(g,8.10,CT+.11,1.74,.56,.22,'w#9a663e')
     b(10.65,CT+.04,1.74,.62,.08,.40,'w#c49b6b')
     for(const x of [10.45,10.85])s(x,CT+.15,1.74,.22,.14,.18,'#c44e48')
     b(8.55,CT+.16,1.70,.24,.32,.26,'m#9aa5ad');b(8.55,CT+.34,1.70,.28,.04,.28,iron)
-    for(const [x,c] of [[8.0,'#b83e3a'],[8.7,'#e8d6be'],[10.5,'#c9554d'],[11.1,'#e8d6be']])b(x,BT+.15,.39,.32,.30,.24,c)
-    for(let k=0;k<4;k++)b(8.25+k*.82,HT+.12,.32,.36,.24,.20,'f#'+['b83e3a','d98a7c','e8d6be','8f2f2c'][k])
   }else if(kind==='tofu'){
     // 小石磨 + 接浆桶 + 豆袋与木框豆腐
     cyl10(g,8.05,CT+.06,1.74,.50,.12,'#7f858c')
@@ -362,8 +382,6 @@ function workEquip10(g,kind,accent,wood){
     cyl10(g,8.72,CT+.325,1.74,.27,.01,'#fff4dc')
     crate10(g,10.80,CT,1.74,.66,.42,.24,'w#b88652')
     for(const x of [10.64,10.96])b(x,CT+.16,1.74,.26,.10,.30,'#fbf6e8')
-    for(const x of [8.1,8.8,10.6,11.2])s(x,BT+.20,.39,.30,.40,.24,'k#cbb384')
-    for(let k=0;k<4;k++)b(8.2+k*.75,HT+.11,.32,.34,.22,.22,'#f5efdf')
   }else if(kind==='dry'){
     for(const [x,c] of [[8.0,'#8f5b34'],[8.42,'#d86c2c'],[8.84,'#c9a45c']]){
       s(x,CT+.14,1.74,.32,.28,.30,'k#b89462')
@@ -371,22 +389,19 @@ function workEquip10(g,kind,accent,wood){
       for(let q=0;q<4;q++)o(x+.06*Math.cos(q*1.6),CT+.32,1.74+.06*Math.sin(q*1.6),.06,.04,.06,c)
     }
     for(let k=0;k<3;k++){const x=10.45+k*.36;cyl10(g,x,CT+.09,1.74,.28,.18,'k#c9a86c');b(x,CT+.19,1.74,.26,.02,.26,'w#7b5236')}
-    for(const x of [8.1,8.8,10.5,11.1])s(x,BT+.18,.39,.30,.36,.26,'k#b38e58')
-    for(let k=0;k<5;k++)cyl10(g,8.2+k*.68,HT+.12,.32,.22,.24,'k#'+['a88756','8f6c42','c4a471','7b5a38','b89462'][k])
   }else if(kind==='veg'||kind==='fruit'){
-    for(const [x,c1,c2] of [[8.05,'#f0741b','#4c8c3b'],[8.72,'#d8322b','#7ab34b']]){
-      crate10(g,x,CT,1.74,.56,.42,.24,'w#b5844e')
-      for(let a=0;a<6;a++){
-        const u=x+(a%3-1)*.15,v=1.74+(a<3?-.08:.08)
-        o(u,CT+.27,v,.14,.13,.14,a%2?c1:c2)
-        b(u,CT+.35,v,.025,.06,.025,c2)
-      }
+    // 留空两个柜段给店员，包装纸只在右手一侧。后架的大小篮错落，柜面不再叠放旧箱子。
+    const veg=kind==='veg'
+    for(const [i,x] of [8.002,8.719].entries()){
+      placeAsset(g,veg?['winterCarrots','winterCabbage'][i]:'winterFruit',x,CT,1.764,{scale:.76,yaw:i*.713})
     }
-    // 扎绳球 / 果篮叠
-    cyl10(g,10.52,CT+.10,1.74,.22,.20,'k#d9be82')
-    for(let p=0;p<3;p++)cyl10(g,11.12,CT+.06+p*.12,1.74,.36,.11,'k#c59858')
-    for(const [x,c] of [[8.0,'#f0741b'],[8.7,'#4c933b'],[10.5,'#cc2c2b'],[11.1,'#ff9c21']]){cyl10(g,x,BT+.12,.39,.32,.24,'k#c59858');o(x,BT+.28,.39,.28,.16,.26,c)}
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.10,.32,.34,.20,.22,'w#'+['a8703c','c48c52','b87c44','9e6838','d29c62'][k])
+    placeAsset(g,'marketScale',10.511,CT,1.752,{scale:.604,accent,reading:veg?.14:.67})
+    for(let j=0;j<4;j++)s(11.193,CT+.019+.038*j,1.767,.463,.038,.307,'k#deb984',.068*j)
+    g.detail('spindle23',11.163,CT+.235,1.746,.19,.167,.19,'k#d9b876')
+    for(let j=0;j<3;j++)g.detail('ring',11.163,CT+.193+.043*j,1.746,.197,.019,.197,'k#a47347')
+    for(const [i,x] of [8.021,8.67,10.526,11.13].entries()){
+      placeAsset(g,veg?['winterMushroom','winterCarrots','winterCabbage'][i%3]:'winterFruit',x,BT,.394,{scale:.536,yaw:.21*i})
+    }
   }else if(kind==='chestnut'){
     // 主台小炒锅演示灶 + 麻袋栗子与纸包
     b(8.05,CT+.07,1.74,.58,.14,.48,'#8f4a34')
@@ -394,8 +409,6 @@ function workEquip10(g,kind,accent,wood){
     cyl10(g,8.05,CT+.19,1.74,.46,.12,iron)
     for(let q=0;q<12;q++){const a=q*2.4,r=.15*Math.sqrt(q/12);o(8.05+r*Math.cos(a),CT+.27,1.74+r*Math.sin(a),.08,.07,.075,'g#964128')}
     for(const x of [10.48,10.94]){s(x,CT+.17,1.74,.36,.34,.32,'k#b89462');for(let q=0;q<4;q++)o(x-.08+q*.05,CT+.35,1.74,.07,.06,.07,'#7c3d24')}
-    for(const x of [8.0,8.7,10.5,11.1])cyl10(g,x,BT+.18,.39,.30,.36,'k#b89462')
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.09,.32,.18,.18,.16,'k#c9a26f')
   }else if(kind==='diner'||kind==='upstairs'){
     // 出餐保温灯架、托盘叠与碗碟
     for(const x of [7.68,8.92])b(x,CT+.42,1.58,.04,.84,.04,iron)
@@ -422,23 +435,18 @@ function workEquip10(g,kind,accent,wood){
       b(x,CT+.28+h/2,z,.012,h,.012,wood09)
       cyl10(g,x,CT+.28+h,z,.14,.025,k%2?'g#e8962e':'g#d94638','z')
     }
-    for(const [x,c] of [[8.0,'g#e8962e'],[8.7,'g#d94638'],[10.5,'g#f0b445'],[11.1,'g#e8962e']])cyl10(g,x,BT+.14,.39,.26,.28,c)
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.09,.32,.20,.18,.06,'g#e8962e')
   }else if(kind==='teahouse'){
     // 风炉铁壶、茶釜、茶碗与茶挂卷轴（卷轴挂在中层架下方的背板区会碰器物，故放在中层架上做立轴画筒）
     b(8.05,CT+.07,1.74,.34,.14,.34,'k#8f857c')
     cyl10(g,8.05,CT+.28,1.74,.30,.28,iron)
     b(8.05,CT+.47,1.74,.24,.03,.03,bean09)
     for(const x of [10.45,10.80,11.15]){cyl10(g,x,CT+.07,1.74,.20,.14,'g#4f7a68');cyl10(g,x,CT+.145,1.74,.15,.01,'g#5d8f46')}
-    for(const [x,c] of [[8.0,'m#c58b3c'],[8.7,'m#7a6b58'],[10.5,'#2c4f47'],[11.1,'#6b4c38']])cyl10(g,x,BT+.13,.39,.24,.26,c)
-    for(let k=0;k<4;k++)b(8.3+k*.88,HT+.13,.32,.16,.26,.16,k%2?'w#6b4c38':'#f3e7c8')
   }else if(kind==='paper'){
     // 裁纸台、彩纸叠、纸卷与纸鹤串
     b(8.10,CT+.015,1.74,.60,.03,.40,'w#c89b64')
     b(8.10,CT+.20,1.56,.56,.02,.04,'m#cfd6dc')
     for(let k=0;k<6;k++)b(8.68,CT+.01+k*.02,1.74,.30,.02,.24,palette07[k%5])
     for(let k=0;k<3;k++)cyl10(g,10.42+k*.20,CT+.22,1.72,.13,.44,['#d9a3b4','#5889b6','#e89032'][k])
-    for(const [x,c] of [[8.0,'#d9a3b4'],[8.7,'#13716a'],[10.5,'#e89032'],[11.1,'#5889b6']])b(x,BT+.10,.39,.34,.20,.24,c)
     for(let k=0;k<5;k++){const x=8.2+k*.68;b(x,HT+.13,.32,.12,.10,.10,palette07[k]);b(x-.07,HT+.15,.32,.10,.02,.14,palette07[k],0,.45);b(x+.07,HT+.15,.32,.10,.02,.14,palette07[k],0,-.45)}
   }else if(kind==='photo'){
     // 放大机、显影三盘与红安全灯
@@ -447,16 +455,12 @@ function workEquip10(g,kind,accent,wood){
     b(8.05,CT+.46,1.74,.28,.18,.26,iron)
     cyl10(g,8.05,CT+.34,1.76,.11,.08,iron)
     for(let k=0;k<3;k++)b(10.40+k*.34,CT+.03,1.74,.28,.06,.36,['#4a3d3c','#6e4438','#d8cfc0'][k])
-    for(const [x,c] of [[8.0,'#b8322c'],[8.7,'#3a3d48'],[10.5,'#6e5044'],[11.1,'#27374b']])bottle10(g,x,BT,.39,.20,.42,c)
-    for(let k=0;k<4;k++)b(8.3+k*.85,HT+.10,.32,.22,.20,.18,'w#4b352b')
   }else if(kind==='laundry'){
     // 熨烫蒸汽台、折叠毛巾叠与洗衣篮
     b(8.12,CT+.03,1.74,.76,.06,.40,'f#b9dce6')
     for(let k=0;k<3;k++)b(10.45+k*.34,CT+.10,1.74,.28,.20,.36,'f#'+['e8f4f8','f2c9d2','d6e6c8'][k])
     crate10(g,11.05,CT,1.52,.48,.36,.30,'k#c9a26f')
     s(8.72,CT+.08,1.84,.24,.16,.22,'m#c8d0d5')
-    for(const [x,c] of [[8.0,'#4b8fa8'],[8.7,'#e8f4f8'],[10.5,'#d9a3b4'],[11.1,'#5889b6']])b(x,BT+.14,.39,.30,.28,.26,c)
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.10,.32,.32,.20,.24,'f#'+['e8f4f8','f2c9d2','d6e6c8','b9dce6','fff1cd'][k])
   }else if(kind==='konbini'){
     // 关东煮六格机与饭团篮、收银扫码枪
     b(8.05,CT+.11,1.74,.80,.22,.44,'m#b8c2c8')
@@ -468,8 +472,6 @@ function workEquip10(g,kind,accent,wood){
     for(let k=0;k<4;k++)b(10.40+k*.20,CT+.09,1.74,.16,.18,.20,'#fff4dc')
     for(let k=0;k<4;k++)b(10.40+k*.20,CT+.09,1.845,.14,.15,.02,'u#24573e')
     machine10(g,11.28,CT,1.68,.28,.26,.24,'m#c8d0d5','#14705c')
-    for(const [x,c] of [[8.0,'#d94336'],[8.7,'#2b8a74'],[10.5,'#e8a33c'],[11.1,'#2c6d9c']])b(x,BT+.15,.39,.30,.30,.24,c)
-    for(let k=0;k<5;k++)b(8.2+k*.68,HT+.10,.32,.28,.20,.20,'#fff4dc')
   }else if(kind==='toy'){
     // 木工台小轨道圈与发条玩具、油漆罐与齿轮
     const cx=8.15,cz=1.74
@@ -479,8 +481,6 @@ function workEquip10(g,kind,accent,wood){
       b(cx+.20*Math.cos(a),CT+.01,cz+.13*Math.sin(a),.03,.02,.05,wood09,a)
     }
     for(const x of [10.45,10.78,11.11]){cyl10(g,x,CT+.08,1.74,.16,.16,palette07[Math.round(x*3)%5]);cyl10(g,x,CT+.17,1.74,.13,.02,gold09)}
-    for(const [x,c] of [[8.0,'#b93238'],[8.7,'#13716a'],[10.5,'#e89032'],[11.1,'#5889b6']])b(x,BT+.12,.39,.28,.24,.22,c)
-    for(let k=0;k<5;k++)mascot07(g,8.2+k*.68,HT,.32,.32,palette07[k])
   }
 }
 
@@ -545,18 +545,9 @@ function workTool10(g,kind,accent){
     b(x+.10,1.25,z,.18,.04,.14,'w#b88752',0,-.25)
     for(let q=0;q<5;q++)o(x+.06+(q%3)*.035,1.29,z-.03+Math.floor(q/3)*.05,.035,.03,.035,q%2?'#d86c2c':'#7c3d24')
   }else if(kind==='veg'){
-    for(let k=0;k<3;k++){
-      const u=x+(k-1)*.06
-      b(u,1.17,z+(k%2)*.03,.055,.22,.055,'#f0741b',0,(k-1)*.18)
-      b(u,1.31,z+(k%2)*.03,.05,.10,.03,'u#4c8c3b',0,(k-1)*.4)
-    }
-    b(x,1.20,z+.005,.22,.035,.09,'k#d9be82')
+    placeAsset(g,'handCarrot',x,1.064,z+.029,{scale:.479,yaw:.29})
   }else if(kind==='fruit'){
-    cyl10(g,x,1.135,z,.30,.13,'k#c59858')
-    cyl10(g,x,1.205,z,.31,.02,'w#9e6f38')
-    for(const [dx,dz,c] of [[-.07,-.04,'#cc2c2b'],[.07,-.03,'#ff9c21'],[0,.06,'#86ad4a'],[-.06,.07,'#ee6631'],[.07,.06,'#d63238']])o(x+dx,1.25,z+dz,.12,.11,.12,c)
-    limb10(g,x-.15,1.20,z,x,1.38,z,.022,'w#9e6f38')
-    limb10(g,x+.15,1.20,z,x,1.38,z,.022,'w#9e6f38')
+    placeAsset(g,'winterFruit',x,1.066,z+.021,{scale:.527})
   }else if(kind==='chestnut'){
     cyl10(g,x,1.12,z,.26,.04,iron)
     limb10(g,x+.10,1.12,z,x+.24,1.22,z,.024,wColor())
@@ -626,247 +617,76 @@ function workTool10(g,kind,accent){
 }
 function wColor(){return 'w#6e4428'}
 
-function clerkBuild10(g,def){
+function clerkBuild10(g,def,rigged=false){
   const [,kind,n,apron,trim,hat,hatCol]=def
-  // 小个子店员用脚踏台，保持双手与台面的相对高度。
-  const lift=.75
-  g.box(ROOM10_CX,ROOM10_YF+lift/2,ROOM10_CZ,1.20,lift,.82,'w#75412b')
-  villager10(g,ROOM10_CX,ROOM10_YF+lift,ROOM10_CZ,0,n,{
-    apron,trim,hat,hatCol,hands:[[-.14,1.12,.61],[.14,1.12,.61]]
+  villager10(g,ROOM10_CX,0,ROOM10_CZ,0,n,{
+    apron,trim,hat,hatCol,rigged,hands:rigged?[]:[[-.14,.315,.61],[.14,.315,.61]]
   })
 }
-
-function stock10(g,id,x,z,q){
-  const f=frame(g,x,z)
-  if(id===28){
-    for(let j=-1;j<=1;j++){
-      const u=x+.587*j
-      g.detail('tin',u,1.031,z,.524,.084,.524,'w#88563a')
-      placeAsset(g,'pearls',u,1.073,z,{pink:j===1,scale:j===0?1.34:1.07})
-    }
-  }else if([8,10,18].includes(id)){
-    g.detail('tin',x-.41,1.061,z,.428,.146,.428,green12)
-    g.detail('plate',x-.41,1.152,z,.936,.096,.936,cream12)
-    placeAsset(g,'shortcake',x-.41,1.158,z,{chestnut:id===18})
-    goods07(f,id===18?9:id-6,2,.513,.992)
-  }else if([12,13,14].includes(id))placeAsset(g,'produce',x,.992,z,{id})
-  else if(id<18){
-    for(const t of [-1,1])goods07(f,id-6,2+t,.494*t,.992)
-  }else if(id===20){
-    if(q<0){
-      tin09(f,0,1.188,0,.83,.39,iron)
-      tin09(f,0,1.396,0,.754,.054,'g#d96b1a')
-      rod07(f,0,1.401,0,.54,1.987,.125,.049,wood09)
-    }else for(let k=-2;k<=2;k++){
-      const X=k*.327,H=1.885+.197*Math.cos(k*3)
-      f.box(X,(H+.989)/2,0,.032,H-.989,.029,wood09)
-      for(let j=0;j<8;j++)f.ball(X+.124*Math.cos(j*.785),H+.124*Math.sin(j*.785),0,.122,.122,.069,'g#ed842e')
-      f.ball(X,H,.043,.176,.175,.073,'#cf3921')
-    }
-  }else if(id===26)bunch07(g,x,.992,z,q+2)
-  else if(id===22||id===27){
-    for(let j=0;j<5;j++)g.soft(x,1.064+j*.15,z,1.31,.156,.822,'f'+palette07[j],j*.065)
-  }else if(id===18)goods07(f,9,3,0,.99)
-  else if(id===24)goods07(f,4,2,0,.99)
-  else for(const t of [-1,1])goods07(f,5,2+t,t*.474,.992)
+function sleeves23(g,n){
+  const k=.64*villagers06[n%6][4]*(n>=6&&n%3===0?.9:1),dress=['#9e4439','#336f6d','#ae454a','#52809a','#687e51','#a64632'][n%6]
+  for(const q of [-1,1]){
+    limb10(g,q*.43*k,.002+.538*k,.06,q*.26,.31,.275,.13,dress)
+    limb10(g,q*.26,.31,.275,q*.14,.315,.61,.115,dress)
+    g.ball(q*.14,.315,.61,.165,.16,.165,villagers06[n%6][1])
+  }
+}
+function counterKit23(id){
+  const accent=id<18?trades07[id-6]:id<24?hues09[id-7]:['#247d75','#24777e','#87455b','#346b95','#8f5042'][id-24]
+  const kind=ROOM10_DEF.find(r=>r[0]===id)[1]
+  const style=id===24?'mint':['milktea','coffee','fish','meat','laundry'].includes(kind)?'steel':['tea','teahouse','tofu'].includes(kind)?'tile':'wood'
+  return {accent,kind,style,wood:palette23(id).cabinet}
 }
 
-function shopRooms10(add){
-  for(let id=6;id<=29;id++){
-    const path='Shops/Room'+id+'/',dining=id===19||id===29
-    const accent=id<18?trades07[id-6]:id<24?hues09[id-7]:['#247d75','#24777e','#87455b','#346b95','#8f5042','#a53728'][id-24]
-    const board=id<18?id-4:id<24?id+89:id===24?0:id===29?108:id-9
-    const cafe=[7,8,10,11,18,19,21,28,29].includes(id)
-    const wood=id===24?'#e3eee6':cafe?'w#783d2e':'w#925434'
-    const baseTrim=id===24?'#17796a':bean09
+function shopRooms10(add,rooms){
+  for(const [id,cx,desk,...stands] of rooms){
+    if(id===19)continue
+    const path='Shops/Room'+id+'/'
+    const {accent,wood,style,kind}=counterKit23(id)
+    const board=id<18?id-4:id<24?id+89:id===24?0:id-9
+    const cafe=[7,8,10,11,18,21,28].includes(id)
+    const dye=palette23(id),baseTrim=dye.trim
     const def=ROOM10_DEF.find(r=>r[0]===id)
+    const kit={id,cx,accent,wood,style,board,kind,front:dye.front}
     add(path+'Shop',g=>{
-      const {box:b,soft:s,ball:o}=g
-      b(6,-.128,3.7,12.16,.282,7.57,baseTrim)
-      for(let j=0;j<21;j++)b(6,.023,.178+j*.352,12,.064,.347,id===24?(j%2?'#e5e3d8':'#eae9dc'):j%3?'w#cb9562':'w#bf865c')
-      // 原门垫（门位 x=1.32 不动）保留；删除门口两角花桶与原右侧错位的 x=4.933 地毯。
-      s(1.32,.065,6.723,2.12,.026,1.036,'f'+accent)
-      for(const z of [6.31,7.129])b(1.32,.083,z,1.989,.013,.034,ivory07)
-      for(let j=0;j<5;j++)b(1.32+.243*(j-2),.09,6.72,.179,.013,.179,'#f7c565',.785)
-      // 靠后墙展示架：左段原样保留，奶茶/茶/咖啡减少原重复罐，右端 x≤6.69 不伸进工作区。
-      const end=dining?4.89:6.69
-      b((end+.31)/2,1.364,.242,end-.31,2.66,.426,baseTrim)
-      if(id===26||id===29){
-        for(let k=0;k<3;k++){
-          const x=(end+.31)/2+(k-1)*(end-.44)/3,w=(end-.65)/3
-          b(x,1.153,.482,w,1.637,.107,id===29?iron:glaze09)
-          b(x,1.196,.547,w-.163,1.373,.056,['#516d8b','#657ea3','#624666'][k])
-          o(x+.272,1.548,.591,.277,.267,.033,'+fff1b5')
-          for(let j=-1;j<=1;j++)o(x+j*w*.229,.772,.605,w*.445,.441+.225*Math.cos(k+j*7),.059,frost)
-          if(id===29){
-            b(x,1.012,.665,w,.061,.081,iron)
-            for(let j=-2;j<=2;j++)b(x+j*.223,1.169,.667,.152,.137,.052,'+ffbc6c')
-          }else star07(g,x-.244,1.446,.633,.156,ivory07)
-        }
-      }else if(id===19||id===20||id===18){
-        b((end+.31)/2,.521,.66,end-.25,.924,.816,wood)
-        for(let x=.99;x<end-.33;x+=1.143){
-          tin09(g,x,1.244,.761,.792,.504,iron)
-          tin09(g,x,1.521,.761,.843,.081,gold09)
-          o(x,1.582,.761,.763,.226,.768,glaze09)
-          o(x,1.721,.761,.166,.119,.18,baseTrim)
-          for(let n=-2;n<=2;n++)b(x+n*.109,.676,1.077,.057,.206,.04,'+ff7618')
-        }
-        b((end+.31)/2,1.987,.568,end-.27,.12,.827,iron)
-      }else if(id===25){
-        for(let k=0;k<5;k++){
-          const x=.97+1.27*k
-          b(x,.537,.704,1.259,.903,.667,wood)
-          mascot07(g,x,.991,.688,1.07,palette07[k])
-        }
-      }else if(id===24){
-        for(let j=0;j<3;j++)placeAsset(g,'rack',1.43+2.074*j,.065,.827,{seed:j})
-        for(const [y,h,c] of [[2.08,.135,accent],[2.213,.054,'#fc9438'],[2.43,.27,'+fffeee']])b(3.51,y,.53,6.28,h,.12,c)
-      }else if(id===28)curatedShelf10(g,end,wood,'milktea')
-      else if(id===7)curatedShelf10(g,end,wood,'tea')
-      else if(id===11)curatedShelf10(g,end,wood,'coffee')
-      else if(id!==27)for(let j=0;j<3;j++){
-        const y=.289+j*.585
-        s((end+.31)/2,y,.62,end-.24,.099,.784,wood)
-        for(let k=0;k<Math.floor((end-.67)/.363);k++){
-          const x=.602+.363*k,h=.28+.165*Math.sin(k*3+j*7+id)**2,c=palette07[(Math.floor(k/3)+j+id)%5]
-          if([8,10,12,13,14,16,17].includes(id)){
-            if(k%3===1)goods07(frame(g,x,.558),id-6,(j+Math.floor(k/3))%5,0,y+.059)
-          }else if(id===22||id===24||id===9){
-            b(x,y+.055+h/2,.623,.317,h,.28,c)
-            b(x,y+.055+h/2,.771,.074,h,.032,glaze09)
-          }else if(id===6||id===23){
-            tin09(g,x,y+.171,.62,.276,.257,wood)
-            leafSpray(g,x,y+.288,.62,.26,j+k,6)
-            winterFlower(g,x,y+.412,.695,.25,k,.936,(k+j)%5)
-          }else{
-            tin09(g,x,y+.05+h/2,.62,.262,h,c)
-            tin09(g,x,y+.062+h,.62,.239,.06,gold09)
-            b(x,y+.228,.758,.172,.12,.019,ivory07)
-          }
-        }
+      shopFloor23(g,kit,baseTrim)
+      shopWall23(g,kit)
+      const bar=frame(g,cx-ROOM10_CX,0)
+      workCounters10(bar,accent,wood,style,id)
+      workEquip10(bar,kind,accent,wood)
+      // 踏台固定不动，两级踏步沉在后柜之间。
+      const q=cx>6?-1:1
+      g.box(cx,.43,ROOM10_CZ,1.19,.75,.815,'w#75412b')
+      for(const k of [1,2]){
+        const h=.75-.25*k
+        g.soft(cx+q*(.445+.30*k),ROOM10_YF+h/2,ROOM10_CZ,.30,h,.81,'w#945c3a')
       }
-      b((end+.31)/2,2.42,.506,end-.31,.65,.33,'f'+accent)
-      board06(g,board,(end+.31)/2,2.426,.719,2.33,.569)
-      for(const x of [.59,end-.32])lantern06(g,x,2.418,.918,.769,id%2===1)
-      if(dining){
-        // 原楼梯入口、踏步、扶手与上/下楼牌坐标完全不变。
-        for(let k=0;k<12;k++){
-          const h=id===19?.202*(k+1):.112
-          b(5.997,h/2,3.97-.276*k,1.38,h,.276,id===19?wood:coal09)
-          b(5.997,h,4.072-.276*k,1.394,.043,.07,id===19?gold09:wood09)
-          if(k%2===0)b(5.31,h+.414,3.97-.276*k,.071,.85,.071,baseTrim)
-        }
-        rod07(g,5.31,id===19?1.019:.879,4.1,5.31,id===19?3.32:.879,.86,.102,baseTrim)
-        b(6.56,1.49,3.94,.067,1.59,.067,baseTrim)
-        board06(g,id===19?86:87,6,2.274,3.99,1.348,.349)
-        for(const z of [2.38,4.83]){
-          const x=z<3?2.35:3.11
-          tin09(g,x,.493,z,.318,.872,baseTrim)
-          tin09(g,x,.924,z,1.626,.129,wood)
-          placeAsset(g,'soupPot',x,.99,z,{yaw:.07})
-          for(const u of [-1,1])placeAsset(g,'dishes',x+u*.42,.99,z+.403,{dinner:true,scale:.85,yaw:u*.71})
-          for(let j=0;j<4;j++){
-            if((j===0&&z>3)||(j===2&&z<3))continue
-            const a=j*Math.PI/2
-            tin09(g,x+1.054*Math.sin(a),.28,z+1.054*Math.cos(a),.544,.442,wood)
-            tin09(g,x+1.054*Math.sin(a),.533,z+1.054*Math.cos(a),.586,.113,'f'+accent)
-            if(j===2)placeAsset(g,'dishes',x,.99,z-.565,{yaw:Math.PI,scale:.86,dinner:true})
-          }
-        }
-      }else if([6,9,16,17,23,25].includes(id)){
-        // 只保留左半矮岛台（q=-1）原坐标；右半原岛台让位给通道、围桌与工作区。
-        for(const q of [-1]){
-          const x=3.5+q*1.444
-          const flowers=id===6||id===23
-          tin09(g,x,.364,3.39,1.392,.612,wood)
-          tin09(g,x,.153,3.39,1.446,.082,gold09)
-          tin09(g,x,.708,3.39,1.635,.113,flowers?'g#477a6b':oak07)
-          for(let j=0;j<9;j++)tin09(g,x+.665*Math.cos(j*.698),.422,3.39+.665*Math.sin(j*.698),.144,.522,baseTrim)
-          if(flowers){
-            bunch07(g,x,.761,3.38,q+2)
-            for(let j=0;j<8;j++){
-              const X=x+.55*Math.sin(j*.785),Z=3.39+.55*Math.cos(j*.785)
-              leafSpray(g,X,.76,Z,.334,j,6)
-              winterFlower(g,X,.889,Z,.294,j*.785,.933,j%5)
-            }
-          }else if(id===25||id===9){
-            mascot07(g,x,.76,3.39,1.429,q<0?pine:ruby07)
-            for(const sign of [-1,1]){
-              s(x+sign*.479,.916,3.666,.294,.306,.299,palette07[id%5])
-              b(x+sign*.479,.916,3.666,.061,.312,.312,ivory07)
-            }
-          }else{
-            placeAsset(g,'produce',x,.766,3.39,{id,scale:.82})
-          }
-        }
-      }else{
-        // 只保留左半柜台（q=-1）与原第 1 只吧凳坐标；右半柜台与原挡楼梯的吧凳撤掉。
-        for(const q of [-1]){
-          const x=3.5+q*1.036
-          s(x,.483,3.366,2.042,.892,1.343,wood)
-          for(let k=-3;k<=3;k++)b(x+k*.269,.499,4.041,.186,.758,.035,baseTrim)
-          s(x,.929,3.366,2.066,.12,1.423,id===24?'#e6efe8':id===20?'#f7e4c9':'w#ba7849')
-          stock10(g,id,x,3.366,q)
-        }
-        if(cafe){
-          const x=3.49
-          tin09(g,x,.29,4.597,.482,.49,baseTrim)
-          tin09(g,x,.578,4.597,.577,.121,'f'+accent)
-        }
-        if(id===26){
-          for(let k=0;k<3;k++)rod07(g,3.44,1.876,3.534,3.44+.5*Math.sin(2.094*k),.99,3.534+.45*Math.cos(2.094*k),.054,baseTrim)
-          s(3.44,2.056,3.53,.985,.647,.633,iron)
-          disk07(g,3.44,2.031,3.92,.488,.199,gold09)
-          disk07(g,3.44,2.031,4.03,.384,.046,'g#204064')
-        }
-        if(id===27)for(let j=0;j<4;j++){
-          const x=1.292+j*1.466
-          s(x,.815,.85,1.335,1.531,.815,'#b2c6d0')
-          disk07(g,x,.763,1.289,1.02,.112,iron)
-          disk07(g,x,.763,1.36,.853,.06,'g#639fbe')
-          b(x,1.396,1.294,.46,.097,.062,'+88fff8')
-        }
-      }
-      // 右侧：专属工作区 + 五人围桌与五只圆凳。
-      const kit={id,kind:def[1],accent,wood,style:id===24?'mint':['milktea','coffee','fish','meat','diner'].includes(def[1])?'steel':['tea','teahouse'].includes(def[1])?'tile':'wood'}
-      placeAsset(g,'counter',9.5,0,1,kit)
-      placeAsset(g,'kitchen',9.5,0,1,kit)
-      placeAsset(g,'table',9.5,0,4.35,kit)
-      if(id===24){
-        for(const [y,h,c] of [[.63,.12,accent],[.73,.042,'#f08f35'],[2.65,.13,accent],[2.76,.041,'#f08f35']])
-          b(9.51,y,y<1?2.022:.178,4.37,h,.03,c)
-        b(9.51,2.94,.185,4.36,.284,.059,'+fffcee')
-        board06(g,22,10.96,2.963,.248,.72,.292)
-      }
+      if(desk)placeAsset(g,'streetTable',desk,ROOM10_YF,4.62,kit)
+      stands.forEach((stand,i)=>shopIsland23(g,kit,stand,i))
     })
-    // 店员与手中活计各自独立成层（两个节点、房间绝对坐标，方便主会话上下/左右驱动）。
-    add(path+'Clerk',g=>placeAsset(g,'worker',ROOM10_CX,0,ROOM10_CZ,{id}))
-    add(path+'Work',g=>workTool10(g,def[1],accent))
+    add(path+'Ceiling',g=>shopCeiling23(g,kit))
+    shopLamps23(add,path,kit,desk,stands)
+    add(path+'Clerk',g=>clerkBuild10(frame(g,-ROOM10_CX,-ROOM10_CZ),def,true))
+    add(path+'Clerk/Sleeves',g=>sleeves23(g,def[2]))
+    add(path+'Work',g=>workTool10(frame(g,cx-ROOM10_CX,0),kind,accent))
     for(const [wall,x,z,a] of [['Back',6,0,0],['West',0,3.7,Math.PI/2],['East',12,3.7,-Math.PI/2],['Front',6,7.4,Math.PI]]){
       add(path+wall,g=>{
         const f=frame(g,x,z,a),{box:b}=f
         if(wall==='Back'){
-          b(0,1.7765,0,12.16,3.553,.15,id===24?'#f7f4e7':'#e7c39a')
+          b(0,1.7765,0,12.16,3.553,.15,dye.wall)
           b(0,.497,.1135,12.1,.923,.077,wood)
           for(const h of [.173,.983,3.32])b(0,h,.138,12.1,.121,.126,baseTrim)
           for(const u of [-5.4,-3.6,-1.8,0,1.8,3.6,5.4])b(u,1.74,.135,.124,3.495,.12,baseTrim)
           return
         }
         if(wall!=='Front'){
-          b(0,1.7765,0,7.42,3.553,.15,id===24?'#f7f4e7':'#e7c39a')
+          b(0,1.7765,0,7.42,3.553,.15,dye.wall)
           b(0,.497,.091,7.41,.923,.077,wood)
           for(const h of [.173,.983,3.32])b(0,h,.111,7.39,.121,.126,baseTrim)
           for(let j=-2;j<=2;j++)b(1.79*j,1.74,.119,.124,3.495,.116,baseTrim)
           for(const q of [-1,1]){
-            window10(f,q*1.788,1.98,.164,2.736,wood,false,true)
-            for(let j=-2;j<=2;j++){
-              const u=q*1.788+.505*j
-              b(u,2.69,.437,.49,.51,.065,'f'+accent)
-              b(u,2.507,.478,.459,.027,.031,gold09)
-              f.ball(u,2.692,.487,.116,.116,.038,ivory07)
-            }
-            lantern06(f,q*2.972,2.44,.561,.801,cafe)
+            shopGlazing23(f,kit,q)
+            if([8,9,14,15,18,20,22,25].includes(id))lantern06(f,q*2.972,2.44,.561,.801,cafe)
           }
           return
         }
@@ -875,11 +695,11 @@ function shopRooms10(add){
         const segs=[[-6.08,du-hw],[du+hw,6.08]] // 右大段（局部 u<3.87）与门左小垛（u>5.49）
         for(const [u0,u1] of segs){
           const um=(u0+u1)/2,sw=u1-u0
-          b(um,H/2,0,sw,H,.15,id===24?'#f7f4e7':'#e7c39a')
+          b(um,H/2,0,sw,H,.15,dye.wall)
           b(um,.5075,.11,sw,.905,.07,wood)
           b(um,.98,.11,sw,.04,.07,baseTrim)
         }
-        b(du,(top+H)/2,0,uw,H-top,.15,id===24?'#f7f4e7':'#e7c39a')
+        b(du,(top+H)/2,0,uw,H-top,.15,dye.wall)
         b(0,3.32,.125,12.1,.12,.10,baseTrim)
         for(const u of [3.41,.30,-2.70,-5.71,5.78])b(u,2.13,.132,.14,2.26,.114,baseTrim)
         for(const u of [1.8,-1.2,-4.2])window10(f,u,1.98,.137,2.3,wood,false,true)

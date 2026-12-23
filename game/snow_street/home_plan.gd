@@ -10,7 +10,7 @@ const PLACES={
 	"听雪亭":[0,6,57.25],"雪灯桥":[0,81,23],"雪场":[0,-37,52.6],
 	"电玩城广场":[0,-49,-48],"街角歇脚处":[0,-24.5,-37],"静雪花园":[0,46.5,-37],
 	"抱鼓熊":[0,-58.7,-40.5],"雪灯夜市":[0,8.2,-44.4],"大灯笼":[0,-39.4,-40.5],
-	"栗子炉房":[0,-25,-45],"暖汤食堂":[0,-1,-45],"糖画铺":[0,21.5,-45],"松风茶屋":[0,47,-45],
+	"栗子炉房":[0,-25,-45],"灯下大排档":[0,-3.87,-45.12],"糖画铺":[0,21.5,-45],"松风茶屋":[0,47,-45],
 	"花纸屋":[0,-19,-19],"玻璃花房":[0,39,-17.5],"高架电车":[0,38.5,-56],"桥北看台":[0,38.5,-67.63],
 	"客厅":[1,5.6,5.2],"厨房":[1,14.55,2.05],"冰箱":[1,17.9,2.95],"餐桌":[1,7.6,8.15],"圣诞树":[1,9.45,3.95],
 	"沙发":[1,2.84,4.6],"玄关":[1,14,12.4],"楼梯":[1,17,8.85],"卧室":[2,6,5],"游戏室":[2,13,6.1],"浴室":[2,17.5,4.4],
@@ -80,7 +80,6 @@ static func door_edge(a:int,b:int)->int:
 	return 0
 
 static func door(edge:int,zone:int)->Vector2:
-	if edge==Shops.UPSTAIRS:return Shops.STAIRS
 	if edge>=Shops.FIRST:return Shops.street(edge) if zone==0 else Shops.DOOR
 	var side:=0
 	if edge==0 or edge==4:side=0 if zone==0 else 1
@@ -88,6 +87,7 @@ static func door(edge:int,zone:int)->Vector2:
 	return DOORS[edge][side]
 
 func allows(zone:int,p:Vector2)->bool:
+	if not p.is_finite() or zone<0 or (zone>=Shops.FIRST and not Shops.interior(zone)):return false
 	if not zone:return street.allows(p)
 	var b:Array=Shops.FLOOR if zone>=Shops.FIRST else BOUNDS[zone]
 	if p.x<b[0] or p.y<b[1] or p.x>b[2] or p.y>b[3]:return false

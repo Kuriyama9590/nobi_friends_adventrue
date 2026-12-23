@@ -87,6 +87,13 @@ func _initialize() -> void:
 	# 编辑器里的街区停在初始时刻。运行后由 stage.gd 驱动。
 	if not inside:
 		scene.get_node("Shops").hide()
+		for room in scene.get_node("Shops").get_children():
+			var light_data:=FileAccess.get_file_as_bytes(INPUT+str(room.name)+"-light.png")
+			if light_data.is_empty():
+				push_error("缺少室内光场 "+str(room.name))
+				quit(1)
+				return
+			room.set_meta("room_light",light_data)
 		scene.set_meta("bulbs",bulbs)
 		scene.set_meta("bulb_colors",colors)
 		var state:=preload("res://snow_street/cycle.gd").sample(2.9)
@@ -133,6 +140,8 @@ func assemble(label: String, items: Array) -> void:
 	var group := scene
 	for part in label.split("/"):
 		group=branch(group,part)
+	if "/Pendants/Lamp" in label and not items.is_empty():
+		group.set_meta("light_center",Vector3(items[0][1],2.66,items[0][3]))
 	if label.begins_with("Tableware/"):group.get_parent().hide()
 	var batches := {}
 	var actor := label.begins_with("Friend")

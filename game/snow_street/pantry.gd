@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal purchased(who:int,item:String)
+
 ## 雪灯街坊生活物品系统：纯内存账本，不读写文件。
 ## 容器 0～4 为五小只的随身包，5 为公共包，6 为冰箱，7 为餐桌，共 8 个容器。
 ## 所有失败操作保持原状态不变，并在 error 写入中文提示；成功操作清空 error。
@@ -43,6 +45,11 @@ func items(box: int) -> Dictionary:
 	return _boxes[box].duplicate(true)
 
 
+# 只读查询。待机时不复制整个背包，也不清空上一笔交易的错误提示。
+func quantity(box: int, item: String) -> int:
+	return _count(box, item) if _valid_box(box) else 0
+
+
 func buy(who: int, item: String, shop: String = "") -> bool:
 	if not _valid_person(who):
 		error = "人物编号无效：%d（应为 0～4）" % who
@@ -57,6 +64,7 @@ func buy(who: int, item: String, shop: String = "") -> bool:
 	error = ""
 	money -= price
 	_add(who, item, 1)
+	purchased.emit(who,item)
 	return true
 
 

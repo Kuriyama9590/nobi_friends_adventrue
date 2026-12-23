@@ -163,8 +163,11 @@ function stall07(f,i){
   b(0,3.468,-1.13,5.36,.059,.215,'+ffefbb')
   // 靠左留出入店通道。柜台、货品和玻璃罩一起缩进。
   marketCounter10(f,i,counter,wood)
+  placeAsset(f,'shopSeal',-1.22,1.938,.647,{id:i+6,accent:c,yaw:-Math.PI/2,scale:.86})
+  f.soft(-1.22,2.71,.124,.087,.11,.346,wood)
+  f.soft(-1.22,2.71,.308,.10,.106,.10,brass07)
   const display={}
-  for(const key of ['box','soft','ball','detail']){
+  for(const key of ['box','soft','ball','detail','cone','gable']){
     display[key]=(...v)=>{
       const k=key==='detail'?1:0
       v[k]=v[k]*.704+.89
@@ -193,7 +196,7 @@ function wares07(f,i,counter,wood,old,cream,fresh){
       b(u+.523*q,y+.129,.083,.049,.19,.94,oak07)
       b(u,y+.125,.083+.441*q,1.063,.149,.036,oak07)
     }
-    goods07(f,i,j,u,y+.077)
+    stock23(f,i+6,[2,0,1,2,0][j],u,y+.0695,.082,.994)
     if(j%2===0){
       const id=j===2?i:12+((i+(j?1:0))%4)
       b(u,table-.112,.693,.695,.244,.039,wood)
@@ -213,110 +216,6 @@ function wares07(f,i,counter,wood,old,cream,fresh){
     b(x,(3.4+h)/2,-.48,.023,3.4-h,.034,brass07)
     if(i===3)lantern06(f,x,h-.18,-.48,.62,n%2)
     else for(let k=0;k<3;k++)o(x,h-.126*k,-.48,.174,.241,.164,i===7?'#a53a27':'#eb802a')
-  }
-}
-function goods07(f,i,j,x,y){
-  const {box:b,soft:s,ball:o}=f
-  const c=palette07[j],cup=(u,h,v,r,k,t)=>disk07(f,u,h,v,r,k,t,0)
-  if(!i){
-    bunch07(f,x,y,.133,j)
-    return
-  }
-  if(i===1){
-    for(const q of [-1,1]){
-      const u=x+q*.234
-      cup(u,y+.282,.24,.428,.553,j%2?navy07:'g#548549')
-      cup(u,y+.57,.24,.44,.071,brass07)
-      b(u,y+.319,.46,.189,.273,.021,ivory07)
-      b(u,y+.319,.473,.071,.188,.015,c)
-    }
-    cup(x,y+.743,.24,.377,.323,'g#853c31')
-    cup(x,y+.933,.24,.383,.059,brass07)
-    return
-  }
-  if(i===3){
-    mascot07(f,x,y,.125,.97,c)
-    for(const sign of [-1,1]){
-      s(x+sign*.342,y+.122,.237,.252,.242,.26,palette07[(j+1)%5])
-      b(x+sign*.342,y+.123,.234,.067,.255,.28,ivory07)
-    }
-    return
-  }
-  if(i===5){
-    f.detail('cup',x,y+.235,.191,.56,.487,.564,'g'+c)
-    cup(x,y+.475,.191,.516,.024,'#713622')
-    for(let a=0;a<3;a++)o(x+(a-1)*.089,y+.496,.191,.132,.026,.215,ivory07,(a-1)*.47)
-    for(let a=0;a<9;a++){
-      const t=Math.PI*a/8
-      o(x+.247+.151*Math.sin(t),y+.263+.164*Math.cos(t),.191,.071,.115,.073,ivory07)
-    }
-    s(x,y+.34,-.192,.449,.594,.181,'f#c6945c')
-    return
-  }
-  if(i===9){
-    cup(x,y+.214,.07,.796,.422,'k#b18753')
-    for(const h of [.036,.416])cup(x,y+h,.07,.833,.048,'w#613c32')
-    for(let n=0;n<17;n++){
-      const a=n*2.4,r=.073*Math.sqrt(n)
-      o(x+r*Math.sin(a),y+.582-r*.45,.07+r*Math.cos(a),.153,.142,.19,['#dfaf62','#9b4223','#edcd89','#5c3d35','#e57732'][j],a)
-    }
-    return
-  }
-  for(let k=0;k<6;k++){
-    const u=x+(k%3-1)*.319,v=.311-.38*Math.floor(k/3)
-    if(i===2){
-      const h=y+.149
-      o(u,h,v,.303,.287,.294,['#d89098',ivory07,'#77a75d','#daa047','#e6b5aa'][j])
-      o(u,h+.149,v,.123,.043,.112,j%2?'#902f37':ivory07)
-      if(j===1)o(u,h+.196,v,.09,.104,.101,ruby07)
-    }else if(i===4){
-      const h=y+.154
-      if((k+j)%3===0){
-        s(u,y+.128,v,.298,.255,.317,'#b96029')
-        for(let m=-1;m<2;m++)o(u,y+.249,v+.1*m,.292,.103,.131,'#ed9f48')
-        s(u,y+.128,v+.159,.256,.211,.012,'#ffdb92')
-      }else if((k+j)%3===1){
-        cup(u,y+.09,v,.296,.178,'#d88738')
-        for(let t=0;t<16;t++){
-          const a=.621*t,r=.008+.007*t
-          o(u+r*Math.cos(a),y+.183,v+r*Math.sin(a),.026,.026,.049,'#8e4827',-a)
-        }
-      }else{
-        o(u,h-.023,v,.288,.256,.374,j%2?'#c26726':'#e99843')
-        for(let l=-1;l<=1;l++)o(u,h+.089,v+l*.091,.168,.054,.038,'#ffcd78',.34)
-      }
-    }else if(i===6){
-      const h=y+.109
-      o(u,h,v,.143,.165,.358,'m#4396ae',.21)
-      o(u+.031,h+.007,v+.12,.13,.145,.125,'m#bcdbe7')
-      o(u+.044,h+.036,v+.173,.047,.043,.038,navy07)
-      for(const q of [-1,1])o(u-.03+.042*q,h,v-.162,.061,.048,.154,'#235167',-.57*q)
-      for(const q of [-1,1])o(u+q*.112,h-.026,v,.071,.093,.119,'#d5f6ff')
-    }else if(i===7){
-      s(u,y+.051,v,.305,.069,.361,ivory07)
-      for(let n=0;n<3;n++){
-        const z=v+n*.076-.086,h=y+.108+n*.013
-        o(u,h,z,.274,.099,.132,'#dd5a51')
-        o(u,h+.028,z+.036,.207,.055,.056,'#ffb29a')
-      }
-    }else if(i===8){
-      s(u,y+.029,v,.31,.054,.36,'#3f875d')
-      s(u,y+.152,v,.272,.223,.284,ivory07)
-      if(j%2)o(u,y+.275,v,.147,.052,.112,'#65a042')
-    }else if(i===10){
-      const col=['#4c933b','#f5811a','#c3d370','#724971',ivory07][j]
-      o(u,y+.19,v,.29,.341,.361,col,0,.5)
-      leafSpray(f,u,y+.307,v,.173,j+k,5)
-      if(j===1||j===4)o(u,y+.117,v+.131,.19,.138,.381,col)
-    }else{
-      const col=['#cc2c2b','#ff9c21','#86ad4a','#984351','#ee6631'][j]
-      for(let n=0;n<(k===1||k===4?2:1);n++){
-        const h=y+.161+.224*n
-        o(u,h,v,.325,.296,.309,col)
-        o(u+.055,h+.154,v,.14,.052,.089,'#375529',-.32)
-        b(u,h+.147,v,.026,.1,.031,oak07)
-      }
-    }
   }
 }
 function cycle07(f,x,z,c){

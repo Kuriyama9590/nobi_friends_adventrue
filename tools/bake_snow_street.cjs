@@ -8,7 +8,7 @@ process.on('uncaughtException',error=>{
   fs.writeFileSync(path.join(__dirname,'../game/builds/verify/street-bake/bake.log'),String(error.stack))
   process.exitCode=1
 })
-function collect(inside){
+function collect(inside,plan){
   const {mesh,ranges,shapes}=streetMeshes06(),paint=streetPaint06()
   const layers={},used=new Set()
   function add(name,build){
@@ -38,10 +38,12 @@ function collect(inside){
       for(let i=0;i<3;i++)g.soft(2.322,1.004+i*.177,9.359,4.04,.128,.028,'w#8c5032')
     })
     // 只读原型在打包时隐藏，供五只用餐复用同一份网格。
-    for(const [key,type,opt] of [['Tea','pearls',{}],['Berry','pearls',{pink:true}],['Pot','soupPot',{}],['Cake','shortcake',{chestnut:true}]]){
+    for(const [key,type,opt] of [['Tea','pearls',{}],['Berry','pearls',{pink:true}],['Pot','soupPot',{}],['Cake','shortcake',{chestnut:true}],['Strawberry','shortcake',{}]]){
       add('Tableware/'+key,g=>placeAsset(g,type,0,0,0,opt))
     }
     add('Tableware/Flowers',g=>woodyPlant(g,0,0,0,.174,3))
+    for(const name of Object.keys(keepsakes23))
+      add('Tableware/'+name,g=>placeAsset(g,'hand'+name))
     add('Tableware/Books',g=>{
       ;[cherry,pine,'#45689b'].forEach((c,i)=>pictureBook(g,0,.041+i*.082,0,.435,.082,.34,c,.2*i-.21,i))
     })
@@ -101,7 +103,19 @@ function collect(inside){
   northShops09.forEach((shop,i)=>add('StoreNorth'+i,g=>shop09(g,i,...shop)))
   for(let i=0;i<10;i++)add('StoreNorth1/Dining/Person'+i,g=>dinerActor10(g,i))
   add('North',north09)
-  shopRooms10(add)
+  shopRooms10(add,plan.rooms)
+  add('StreetSupper',g=>placeAsset(g,'supperForFive',plan.terrace[0],.023,plan.terrace[1]))
+  // 店员的脚和手随它走，脚踏台始终留在柜后。以本地脚底为原点拆关节。
+  for(const [id] of plan.rooms){
+    if(id===19)continue
+    const path='Shops/Room'+id+'/Clerk',body=layers[path]
+    const n=ROOM10_DEF.find(d=>d[0]===id)[2],k=.64*villagers06[n%6][4]*(n>=6&&n%3===0?.9:1)
+    for(const side of [-1,1]){
+      const at=body.findIndex(r=>r[0]===1&&Math.abs(r[1]-.423*k*side)<.0001&&Math.abs(r[2]-.002-.118*k)<.0001)
+      if(at<0)throw Error('missing shoe in '+path)
+      layers[path+(side<0?'/Left':'/Right')]=body.splice(at,1)
+    }
+  }
   add('TramNorth',northTrain09)
   // 将两个车速下不同的尾灯分离。行驶时只绘制其中一组。
   for(let i=0;i<4;i++){
@@ -130,11 +144,20 @@ function collect(inside){
 }
 const files=[...fs.readFileSync(path.join(dir,'雪灯街坊.html'),'utf8').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(f=>f!=='街坊镜头.js')
 const inside=process.argv.includes('--inside')
-if(!inside) files.push('../../../tools/snow_arcade.js','../../../tools/snow_market.js','../../../tools/snow_evening.js','../../../tools/snow_north.js','../../../tools/snow_craft.js','../../../tools/snow_shops.js')
-if(inside) files.push('../日常进度.js','../小家日常.js','../炉边晚餐.js','../窗边游戏角.js','../客厅电视.js')
+const plan={}
+if(!inside){
+  for(const name of ['arcade','market','evening','north','craft','shops','fittings','wares','delicacies','interiors','displays'])
+    files.push('../../../tools/snow_'+name+'.js')
+  const src=fs.readFileSync(path.join(root,'game/snow_street/shop_plan.gd'),'utf8')
+  plan.rooms=JSON.parse(src.match(/const LAYOUT\s*:=\s*(\[[\s\S]*?\n\])/)[1])
+  plan.terrace=JSON.parse('['+src.match(/const TERRACE\s*:=\s*Vector2\((.*?)\)/)[1].replace(/\.(?=,|$)/g,'.0')+']')
+  if(plan.rooms.length!==23||plan.rooms.some((entry,i)=>entry[0]!==i+6)||plan.terrace.length!==2)throw Error('shop_plan 格式不正确')
+}
+if(inside) files.push('../日常进度.js','../小家日常.js','../炉边晚餐.js','../窗边游戏角.js','../客厅电视.js','../../../tools/snow_fittings.js')
+files.push('../../../tools/snow_keepsakes.js')
 const file=path.join(out,inside?'rooms.html':'bake.html')
 fs.writeFileSync(file,'<!doctype html><meta charset="utf-8"><body>'+files.map(f=>'<script src="'+pathToFileURL(path.resolve(dir,f)).href+'"></script>').join('')+
-  '<script>try{document.body.textContent=JSON.stringify(('+collect+')('+inside+'),(k,v)=>typeof v==="number"?Math.round(v*1e6)/1e6:v)}catch(e){document.body.textContent=e.stack}</script>')
+  '<script>try{document.body.textContent=JSON.stringify(('+collect+')('+inside+','+JSON.stringify(plan)+'),(k,v)=>typeof v==="number"?Math.round(v*1e6)/1e6:v)}catch(e){document.body.textContent=e.stack}</script>')
 function installedShell(){
   const dir=path.join(process.env.LOCALAPPDATA,'ms-playwright')
   const versions=fs.existsSync(dir)?fs.readdirSync(dir).filter(n=>/^chromium_headless_shell-\d+$/.test(n)):[]

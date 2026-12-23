@@ -101,11 +101,11 @@ class Exercise(unittest.TestCase):
         auto_check(self.db, self.c, self.t, self.root)
 
     def test_per_owner_limit_across_parents(self):
-        for member in ["kimi", "ds", "glm"]:
+        for member in ["kimi", "wb", "glm"]:
             rows = []
             for i in range(4):
                 key = member + str(i)
-                row = new_task(key, route(member, "max"), "plan", [], "docs", "normal", self.root)
+                row = new_task(key, route(member, "max"), "plan", [], "art", "normal", self.root)
                 row.update(parent="board" + str(i), sid=key, state="sending" if i == 0 else "running")
                 if i == 2 and member != "glm":
                     with self.assertRaisesRegex(ValueError, "上限 2"):
@@ -166,7 +166,7 @@ class Exercise(unittest.TestCase):
         def start_one(key):
             db = Ledger(self.root / ".local")
             try:
-                task = new_task(key, route("kimi", "max"), "plan", [], "test", "normal")
+                task = new_task(key, route("kimi", "max"), "plan", [], "model", "normal")
                 task.update(parent="p")
                 barrier.wait(timeout=5)
                 db.save(task, "created", brief=key)
@@ -230,12 +230,49 @@ class Exercise(unittest.TestCase):
         self.assertEqual(self.c.sent, 2)
         self.assertEqual(describe(self.db, self.t)["queue"], [])
 
-    def test_default_subscription_and_no_credit_fallback(self):
-        args = parser().parse_args(["start", "p", "links", "只读核对链接"])
+    def test_no_implicit_member_or_variant(self):
+        for flags in [[], ["--member", "kimi"], ["--variant", "max"]]:
+            with patch("sys.stderr"), self.assertRaises(SystemExit):
+                parser().parse_args(["start", "p", "links", "只读核对链接", *flags])
+
+    def test_kimi_role_for_new_and_resumed_work(self):
+        model = route("kimi", "max")
+        for category in ["frontend", "ui", "art", "model", "animation", "shader", "vfx", "tech-art"]:
+            self.assertEqual(new_task("shop", model, "plan", [], category, "normal")["owner"], "Kimi")
+        for category in ["tools", "docs", "test"]:
+            with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
+                new_task("links", model, "plan", [], category, "normal")
+            old = dict(self.t, owner="Kimi", model=model, category=category)
+            for flags in [{}, {"repair": True}, {"revise": True}]:
+                with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
+                    transmit(self.db, self.c, old, "再查一次", **flags)
+        self.assertEqual(self.c.sent, 0)
+
+    def test_kimi_cannot_review_or_maintain_command_table(self):
+        with patch("sys.stderr"), self.assertRaises(SystemExit):
+            parser().parse_args(["review", "test", "Kimi", CODEBOOK])
+        self.send()
+        self.write(COMMANDS)
+        self.finish()
+        with self.assertRaisesRegex(ValueError, "不承担独立复核"):
+            record(self.db, self.t, "review", SimpleNamespace(reviewer="Kimi", evidence=CODEBOOK), self.root)
+        model = route("kimi", "max")
+        with self.assertRaisesRegex(ValueError, "命令表"):
+            new_task("doc", model, "build", [CODEBOOK], "ui", "normal", self.root)
+        old = dict(self.t, owner="Kimi", model=model, category="ui", auto=False, files=[])
+        for changes, text in [({"independent": True}, "核对"), ({"auto": True}, "维护"),
+                              ({}, "独立验收美术"), ({}, "Independent review")]:
+            for flags in [{}, {"repair": True}, {"revise": True}]:
+                with self.assertRaisesRegex(ValueError, "Kimi 不承担"):
+                    transmit(self.db, self.c, {**old, **changes}, text, **flags)
+        self.assertEqual(self.c.sent, 1)
+
+    def test_explicit_subscription_and_no_credit_fallback(self):
+        args = parser().parse_args(["start", "p", "lamp", "制作灯具造型", "--member", "kimi",
+                                    "--variant", "max", "--category", "model"])
         model = route("kimi", "max")
         self.assertEqual(model, dict(providerID="kimi-coding", id="k3.2-flash", variant="max"))
-        self.assertEqual(new_task("links", model, "plan", [], "docs", "normal")["owner"], "Kimi")
-        rows = [{**route("ds", "max"), "enabled": True, "variants": [{"id": "max"}]}]
+        rows = [{**route("wb", "max"), "enabled": True, "variants": [{"id": "max"}]}]
         self.c.get = lambda path: {"data": rows if path == "model" else [{"id": "plan"}]}
         with self.assertRaisesRegex(ValueError, "未启用此组合"):
             launch(self.db, self.c, args)
@@ -245,28 +282,30 @@ class Exercise(unittest.TestCase):
                 patch.object(self.c, "create", create=True, return_value="s") as create, \
                 patch("team.transmit") as send:
             launch(self.db, self.c, args)
-            create.assert_called_once_with("links", "plan", model, "p")
+            create.assert_called_once_with("lamp", "plan", model, "p")
             self.assertEqual(send.call_args.args[2]["owner"], "Kimi")
-        args.member = "ds"
+        args.member = "wb"
+        args.variant = None
         with self.assertRaisesRegex(ValueError, "--variant"):
             launch(self.db, self.c, args)
 
-    def test_hy4_free_channel_and_owner(self):
-        model = route("hy", "high")
-        self.assertEqual(model, dict(providerID="workbuddy", id="hy4flash-free", variant="high"))
-        task = new_task("night", model, "plan", [], "docs", "normal", self.root)
-        self.assertEqual(task["owner"], "HY4")
-        for changed in [dict(id="hy4flash"), dict(providerID="opencode")]:
+    def test_kimi_channels_and_retired_routes(self):
+        self.assertEqual(route("wb", "max"), dict(providerID="workbuddy-vps", id="kimi-k3.2-flash", variant="max"))
+        for key in ["ds", "free", "ginka", "hy"]:
             with self.assertRaises(ValueError):
-                new_task("other", {**model, **changed}, "plan", [], "docs", "normal", self.root)
-        with self.assertRaises(ValueError):
-            route("hy", "max")
-        self.t["owner"] = "HY4"
-        self.send()
-        self.write(COMMANDS)
-        self.finish()
-        with self.assertRaisesRegex(ValueError, "不得自行复核"):
-            record(self.db, self.t, "review", SimpleNamespace(reviewer="HY4", evidence=CODEBOOK), self.root)
+                route(key, "max")
+        for owner in ["DeepSeek", "HY4"]:
+            for flag in [{}, {"repair": True}, {"revise": True}]:
+                with self.assertRaisesRegex(ValueError, "停派"):
+                    transmit(self.db, self.c, dict(self.t, owner=owner), "续派", **flag)
+        for i, member in enumerate(["kimi", "wb", "kimi"]):
+            row = new_task("dev" + str(i), route(member, "max"), "plan", [], "logic", "normal")
+            row.update(parent=str(i), sid=str(i), state="running")
+            if i == 2:
+                with self.assertRaisesRegex(ValueError, "上限 2"):
+                    self.db.save(row)
+            else:
+                self.db.save(row)
 
     def test_complete_loop(self):
         self.send()
@@ -421,7 +460,7 @@ class Exercise(unittest.TestCase):
     def test_wrong_actual_model(self):
         self.send()
         self.c.complete()
-        self.c.messages[1]["model"] = route("ds", "max")
+        self.c.messages[1]["model"] = route("wb", "max")
         self.c.messages.pop(0)
         with self.assertRaises(ValueError):
             sync(self.db, self.c, self.t)

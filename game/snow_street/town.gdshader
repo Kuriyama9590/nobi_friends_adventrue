@@ -7,7 +7,7 @@ uniform sampler2D shop : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lights : filter_linear_mipmap, repeat_disable, hint_default_black;
 #include "res://snow_street/radiance.gdshaderinc"
 uniform bool shop_room=false;
-uniform bool diner_room=false;
+#include "res://snow_street/shop_illumination.gdshaderinc"
 uniform float beat=0.0;
 uniform vec4 headlamps[4];
 uniform vec4 north_beams[6];
@@ -21,10 +21,12 @@ varying vec3 world;
 varying vec3 normal_w;
 varying flat vec4 color;
 varying flat float grainSeed;
+varying flat float window_pane;
 void vertex(){
     color=INSTANCE_CUSTOM;
     local=VERTEX;
     vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+    window_pane=abs(size.y-1.432)<.003 && abs(size.z-.058)<.001?1.:0.;
     if(abs(VERTEX.x)>1.5){
         float r=min(.135,min(size.x,min(size.y,size.z))*.31);
         VERTEX=(sign(VERTEX)*(.5*size-r)+NORMAL*r)/size;
@@ -85,17 +87,38 @@ void fragment(){
     vec3 V=normalize(eye-world);
     if(dot(n,V)<0.)n=-n;
     float lit=.74+.27*dot(n,vec3(-.42,.83,.35));
-    vec3 base=color.rgb*lit*vec3(.68,.78,1.);
+    vec3 base=color.rgb*lit*(shop_room?vec3(1.):vec3(.68,.78,1.));
 
     vec2 p=world.xz;
+    float near_surface=1.-smoothstep(3.2,13.,distance(eye,world));
     if(material==2.||material==10.){
-      float grain=sin(102.*fiber.y+sin(fiber.x*9.)+grainSeed+sin(18.*fiber.z));
-      base*=.98+.073*grain;
+        float across=fiber.y+.83*fiber.z;
+        float bend=sin(fiber.x*8.+grainSeed)+.58*sin(fiber.x*16.+across*5.);
+        float detail=1.-smoothstep(.007,.035,fwidth(across));
+        float rings=sin(77.*across+2.1*bend+grainSeed);
+        float grain=sin(228.*across+3.4*rings+1.32*sin(8.*fiber.x));
+        float variance=.018*cos(31.*across+bend)+.013*sin(grainSeed);
+        base*=.991+variance*.71+detail*near_surface*(.031*rings+.021*grain);
+        if(material==10.)base+=vec3(.084,.068,.056)*pow(max(0.,dot(n,normalize(V+vec3(-.5,.85,.47)))),17.);
     }
-    if(material==4.||material==5.)base+=vec3(.45,.43,.4)*pow(max(0.,dot(n,normalize(V+vec3(-.55,.82,.44)))),30.);
+    if(material==4.||material==5.){
+        vec3 halfway=normalize(V+vec3(-.55,.82,.44));
+        float glint=max(0.,dot(n,halfway));
+        float grazing=pow(max(0.,1.-abs(dot(n,V))),3.);
+        if(material==5.){
+            vec3 metal=mix(vec3(.91,.88,.824),color.rgb,.51);
+            float stroke=sin(257.*fiber.y+3.*sin(44.*fiber.x))*.04*near_surface;
+            base*=.84+.154*n.y+stroke;
+            base+=metal*(.324*pow(glint,41.)+.122*pow(glint,8.)+.18*grazing);
+        }else{
+            base+=vec3(1.,.976,.945)*(.197*pow(glint,61.)+.045*pow(glint,18.)+.077*grazing);
+        }
+    }
     if(material==3. && world.y>.21){
-      float close=1.-smoothstep(3.,12.,distance(eye,world));
-      base*=.97+.047*sin(211.*fiber.y)*cos(210.*fiber.x)*close+.065*cos(13.*local.x);
+        float wool=sin(311.*fiber.y+27.*fiber.z)*cos(226.*fiber.x+199.*fiber.z);
+        float detail=1.-smoothstep(.003,.016,fwidth(fiber.x+fiber.z));
+        base*=.98+.038*wool*near_surface*detail+.041*cos(13.*local.x);
+        base+=vec3(.036,.03,.025)*pow(max(0.,1.-abs(dot(n,V))),2.);
     }
     if(material==18.)base*=.74+.35*local.z;
     if(material==6.){
@@ -118,7 +141,7 @@ void fragment(){
       base*=.96+.09*noise;
     }
     // 每根灯杆将自己的灯罩位置写入光照图，院门和斑马线避让后仍能对齐。
-    vec3 pool=texture(lights,p/192.+.5).rgb;
+    vec3 pool=shop_room?vec3(0.):texture(lights,p/192.+.5).rgb;
     float lane=pool.r*(1.-smoothstep(1.,4.7,world.y));
     float market=exp(-.036*(p.x+49.)*(p.x+49.))*smoothstep(-42.,-35.,p.y)*(1.-smoothstep(17.,22.,p.y));
     float home=exp(-length((p-vec2(11.,14.))*vec2(.16,.38)))+.67*exp(-length(p-vec2(14.,20.))*.41);
@@ -127,7 +150,8 @@ void fragment(){
     float square=1.-smoothstep(10.,17.,abs(p.x+49.));
     float hall=square*(1.-smoothstep(-51.,-43.,p.y))*smoothstep(-74.,-72.,p.y);
     float light=hall*.68+lane*.96+market*.69+home+store*.7+.72*shopLight;
-    base*=mix(vec3(1.),vec3(.48,.55,.72),night);
+    if(shop_room)light=0.;
+    else base*=mix(vec3(1.),vec3(.48,.55,.72),night);
     if(material==4.&&world.y< -2.5){
       vec2 rc=riverCurveW(p.y);
       if(abs(p.x-rc.x)<rc.y+1.4){
@@ -413,7 +437,7 @@ void fragment(){
         uv=(vec2(mod(k,4.),floor(k/4.))+clamp(uv,.008,.992))/vec2(4.,8.);
         base=texture(market_ink,uv).rgb;
     }
-    if((material!=1. && material<21.) || material==26.){
+    if(!shop_room && ((material!=1. && material<21.) || material==26.)){
         vec4 irradiance=probe(world+n*(house_grid?.19:.45));
         float sky=irradiance.a;
         float occlusion=1.-sky;
@@ -443,7 +467,7 @@ void fragment(){
         }
     }
     // 夜市的暖面只照向客人的一侧。保留走廊纵深和檐下背光。
-    if(!house_grid && world.y<7.2 && material!=1. && material<32.){
+    if(!house_grid && !shop_room && world.y<7.2 && material!=1. && material<32.){
         if(abs(p.x+58.7)<2.52 && abs(p.y+37.15)<1.34 && world.y>.5){
             float wrap=.36+.64*max(0.,dot(n,normalize(vec3(-.38,.27,-1.))));
             base+=color.rgb*vec3(.609,.474,.371)*wrap*(.47+.53*night);
@@ -480,23 +504,22 @@ void fragment(){
         float lamp=.29+.45*table+.78*stove;
         base+=lamp*vec3(1.,.715,.417)*(.12+.71*color.rgb)*(.87+.13*n.y);
     }
-    // 各店共用局部坐标，不让住宅或后院的光照探针投到货架上。
-    if(shop_room && material!=1. && material<32.){
-        float pool_light=exp(-.21*length((p-vec2(3.5,3.4))*vec2(.93,1.15)));
-        float side=max(0.,min(p.x,12.-p.x));
-        pool_light=max(pool_light,exp(-.19*length((p-vec2(9.5,2.8))*vec2(1.,.78))));
-        float window_light=exp(-1.4*side);
-        float edge=min(side,min(p.y,7.4-p.y));
-        // 台面和后厨各有一片柔光。釉面朝上更亮，立面保留木色。
-        vec2 overhead=(p-vec2(9.51,1.66))*vec2(.56,1.14);
-        float counter=1./(1.+dot(overhead,overhead));
-        vec3 warm=vec3(1.024,.905,.771)*(.65+.39*pool_light);
-        warm+=vec3(.155,.126,.093)*counter*(.6+.4*n.y);
-        vec3 side_light=mix(vec3(.43,.54,.68),vec3(.19,.27,.49),night)*window_light;
-        base=mix(base,color.rgb*(warm+side_light)*lit,.82);
-        if(diner_room)base+=vec3(.19,.12,.062)*(.21+color.rgb)*pool_light;
-        base*=.77+.23*smoothstep(0.,.67,max(edge,world.y*.55));
-        if(material==4.||material==5.)base+=.19*pow(1.-abs(dot(n,V)),3.);
+    // 露天砂锅周围有一小片暖反光，保留原来敞厅和远处的灶火。
+    if(!shop_room && !house_grid && abs(p.x+1.)<3.4 && abs(p.y+43.32)<2.6 && world.y<1.91 && material!=1.){
+        vec2 table_area=(p-vec2(-1.,-43.32))*vec2(.61,1.01);
+        float table_heat=exp(-.78*dot(table_area,table_area));
+        float warm=.56+.44*night;
+        base+=vec3(.937,.571,.246)*(.15+.47*color.rgb)*table_heat*warm*(.67+.33*n.y);
+        base+=vec3(.755,.305,.082)*table_heat*.052*(1.+.15*sin(seconds*4.56));
+    }
+    if(shop_room){
+        if(material==1.)base*=mix(.29,1.,work_lights);
+        else if(material==4. && window_pane>.5){
+            base=winter_pane(world,n,V,night,seconds);
+        }else if(material<32.|| (material>=64. && material<96.)){
+            vec3 raw=(material<21.||material==26.)?base/max(.29,lit):base;
+            base=room_light(raw,world,n,V,material,night);
+        }
     }
     if(material==27.){
         float rim=clamp(n.y,0.,1.);

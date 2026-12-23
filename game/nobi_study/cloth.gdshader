@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled;
 uniform vec3 dye : source_color;
 uniform vec3 trim : source_color;
+uniform vec3 environment_tint=vec3(1.);
 uniform int weave=0;
 varying vec3 p;
 void vertex(){p=VERTEX;}
@@ -34,5 +35,5 @@ void fragment(){
 	vec3 light=mix(vec3(.41,.38,.5),vec3(1.14,1.07,1.),k);
 	vec3 color=c*light+edge*vec3(.052,.032,.02);
 	if(weave==6) color+=vec3(1.,.81,.42)*pow(max(dot(n,normalize(vec3(-.4,.53,.75))),0.),24.);
-	ALBEDO=mix(color,vec3(.026,.012,.019),1.-smoothstep(.015,.115,abs(n.z)));
+	ALBEDO=mix(color,vec3(.026,.012,.019),1.-smoothstep(.015,.115,abs(PROJECTION_MATRIX[3][3]>.5?n.z:dot(n,normalize(VIEW)))))*environment_tint;
 }

@@ -32,6 +32,8 @@ var dots:Array=[]
 var district:Node3D
 var stores:Node3D
 var current_room:Node3D
+var shift:=preload("res://snow_street/shop_shift.gd").new()
+var moments:=preload("res://snow_street/companion_moments.gd").new()
 var inside:=false
 var preview:=-1
 var visitors:={}
@@ -39,6 +41,10 @@ var hearth_seat:=-1
 var plaza_pose:=-1
 var mats:={}
 var unit:=SphereMesh.new()
+var fur_materials:=[]
+var illumination:=Vector3.ZERO
+var outfit_changed:=false
+var ear_weight:=[.0,.0,.0,.0]
 
 func mesh_at(root:Node3D,mesh:Mesh,p:Vector3,scale_by:Vector3,hex:String)->MeshInstance3D:
 	var m:=MeshInstance3D.new()
@@ -76,12 +82,11 @@ func make_tools(i:int)->void:
 	for j in 11:
 		mesh_at(broom,BoxMesh.new(),Vector3((j-5)*.03,.082,0),Vector3(.026,.16,.079),"f3c275" if j%2 else "e3aa51")
 	mesh_at(broom,BoxMesh.new(),Vector3(0,.17,0),Vector3(.38,.06,.10),"ab4841")
-	var tote:=Node3D.new()
+	var tote:Node3D=rooms.get_node("Tableware/Satchel%d"%i).duplicate()
+	for batch in tote.find_children("*","MultiMeshInstance3D",true,false):
+		batch.material_override=get_parent().surface
 	add_child(tote)
 	bags.append(tote)
-	mesh_at(tote,BoxMesh.new(),Vector3.ZERO,Vector3(.17,.21,.22),"c58449")
-	mesh_at(tote,BoxMesh.new(),Vector3(0,.09,0),Vector3(.18,.035,.23),"ffe5aa")
-	mesh_at(tote,unit,Vector3(0,.101,.04),Vector3(.126,.2,.119),"9cb655")
 	var bubble:=Label3D.new()
 	bubble.font_size=40
 	bubble.pixel_size=.0028
@@ -94,11 +99,13 @@ func make_tools(i:int)->void:
 
 func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	sim=world
+	add_child(moments)
 	add_child(meal)
 	district=d
 	stores=district.get_node("Shops")
 	stores.reparent(self)
 	for room in stores.get_children():room.hide()
+	shift.setup(self,stores,get_parent().keepers)
 	rooms=r
 	windows.setup(rooms,district)
 	add_child(decor)
@@ -115,6 +122,9 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 		add_child(m)
 		m.scale=Vector3.ONE*(1.06/211.)*RATIO[i]
 		models.append(m)
+		for part in m.find_children("*","MeshInstance3D",true,false):
+			var mat:Material=part.material_override
+			if mat is ShaderMaterial and mat.shader==Rabbit.Fur:fur_materials.append(mat)
 		shadows.append(mesh_at(self,unit,Vector3.ZERO,Vector3(.82,.017,.56)*RATIO[i],"39233a66"))
 		make_tools(i)
 	ring=ring_at(.475,"ffe190")
@@ -154,9 +164,17 @@ func outfit(i:int,set_id:int)->Array:
 
 func wear(i:int,index:int)->void:
 	if clothes[i]==index:return
+	outfit_changed=true
 	var set_pieces:=outfit(i,index)
 	for j in 5:wardrobe.change(models[i],j+1,set_pieces[j])
 	clothes[i]=index
+
+func fill_light(color:Vector3)->void:
+	if color.distance_squared_to(illumination)<.000006 and not outfit_changed:return
+	illumination=color
+	for mat in fur_materials:mat.set_shader_parameter("environment_tint",color)
+	for mat in wardrobe.materials.values():mat.set_shader_parameter("environment_tint",color)
+	outfit_changed=false
 
 func twirl(i:int)->void:
 	var m:Node3D=models[i]
@@ -187,8 +205,8 @@ func splash(i:int,bath:Dictionary,y:float)->void:
 		b.rotation=Vector3(.5,angle,0)
 
 const TO_TABLE:="去窗边坐下"
-const AISLE:=[Vector2(10.13,2.79),Vector2(8.87,2.79),Vector2(8.3,6.30),Vector2(10.7,6.30),Vector2(9.5,6.30)]
-const STOOLS:=[Vector2(10.13,3.32),Vector2(8.87,3.32),Vector2(8.3,5.38),Vector2(10.7,5.38),Vector2(9.5,5.38)]
+const TERRACE_SEAT:="去灯笼下坐下"
+const Shops=Sim.Plan.Shops
 var table_zone:=-1
 var diners:={}
 var meal:=preload("res://snow_street/meal_tray.gd").new()
@@ -200,28 +218,38 @@ func serve(item:String)->void:
 	meal.set_table(self,item,diners.keys(),sim.time)
 
 
-func leave_table()->void:
+func leave_table(cancel_steps:=true)->void:
+	if cancel_steps:
+		for i in diners:
+			var steps:Array=sim.people[i].tasks
+			if not steps.is_empty() and steps.back().label in [TO_TABLE,TERRACE_SEAT]:
+				if steps.size()==1:sim.clear(i)
+				else:steps.pop_back()
 	table_zone=-1
 	meal.clear()
 	diners.clear()
 
 func update_table(zone:int)->void:
 	if table_zone<0:return
-	if zone!=table_zone or sim.manual or sim.meeting:
+	var shop:=Shops.DINER if table_zone==0 else table_zone
+	if zone!=table_zone or sim.manual or sim.meeting or not sim.open(Shops.cashier(shop)):
 		leave_table()
 		return
 	if meal.since>=0. and sim.time-meal.since>=5.4:meal.clear()
 	for i in diners.keys():
 		var a:Dictionary=sim.people[i]
 		if a.zone==zone and a.tasks.size()>0:
-			if a.tasks.back().label==TO_TABLE:continue
+			if a.tasks.back().label in [TO_TABLE,TERRACE_SEAT]:continue
 			if diners[i]>=0. and a.tasks.all(func(step):return step.kind=="购物" and step.goal==a.p):continue
-		if a.zone!=zone or a.tasks.size()>0 or a.p.distance_to(AISLE[i])>.04:
+		if a.zone!=zone or a.tasks.size()>0 or a.p.distance_to(Shops.aisle(zone,i))>.04:
 			diners.erase(i)
 			if meal.since>=0.:meal.cups[i].hide()
 		elif diners[i]<0.:
 			diners[i]=sim.time
-			if i==sim.selected:sim.say(["窗边正好能看见飘雪。","这里好暖和呀。","再坐一会儿吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]+"    ·    F 一起享用    ·    G 起身")
+			if i==sim.selected:
+				var line:String=["窗边正好能看见飘雪。","这里好暖和呀。","再坐一会儿吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]
+				if zone==0:line=["好香！这一锅是咱们的？","往我这边靠，背风。","灯下的雪花是金色的。","锅盖要跳舞啦！","一、二……正好五个碗！"][i]
+				sim.say(line+"    ·    F 一起享用    ·    G 起身")
 	if diners.is_empty():leave_table()
 
 func animate(i:int,loc:Vector3)->void:
@@ -368,11 +396,12 @@ func animate(i:int,loc:Vector3)->void:
 		pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(19.,28.+6.*sin(6.*t),10.))
 	var at_table:bool=table_zone==zone and diners.get(i,-1.)>=0.
 	if at_table:
-		var seat:Vector2=STOOLS[i]
+		var table:=Shops.table(zone)
+		var seat:Vector2=table+Shops.STOOLS[i]
 		var u:=smoothstep(0.,.42,sim.time-float(diners[i]))
-		center=loc.lerp(Vector3(seat.x,.425,seat.y),u)
+		center=loc.lerp(Vector3(seat.x,loc.y+.413,seat.y),u)
 		center.y+=.18*sin(u*PI)
-		angle=atan2(9.5-seat.x,4.35-seat.y)*.7 if seat.y<4.35 else PI+(seat.x-9.5)*.36
+		angle=atan2(table.x-seat.x,table.y-seat.y)*.7 if seat.y<table.y else PI+(seat.x-table.x)*.36
 		pitch=.035*sin(t*2.4)
 		cel="beam" if sin(t*1.33)>.63 else "smile"
 		for side in ["left","right"]:
@@ -393,10 +422,24 @@ func animate(i:int,loc:Vector3)->void:
 		for side in ["left","right"]:
 			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.56),Vector3(0,6,19))
 			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,9.+sin(3.*t),22))
+	var idle:=moments.frame(get_parent(),i)
+	if not idle.is_empty():
+		pose=idle.pose
+		cel=idle.cel
+		center+=idle.offset
+		angle=idle.rot.y
+		pitch=idle.rot.x
+		roll=idle.rot.z
 	wear(i,0 if bathing or sleeping else preview if preview>=0 and i==sim.selected else a.look)
 	m.position=center
 	m.rotation=Vector3(-1.41 if sleeping else pitch,angle,roll)
 	m.animate(pose,cel,t,a.moving and not bathing and not cooking and not sipping)
+	if i<4:
+		var press:float=idle.get("press",.0)
+		if not is_equal_approx(ear_weight[i],press):
+			for mat in [m.surface,m.outline]:mat.set_shader_parameter("ear_touch",press)
+			ear_weight[i]=press
+	if not idle.is_empty():moments.after_actor(self,i,m,idle)
 	if i<2:
 		if not frame.is_empty():
 			var head:Transform3D=m.parts.head.transform
@@ -413,9 +456,12 @@ func animate(i:int,loc:Vector3)->void:
 	bags[i].visible=not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
 	if i==hearth_seat or at_table:bags[i].hide()
 	if bags[i].visible:
-		bags[i].position=center+m.basis.x.normalized()*.472*RATIO[i]+Vector3.UP*(.26+.025*wave)*RATIO[i]
-		bags[i].rotation.y=angle
-		bags[i].scale=Vector3.ONE*RATIO[i]
+		var stride:float=sin(a.stride*8.4) if a.moving else .0
+		var base:=m.basis.orthonormalized()
+		var offset:=Vector3(.212,.074+.012*absf(stride),-.195) if i!=4 else Vector3(.202,.162,-.212)
+		bags[i].position=center+base*offset*RATIO[i]
+		bags[i].basis=base*Basis.from_euler(Vector3(.042+.063*stride,2.33,.029*wave-.103*stride))
+		bags[i].scale=Vector3.ONE*.92*RATIO[i]
 	icons[i].visible=not sleeping and not bathing and not cooking and not sipping
 	icons[i].position=center+Vector3.UP*(1.25*RATIO[i]+.22)
 	icons[i].text=sim.current(i) if task!="" or a.waiting else ("◆  "+Sim.HEROES[i] if i==sim.selected else "")
@@ -439,13 +485,56 @@ func isolate(zone:int)->void:
 		for child in hidden_street:child.show()
 		hidden_street.clear()
 
+# 镜头走进伙伴内部时会看到内侧的描边和帽子。以实际头、身关节判断，
+# 只在穿入附近时临时让开，屏幕两侧仍保留正常的耳朵、毛色和衣服。
+func camera_inside(i:int,eye:Vector3)->bool:
+	var m:Node3D=models[i]
+	if m.global_position.distance_squared_to(eye)>2.:return false
+	if i==4:
+		var carrot:Vector3=m.root_joint.to_local(eye)
+		return (carrot/Vector3(83.,105.,78.)).length_squared()<1.
+	var head:Vector3=m.parts.head.to_local(eye)
+	if ((head-Vector3.UP*14.)/Vector3(111.,109.,103.)).length_squared()<1.:return true
+	var body:Vector3=m.parts.body.to_local(eye)
+	return (body/Vector3(81.,60.,68.)).length_squared()<1.
+
+func cut_shop_roof(room:Node3D,eye:Vector3,zone:int)->void:
+	# 拆掉屋顶俯看时，靠近镜头或挡住主角脸的灯独立让开。使用滞回避免转动时来回闪。
+	var ceiling:=room.get_node_or_null("Ceiling")
+	if ceiling:ceiling.visible=eye.y<(3.39 if ceiling.visible else 3.31)
+	var seal:=room.get_node_or_null("Seal")
+	if seal:seal.visible=eye.z>.69
+	var pendants:=room.get_node_or_null("Pendants")
+	if not pendants:return
+	var focus:=sim.at(sim.selected)+Vector3.UP*.92
+	# 与 shopWall23 的招牌两端对齐。把整块匾投到灯罩所在的平面，逐盏判断。
+	var cx:float=Sim.Plan.Shops.counter_x(zone)
+	var left:=.32 if cx>6. else cx+3.42
+	var right:=cx-3.42 if cx>6. else 11.68
+	var title:=Vector3((left+right)*.5,2.417,.712)
+	var half_width:=minf(1.189,(right-left)*.27)
+	for lamp in pendants.get_children():
+		var center:Vector3=lamp.get_meta("light_center",Vector3.INF)
+		if not center.is_finite():continue
+		var nearest:=Geometry3D.get_closest_point_to_segment(center,eye,focus)
+		var margin:=.0 if lamp.visible else .12
+		var show_lamp:=eye.y<6.75-margin and eye.distance_to(center)>.86+margin and nearest.distance_to(center)>.66+margin
+		if show_lamp and eye.z>center.z and center.z>title.z:
+			var at_z:=(eye.z-center.z)/(eye.z-title.z)
+			var line:=eye.lerp(title,at_z)
+			if absf(line.x-center.x)<half_width*at_z+.36+margin and absf(line.y-center.y)<.276*at_z+.36+margin:
+				show_lamp=false
+		lamp.visible=show_lamp
+
 func paint(eye:Vector3,zone:int,dressing:=false)->void:
+	moments.before_paint(get_parent())
 	inside=zone==1 or zone==2
 	supper.reset()
 	bridge.paint(sim,zone)
 	var stairs:bool=sim.actor().stair>=0
 	rooms.visible=inside
 	isolate(zone)
+	shift.paint_street(sim,self,zone==0)
 	stores.visible=zone>=Sim.Plan.Shops.FIRST
 	if stores.visible:
 		var room:Node3D=stores.get_node("Room%d"%zone)
@@ -455,19 +544,8 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 			room.show()
 		room.get_node("West").visible=eye.x>.28
 		room.get_node("East").visible=eye.x<11.72
-		var clerk:=room.get_node_or_null("Clerk") as Node3D
-		var work:=room.get_node_or_null("Work") as Node3D
-		if clerk and work:
-			var opened:bool=sim.open(Sim.Plan.Shops.cashier(zone))
-			clerk.visible=opened
-			work.visible=opened
-			if opened:
-				var beat:float=sim.time*(7.7 if zone==28 else 4.1)
-				var preparing:bool=sim.people.any(func(guest):return guest.zone==zone and guest.busy.begins_with("购物"))
-				var mix_work:=1. if preparing else smoothstep(-.22,.42,sin(sim.time*1.9))
-				clerk.position=Vector3(.048*sin(beat*.48),.016*cos(beat),0.)
-				var lift:=.035 if zone==28 else (.004 if zone==27 else .015)
-				work.position=Vector3(clerk.position.x+.042*sin(beat)*mix_work,lift*(1.+cos(beat))*mix_work,.02*sin(beat*.5)*mix_work)
+		shift.paint_room(sim,zone,room)
+		cut_shop_roof(room,eye,zone)
 		room.get_node("Back").visible=eye.z>.29
 		room.get_node("Front").visible=eye.z<7.1
 	var gaming:=zone in [4,5]
@@ -521,8 +599,13 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 		var same:bool=sim.people[i].zone==zone or (sim.people[i].stair>=0. and ((inside and sim.people[i].zone in [1,2]) or (gaming and sim.people[i].zone>=4))) or (zone in [0,3] and sim.people[i].zone in [0,3])
 		if dressing:same=i==sim.selected
 		for node in [models[i],shadows[i],bags[i],brooms[i],icons[i]]:node.visible=same
-		if same:animate(i,sim.at(i))
+		if same:
+			animate(i,sim.at(i))
+			if camera_inside(i,eye):
+				for n in [models[i],shadows[i],bags[i],brooms[i],icons[i],drops[i]]:n.hide()
+				if sim.selected==i:ring.hide()
 	if zone==2:water.material_override.set_shader_parameter("wakes",wake)
+	moments.after_paint(get_parent())
 	show_client(zone,dressing)
 	if dressing:
 		ring.hide()

@@ -20,7 +20,7 @@ def bake(inside):
     emission = np.zeros((*shape, 3), np.float32)
     albedo = np.full_like(emission, .82)
     for name, items in layers.items():
-        if name.startswith(("Shops/", "Car", "Friend", "Tram", "Hall/", "Served", "Folded")):
+        if name.startswith(("Shops/", "Tableware/", "Car", "Friend", "Tram", "Hall/", "Served", "Folded")):
             continue
         for mesh, x, y, z, w, h, d, red, green, blue, tag, yaw, pitch in items:
             if tag == 11 or mesh in (46, 47, 48):
@@ -77,6 +77,9 @@ def bake(inside):
     result[...,3] = np.clip(sky*255, 0,255)
     Image.fromarray(result.reshape(ny*nz,nx,4)).save(ROOT / (key+"-radiance.png"))
     print(key, "radiance", nx,nz,ny)
+    if not inside:
+        from snow_room_light import bake_shops
+        bake_shops(layers, ROOT)
 
 
 if __name__ == "__main__":

@@ -15,15 +15,27 @@ from team_verify import LOCAL, ROOT, digest, signature
 MODELS = {
     "kimi": ("kimi-coding", "k3.2-flash", ("max",)),
     "glm": ("zhipuai-coding-plan", "glm-5.3-flash", ("low", "high", "max")),
-    "ds": ("workbuddy", "deepseek-v4.1-flash", ("max",)),
-    "hy": ("workbuddy", "hy4flash-free", ("high",)),
-    "free": ("opencode", "deepseek-v4.1-flash-free", ("low", "high", "max")),
-    "ginka": ("ginka", "deepseek-v4.1-flash-1214", ("high", "max")),
+    "wb": ("workbuddy-vps", "kimi-k3.2-flash", ("max",)),
 }
-OWNERS = {"kimi": "Kimi", "glm": "GLM", "ds": "DeepSeek", "hy": "HY4", "free": "DeepSeek", "ginka": "DeepSeek"}
+OWNERS = {"kimi": "Kimi", "wb": "Kimi", "glm": "GLM"}
 CODEBOOK = "docs/协作命令.md"
 RUNNING_STATES = {"sending", "running", "stopping"}
-CONCURRENCY_LIMITS = {"Kimi": 2, "DeepSeek": 2}
+CONCURRENCY_LIMITS = {"Kimi": 2}
+KIMI_CATEGORIES = {"logic", "gameplay", "backend", "walk", "performance", "input", "save", "collision", "navigation", "debug",
+                   "frontend", "ui", "model", "art", "animation", "shader", "vfx", "tech-art"}
+
+
+def is_review(brief):
+    return bool(re.search(r"独立(?:复核|审查|验收|复查)|independent review", brief, re.I))
+
+
+def check_role(owner, category, *, independent=False, pilot=False, files=()):
+    if owner == "Kimi":
+        require(category in KIMI_CATEGORIES,
+                "Kimi 仅负责开发和美术交付。可用类别 " + "、".join(sorted(KIMI_CATEGORIES)))
+        require(not independent, "Kimi 不承担独立复核。仅需隔离美术上下文时请用 --fresh")
+        require(not pilot and not any(p.casefold() == CODEBOOK.casefold() for p in files),
+                "Kimi 不承担命令表文档试点或维护")
 
 
 def slot_key(task):
@@ -70,6 +82,7 @@ class LedgerChanged(ValueError):
 
 
 def route(key, variant):
+    require(key in MODELS, "未登记或已停派的通道")
     provider, model, variants = MODELS[key]
     require(variant in variants, "停用或不支持的档位")
     return dict(providerID=provider, id=model, variant=variant)
@@ -246,6 +259,7 @@ def new_task(key, model, agent, files, category, difficulty, root=ROOT):
     owner = next((OWNERS[k] for k, (provider, name, _) in MODELS.items()
                   if (provider, name) == (model["providerID"], model["id"])), None)
     require(owner is not None, "未登记的模型通道")
+    check_role(owner, category, files=files)
     require(
         agent in ("plan", "build") and (agent == "build") == bool(files),
         "build 须声明写入清单，plan 不得声明写入",
@@ -326,6 +340,12 @@ def advance(db, client, t):
 
 
 def transmit(db, client, t, text, repair=False, revise=False):
+    # 旧队列和原单返修不会再次调用 new_task，实际发送前也要检查。
+    require(any(OWNERS[k] == t["owner"] and t["model"] == route(k, v)
+                for k, (_, _, variants) in MODELS.items() for v in variants),
+            "原通道已停派或模型不匹配，保留记录并重新分配")
+    check_role(t["owner"], t["category"], independent=t.get("independent") or is_review(text),
+               pilot=t.get("auto"), files=t["files"])
     if revise:
         require(
             t["state"] in {"delivered", "passed", "review", "reviewed"}
@@ -351,6 +371,8 @@ def transmit(db, client, t, text, repair=False, revise=False):
         t.update(attempt=t["attempt"] + 1, watching=True, reason="")
         for field in ("evidence_hash", "checked", "hill_run", "suite", "inputs", "reviewer", "reply"):
             t.pop(field, None)
+    if t["owner"] == "Kimi":
+        text = f"仅负责本单 {t['category']} 的实现和局部自检。独立复核、专项测试与文档交回主会话。\n" + text
     body = HEADER + "允许写入：" + ("、".join(t["files"]) or "无，只读") + "\n" + text
     check_capacity(db, t)
     previous = {k: t.get(k) for k in ("state", "previous_request", "request", "pending_since")}

@@ -1,5 +1,11 @@
 extends SceneTree
 # 隔离桌面启动，参数 -- --touch-preview。用触屏事件穿过 Viewport 的控件命中逻辑。
+# 2026-12-23 新契约回归（独立QA GLM）：
+# - 鹿角奶茶（28，有桌店）：触控进店 → 点单加减 → 确认下单扣款 → 触控入座 →
+#   「一起享用」五只举杯分享一杯 → 起身 → 「堂食」保留购物车，结账后自动入座；
+# - 无座店（田野集 16，仅原料）：触控进店后不得出现入座入口，强按也不落座（键鼠触控一致）；
+# - 灯下大排档（19）：街上触控「外带」开本店点单；触控「进店」不得进店（露天席严格反例）。
+# 只允许无头静音后台运行；APPDATA 必须指向隔离目录（禁真实存档，本工具不写存档）。
 var app
 var ui
 var sim
@@ -7,6 +13,11 @@ var checks:=0
 var failed:=0
 
 func _initialize():
+	var appdata:=OS.get_environment("APPDATA")
+	if not appdata.to_lower().contains("verify"):
+		printerr("ABORT: APPDATA 未指向隔离目录，拒绝运行以保护真实存档: ",appdata)
+		quit(1)
+		return
 	run.call_deferred()
 
 func check(value:bool,msg:String):
@@ -49,6 +60,10 @@ func settle():
 
 func run():
 	if not "--touch-preview" in OS.get_cmdline_user_args() or not "builds/verify" in OS.get_user_data_dir().replace("\\","/"):
+		quit(2)
+		return
+	if DisplayServer.get_name()!="headless" or AudioServer.get_driver_name()!="Dummy":
+		printerr("ABORT: 触控回归只允许 --headless --audio-driver Dummy")
 		quit(2)
 		return
 	app=load("res://snow_street/life.tscn").instantiate()
@@ -96,6 +111,8 @@ func run():
 	await tap(find("一起享用"))
 	check(ui.page=="" and app.art.meal.cups.size()==5,"五只举杯")
 	check(sim.bag.money==before-9 and not sim.bag.items(sim.selected).has("鹿角奶茶"),"分享一杯")
+	if ui.page!="":  # 分享失败时页面仍开着，先收起再起身
+		await tap(find("收起"))
 	await tap(ui.touch.sit)
 	await settle()
 	await tap(ui.touch.first)
@@ -105,6 +122,42 @@ func run():
 	await tap(ui.orders.checkout)
 	await settle()
 	check(sim.bag.money==before-18 and app.art.diners.size()==5,"结账后五只自动入座")
+	# ---- 无座店（田野集 16，只卖原料）：触控进店后不得入座 ----
+	shop=16
+	for j in 5:
+		sim.clear(j)
+		app.art.leave_table()
+		sim.people[j].zone=0
+		sim.people[j].p=sim.position_for(0,sim.Plan.Shops.street(shop),j)
+	sim.selected=0
+	await wait_ui()
+	await tap(ui.touch.door)
+	await settle()
+	check(sim.people.all(func(a):return a.zone==shop),"进无座店")
+	var sit_shown:bool=is_instance_valid(ui.touch.sit) and ui.touch.sit.is_visible_in_tree()
+	check(not sit_shown,"无座店不应显示入座按钮")
+	if sit_shown:
+		await tap(ui.touch.sit)
+		await settle()
+	check(app.art.table_zone==-1 and app.art.diners.is_empty(),"无座店触控不得落座")
+	# ---- 大排档（19）：街上触控外带可点单；触控进店不得进店 ----
+	shop=19
+	for j in 5:
+		sim.clear(j)
+		sim.people[j].zone=0
+		sim.people[j].p=sim.position_for(0,sim.Plan.Shops.street(shop),j)
+	await wait_ui()
+	var first_btn:Button=ui.touch.first
+	check(is_instance_valid(first_btn) and first_btn.is_visible_in_tree() and first_btn.text in ["外带","点单"],"街上触控应显示外带/点单")
+	await tap(first_btn)
+	check(ui.page=="采买" and ui.shop=="灯下大排档","大排档街上点单")
+	await tap(find("收起"))
+	var door_btn:Button=ui.touch.door
+	if is_instance_valid(door_btn) and door_btn.is_visible_in_tree():
+		await tap(door_btn)
+		await settle()
+	check(sim.people.all(func(a):return a.zone==0),"大排档触控不得进店")
+	check(sim.actor().tasks.is_empty(),"大排档触控进店不得排队")
 	print("Phone ",root.size," checks=",checks," errors=",failed)
 	app.queue_free()
 	await process_frame
