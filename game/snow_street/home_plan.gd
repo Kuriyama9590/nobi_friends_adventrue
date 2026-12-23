@@ -27,7 +27,7 @@ const BLOCKS=[[],[
 	[2.97,6.35,4.64,8],[6.29,5.07,9.16,7.88],[8.58,0,12.36,3.69],[10.34,5,12.37,8.34],
 	[11.56,11,13.2,14],[12,0,20,1.75],[18.12,1,20,3.94],[12.69,4.02,17.51,6.22],[15.57,9.31,20,14]
 ],[
-	[2,1,10.4,4.24],[9.58,0,10.42,8.39],[15.56,0,16.42,8.4],[2,7.56,5.49,8.99],[6.52,7.56,12.45,8.41],[13.57,7.56,16,8.42],
+	[2,1,10.4,4.24],[9.58,0,10.42,8.39],[9.04,4.24,9.58,7.56],[15.56,0,16.42,8.4],[2,7.56,5.49,8.99],[6.52,7.56,12.45,8.41],[13.57,7.56,16,8.42],
 	[11.59,3.31,14.39,5.69],[16,0,20,3.88],[18.9,3.6,20,6.9],[17.47,6.06,20,6.97],[15.58,9.42,20,14],
 	[11.06,11.7,13.12,14],[2,12.6,4.5,14],[13.5,12.5,16,14]
 ],[[14,-7.93,21,-2.19],[0,-5.7,3.5,-.5],[0,-8.25,2.9,-5.4],[10,-2,22.1,0]],[
@@ -80,16 +80,22 @@ static func door_edge(a:int,b:int)->int:
 	return 0
 
 static func door(edge:int,zone:int)->Vector2:
+	if edge==Shops.TAILOR:return Shops.TAILOR_THRESHOLD if zone==0 else Shops.TAILOR_DOOR
 	if edge>=Shops.FIRST:return Shops.street(edge) if zone==0 else Shops.DOOR
 	var side:=0
 	if edge==0 or edge==4:side=0 if zone==0 else 1
 	else:side=0 if zone==edge else 1
 	return DOORS[edge][side]
 
+# 旧卧室镜位以前可走，只有这块原本合法的狭长区域需要回退。床尾的 x=9.0 继续可达。
+static func before_mirror(p:Vector2)->Vector2:
+	if p.x>=9.04 and p.x<9.58 and p.y>4.24 and p.y<7.56:return Vector2(8.98,p.y)
+	return p
+
 func allows(zone:int,p:Vector2)->bool:
-	if not p.is_finite() or zone<0 or (zone>=Shops.FIRST and not Shops.interior(zone)):return false
+	if not p.is_finite() or zone<0 or (zone>=Shops.FIRST and not Shops.walkable_room(zone)):return false
 	if not zone:return street.allows(p)
-	var b:Array=Shops.FLOOR if zone>=Shops.FIRST else BOUNDS[zone]
+	var b:Array=Shops.TAILOR_FLOOR if zone==Shops.TAILOR else Shops.FLOOR if zone>=Shops.FIRST else BOUNDS[zone]
 	if p.x<b[0] or p.y<b[1] or p.x>b[2] or p.y>b[3]:return false
 	for r in (Shops.obstacles(zone) if zone>=Shops.FIRST else BLOCKS[zone]):
 		if p.x>=r[0] and p.x<=r[2] and p.y>=r[1] and p.y<=r[3]:return false

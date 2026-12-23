@@ -1,8 +1,6 @@
 extends SceneTree
 ## 用现有样角导出无字的表情参考。单张图可直接用于分镜，横排图用于对照。
-const Rabbit = preload("res://nobi_study/nobi.gd")
-const Carrot = preload("res://nobi_study/yesbi.gd")
-const Studio = preload("res://nobi_study/friends.gd")
+const Cast = preload("res://nobi_study/friend_models.gd")
 const Gestures = preload("res://nobi_study/gestures.gd")
 const OUT = "res://builds/诺比表情参考/"
 const FACES = ["huffy","grin","taunt"]
@@ -26,9 +24,8 @@ func export_faces():
 	root.add_child(camera)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	var board = Image.create(SIZE*3,SIZE*5,false,Image.FORMAT_RGB8)
-	for i in Studio.HEROES.size():
-		var actor = Carrot.new() if i==4 else Rabbit.new()
-		actor.hero = Studio.HEROES[i]
+	for i in Cast.HEROES.size():
+		var actor = Cast.make(i)
 		root.add_child(actor)
 		camera.position.y = 102 if i==4 else 95
 		for yaw in [0,-30,30]:

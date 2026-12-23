@@ -16,7 +16,7 @@ const GROUPS=[
 	["角色","875126",[
 		["预览五小只","nobi_study/friends","五只同框 · 两两互动"],
 		["动作排练","nobi_study/rehearsal","单人、双人和全员连播"],
-		["预览诺比样角","nobi_study/studio","对比侧脸和尾球"]]]
+		["预览诺比样角","nobi_study/studio","定稿转台 · 正面与背面"]]]
 ]
 const FACE=preload("res://snow_street/badges.res")
 var buttons:Array[Button]=[]

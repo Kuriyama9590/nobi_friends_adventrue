@@ -4,6 +4,23 @@ const Art=preload("res://snow_street/menu_art.gd")
 const INK="283d37"
 const MUTED="696855"
 const PINE="185747"
+const Eve=preload("res://snow_street/eve_story.gd")
+const Stamps=preload("res://snow_street/eve_stamps.gd")
+const CLUE:={
+	"shared":"拉一下围巾穗。",
+	"wrist":"先别拆，等 Bobo 自己戴。",
+	"big":"饼干转回来时，点 Nobi。",
+	"push":"让 Bobo 再咬一口。",
+	"turn":"先别碰叶子，等它翻页。",
+	"peek":"听见「找到了」，点一下叶尖。",
+	"center":"给 Banban 让个座。",
+	"catch":"趁 Banban 还没跑过来，点 Yesbi。",
+	"sit":"等 Banban 自己找位置。",
+	"cheek":"钟响了，等一会儿。",
+	"hug":"第二次抱的时候，点 Bobo。",
+	"run":"钟响后把 Nobi 往后拉，再松手。"
+}
+const TABS:={"心愿":"晚饭计划","委托":"街坊来信","家居":"家居与新衣","朋友":"拜访朋友","相约":"伙伴邀约","留影":"相册","布置":"房间布置","平安夜":"今晚，挤一挤"}
 
 static func tile(bg:String,inset:int)->StyleBoxFlat:
 	var t:=StyleBoxFlat.new()
@@ -23,13 +40,13 @@ static func tabs(ui)->void:
 	heading.custom_minimum_size.y=51 if big else 44
 	ui.label(side,"%d 月 %d 日    /    %s"%[ui.sim.month,ui.sim.date,ui.Sim.HEROES[ui.sim.selected]],23 if big else 17,MUTED)
 	var gap:=Control.new()
-	gap.custom_minimum_size.y=19
+	gap.custom_minimum_size.y=10
 	side.add_child(gap)
-	var links:={"心愿":"晚饭计划","委托":"街坊来信","家居":"家居与新衣","朋友":"拜访朋友","相约":"伙伴邀约","留影":"相册","布置":"房间布置"}
-	for key in links:
-		var active:bool=key==ui.section_name
-		var b:Button=ui.button(side,links[key],ui.show_page.bind("房间布置") if key=="布置" else ui.section.bind(key),active,26 if big else 19)
-		b.custom_minimum_size.y=71 if big else 56
+	for key in TABS:
+		var target:String=ui.game.after.first() if key=="心愿" else key
+		var active:bool=target==ui.section_name
+		var b:Button=ui.button(side,TABS.get(target,target),ui.show_page.bind("房间布置") if key=="布置" else ui.section.bind(target),active,26 if big else 19)
+		b.custom_minimum_size.y=61 if big else 51
 		b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		var normal:=tile("dce8db" if active else "00000000",16)
 		normal.border_color=Color(PINE)
@@ -38,16 +55,17 @@ static func tabs(ui)->void:
 		b.add_theme_stylebox_override("hover",tile("e4ecdb",16))
 		b.add_theme_color_override("font_color",Color(PINE if active else INK))
 
-static func option(ui,item:String,title:String,detail:String,action:Callable)->void:
+static func option(ui,item:String,title:String,detail:String,action:Callable)->Button:
 	var big:bool=ui.phone
-	var size:=108 if big else 88
+	var cozy:bool=ui.section_name=="平安夜"
+	var size:=(86 if big else 70) if cozy else (108 if big else 88)
 	var b:Button=ui.button(ui.content,title,action,false,29 if big else 21)
-	b.custom_minimum_size.y=144 if big else 116
+	b.custom_minimum_size.y=(98 if big else 82) if cozy else (144 if big else 116)
 	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	b.add_theme_font_override("font",ui.bold)
 	for state in ["normal","hover","pressed"]:
 		var box:=tile("00000000" if state=="normal" else "f4ebda",size+28)
-		box.content_margin_bottom=42 if big else 35
+		box.content_margin_bottom=(32 if big else 27) if cozy else (42 if big else 35)
 		box.border_width_bottom=1
 		box.border_color=Color("735e422b")
 		b.add_theme_stylebox_override(state,box)
@@ -63,12 +81,14 @@ static func option(ui,item:String,title:String,detail:String,action:Callable)->v
 	art.self_modulate=Color("fff9ec")
 	b.add_child(art)
 	var note:Label=ui.label(b,detail,23 if big else 17,MUTED)
+	note.name="Detail"
 	note.position=Vector2(size+28,b.custom_minimum_size.y*.52)
 	note.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var arrow:Label=ui.label(b,"›",38 if big else 29,PINE)
 	arrow.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
 	arrow.position.x-=25
 	arrow.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	return b
 
 static func dinner(ui)->void:
 	var sim=ui.sim
@@ -102,6 +122,69 @@ static func dinner(ui)->void:
 	join.custom_minimum_size=Vector2(222,82) if big else Vector2(160,58)
 	if d.guest!="":ui.button(ui.content,"看看"+d.guest+"爱吃什么",ui.section.bind("朋友"))
 	if d.last_moment!="":ui.label(ui.content,d.last_moment,16,MUTED).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+static func turn_page(ui)->void:
+	ui.showing_eve_notes=not ui.showing_eve_notes
+	ui.content.get_parent().scroll_vertical=0
+	ui.rebuild()
+
+static func evening(ui)->void:
+	var player=ui.game.eve
+	var memory=ui.sim.days.eve
+	var big:bool=ui.phone
+	var count:=0
+	var total:=0
+	for key in Eve.ORDER:
+		for result in memory.OPTIONS[key]:
+			total+=1
+			if memory.seen(key,result):count+=1
+	var notes:bool=ui.showing_eve_notes and count>0
+	ui.badge.text="夹在手帐里的小纸条" if notes else "今晚，挤一挤"
+	ui.badge.add_theme_font_size_override("font_size",36 if big else 28)
+	var intro:Label=ui.label(ui.content,"灰字是提示，点标题可以再玩一次。" if notes else "想搭把手的时候，点一下画面里的小星星。",22 if big else 17,MUTED)
+	if notes and count==total:intro.text="想重看哪一段，点它的名字就行。"
+	intro.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var actions:HBoxContainer=ui.bar(ui.content)
+	var play:Button=ui.button(actions,"回到故事" if notes else "过一次平安夜",turn_page.bind(ui) if notes else player.start.bind("all"),true,26 if big else 21)
+	play.custom_minimum_size.y=68 if big else 54
+	if count>0 and not notes:
+		var keepsakes:Button=ui.button(actions,"小纸条  %d/%d"%[count,total],turn_page.bind(ui),false,22 if big else 17)
+		keepsakes.size_flags_horizontal=Control.SIZE_SHRINK_END
+		keepsakes.custom_minimum_size=Vector2(204 if big else 148,play.custom_minimum_size.y)
+	var music:Button=ui.button(actions,"音效  "+("开" if player.audio else "关"),func():
+		player.audio=not player.audio
+		ui.rebuild(),false,22 if big else 17)
+	music.size_flags_horizontal=Control.SIZE_SHRINK_END
+	music.custom_minimum_size=Vector2(140 if big else 108,play.custom_minimum_size.y)
+	var art:=["手套","星星挂饰","手帐","雪灯相框","圣诞树"]
+	for i in Eve.ORDER.size():
+		var key:String=Eve.ORDER[i]
+		var last:String=memory.last(key)
+		var lines:=[]
+		var stamps:=[]
+		for result in memory.OPTIONS[key]:
+			var seen:bool=memory.seen(key,result)
+			stamps.append(seen)
+			if notes:lines.append(Eve.NOTES[result] if seen else CLUE[result])
+		if not notes:lines.append(Eve.NOTES[last] if last!="" else Eve.HINTS[key])
+		var row:=option(ui,art[i],Eve.TITLES[key],lines[0],player.start.bind(key))
+		if (stamps[0] if notes else last!=""):
+			row.get_node("Detail").add_theme_color_override("font_color",Color(PINE))
+		if notes:
+			# 留在同一个按钮里。中途离开或读完一条，都能回到原来翻到的位置。
+			var line_height:=36 if big else 27
+			var y:float=row.custom_minimum_size.y*.52
+			for j in range(1,lines.size()):
+				var extra:Label=ui.label(row,lines[j],23 if big else 17,PINE if stamps[j] else MUTED)
+				extra.position=Vector2(114 if big else 98,y+line_height*j)
+				extra.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			var more:int=(lines.size()-1)*line_height
+			row.custom_minimum_size.y+=more
+			for state in ["normal","hover","pressed"]:
+				row.get_theme_stylebox(state).content_margin_bottom+=more
+		Stamps.add_to(row,stamps,memory.OPTIONS[key].find(last),big)
+	var help:Label=ui.label(ui.content,"点「返回」就能接着玩。" if big else "按 1 或 2 回应，空格暂停，P 留影，Esc 返回。",21 if big else 16,MUTED)
+	help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 static func cocoa(ui)->void:
 	ui.sim.days.cocoa(ui.sim)

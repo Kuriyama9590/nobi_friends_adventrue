@@ -1,4 +1,5 @@
 extends RefCounted
+const Cast=preload("res://nobi_study/friend_models.gd")
 ## 按每只的身体比例出姿势。动作只作用在显示关节上，不挪寻路坐标。
 static func band(t:float,a:float,b:float,c:float,d:float)->float:
 	return smoothstep(a,b,t)*(1.-smoothstep(c,d,t))
@@ -19,7 +20,7 @@ static func frame(s:Dictionary,t:float,i:int,sim,camera:Camera3D,stroke:Vector2,
 	var pos:Vector3=sim.at(i)
 	var target:Vector3=sim.at(mate) if mate>=0 else camera.global_position
 	var length:float=s.length
-	var small:float=[1.,1.,1.,.75,.58][i]
+	var small:float=Cast.RATIO[i]
 	var me:bool=kind in ["pet","greet"]
 	var start:float=0. if lead or me else .19 if friend else .32+j*.19
 	var amp:=band(t,start,start+(.25 if me else .56),length-(.39 if me else .64),length)

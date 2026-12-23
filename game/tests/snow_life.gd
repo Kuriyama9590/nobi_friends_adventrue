@@ -51,6 +51,10 @@ func _initialize():
 	for n in 10:sim.update(.09,Vector2.ZERO,true)
 	var path:="user://snow_life_test.cfg"
 	check(sim.save_at(path),"保存")
+	var folder:="user://snow_life_empty_%d/"%Time.get_ticks_usec()
+	check(DirAccess.make_dir_absolute(folder)==OK,"建立临时目录")
+	check(not sim.save_at(folder) and not FileAccess.file_exists(folder+".part"),"缺少文件名时不创建临时档")
+	check(DirAccess.remove_absolute(folder)==OK,"收起空的临时目录")
 	sim.cancel()
 	check(sim.read_at(path) and sim.actor().tasks.size()>0,"读档恢复")
 	run_jobs()

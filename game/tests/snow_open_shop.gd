@@ -14,19 +14,30 @@ extends SceneTree
 ## - 19 灯下大排档：街上 F 点单（即时外带，无行程）、Enter 不得进店（严格反例）、
 ##   G 露天五席（art.table_zone==0）、席间 F 点单与 SERVED 分享、G 离席、打烊拦截；
 ## - 摊车与自动贩卖机即时购买；远程点单/旧单失效；街上 G 点地基线；
+## - 营业时钟专项（2026-12-23 契约细化）：以 19 露天大排档、11 半刻咖啡（普通有座）、
+##   9 七宝杂货（无堂食）、24 雪灯便利店（全天店）为代表，覆盖凌晨 01:00、开门前 1 分钟、
+##   准点开门、打烊前 1 分钟、准点打烊、23:59→00:00 跨零点与全天店：今日开业前 HUD 与
+##   货单表头显示「未开门 · 今天 %02d:00 开门」，营业结束后到午夜显示「已打烊 · 明天开门」；
+##   闭店仍可 F 看货单，但加号/确认下单禁用、点击不扣款不排队、不出现入座/堂食入口；
+##   准点开门瞬间即可购买与入座（含 19 露天席），全天店凌晨与跨零点前后都可购买；
+##   闭店时强按 G 只应答不排队（数「去窗边坐下/去灯笼下坐下」两种行程），且按真实时段
+##   分开断言：清晨「还没开门，今天 %02d:00 再来吧」、打烊后「打烊啦，明天再来吧」，
+##   与 HUD 提示日界一致不冲突；
 ## - 店员只在营业时段要求可见；打烊离柜回家由独立工具另测，这里不断言整点瞬间可见性。
 ##
 ## 与 snow_shop_walk.gd 的分工：23 家进出/外墙/错门由该工具单独回归（另跑），
 ## 本工具只做最小进出场（真实 Enter/F/G 按键）以满足室内交互前置，不重复通行测量。
 ##
-## 运行约束：只允许无头静音后台运行，不截图不调用渲染帧不联网；独立 APPDATA 必须指向
-## game/builds/verify/open-shop/ 下（启动即断言，保护玩家存档）。
-## 命令（仓库根目录 PowerShell）：
+## 运行约束：只允许无头静音后台运行，不截图不调用渲染帧不联网；独立 APPDATA 必须放在
+## 正式工程 game/builds/verify/ 之下（启动即断言，保护玩家存档；open-shop、evening23 等
+## 子目录均可）。报告随各隔离 APPDATA 私有写入 user://snow_open_shop_report/，互不覆盖；
+## 不再写共享 res:// 路径，避免空目录与素材扫描误报。
+## 命令（仓库根目录 PowerShell，沿用原 open-shop 隔离目录）：
 ##   New-Item -ItemType Directory -Force game/builds/verify/open-shop/appdata | Out-Null
 ##   $env:APPDATA = (Resolve-Path 'game/builds/verify/open-shop/appdata').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" --headless --audio-driver Dummy `
 ##     --path (Resolve-Path 'game').Path --script res://tests/snow_open_shop.gd `
-##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/store-proof23').Path 'open-shop-run.log')
+##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/open-shop').Path 'open-shop-run.log')
 
 const Sim = preload("res://snow_street/life_state.gd")
 const Shops = preload("res://snow_street/shop_plan.gd")
@@ -34,7 +45,11 @@ const Catalog = preload("res://snow_street/shop_catalog.gd")
 const Art = preload("res://snow_street/life_art.gd")
 
 const DT := 0.05
-const OUT_RES := "res://builds/verify/open-shop"
+## 测试档名每轮唯一（进程号与时间戳）：同一隔离 APPDATA 第二轮不会命中上一轮遗留存档，
+## 不触发 life.gd 的存档覆盖确认框（save_guard 拦「已存在且非本会话写入」的档）；历史文件保留不删。
+var save_tag := "%d_%d" % [OS.get_process_id(), int(Time.get_unix_time_from_system()*1000000.)]
+## 报告产物随隔离 APPDATA 私有落盘（user:// 之内），目录缺失即创建；不同 APPDATA 互不冲突
+const OUT_DIR := "user://snow_open_shop_report/"
 ## 采买页会分组显示「招牌现做/食材饮品」的店（与 order_sheet.build 的分组一致）
 const SECTIONED := ["灯下大排档", "松风茶屋", "鹿角奶茶", "半刻咖啡", "青岚茶行", "月兔堂", "麦穗巷", "栗香记"]
 ## 新约定：有五人桌（含大排档露天席）的商户号
@@ -63,6 +78,8 @@ var closing_pend_done := false
 var art_seat_pend_done := false
 var cur_clerk: Node = null
 var cur_work: Node = null
+## 营业时钟专项（clock_section）逐代表结果，随报告输出
+var clock_out: Array = []
 
 
 func _initialize() -> void:
@@ -548,11 +565,12 @@ func finish_buy_success(label: String, b: Dictionary, z: int, res: Dictionary, t
 	res.buy = {"item": b.item, "price": int(b.price), "money_before": int(b.money_before), "money_after": sim.bag.money, "hero": Sim.HEROES[int(b.hero)]}
 
 
-func finish_buy_closed(label: String, b: Dictionary, res: Dictionary) -> void:
-	# 新契约：闭店拦截在点单页上（加号禁用 + 确认按钮显示「已打烊」），不入车、不排队、不扣款
+func finish_buy_closed(label: String, b: Dictionary, res: Dictionary, expect: String = "已打烊") -> void:
+	# 新契约：闭店拦截在点单页上（加号禁用 + 确认按钮显示闭店文案），不入车、不排队、不扣款。
+	# 晚间打烊默认仍断言「已打烊」（不得改弱）；清晨未开门由时钟专项传「未开门」。
 	var leader: Dictionary = sim.actor()
 	var co: BaseButton = ui.orders.checkout
-	ok(co != null and str(co.text) == "已打烊", "closed_checkout_text", "闭店点单页确认按钮应显示已打烊", {"text": (str(co.text) if co != null else "null")})
+	ok(co != null and str(co.text) == expect, "closed_checkout_text", "闭店点单页确认按钮应显示" + expect, {"text": (str(co.text) if co != null else "null")})
 	ok(co == null or bool(co.disabled), "closed_checkout_disabled", "闭店确认下单按钮应禁用", {"text": (str(co.text) if co != null else "null")})
 	ok(ui.orders.cart.is_empty(), "closed_cart_kept", "闭店点击不应入车", {"cart": to_jsonable(ui.orders.cart), "item": b.item})
 	ok(leader.tasks.is_empty(), "closed_task_blocked", "闭店点击不应排队", {"tasks": to_jsonable(leader.tasks), "item": b.item})
@@ -1018,8 +1036,9 @@ func visit_cashier_room(z: int, leader: int, do_storage: bool, seat_flow: String
 		# 这里只核对交易拒绝，不断言整点瞬间店员可见性。
 		var ct := closed_time_for(cash)
 		if ct == 0:
-			pend(label + " " + cash + " 全天营业，闭店流未测", {"hours": to_jsonable(Catalog.hours(cash))})
-			res.closed = "skipped_24h"
+			# 全天店无打烊流；凌晨/跨零点/全时段营业由 clock_section 专项覆盖（代表 24 号店），
+			# 这里不再记 pending，只记 res.closed 供汇总查看。
+			res.closed = "all_day_clock_section"
 		elif ct > 0:
 			sim.minutes = float(ct)
 			step_frames(3)
@@ -1429,11 +1448,277 @@ func diner_section(leader: int) -> void:
 	print("SHOP z=19 灯下大排档 cashier=", cash, " errs+=", res.errors_added)
 
 
+# ---------------- 营业时钟专项（清晨未开门 / 准点开门 / 打烊 / 跨零点 / 全天店） ----------------
+## 2026-12-23 契约细化：
+## - 有营业时段的店，凌晨直到今日开业前：HUD（门外与室内同一行）与货单表头显示
+##   「未开门」，提示写明「今天 %02d:00 开门」；加号与确认下单禁用，点击不扣款不排队；
+## - 当日营业结束（含整点打烊瞬间）到午夜：显示「已打烊」，提示写明「明天 %02d:00 开门」；
+## - 闭店仍可 F 看货单；入座/堂食入口消失，can_sit=false，真实按 G 不开桌不排队；
+## - 闭店强按 G 只应答：清晨「还没开门，今天 %02d:00 再来吧」，打烊后「打烊啦，明天再来吧」，
+##   与 HUD 提示同日界不冲突；座位行程「去窗边坐下/去灯笼下坐下」都不得排队；
+## - 准点开门（minutes==h0*60）与打烊前 1 分钟（h1*60-1）按营业中处理：可购买可入座；
+## - 跨零点：普通店 23:59→00:00 由「明天」转回「今天」措辞并保持闭店；
+##   全天店（0–24）全时段营业，凌晨与跨零点前后都可购买、可入座。
+## 代表商户：19 露天大排档（街面页）、11 半刻咖啡（普通有座）、9 七宝杂货（无堂食）、
+## 24 雪灯便利店（全天店）；进出场与通行由既有逐店流程覆盖，这里直接落位最小交互。
+
+## 闭店时段的 HUD 提示（门外与室内共用）：店名 + 未开门/已打烊 + 今天/明天开门时刻
+func clock_hint_closed(label: String, line: String, shop: String, before_open: bool, open_h: int, no_enter: bool) -> void:
+	var status := "未开门" if before_open else "已打烊"
+	var day_word := "今天" if before_open else "明天"
+	ok(line.contains(shop), "clock_hint_shop", label + " 闭店提示缺少店名", {"line": line})
+	ok(line.contains(status), "clock_hint_status", label + " 提示应显示「" + status + "」", {"line": line, "want": status})
+	ok(line.contains("%s %02d:00 开门" % [day_word, open_h]), "clock_hint_day", label + " 提示应写明" + day_word + "开门时刻", {"line": line})
+	ok(not line.contains("明天" if before_open else "今天"), "clock_hint_day_word", label + " 日界措辞用错天", {"line": line, "want": day_word})
+	for word in ["点单", "入座", "外带", "营业中"]:
+		ok(not line.contains(word), "clock_hint_no_buy", label + " 闭店提示不应出现「" + word + "」", {"line": line})
+	if not ui.phone:
+		ok(line.contains("F 看货单"), "clock_hint_menu", label + " 闭店提示应保留 F 看货单入口", {"line": line})
+	if no_enter:
+		ok(not line.contains("Enter"), "clock_hint_no_enter", label + " 露天店提示不得出现 Enter 进店", {"line": line})
+	ok(ui.bottom.visible, "clock_hint_visible", label + " 闭店提示应可见", {"line": line})
+
+
+## 营业时段的 HUD 提示：不得残留闭店/看货单文案
+func clock_hint_open(label: String, line: String, indoor: bool) -> void:
+	ok(not line.contains("开门") and not line.contains("打烊") and not line.contains("看货单"), "clock_hint_open", label + " 营业时段提示不应出现闭店/看货单文案", {"line": line})
+	if indoor:
+		ok(line.contains("F 点单"), "clock_hint_open_menu", label + " 营业时段室内提示应有 F 点单", {"line": line})
+	ok(ui.bottom.visible, "clock_hint_visible", label + " 营业提示应可见", {"line": line})
+
+
+## 闭店时段真实按 G：不得开桌、不得排座位行程（「去窗边坐下」与 19 露天「去灯笼下坐下」
+## 都要数）、不得有人入座；有堂食店按真实时段分开断言应答——
+## 清晨（今日开业前）「还没开门，今天 %02d:00 再来吧」，打烊后「打烊啦，明天再来吧」；
+## 无堂食店任意时段都不得提示入座；应答日界须与同机位 HUD 提示（hint_line）一致不冲突
+func clock_g_blocked(label: String, rep: Dictionary, before_open: bool, open_h: int, hint_line: String) -> void:
+	send_g()
+	var tz := int(app.art.table_zone)
+	var to_table := 0
+	for i in 5:
+		for t in sim.people[i].tasks:
+			if str(t.label) == Art.TO_TABLE or str(t.label) == Art.TERRACE_SEAT:
+				to_table += 1
+	var msg := str(sim.message)
+	ok(not app.can_sit(), "clock_g_can_sit", label + " 闭店时 can_sit 应为 false", {"minutes": sim.minutes})
+	ok(tz == -1, "clock_g_zone", label + " 闭店按 G 不应开桌", {"table_zone": tz})
+	ok(to_table == 0, "clock_g_tasks", label + " 闭店按 G 不应排座位行程（去窗边/去灯笼下都不排）", {"to_table": to_table})
+	ok(app.art.diners.is_empty(), "clock_g_diners", label + " 闭店按 G 不应有人入座", {"diners": to_jsonable(app.art.diners)})
+	ok(not msg.contains("坐"), "clock_g_msg_no_sit", label + " 闭店按 G 不应提示入座", {"msg": msg})
+	if bool(rep.table):
+		if before_open:
+			ok(msg.contains("还没开门"), "clock_g_msg_morning", label + " 清晨入座应提示还没开门", {"msg": msg})
+			ok(msg.contains("今天 %02d:00 再来吧" % open_h), "clock_g_msg_morning_time", label + " 清晨提示应写明今天开门时刻", {"msg": msg, "want": "今天 %02d:00 再来吧" % open_h})
+			ok(not msg.contains("明天"), "clock_g_msg_morning_day", label + " 清晨提示不得说明天", {"msg": msg})
+		else:
+			ok(msg.contains("打烊") and msg.contains("明天"), "clock_g_msg_night", label + " 打烊后入座应提示打烊明天再来", {"msg": msg})
+			ok(not msg.contains("今天"), "clock_g_msg_night_day", label + " 打烊提示不得说今天", {"msg": msg})
+		var hint_day := "今天" if before_open else "明天"
+		ok(hint_line == "" or hint_line.contains(hint_day), "clock_hint_g_day", label + " HUD 提示与 G 应答日界应一致", {"hint": hint_line, "msg": msg})
+	else:
+		ok(not msg.contains("坐"), "clock_g_msg", label + " 无堂食店按 G 不应提示入座", {"msg": msg})
+
+
+## 准点开门：真实 G 立即入座（普通有座店 table_zone==z，19 露天席 table_zone==0），五位到齐后起身还原
+func clock_g_sit_open(label: String, rep: Dictionary) -> void:
+	ok(app.can_sit(), "clock_can_sit_open", label + " 准点开门 can_sit 应为 true", {"minutes": sim.minutes})
+	send_g()
+	# 露天席的 art.table_zone 约定为 0（大排档无室内区），室内有座店为商户号
+	var want_tz: int = 0 if int(rep.z) == Shops.DINER else int(rep.z)
+	var tz := int(app.art.table_zone)
+	ok(tz == want_tz, "clock_sit_zone", label + " G 后 table_zone 未指向本店席位", {"table_zone": tz, "want": want_tz})
+	var seated := settle_quiet(9.0)
+	var seat_count := 0
+	for k in app.art.diners.keys():
+		if float(app.art.diners[k]) >= 0.0:
+			seat_count += 1
+	ok(seated and seat_count == 5, "clock_sit_five", label + " 五只未各占一位", {"diners": to_jsonable(app.art.diners), "table_zone": tz, "states": states_snapshot()})
+	if seat_count == 5 and tz == want_tz:
+		send_g()
+		var stand_msg := str(sim.message)
+		var stood := settle_quiet(5.0)
+		ok(stand_msg.contains("起身"), "clock_stand_msg", label + " 起身未提示", {"msg": stand_msg})
+		ok(stood and int(app.art.table_zone) == -1 and app.art.diners.is_empty(), "clock_stand", label + " 起身未清席位", {"diners": to_jsonable(app.art.diners), "table_zone": int(app.art.table_zone)})
+	else:
+		clock_unseat_guard(label)
+
+
+## 兜底清理：上一时点/上一代表残留席位时直接离桌还原（leave_table 为生产离席路径）
+func clock_unseat_guard(label: String) -> void:
+	if int(app.art.table_zone) < 0 and app.art.diners.is_empty():
+		return
+	app.art.leave_table()
+	var cleared := settle_quiet(6.0)
+	ok(int(app.art.table_zone) < 0 and app.art.diners.is_empty() and cleared, "clock_unseat_guard", label + " 席位状态未还原", {"table_zone": int(app.art.table_zone), "diners": to_jsonable(app.art.diners)})
+
+
+## 闭店时段货单：表头状态字、时段、余额；加号全禁用；确认下单禁用且显示闭店文案；
+## 不出现任何入座/堂食入口；点击加号与确认下单都不入车、不排队、不扣款、不给货
+func clock_page_closed(label: String, z: int, shop: String, before_open: bool, res: Dictionary) -> void:
+	var want_status := "未开门" if before_open else "已打烊"
+	var h: Array = Catalog.hours(shop)
+	var header := ""
+	for l in collect_labels(ui.content):
+		var t := str(l.text)
+		if t.contains(":00") and t.contains("¥"):
+			header = t
+			break
+	ok(header != "", "clock_header_missing", label + " 货单缺少营业/余额表头", {"shop": shop})
+	if header != "":
+		ok(header.contains("%02d:00" % int(h[0])) and header.contains("%02d:00" % int(h[1])), "clock_header_hours", label + " 表头时段与 Catalog.hours 不符", {"header": header})
+		ok(header.contains(want_status), "clock_header_status", label + " 表头应显示「" + want_status + "」", {"header": header, "want": want_status})
+		ok(header.contains("¥ %d" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
+	var stock: Dictionary = Catalog.items(shop)
+	var btns: Array = plus_buttons(ui.content)
+	ok(not btns.is_empty(), "clock_goods_empty", label + " 货单没有任何商品按钮", {"shop": shop})
+	for b in btns:
+		var item: String = str(b.get_meta("product"))
+		var price := int(b.get_meta("price"))
+		ok(bool(b.disabled), "clock_plus_disabled", label + " 闭店时段商品加号应禁用", {"item": item})
+		ok(stock.has(item) and price == int(stock.get(item, -1)), "clock_goods_price", label + " 商品与货架表不符", {"item": item, "price": price})
+	ok(not ui.orders.offers_seat(ui), "clock_offers_seat", label + " 闭店时点单页不应提供入座", {})
+	var sit_btn := ""
+	for b2 in collect_buttons(ui.panel):
+		if str(b2.text) in ["去窗边坐一坐", "一起起身", "堂食", "取餐后入座", "露天五席", "露天入座"]:
+			sit_btn = str(b2.text)
+			break
+	ok(sit_btn == "", "clock_no_sit_chip", label + " 闭店时筛选签不应出现入座/堂食入口", {"got": sit_btn})
+	# 点击拦截：与晚间打烊同一套口径，仅确认按钮文案按状态取「未开门/已打烊」
+	var b := click_item(label + " 闭店拦截", shop, "", Vector2.INF, false)
+	if not b.is_empty():
+		finish_buy_closed(label + " 闭店拦截", b, res, want_status)
+
+
+## 营业时段货单（非重点时点的轻量核对）：表头营业中、加号可用、确认下单可用、入座签按店型出现
+func clock_page_open(label: String, shop: String, wants_table: bool) -> void:
+	var h: Array = Catalog.hours(shop)
+	var header := ""
+	for l in collect_labels(ui.content):
+		var t := str(l.text)
+		if t.contains(":00") and t.contains("¥"):
+			header = t
+			break
+	ok(header != "", "clock_header_missing", label + " 货单缺少营业/余额表头", {"shop": shop})
+	if header != "":
+		ok(header.contains("%02d:00" % int(h[0])) and header.contains("%02d:00" % int(h[1])), "clock_header_hours", label + " 表头时段与 Catalog.hours 不符", {"header": header})
+		ok(header.contains("营业中"), "clock_header_status", label + " 营业时段表头应显示「营业中」", {"header": header})
+		ok(header.contains("¥ %d" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
+	var stock: Dictionary = Catalog.items(shop)
+	for b in plus_buttons(ui.content):
+		var item: String = str(b.get_meta("product"))
+		ok(stock.has(item), "clock_goods_price", label + " 商品不在本店货架", {"item": item})
+		ok(not bool(b.disabled), "clock_plus_enabled", label + " 营业时段余额充足商品加号应可用", {"item": item})
+	var co: BaseButton = ui.orders.checkout
+	# 空购物车时确认下单本来就禁用（can_pay 对空车返回「请回到原柜台」），这里只核对营业文案；
+	# 真正「可下单」由购买点的完整购买流证明
+	ok(co != null and str(co.text) == "确认下单", "clock_checkout_open", label + " 营业时段确认下单应显示确认下单", {"text": (str(co.text) if co != null else "null")})
+	ok(bool(ui.orders.offers_seat(ui)) == wants_table, "clock_offers_seat", label + " 营业时段入座可用性与店型不符", {"offers": bool(ui.orders.offers_seat(ui)), "wants_table": wants_table})
+
+
+func clock_section() -> void:
+	phase = "营业时钟专项"
+	var reps: Array = [
+		{"z": Shops.DINER, "indoor": false, "table": true, "tag": "露天大排档"},
+		{"z": 11, "indoor": true, "table": true, "tag": "普通有座店"},
+		{"z": 9, "indoor": true, "table": false, "tag": "无堂食店"},
+		{"z": 24, "indoor": true, "table": true, "tag": "全天店"},
+	]
+	var leader := 1
+	for rep in reps:
+		var z: int = int(rep.z)
+		var shop: String = Shops.cashier(z)
+		var h: Array = Catalog.hours(shop)
+		var open_min := int(h[0]) * 60
+		var close_min := int(h[1]) * 60
+		var all_day := open_min == 0 and close_min >= 1440
+		var indoor: bool = bool(rep.indoor)
+		var wants_table: bool = bool(rep.table)
+		var at: Vector2 = Shops.landing(z) if indoor else Shops.street(z)
+		var zone: int = z if indoor else 0
+		var res := {"zone": z, "shop": shop, "tag": rep.tag, "hours": to_jsonable(h), "errors_added": 0}
+		var start_err := errors
+		var times: Array = []
+		if all_day:
+			times = [
+				{"t": 60.0, "state": "open", "tag": "凌晨01:00"},
+				{"t": 720.0, "state": "open", "tag": "午间12:00"},
+				{"t": 1439.0, "state": "open", "tag": "跨零点前23:59", "full": true, "buy": true},
+				{"t": 0.0, "state": "open", "tag": "跨零点后00:00", "buy": true},
+			]
+		else:
+			times = [
+				{"t": 60.0, "state": "closed_before", "tag": "凌晨01:00"},
+				{"t": float(open_min - 1), "state": "closed_before", "tag": "开门前1分钟"},
+				{"t": float(open_min), "state": "open", "tag": "准点开门", "full": true, "buy": true, "sit": true},
+				{"t": float(close_min - 1), "state": "open", "tag": "打烊前1分钟"},
+				{"t": float(close_min), "state": "closed_after", "tag": "准点打烊"},
+				{"t": 1439.0, "state": "closed_after", "tag": "跨零点前23:59"},
+				{"t": 0.0, "state": "closed_before", "tag": "跨零点后00:00"},
+			]
+		for pt in times:
+			var when: float = float(pt.t)
+			var label := "时钟 z%d %s(%s) · %s" % [z, shop, rep.tag, pt.tag]
+			phase = label
+			place_team(at, leader, zone)
+			clock_unseat_guard(label)
+			sim.minutes = when
+			sim.flash_until = 0.0
+			app._update_view(0.0)
+			ui.render()
+			var line := str(ui.displayed)
+			var before_open: bool = when < float(open_min)
+			# HUD 提示（页面关闭态）：门外与室内同一行，闭店时给出今天/明天开门时刻
+			if pt.state == "open":
+				clock_hint_open(label, line, indoor)
+				ok(app.can_sit() == wants_table, "clock_can_sit", label + " can_sit 与店型/营业态不符", {"can_sit": bool(app.can_sit()), "wants_table": wants_table})
+			else:
+				clock_hint_closed(label, line, shop, before_open, int(h[0]), z == Shops.DINER)
+				ok(not app.can_sit(), "clock_can_sit", label + " 闭店时 can_sit 应为 false", {"minutes": when})
+				clock_g_blocked(label, rep, before_open, int(h[0]), line)
+			# 货单页：闭店也可打开（F 看货单）；购买与入座按边界状态核对
+			if open_page_f(z, label):
+				if pt.state == "open":
+					if bool(pt.get("full", false)):
+						goods_audit(label, shop, wants_table, not indoor)
+					else:
+						clock_page_open(label, shop, wants_table)
+					if bool(pt.get("buy", false)):
+						if indoor:
+							var b := click_item(label + " 购买", shop, "", counter_spot(z))
+							if not b.is_empty():
+								finish_buy_success(label + " 购买", b, z, res)
+							else:
+								close_page_quiet()
+						else:
+							street_instant_buy(label + " 露天外带", "烤年糕", Catalog.price(shop, "烤年糕"))
+							close_page_quiet()
+					else:
+						close_page_quiet()
+					if bool(pt.get("sit", false)):
+						if wants_table:
+							clock_g_sit_open(label, rep)
+						else:
+							# 无堂食店营业中同样不得入座：任意时段都按严格反例核对
+							clock_g_blocked(label, rep, before_open, int(h[0]), line)
+				else:
+					clock_page_closed(label, z, shop, before_open, res)
+					close_page_quiet()
+			if ui.page != "":
+				close_page_quiet()
+		clock_unseat_guard("时钟 z%d %s 收尾" % [z, shop])
+		res.errors_added = errors - start_err
+		clock_out.append(res)
+		print("CLOCK z=", z, " ", shop, "(", rep.tag, ") errs+=", res.errors_added)
+	# 收尾还原到街上，交还既有逐店流程
+	place_team(Vector2(10.0, 21.85), leader, 0)
+
+
 # ---------------- 主流程 ----------------
 
 func user_dir_is_isolated() -> bool:
 	var ud := ProjectSettings.globalize_path("user://").replace("\\", "/")
-	return ud.contains("builds/verify/open-shop/")
+	# 只要求隔离在正式工程 game/builds/verify/ 之下，具体子目录（open-shop、evening23 等）不限
+	return ud.contains("builds/verify/")
 
 
 func run() -> void:
@@ -1444,7 +1729,7 @@ func run() -> void:
 		quit(2)
 		return
 	if not user_dir_is_isolated():
-		print("FATAL user:// not inside open-shop isolated APPDATA; abort to protect player saves")
+		print("FATAL user:// must stay under the real project's game/builds/verify/ isolated APPDATA; abort to protect player saves")
 		quit(2)
 		return
 	var start_ms := Time.get_ticks_msec()
@@ -1456,9 +1741,9 @@ func run() -> void:
 	root.add_child(app)
 	current_scene = app
 	app.set_process(false)
-	app.user_save = "user://snow_open_shop_test_save.cfg"
+	app.user_save = "user://snow_open_shop_test_save_%s.cfg" % save_tag
 	app.ui.motion_off = true
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_RES))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	sim = app.sim
 	ui = app.ui
 	ok(sim != null and sim.people.size() == 5, "sim_init", "life.tscn sim 未就绪或缺五只", {})
@@ -1467,6 +1752,7 @@ func run() -> void:
 	g_baseline()
 	mismatch_section()
 	street_buys_section()
+	clock_section()
 	# 席间分食店：首个与末个「有桌且有 SERVED」的室内店（跳过 6：花舍房承载存取专项，且无桌）
 	var taste_zone := -1
 	var cross_zone := -1
@@ -1500,6 +1786,7 @@ func run() -> void:
 		"display": DisplayServer.get_name(),
 		"audio": AudioServer.get_driver_name(),
 		"user_dir": ProjectSettings.globalize_path("user://"),
+		"report_dir": ProjectSettings.globalize_path(OUT_DIR),
 		"checks": checks,
 		"errors": errors,
 		"shops_covered": results.size(),
@@ -1510,6 +1797,7 @@ func run() -> void:
 		"taste_zone": taste_zone,
 		"cross_zone": cross_zone,
 		"pending_count": pending.size(),
+		"clock_reps": to_jsonable(clock_out),
 		"category_counts": to_jsonable(cat_counts),
 		"elapsed_s": snappedf(elapsed, 0.01),
 	}
@@ -1517,18 +1805,18 @@ func run() -> void:
 	report.shops = results
 	report.failures = failures
 	report.pending = pending
-	var f := FileAccess.open(OUT_RES + "/report.json", FileAccess.WRITE)
+	var f := FileAccess.open(OUT_DIR + "/report.json", FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(to_jsonable(report), "  "))
 		f.close()
 	else:
 		print("WARN cannot write report.json: ", FileAccess.get_open_error())
-	var f2 := FileAccess.open(OUT_RES + "/failures.txt", FileAccess.WRITE)
+	var f2 := FileAccess.open(OUT_DIR + "/failures.txt", FileAccess.WRITE)
 	if f2 != null:
 		for item in failures:
 			f2.store_line(JSON.stringify(to_jsonable(item)))
 		f2.close()
-	var f3 := FileAccess.open(OUT_RES + "/pending.txt", FileAccess.WRITE)
+	var f3 := FileAccess.open(OUT_DIR + "/pending.txt", FileAccess.WRITE)
 	if f3 != null:
 		for item in pending:
 			f3.store_line(JSON.stringify(to_jsonable(item)))

@@ -1,0 +1,162 @@
+extends Node3D
+## 一条连续的针织带。路径从 Nobi 后颈经掌心到流苏，午夜再摊到腿上。
+const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
+var pull:=0.
+var shared:=false
+var points:={}
+var cloth:=MeshInstance3D.new()
+var wool:=ArrayMesh.new()
+var fringe:Array[MeshInstance3D]=[]
+
+func _ready()->void:
+	var mat:=ShaderMaterial.new()
+	mat.shader=Shader.new()
+	mat.shader.code="""
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+void fragment(){
+	float stripe=abs(fract(UV.x*3.4)-.5);
+	vec3 c=mix(vec3(.67,.048,.078),vec3(1.,.72,.38),1.-smoothstep(.039,.047,stripe));
+	c=mix(c,vec3(1.,.93,.71),1.-smoothstep(.008,.016,abs(stripe-.089)));
+	float rows=.97+.03*cos(UV.x*387.+sin(UV.y*43.));
+	ALBEDO=c*rows*COLOR.r;
+}"""
+	cloth.mesh=wool
+	cloth.material_override=mat
+	add_child(cloth)
+	var ball:=SphereMesh.new()
+	ball.radial_segments=10
+	ball.rings=5
+	for i in 7:
+		var thread:=MeshInstance3D.new()
+		thread.mesh=ball
+		var dye:=StandardMaterial3D.new()
+		dye.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		dye.albedo_color=Color("fff1bf" if i%2 else "e54448")
+		thread.material_override=dye
+		add_child(thread)
+		fringe.append(thread)
+
+func anchors()->Dictionary:
+	return points
+
+static func contact(m:Node3D,side:float,mid:float)->void:
+	var head:Transform3D=m.parts.head.global_transform
+	var n:=Vector3.RIGHT*side/m.global_basis.x.length()
+	var axis:=head.basis.transposed()*n
+	var plane:=Vector4(axis.x,axis.y,axis.z,(head.origin.x-mid)*n.x+.3)
+	for mat in [m.surface,m.outline]:mat.set_shader_parameter("cheek_plane",plane)
+
+func release(models:Array)->void:
+	for i in 2:
+		for mat in [models[i].surface,models[i].outline]:mat.set_shader_parameter("cheek_plane",Vector4.ZERO)
+	points.clear()
+	hide()
+
+func knit(path:PackedVector3Array,width:float,clock:float)->void:
+	var verts:=PackedVector3Array()
+	var colors:=PackedColorArray()
+	var uv:=PackedVector2Array()
+	var indices:=PackedInt32Array()
+	var length:=0.
+	var edge:=Vector3.UP
+	var tangent:=Vector3.RIGHT
+	for i in path.size():
+		if i:length+=path[i].distance_to(path[i-1])
+		var delta:=path[mini(i+1,path.size()-1)]-path[maxi(0,i-1)]
+		if delta.length_squared()>.000001:tangent=delta.normalized()
+		# 环绕时保持竖向，垂落到手腕时让布沿弯曲方向自然翻面。
+		var guide:=Vector3.UP-tangent*tangent.y
+		if guide.dot(edge)<0.:guide=-guide
+		var along:=edge-tangent*tangent.dot(edge)
+		if along.length_squared()<.00001:along=Vector3.RIGHT-tangent*tangent.x
+		edge=along.lerp(guide,.46).normalized()
+		var normal:=tangent.cross(edge)
+		for j in 10:
+			var a:=TAU*j/10.
+			var outwards:=edge*cos(a)+normal*sin(a)
+			var off:=edge*width*.5*cos(a)+normal*.027*sin(a)
+			verts.append(path[i]+off)
+			var light:=.79+.18*outwards.y+.10*outwards.z
+			colors.append(Color(light,light,light))
+			uv.append(Vector2(length,cos(a)))
+			if i:
+				var p:=i*10+j
+				var q:=i*10+(j+1)%10
+				indices.append_array([p,q,p-10,q,q-10,p-10])
+	var arrays:=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=verts
+	arrays[Mesh.ARRAY_COLOR]=colors
+	arrays[Mesh.ARRAY_TEX_UV]=uv
+	arrays[Mesh.ARRAY_INDEX]=indices
+	wool.clear_surfaces()
+	wool.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	for i in fringe.size():
+		var f:=float(i-3)/6.
+		var tip:=fringe[i]
+		var start:=path[-1]+edge*f*width*.87
+		var end:=start+tangent*.059+Vector3(.015*sin(clock*5.+i*.3),-.036,.007)+edge*f*.034
+		tip.position=(end+start)*.5
+		tip.quaternion=Quaternion(Vector3.UP,(end-start).normalized())
+		tip.scale=Vector3(.016,end.distance_to(start)*.56,.016)
+	points.tassel=to_global(fringe[3].position)
+
+func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
+	show()
+	global_position=center
+	var passed:=phase=="tuck" or (phase=="rest" and shared)
+	var send:=smoothstep(.12,.86,u) if phase=="give" else 1.
+	var undo:=smoothstep(.17,.78,u) if phase=="unwrap" else float(passed)
+	var close:=smoothstep(.49,.99,u) if phase=="unwrap" else float(passed)
+	var tuck:=smoothstep(.13,.84,u) if phase=="tuck" else float(phase=="rest" and shared)
+	var wave:=sin(TAU*2.*u)*sin(PI*u) if phase=="wrist" else 0.
+	var dip:=sin(PI*smoothstep(0.,.55,u)) if phase=="unwrap" else 0.
+	var reach:=sin(PI*tuck)
+	var pair:=Cuddle.sample(false,1.8+clock*.10)
+	for i in 2:
+		var m:Node3D=models[i]
+		var s:=1. if i==0 else -1.
+		var frame:Dictionary=pair[i]
+		var yaw:=s*lerpf(.38,.10,close)
+		var pos:=Vector3(-s*lerpf(.57,.465,close)-.018*tuck*i,0,0)
+		m.global_position=center+pos
+		m.global_rotation=Vector3(0,yaw,0)
+		var pose:Dictionary=frame.pose
+		var nod:=dip if i==0 else reach
+		pose.head=Transform3D(Basis(Vector3.RIGHT,.18*nod+.04*(1.-close))*Basis(Vector3.BACK,s*(.07*close+.03*sin(clock*2.))),Vector3(0,-4.-4.*nod,2.*nod))
+		pose.body=Transform3D(Basis.IDENTITY,Vector3(0,-4.,0))
+		for key in ["left_foot","right_foot"]:pose[key]=Transform3D(Basis(Vector3.RIGHT,-.64),Vector3(0,4,30))
+		var lift:=sin(PI*undo) if i==0 else wave
+		var hand:=Vector3(s*(-15.+9.*send-14.*close-9.*lift),2.+6.*send+11.*lift+5.*reach,22.+6.*lift+12.*close+7.*reach)
+		pose["right_hand" if i==0 else "left_hand"]=Transform3D(Basis.IDENTITY,hand)
+		var cel:="beam" if close>.75 or absf(wave)>.44 else ("shy" if nod>.48 else "smile")
+		m.animate(pose,cel,clock,false)
+		contact(m,s,center.x-.009*tuck)
+	var n:Vector3=models[0].global_position-center
+	var b:Vector3=models[1].global_position-center
+	var paw:Vector3=models[1].parts.left_hand.global_position-center
+	var offer:Vector3=models[0].parts.right_hand.global_position-center
+	var path:=PackedVector3Array()
+	for i in 69:
+		var f:=float(i)/68.
+		var a:=(f-1.)*TAU*(1.91-.93*undo)
+		path.append(n+Vector3(.337*sin(a),.272-.09*f*(1.-undo)-.041*cos(a),.291*cos(a)))
+	var wrist:=offer.lerp(paw,send)
+	var loop:=wrist.lerp(b+Vector3(0,.249,0),undo)
+	var radius:=Vector3(.081,0,.088).lerp(Vector3(.337,0,.288),undo)
+	var first:=path[-1]
+	var goal:=loop+Vector3(0,-.036*undo,radius.z)
+	for i in range(1,26):
+		var f:=float(i)/25.
+		path.append(first.lerp(goal,f)+Vector3(0,sin(PI*f)*(-.079+.175*sin(PI*undo)),.045*sin(PI*f)))
+	for i in range(1,35):
+		var a:=TAU*i/34.*send
+		path.append(loop+Vector3(radius.x*sin(a),-.036*undo*cos(a),radius.z*cos(a)))
+	var last:=path[-1]
+	var tip:=last+Vector3(-.052-.032*wave,-.127+.047*undo,.035)
+	tip=tip.lerp(n+Vector3(.173,.22,.33),tuck)
+	for i in range(1,21):
+		var f:=float(i)/20.
+		path.append(last.lerp(tip,f)+Vector3(0,-.055*sin(PI*f)*tuck,.03*sin(PI*f)))
+	knit(path,.106,clock)

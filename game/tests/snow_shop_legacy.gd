@@ -265,7 +265,7 @@ func case_roundtrip()->void:
 	check(cfg.load(path)==OK,"R6 新档可解析")
 	check(int(cfg.get_value("life","version",0))==2,"R7 新档版本为2")
 	var plan:Variant=cfg.get_value("life","shop_plan",0)
-	check(plan==1,"C25 新档应含 shop_plan=1（实为%s）"%[str(plan)])
+	check(plan==2,"C25 新档应含 shop_plan=2（实为%s）"%[str(plan)])
 	var snap:=snapshot(sim)
 	check(sim.read_at(path),"R8 新档读回")
 	check(snapshot(sim)==snap,"R9 往返逐字段保持")

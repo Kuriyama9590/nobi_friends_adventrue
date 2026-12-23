@@ -4,7 +4,7 @@ extends SceneTree
 ## 契约：friends.tscn 根节点 pair_index 默认 -1、pair_a=0、pair_b=1（Nobi/Bobo/Bibi 三只小兔），
 ## pair_action(0..3) 启动 贴贴/拥抱/举高高/叠高高，cycle_pair() 在六种先后顺序间轮换，leave_pair() 恢复。
 ## 覆盖：越界输入、动作与搭档切换、底栏按钮与按键接线、空格暂停与进度条、拖拽旋转、
-## 进出恢复（转台、缩放、俯仰、自转、暂停、时钟、版本标记、对照/小屋、衣橱原搭配、全员/单人）、
+## 进出恢复（转台、缩放、俯仰、自转、暂停、时钟、背面视角、对照/小屋、衣橱原搭配、全员/单人）、
 ## 六种顺序有限循环、互动临时原造型、旧单人动作与衣橱组合不受影响。
 ## 头身连接（用户反馈重点）：三只小兔在全部六种顺序×四种动作×多相位下，
 ## 头心与身体的水平距离、垂直高度差须贴近各自待机基准，头身关节水平距不得超限。
@@ -204,25 +204,23 @@ func basics(group:Node3D,models:Array) -> void:
 	for j in models.size():
 		check(models[j].visible,"leave_pair 后 %s 应回到全员可见"%HEROES[j])
 
-## 进出恢复：进入回正，退出还原转台、缩放、俯仰、自转、暂停、时钟、版本标记与对照/小屋开关。
+## 进出恢复：进入回正，退出还原转台、缩放、俯仰、自转、暂停、时钟、背面视角与对照/小屋开关。
 func views_restore(group:Node3D,lift_view:float) -> void:
-	group.set("yaw",.6)
+	group.set("yaw",PI)
 	group.set("zoom",1.24)
 	group.set("elevation",.21)
 	group.set("auto_spin",true)
 	group.set("paused",true)
 	group.set("clock",1.7)
-	group.rabbit.previous=true
 	group.call("pair_action",2)
 	check(is_equal_approx(float(group.yaw),lift_view) and is_equal_approx(float(group.zoom),1.0),"进入举高高应取默认斜前方视角（yaw=%.3f）并回正缩放"%group.yaw)
 	check(is_equal_approx(float(group.elevation),.08),"进入互动应回到互动俯仰角 0.08，实际 %.3f"%group.elevation)
 	check(not bool(group.auto_spin) and not bool(group.paused),"进入互动应停止自转并从头播放")
-	check(not bool(group.rabbit.previous),"进入互动应收起版本对照")
+	check(not is_equal_approx(float(group.yaw),PI),"进入互动应收起背面视角")
 	group.call("leave_pair")
-	check(is_equal_approx(float(group.yaw),.6) and is_equal_approx(float(group.zoom),1.24),"退出互动应还原转台与缩放")
+	check(is_equal_approx(float(group.yaw),PI) and is_equal_approx(float(group.zoom),1.24),"退出互动应还原背面视角与缩放")
 	check(is_equal_approx(float(group.elevation),.21),"退出互动应还原俯仰角")
 	check(bool(group.auto_spin) and bool(group.paused) and is_equal_approx(float(group.clock),1.7),"退出互动应还原自转、暂停与时钟")
-	check(bool(group.rabbit.previous),"退出互动应还原版本标记")
 	group.set("compare",true)
 	group.set("indoors",true)
 	group.call("pair_action",0)

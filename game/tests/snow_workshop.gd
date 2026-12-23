@@ -4,12 +4,19 @@ extends SceneTree
 ## 覆盖对象：game/snow_street/{life.gd, life_menu.gd, order_sheet.gd, workshop.gd, craft_round.gd}。
 ## 从 life.tscn 实例化走真实 _ready，全部在隔离后台运行。
 ##
-## 运行（仓库根目录 PowerShell；APPDATA 指向仓库内隔离目录，绝不触碰玩家存档）：
-##   New-Item -ItemType Directory -Force game/builds/verify/counter-test23/appdata | Out-Null
-##   $env:APPDATA=(Resolve-Path 'game/builds/verify/counter-test23/appdata').Path
+## 运行（仓库根目录 PowerShell；APPDATA 指向仓库内 game/builds/verify/ 下任一自用隔离目录，绝不触碰玩家存档）：
+##   New-Item -ItemType Directory -Force game/builds/verify/<自用目录>/appdata | Out-Null
+##   $env:APPDATA=(Resolve-Path 'game/builds/verify/<自用目录>/appdata').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64_console.exe" --headless --audio-driver Dummy `
 ##     --path (Resolve-Path 'game').Path --script res://tests/snow_workshop.gd `
-##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/counter-test23').Path 'run.log')
+##     --log-file (Join-Path (Resolve-Path 'game/builds/verify/<自用目录>').Path 'run.log')
+##
+## 隔离口径：user:// 必须落在工程 game/builds/verify/ 之下（globalize_path 完整根＋路径分隔符判断），
+## 脚本自身只写 user:// 目录。测试存档档名每轮唯一（main/p15_night/p15_day 后缀进程号与时间戳），
+## 同一隔离 APPDATA 第二轮不命中上一轮遗留档，不触发存档覆盖确认框。报告固定写 user://snow_workshop_report.json，
+## 即 $env:APPDATA\Godot\app_userdata\五小只的训练场\snow_workshop_report.json，各隔离 APPDATA 各自一份互不覆写。
+## 例：game/builds/verify/counter-test23/appdata（旧目录，命令保持可跑）与
+##     game/builds/verify/evening23/read/appdata（本单当前目录）均可直接运行。
 ##
 ## 判据口径（与实现注释契约一致）：
 ## - 试做台是「点单页上方的临时试做台」，原页与未结算订单保持原位；试做全程不扣款、不改库存、不排队。
@@ -25,7 +32,8 @@ extends SceneTree
 ## GUI 控件（亲手试试签、商品＋、确认下单）在控件全局坐标真实点击。
 ##
 ## 已知未测（详见结尾报告与 report.json）：真机触屏硬件与多指手势细节、渲染插画与外观（headless 无画面）、
-## 手机布局（phone 分支）、窗口缩放 fit、arcade 打开时的互斥、街面摊车与贩卖机组合页、存档跨版本迁移。
+## 手机布局（phone 分支）、窗口缩放 fit、arcade 打开时的互斥、街面摊车与贩卖机组合页、存档跨版本迁移、
+## P15 昼夜读档的实际画面观感（headless 只能断言 dusk 数值、镜头参数与店员节点可见性）。
 
 const Sim=preload("res://snow_street/life_state.gd")
 const Shops=preload("res://snow_street/shop_plan.gd")
@@ -34,15 +42,23 @@ const Round=preload("res://snow_street/craft_round.gd")
 
 const DT:=0.05
 const BASE_MINUTES:=660.0
+## 测试档名每轮唯一（进程号与时间戳）：同一隔离 APPDATA 第二轮不会命中上一轮遗留存档，
+## 不触发 life.gd 的存档覆盖确认框（save_guard 拦「已存在且非本会话写入」的档）；历史文件保留不删。
+## P15 系列的夜/昼档与 P15c 的 keeper 对照（p15c_profile_alive）引用同一 p15_night_save，保持本轮一致。
+var save_tag:="%d_%d"%[OS.get_process_id(),int(Time.get_unix_time_from_system()*1000000.)]
+var main_save:="user://snow_workshop_test_save_%s.cfg"%save_tag
+var p15_night_save:="user://snow_workshop_p15_night_%s.cfg"%save_tag
+var p15_day_save:="user://snow_workshop_p15_day_%s.cfg"%save_tag
 const Z_GREEN:=7    # 青岚茶行 tea
 const Z_WAGASHI:=8  # 月兔堂（无试做台对照）
 const Z_BAKERY:=10  # 麦穗巷 cake
 const Z_FIELD:=16   # 田野集 scale
 const Z_FRUIT:=17   # 红果篮 scale
 const Z_PINE:=21    # 松风茶屋 tea
+const Z_BOBA:=28    # 鹿角奶茶（非试做台；P15 昼夜读档场景用，营业 9–22 点）
 const STATION_ZONES:={"田野集":Z_FIELD,"红果篮":Z_FRUIT,"麦穗巷":Z_BAKERY,"松风茶屋":Z_PINE,"青岚茶行":Z_GREEN}
 const STATION_KINDS:={"田野集":"scale","红果篮":"scale","麦穗巷":"cake","松风茶屋":"tea","青岚茶行":"tea"}
-const OUT:="res://builds/verify/counter-test23"
+const VERIFY_ROOT:="res://builds/verify"
 
 var app
 var sim:Sim
@@ -370,8 +386,14 @@ func hold_pour(mode:String)->bool:
 
 func user_dir_is_isolated()->bool:
 	var ud:String=ProjectSettings.globalize_path("user://").replace("\\","/").to_lower()
-	var base:String=ProjectSettings.globalize_path(OUT).replace("\\","/").to_lower()
-	return ud.begins_with(base+"/")
+	var root:String=ProjectSettings.globalize_path(VERIFY_ROOT).replace("\\","/").to_lower()
+	return ud.begins_with(root+"/")
+
+## 当前店内店员节点（P15 昼夜读档断言用；房间未显示时返回 null）。
+func shop_clerk()->Node3D:
+	var room:Node3D=app.art.current_room
+	if room==null or not is_instance_valid(room):return null
+	return room.get_node_or_null("Clerk") as Node3D
 
 func run()->void:
 	print("== snow_workshop start godot=",Engine.get_version_info().get("string")," pid=",OS.get_process_id()," ==")
@@ -381,10 +403,9 @@ func run()->void:
 		quit(2)
 		return
 	if not user_dir_is_isolated():
-		print("FATAL user:// 不在 game/builds/verify/counter-test23 隔离目录；中止以保护玩家存档")
+		print("FATAL user:// 不在工程 game/builds/verify/ 隔离根之下；中止以保护玩家存档")
 		quit(2)
 		return
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	app=load("res://snow_street/life.tscn").instantiate()
 	if app==null:
 		print("FATAL cannot instantiate life.tscn")
@@ -393,7 +414,7 @@ func run()->void:
 	root.add_child(app)
 	current_scene=app
 	app.set_process(false)
-	app.user_save="user://snow_workshop_test_save.cfg"
+	app.user_save=main_save
 	app.ui.motion_off=true
 	# 看门狗：脚本运行时错误中止 run() 时强制退出，避免进程挂起。
 	var watchdog:=create_timer(420.0)
@@ -933,6 +954,163 @@ func run()->void:
 	else:
 		skip_untested("P15 读档关台","未能在松风茶屋开页")
 
+	# P15a 店内深夜存→白天点单加商品→读回：第一帧夜色、镜头复位、店员与真实时钟、
+	# 界面状态、未重新打开前购物车（契约口径与 builds/verify/evening23/resume.gd 复现脚本一致）。
+	phase="P15a 深夜存白天读"
+	reset_stage(Z_BOBA,Shops.checkout(Z_BOBA),0,150,1410.0)
+	app.user_save=p15_night_save
+	app.dusk=-1.
+	app._update_view(0.)
+	var clerk_save:=shop_clerk()
+	ok(clerk_save!=null and not clerk_save.visible,"p15a_night_clerk","存档前深夜店员应已下班",{"visible":clerk_save!=null and clerk_save.visible})
+	app.save_game()
+	var saved_minutes:float=sim.minutes
+	var saved_time:float=sim.time
+	step(1)
+	var night_path:String=ProjectSettings.globalize_path(app.user_save)
+	if ok(FileAccess.file_exists(night_path),"p15a_save_written","深夜存档已写入隔离目录",{"path":night_path}):
+		# 白天改写现场：正午恢复营业，真实点单加一杯，夜色与收镜随页面切到白天
+		sim.minutes=720.0
+		app.dusk=-1.
+		app._update_view(0.)
+		if await open_page("鹿角奶茶","鹿角奶茶"):
+			sheet.change(ui,"鹿角奶茶",1)
+			app._update_view(0.)
+			ui.render()
+			var clerk_day:=shop_clerk()
+			var day_ready:bool=true
+			day_ready=ok(absf(sim.minutes-720.0)<0.2,"p15a_day_clock","读档前真实时钟在白天",{"minutes":sim.minutes}) and day_ready
+			day_ready=ok(clerk_day!=null and clerk_day.visible,"p15a_day_clerk","白天店员在岗",{"visible":clerk_day!=null and clerk_day.visible}) and day_ready
+			day_ready=ok(app.dusk<0.005,"p15a_day_dusk","白天现场夜色为 0",{"dusk":app.dusk}) and day_ready
+			day_ready=ok(absf(app.order_zoom-1.0)<0.0001,"p15a_day_zoom","点单页收镜就位",{"zoom":app.order_zoom}) and day_ready
+			day_ready=ok(sheet.count()==1 and same_cart(sheet.cart,{"鹿角奶茶":1}),"p15a_day_cart","白天点单加商品就位",{"cart":sheet.cart}) and day_ready
+			if ok(day_ready,"p15a_day_stage","读档前白天现场就绪",{}):
+				app.ui.motion_off=false   # 真实玩家动效：第一帧断言不得依赖 motion_off 直达
+				app.load_game()
+				ok(absf(sim.minutes-saved_minutes)<0.001,"p15a_clock_restore","读档还原深夜真实时钟",{"minutes":sim.minutes,"want":saved_minutes})
+				ok(sim.time==saved_time,"p15a_time_restore","读档还原动画时钟",{"time":sim.time,"want":saved_time})
+				step(1)   # 第一帧：只跑一帧 _process，未重新打开任何界面
+				ok(app.dusk>0.995,"p15a_first_dusk","第一帧夜色恢复深夜",{"dusk":app.dusk})
+				ok(app.order_zoom==0.0,"p15a_first_zoom","第一帧镜头复位",{"zoom":app.order_zoom})
+				var clerk_load:=shop_clerk()
+				ok(clerk_load!=null and not clerk_load.visible,"p15a_first_clerk","第一帧店员随还原时钟下班",{"visible":clerk_load!=null and clerk_load.visible})
+				ok(ui.page=="","p15a_first_page","读档收页",{"page":ui.page})
+				ok(not ws.active,"p15a_first_ws","读档不残留试做台",{"active":ws.active})
+				ok(app.held.is_empty(),"p15a_first_held","读档清空按键",{"held":app.held})
+				ok(sheet.count()==0 and sheet.cart.is_empty(),"p15a_first_cart","未重新打开前购物车已清空",{"cart":sheet.cart,"count":sheet.count()})
+				tap_key(KEY_F)
+				await frames(2)
+				ok(ui.page=="采买" and sheet.cart.is_empty(),"p15a_reopen_cart","重开页面点单笺仍为空",{"cart":sheet.cart,"page":ui.page})
+				app.ui.motion_off=true
+		else:
+			skip_untested("P15a 深夜存白天读","未能在鹿角奶茶打开白天点单页")
+	else:
+		skip_untested("P15a 深夜存白天读","深夜存档未写入")
+
+	# P15b 反向：白天存→深夜读回白天（夜色、镜头、店员、时钟、购物车同步回白天）
+	phase="P15b 白天存深夜读"
+	reset_stage(Z_BOBA,Shops.checkout(Z_BOBA),0,150,720.0)
+	app.user_save=p15_day_save
+	app.dusk=-1.
+	app._update_view(0.)
+	if await open_page("鹿角奶茶","鹿角奶茶"):
+		sheet.change(ui,"鹿角奶茶",1)   # 打烊后 change 拒加，须趁营业挂单
+		app._update_view(0.)
+		ui.render()
+		if ok(sheet.count()==1 and same_cart(sheet.cart,{"鹿角奶茶":1}),"p15b_save_cart","白天存档前点单就位",{"cart":sheet.cart}):
+			app.save_game()
+			var saved_minutes_b:float=sim.minutes
+			step(1)
+			var day_path:String=ProjectSettings.globalize_path(app.user_save)
+			if ok(FileAccess.file_exists(day_path),"p15b_save_written","白天存档已写入隔离目录",{"path":day_path}):
+				# 切到深夜：夜色沉到底、店员下班、点单仍挂着（打烊只拒结算不清笺）
+				sim.minutes=1410.0
+				app.dusk=-1.
+				app._update_view(0.)
+				ui.render()
+				var clerk_night_b:=shop_clerk()
+				var night_ready:bool=true
+				night_ready=ok(app.dusk>0.995,"p15b_night_dusk","读档前夜色已深夜",{"dusk":app.dusk}) and night_ready
+				night_ready=ok(clerk_night_b!=null and not clerk_night_b.visible,"p15b_night_clerk","深夜店员已下班",{"visible":clerk_night_b!=null and clerk_night_b.visible}) and night_ready
+				night_ready=ok(sheet.count()==1,"p15b_night_cart","深夜仍持未结算点单",{"count":sheet.count()}) and night_ready
+				if ok(night_ready,"p15b_night_stage","读档前深夜现场就绪",{}):
+					app.ui.motion_off=false
+					app.load_game()
+					ok(absf(sim.minutes-saved_minutes_b)<0.001,"p15b_clock_restore","读档还原白天真实时钟",{"minutes":sim.minutes,"want":saved_minutes_b})
+					step(1)   # 第一帧
+					ok(app.dusk<0.005,"p15b_first_dusk","第一帧夜色回到白天",{"dusk":app.dusk})
+					ok(app.order_zoom==0.0,"p15b_first_zoom","第一帧镜头复位",{"zoom":app.order_zoom})
+					var clerk_day_b:=shop_clerk()
+					ok(clerk_day_b!=null and clerk_day_b.visible,"p15b_first_clerk","第一帧店员随还原时钟在岗",{"visible":clerk_day_b!=null and clerk_day_b.visible})
+					ok(ui.page=="","p15b_first_page","读档收页",{"page":ui.page})
+					ok(sheet.count()==0 and sheet.cart.is_empty(),"p15b_first_cart","未重新打开前购物车已清空",{"cart":sheet.cart,"count":sheet.count()})
+					app.ui.motion_off=true
+			else:
+				skip_untested("P15b 白天存深夜读","白天存档未写入")
+		else:
+			skip_untested("P15b 白天存深夜读","未能就位点单")
+	else:
+		skip_untested("P15b 白天存深夜读","未能在鹿角奶茶开页")
+
+	# P15c 选无存档与损坏存档的隔离位置读档失败：保留试做与点单、钱与时钟，
+	# 不产生新档；既有档内容测前测后逐字节比对不变。
+	phase="P15c 读档失败保留现场"
+	reset_stage(Z_PINE,Shops.checkout(Z_PINE),0,150,BASE_MINUTES)
+	if await open_page("松风茶屋","松风茶屋"):
+		sheet.change(ui,"茶叶",1)
+		if await open_ws("松风茶屋","松风茶屋"):
+			send_key(KEY_SPACE,true)
+			step(3)
+			send_key(KEY_SPACE,false)
+			step(1)
+			# 本次专属临时名（进程号＋毫秒），只找不存在的名字，不删除任何既有文件
+			var miss_save:="user://snow_workshop_p15_missing_%d_%d.cfg"%[OS.get_process_id(),Time.get_ticks_msec()]
+			var miss_path:String=ProjectSettings.globalize_path(miss_save)
+			var miss_try:=0
+			while FileAccess.file_exists(miss_path) and miss_try<8:
+				miss_try+=1
+				miss_save="user://snow_workshop_p15_missing_%d_%d.cfg"%[OS.get_process_id(),Time.get_ticks_msec()+miss_try]
+				miss_path=ProjectSettings.globalize_path(miss_save)
+			var a15c:float=float(ws.round_data.s.amount)
+			var m15c:int=sim.bag.money
+			var clock15c:float=sim.minutes
+			var cart15c:Dictionary=sheet.cart.duplicate()
+			var keeper_path:String=ProjectSettings.globalize_path(p15_night_save)
+			ok(a15c>0.0 and ws.active and sheet.count()==1,"p15c_fixture","试做半途且点单就位",{"amount":a15c,"count":sheet.count()})
+			ok(FileAccess.file_exists(keeper_path),"p15c_profile_alive","既有用户档仍在",{})
+			if ok(not FileAccess.file_exists(miss_path),"p15c_target_missing","目标位置无存档",{"path":miss_path}):
+				var keeper_before:=FileAccess.get_file_as_bytes(keeper_path)
+				app.user_save=miss_save
+				app.load_game()
+				var keeper_after:=FileAccess.get_file_as_bytes(keeper_path)
+				ok(keeper_before.size()>0 and keeper_after==keeper_before,"p15c_profile_bytes","失败不改既有用户档内容",{"bytes":keeper_after.size()})
+				ok(ws.active,"p15c_ws_kept","失败不关台",{"active":ws.active})
+				ok(ui.page=="采买","p15c_page_kept","失败不收页",{"page":ui.page})
+				ok(absf(float(ws.round_data.s.amount)-a15c)<0.0001,"p15c_round_kept","失败保留半途试做",{"amount":ws.round_data.s.amount})
+				ok(sim.bag.money==m15c,"p15c_money_kept","失败不改钱",{"money":sim.bag.money,"want":m15c})
+				ok(sim.minutes==clock15c,"p15c_clock_kept","失败不改时钟",{"minutes":sim.minutes,"want":clock15c})
+				ok(same_cart(sheet.cart,cart15c),"p15c_cart_kept","失败不改点单",{"cart":sheet.cart,"want":cart15c})
+				ok(str(sim.message).contains("没有可用的生活存档"),"p15c_message","失败提示",{"msg":sim.message})
+				ok(not FileAccess.file_exists(miss_path),"p15c_no_file","失败不产生存档文件",{})
+				# 损坏存档同样保留现场
+				var corrupt_save:="user://snow_workshop_p15_corrupt_%d.cfg"%[OS.get_process_id()]
+				var cf:=FileAccess.open(corrupt_save,FileAccess.WRITE)
+				if ok(cf!=null,"p15c_corrupt_sample","损坏存档样本已写入隔离目录",{"path":ProjectSettings.globalize_path(corrupt_save)}):
+					cf.store_string("not a config file")
+					cf.close()
+					app.user_save=corrupt_save
+					app.load_game()
+					ok(ws.active and ui.page=="采买","p15c_corrupt_refused","损坏读档失败不关台不收页",{"active":ws.active,"page":ui.page})
+					ok(absf(float(ws.round_data.s.amount)-a15c)<0.0001,"p15c_corrupt_round","损坏读档保留半途试做",{"amount":ws.round_data.s.amount})
+					ok(sim.bag.money==m15c and sim.minutes==clock15c and same_cart(sheet.cart,cart15c),"p15c_corrupt_state","损坏读档保留钱、时钟与点单",{"money":sim.bag.money,"minutes":sim.minutes,"cart":sheet.cart})
+					ok(str(sim.message).contains("没有可用的生活存档"),"p15c_corrupt_msg","损坏读档失败提示",{"msg":sim.message})
+				app.user_save=main_save
+				tap_key(KEY_ESCAPE)
+				step(1)
+				ok(not ws.active and ui.page=="采买" and same_cart(sheet.cart,cart15c),"p15c_esc_after","失败后试做台仍可正常收台",{"active":ws.active,"cart":sheet.cart})
+	else:
+		skip_untested("P15c 读档失败保留现场","未能在松风茶屋开页")
+
 	# P16 确认结算走原规则（GUI ＋ 与确认下单，原路购物任务扣款一次，拒重复结算）
 	phase="P16 原规则结算"
 	reset_stage(Z_PINE,Shops.checkout(Z_PINE),0,1000,BASE_MINUTES)
@@ -1060,10 +1238,11 @@ func run()->void:
 		"untested":untested,
 		"failures":failures,
 	}
-	var f:=FileAccess.open(ProjectSettings.globalize_path(OUT+"/report.json"),FileAccess.WRITE)
+	var report_path:="user://snow_workshop_report.json"
+	var f:=FileAccess.open(report_path,FileAccess.WRITE)
 	if f!=null:
 		f.store_string(JSON.stringify(report,"  "))
 		f.close()
-		print("REPORT ",OUT+"/report.json")
+		print("REPORT ",ProjectSettings.globalize_path(report_path))
 	for u in untested:print("UNTESTED_FINAL ",u.item," | ",u.reason)
 	quit(1 if errors>0 else 0)

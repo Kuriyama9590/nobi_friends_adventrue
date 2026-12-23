@@ -9,6 +9,9 @@ extends SceneTree
 ## 悬空 Work；大排档街上原来的十人与北口十一台小吃车保留。
 ## 运行约束同 snow_north_route.gd：user:// 必须落在工程根 game/builds/verify/ 之下，
 ## 只写自己的测试存档，绝不碰玩家存档；无头静音，不开前台窗口。
+## SNOW-003 复测补强（life.tscn 实例玩家视角）：21 家排班逐店在店内观察收摊离柜、
+## 站门外看过门无瞬移、清晨返程与次日开门，24 号全天店含跨零点；另走真正的
+## app.save_game/load_game 跨时段存读档（档名每轮唯一，见顶部 save_tag 说明）。
 const Shift=preload("res://snow_street/shop_shift.gd")
 const Shops=preload("res://snow_street/shop_plan.gd")
 const Catalog=preload("res://snow_street/shop_catalog.gd")
@@ -18,6 +21,13 @@ var count:=0
 var errors:=0
 var pending:Array=[]
 var yard_porches:=0
+## 测试档名每轮唯一（进程号与时间戳）：同一隔离 APPDATA 第二轮不会命中上一轮遗留存档，
+## 不触发 life.gd 的存档覆盖确认框（save_guard 拦「已存在且非本会话写入」的档）；历史文件保留不删。
+## app.save_game/load_game 原默认档 winter_life_1.cfg 同样换为每轮唯一测试档，避免第二轮弹框停摆。
+var save_tag:="%d_%d"%[OS.get_process_id(),int(Time.get_unix_time_from_system()*1000000.)]
+var mid_save:="user://shift_proof23_mid_%s.cfg"%save_tag
+var live_save:="user://shift_proof23_live_%s.cfg"%save_tag
+var app_save:="user://shift_proof23_app_%s.cfg"%save_tag
 
 func check(ok:bool,label:String)->void:
 	count+=1
@@ -83,6 +93,8 @@ func run()->void:
 	midstate_checks(sim,roads,shift)
 	print("=== shift-proof23 · life.tscn 接线 ===")
 	live_checks(roads)
+	print("=== shift-proof23 · life.tscn 全店玩家视角与真存读档 ===")
+	live_full_checks(roads)
 	print("snow_shop_shifts ",count," checks, ",errors," failures, ",pending.size()," 待复测")
 	quit(1 if errors else 0)
 
@@ -384,10 +396,10 @@ func midstate_checks(sim,roads,shift)->void:
 	sim.minutes=mid
 	var before:Dictionary=shift.sample(sim,z)
 	check(before.phase=="street","25 号取收摊半路街面样本 "+str(before.phase))
-	check(sim.save_at("user://shift_proof23_mid.cfg"),"收摊半路存档 %s"%sim.clock_text())
+	check(sim.save_at(mid_save),"收摊半路存档 %s"%sim.clock_text())
 	sim.minutes=mid+9.
 	var sim2:=Sim.new(roads)
-	check(sim2.read_at("user://shift_proof23_mid.cfg"),"半路读档")
+	check(sim2.read_at(mid_save),"半路读档")
 	check(absf(sim2.minutes-mid)<.001,"读档还原时钟 %s"%sim2.clock_text())
 	var shift2:=Shift.new()
 	fill_plan(shift2)
@@ -402,10 +414,10 @@ func midstate_checks(sim,roads,shift)->void:
 	sim.minutes=midr
 	var b2:Dictionary=shift.sample(sim,6)
 	check(b2.phase=="room","6 号取室内收摊样本 "+str(b2.phase))
-	check(sim.save_at("user://shift_proof23_mid.cfg"),"室内收摊存档")
+	check(sim.save_at(mid_save),"室内收摊存档")
 	sim.minutes=midr+9.
 	var sim3:=Sim.new(roads)
-	check(sim3.read_at("user://shift_proof23_mid.cfg"),"室内读档")
+	check(sim3.read_at(mid_save),"室内读档")
 	var a2:Dictionary=shift2.sample(sim3,6)
 	check(a2.phase==b2.phase and a2.where.distance_to(b2.where)<.001,"室内中间态还原 %s"%str(b2.where))
 
@@ -488,10 +500,276 @@ func live_checks(roads)->void:
 		lsim.minutes=mid7
 		app._process(.05)
 		var snap:Dictionary=lshift.sample(lsim,7)
-		check(lsim.save_at("user://shift_proof23_live.cfg"),"life 收摊半路存档")
+		check(lsim.save_at(live_save),"life 收摊半路存档")
 		lsim.minutes=mid7+9.
 		app._process(.05)
-		check(lsim.read_at("user://shift_proof23_live.cfg"),"life 半路读档")
+		check(lsim.read_at(live_save),"life 半路读档")
 		var back:Dictionary=lshift.sample(lsim,7)
 		check(back.phase==snap.phase and back.where.distance_to(snap.where)<.001,"life 中间态还原 %s"%str(snap.where))
+	app.queue_free()
+
+## —— SNOW-003 全店玩家视角补强：钟面冻结（pace=0）逐帧观察，节点级断言 ——
+
+func peek(app,lsim,m:float)->void:
+	lsim.minutes=m
+	app._process(.05)
+
+func enter_shop(app,lsim,z:int)->void:
+	# 玩家进店，站在柜后→正门可行走路径的中段。
+	var x:=Shops.counter_x(z)
+	var side:=-1. if x>6. else 1.
+	var path:PackedVector2Array=lsim.nav.solve(z,Vector2(x+side*2.7,2.65),Shops.DOOR)
+	var p:=path[int(path.size()*.55)]
+	if not lsim.nav.allows(z,p):
+		for q in path:
+			if lsim.nav.allows(z,q):
+				p=q
+				break
+	var a:Dictionary=lsim.people[lsim.selected]
+	a.zone=z
+	a.p=p
+
+func outside_door(lsim,z:int)->Vector2:
+	# 站门外：从店门点向外微调到可走路面。
+	var d:=Shops.street(z)
+	for off in [Vector2.ZERO,Vector2(0,.9),Vector2(0,-.9),Vector2(1.,0),Vector2(-1.,0),Vector2(0,1.8),Vector2(0,-1.8)]:
+		if lsim.nav.street.allows(d+off):return d+off
+	return d
+
+func returning_actors(app)->Dictionary:
+	var seen:={}
+	for kid in app.art.get_children():
+		var n:=String(kid.name)
+		if n.begins_with("Returning"):seen[n]=seen.get(n,0)+1
+	return seen
+
+func at_counter(clerk:Node3D,z:int)->bool:
+	return absf(clerk.position.y-.805)<.02 and absf(clerk.position.z-1.02)<.03 \
+		and absf(clerk.position.x-Shops.counter_x(z))<=.09
+
+## 逐店：店内收摊离柜 → 站门外过门上街 → 归途 → 时钟边界 → 清晨返程过门 → 开门回柜台。
+func shop_live(app,lsim,lshift,z:int)->void:
+	var r:Dictionary=lshift.paths[z]
+	var open:float=lshift.plan[z].x
+	var close:float=lshift.plan[z].y
+	var store:Node3D=app.art.stores.get_node("Room%d"%z)
+	var clerk:Node3D=store.get_node("Clerk")
+	var work:Node3D=store.get_node("Work")
+	enter_shop(app,lsim,z)
+	peek(app,lsim,open+.5)
+	check(lshift.sample(lsim,z).phase=="serve","全店 %d 开门即上岗"%z)
+	check(clerk.visible and work.visible,"全店 %d 开门店内店员与工器具可见"%z)
+	check(at_counter(clerk,z),"全店 %d 开门站柜台 %s"%[z,str(clerk.position)])
+	# 店内收摊全程：营业末段→收摊→离柜，逐帧核对节点可见性与步进连续。
+	var prev:=Vector2.INF
+	var t:=close-1.
+	while t<close+r.leave-.02:
+		peek(app,lsim,t)
+		var st:Dictionary=lshift.sample(lsim,z)
+		check(clerk.visible==clerk_visible(st),"全店 %d 店内店员可见（%s）"%[z,str(st.phase)])
+		check(work.visible==work_visible(st),"全店 %d 工器具收放（%s）"%[z,str(st.phase)])
+		if st.phase=="room":
+			var w:=Vector2(clerk.position.x,clerk.position.z)
+			check(on_line(r.room,w)<.012,"全店 %d 离柜踩店内线 %s"%[z,str(clerk.position)])
+			# 节点比班表样本多 .019 步幅起伏，上界放宽到 .83；班表样本的 .81 界由既有的
+			# timeline/step_profile 检查负责。
+			check(clerk.position.y>=.049 and clerk.position.y<=.83,"全店 %d 离柜台阶高度 %s"%[z,str(clerk.position)])
+			if prev.x<1e6:
+				check(w.distance_to(prev)<=.21,"全店 %d 离柜无瞬移 %s→%s"%[z,str(prev),str(w)])
+			prev=w
+		else:
+			check(at_counter(clerk,z),"全店 %d 收摊前后站柜台 %s"%[z,str(clerk.position)])
+		t+=.12
+	# 站门外看打烊过门：出门前后实体沿店门连续，不得瞬移或分身。
+	lsim.people[lsim.selected].zone=0
+	lsim.people[lsim.selected].p=outside_door(lsim,z)
+	peek(app,lsim,close+r.leave-.15)
+	prev=Vector2.INF
+	t=close+r.leave-.12
+	var first:=true
+	while t<=close+r.leave+.42:
+		peek(app,lsim,t)
+		var st:Dictionary=lshift.sample(lsim,z)
+		var actor:Node3D=app.art.shift.on_street.get(z)
+		if st.phase=="street" or (z<18 and st.phase!="home"):
+			check(actor!=null and actor.visible,"全店 %d 过门实体可见（%s）"%[z,str(st.phase)])
+			if actor!=null:
+				var p:=Vector2(actor.position.x,actor.position.z)
+				if st.phase=="street" and first:
+					check(p.distance_to(Shops.street(z))<.08,"全店 %d 街面起步在店门 %s"%[z,str(p)])
+					first=false
+				if prev.x<1e6:
+					check(p.distance_to(prev)<=.16,"全店 %d 过门无瞬移 %s→%s"%[z,str(prev),str(p)])
+				prev=p
+		t+=.03
+	# 归途稀疏采样到门槛，到家后实体收起。
+	for k in 8:
+		peek(app,lsim,lerpf(close+r.leave+.5,close+r.arrive+.9,(k+1)/8.))
+		var st:Dictionary=lshift.sample(lsim,z)
+		var actor:Node3D=app.art.shift.on_street.get(z)
+		if st.phase=="street":
+			check(actor!=null and actor.visible,"全店 %d 归途实体可见"%z)
+			if actor!=null:
+				var p:=Vector2(actor.position.x,actor.position.z)
+				check(p.is_finite() and p.distance_to(Vector2(st.where.x,st.where.z))<.02,"全店 %d 归途踩班表点位 %s"%[z,str(p)])
+				check(st.yard or lsim.nav.street.allows(p),"全店 %d 归途脚步可走 %s"%[z,str(p)])
+		else:
+			check(st.phase=="home" and (actor==null or not actor.visible),"全店 %d 到家收起（%s）"%[z,str(st.phase)])
+	# 时钟边界：开门前、打烊瞬间、工器具收放临界、门槛停留与收起。
+	peek(app,lsim,open-.01)
+	var sb:Dictionary=lshift.sample(lsim,z)
+	check(sb.phase=="pack" and sb.inbound,"全店 %d 开门前一刻到岗备班"%z)
+	peek(app,lsim,close)
+	var sc:Dictionary=lshift.sample(lsim,z)
+	check(sc.phase=="pack" and not sc.inbound and sc.t<.001,"全店 %d 打烊瞬间开始收摊"%z)
+	peek(app,lsim,close+r.pack*.76)
+	check(work_visible(lshift.sample(lsim,z)),"全店 %d 收摊近七成工器具仍在"%z)
+	peek(app,lsim,close+r.arrive)
+	var se:Dictionary=lshift.sample(lsim,z)
+	check(se.phase=="street" and se.yard,"全店 %d 归途末站自家门槛"%z)
+	peek(app,lsim,close+r.arrive+.7)
+	check(lshift.sample(lsim,z).phase=="home","全店 %d 门槛停留后到家"%z)
+	peek(app,lsim,close+r.arrive+.75)
+	var gone:Node3D=app.art.shift.on_street.get(z)
+	check(gone==null or not gone.visible,"全店 %d 到家后实体收起"%z)
+	# 清晨返程：自门槛出发沿路回店，过门连续，开门回到柜台。
+	peek(app,lsim,open-r.arrive-.3)
+	var s0:Dictionary=lshift.sample(lsim,z)
+	check(s0.phase=="street" and s0.inbound and s0.yard,"全店 %d 清晨自门槛出发"%z)
+	for k in 3:
+		peek(app,lsim,lerpf(open-r.arrive,open-r.leave-.3,(k+1)/4.))
+		var st:Dictionary=lshift.sample(lsim,z)
+		if st.phase!="street":break
+		check(st.inbound,"全店 %d 返程在途"%z)
+		var actor:Node3D=app.art.shift.on_street.get(z)
+		if z>=18:
+			check(actor!=null and actor.visible,"全店 %d 返程实体可见"%z)
+			if actor!=null:
+				var p:=Vector2(actor.position.x,actor.position.z)
+				check(p.distance_to(Vector2(st.where.x,st.where.z))<.02,"全店 %d 返程踩班表点位"%z)
+	prev=Vector2.INF
+	t=open-r.leave-.12
+	while t<=open-r.leave+.42:
+		peek(app,lsim,t)
+		var st:Dictionary=lshift.sample(lsim,z)
+		var actor:Node3D=app.art.shift.on_street.get(z)
+		if st.phase=="street" or (z<18 and st.phase!="home"):
+			check(actor!=null and actor.visible,"全店 %d 返程过门实体可见（%s）"%[z,str(st.phase)])
+			if actor!=null:
+				var p:=Vector2(actor.position.x,actor.position.z)
+				if prev.x<1e6:
+					check(p.distance_to(prev)<=.16,"全店 %d 返程过门无瞬移 %s→%s"%[z,str(prev),str(p)])
+				prev=p
+		t+=.03
+	peek(app,lsim,open-.01)
+	var gone2:Node3D=app.art.shift.on_street.get(z)
+	if z>=18:
+		check(gone2==null or not gone2.visible,"全店 %d 进店后街面实体收起"%z)
+	enter_shop(app,lsim,z)
+	peek(app,lsim,open+.6)
+	check(lshift.sample(lsim,z).phase=="serve","全店 %d 次日开门上岗"%z)
+	check(clerk.visible and work.visible,"全店 %d 次日开门店内可见"%z)
+	check(at_counter(clerk,z),"全店 %d 次日开门站柜台 %s"%[z,str(clerk.position)])
+
+func allday_live(app,lsim,lshift)->void:
+	enter_shop(app,lsim,ALL_DAY)
+	var store:Node3D=app.art.stores.get_node("Room24")
+	for m in [.5,359.5,726.,1079.5,1439.5]:
+		peek(app,lsim,m)
+		check(lshift.sample(lsim,ALL_DAY).phase=="serve","全天店 %s 营业中"%lsim.clock_text())
+		check(store.get_node("Clerk").visible and store.get_node("Work").visible,"全天店 %s 店内店员与工器具可见"%lsim.clock_text())
+	check(not app.art.shift.on_street.has(ALL_DAY),"全天店不出街面实体")
+
+func midnight_live(app,lsim,lshift)->void:
+	enter_shop(app,lsim,ALL_DAY)
+	peek(app,lsim,1439.3)
+	var day0:int=lsim.date
+	lsim.pace=1.
+	for f in 12:app._process(.08)
+	lsim.pace=0.
+	check(lsim.date==day0+1 and lsim.minutes<1.,"跨零点进入次日 %s"%lsim.clock_text())
+	check(lsim.open("雪灯便利店"),"跨零点全天店仍营业")
+	peek(app,lsim,.4)
+	check(lshift.sample(lsim,ALL_DAY).phase=="serve","跨零点全天店上岗")
+	for z in [6,18,27]:
+		var st:Dictionary=lshift.sample(lsim,z)
+		check(st.phase=="home" or (st.phase=="pack" and st.inbound),"跨零点 %d 未上班 %s"%[z,str(st.phase)])
+		var actor:Node3D=app.art.shift.on_street.get(z)
+		check(actor==null or not actor.visible,"跨零点 %d 街面实体收起"%z)
+
+## 跨时段真正存读档：走 life.gd 的 save_game/load_game；档名用每轮唯一的 app_save（原默认
+## winter_life_1.cfg 会在第二轮命中上一轮遗留档而触发覆盖确认框，save_game 静默不写致连锁失败）。
+func saveload_live(app,lsim,lshift)->void:
+	app.user_save=app_save
+	var z:=25
+	var r:Dictionary=lshift.paths[z]
+	var mid:float=lshift.plan[z].y+r.leave+(r.arrive-r.leave)*.5
+	lsim.people[lsim.selected].zone=0
+	lsim.people[lsim.selected].p=outside_door(lsim,z)
+	peek(app,lsim,mid)
+	var snap:Dictionary=lshift.sample(lsim,z)
+	check(snap.phase=="street","真存读档 25 号收摊半路在街")
+	check(ProjectSettings.globalize_path(app_save).replace("\\","/").to_lower().begins_with(verify_dir()),"真存档落在隔离目录")
+	app.save_game()
+	check(lsim.message=="进度已保存到本机","真存档走 save_game（%s）"%lsim.message)
+	check(FileAccess.file_exists(app_save),"真存档文件已落盘")
+	peek(app,lsim,minf(mid+90.,1437.))
+	app.load_game()
+	check(lsim.message=="已继续上次的生活进度","真读档走 load_game（%s）"%lsim.message)
+	check(absf(lsim.minutes-mid)<.001,"真读档还原时钟 %s"%lsim.clock_text())
+	var back:Dictionary=lshift.sample(lsim,z)
+	check(back.phase==snap.phase and back.where.distance_to(snap.where)<.001,"真读档班次落点还原")
+	peek(app,lsim,lsim.minutes)
+	var actor:Node3D=app.art.shift.on_street.get(z)
+	check(actor!=null and actor.visible,"真读档后街面实体可见")
+	if actor!=null:
+		check(Vector2(actor.position.x,actor.position.z).distance_to(Vector2(back.where.x,back.where.z))<.02,"真读档后实体踩班表点位")
+	# 深夜存、跨时段读回，再走到开门时刻验证返店。
+	var day0:int=lsim.date
+	peek(app,lsim,1438.)
+	app.save_game()
+	check(lsim.message=="进度已保存到本机","深夜档存盘")
+	peek(app,lsim,100.)
+	app.load_game()
+	check(absf(lsim.minutes-1438.)<.001,"深夜档读回 %s"%lsim.clock_text())
+	check(lsim.date==day0,"读档保持同一天")
+	var open:float=lshift.plan[z].x
+	peek(app,lsim,open)
+	check(lsim.open(Shops.cashier(z)),"读档后到开门时刻 sim.open 打开")
+	check(lshift.sample(lsim,z).phase=="serve","读档后到点开门上岗")
+	enter_shop(app,lsim,ALL_DAY)
+	peek(app,lsim,726.)
+	var store:Node3D=app.art.stores.get_node("Room24")
+	check(store.get_node("Clerk").visible and store.get_node("Work").visible,"读档后全天店店内营业可见")
+
+func live_full_checks(roads)->void:
+	var app:Node=load("res://snow_street/life.tscn").instantiate()
+	root.add_child(app)
+	app.set_process(false)
+	var lsim=app.sim
+	var lshift:=Shift.new()
+	fill_plan(lshift)
+	if not app.art.shift.prepared:
+		pend("正式 district.scn 缺店员烘焙：全店玩家视角节点级断言整体待新烘焙复测")
+		app.queue_free()
+		return
+	lsim.pace=0.
+	for z in Shift.HOME_ROUTES:
+		var x:=Shops.counter_x(z)
+		var side:=-1. if x>6. else 1.
+		if lsim.nav.solve(z,Vector2(x+side*2.7,2.65),Shops.DOOR).is_empty():
+			check(false,"全店 柜后台阶与正门不通 %d"%z)
+			continue
+		lshift.route(lsim,z)
+	saveload_live(app,lsim,lshift)
+	allday_live(app,lsim,lshift)
+	midnight_live(app,lsim,lshift)
+	for z in Shift.HOME_ROUTES:shop_live(app,lsim,lshift,z)
+	# 扫描全程不得克隆第二份实体，班表登记与节点一一对应。
+	var seen:=returning_actors(app)
+	var dup:=[]
+	for n in seen:
+		if seen[n]!=1:dup.append(n)
+	check(dup.is_empty(),"全店扫描 无重复实体 %s"%str(dup))
+	check(seen.size()==21 and app.art.shift.on_street.size()==21,"街面实体与 21 家班表一致 %d/%d"%[seen.size(),app.art.shift.on_street.size()])
 	app.queue_free()

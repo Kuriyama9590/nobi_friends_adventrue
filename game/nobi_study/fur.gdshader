@@ -4,8 +4,6 @@ uniform sampler2D lines : source_color, filter_linear, repeat_disable;
 uniform vec3 coat : source_color = vec3(1.0);
 uniform vec3 environment_tint=vec3(1.);
 uniform int marking=0;
-uniform bool soft_bibi=false;
-uniform bool pool_bibi=false;
 uniform int feature = 0;
 varying vec3 local;
 varying vec3 normal_in_model;
@@ -52,34 +50,24 @@ void fragment(){
 			vec2 lobe=vec2(p.x-56.,p.y-58.);
 			float bottom=mix(58.,41.,front_side)+4.*smoothstep(65.,89.,p.x);
 			float boundary=1.-length(lobe/vec2(54.,bottom));
-			float line_x=1.+.008*pow(clamp(p.y-34.,0.,32.),2.);
-			if(round_bibi) line_x=5.+.014*pow(clamp(p.y-40.,0.,30.),2.);
-			if(soft_bibi) line_x=1.+.009*pow(clamp(p.y-40.,0.,29.),2.);
-			if(pool_bibi) line_x=3.;
+			float line_x=3.;
 			float crown=max(boundary,min((p.x-7.)/54.,(p.y-58.)/bottom));
 			// 后脑杏色斑沿曲面圆转，前额保留原画的分界线。
 			float split=(p.x-line_x)/54.;
 			float roundness=.34*(1.-smoothstep(-43.,-4.,p.z));
 			float blend=max(0.,roundness-abs(crown-split));
 			crown=min(crown,split)-.25*blend*blend/max(.001,roundness);
-			if(pool_bibi){
-				// 后脑的杏色斑沿耳根收成圆弧，避免沿着下颊绕一圈。
-				float cap=1.-length((p.xy-vec2(83.,70.))/vec2(80.,66.));
-				crown=mix(crown,cap,1.-smoothstep(-26.,32.,p.z));
-			}
+			// 后脑的杏色斑沿耳根收成圆弧，避免沿着下颊绕一圈。
+			float cap=1.-length((p.xy-vec2(83.,70.))/vec2(80.,66.));
+			crown=mix(crown,cap,1.-smoothstep(-26.,32.,p.z));
 			fur=mix(fur,vec3(.864,.606,.463),smoothstep(-.013,.013,crown));
 			// 杏色耳瓣下的柔影绕着太阳穴向后收，保留脸部画线。
 			float depth=length((p-vec3(71.,44.,56.))/vec3(50.,62.,66.));
 			tint-=.52*(1.-smoothstep(.36,1.14,depth))*(1.-root);
 			float seam=abs(p.x-line_x);
-			float start=round_bibi ? 39. : 31.;
-			float crease=(1.-smoothstep(1.4,2.4,seam))*smoothstep(start,start+3.,p.y)*smoothstep(-10.,-4.,p.z)*smoothstep(-.5,-.1,forward.z);
-			if(pool_bibi){
-				// 耳冠分界在两种毛色的上层，随侧转淡出。
-				fold_line=crease*smoothstep(8.,24.,p.z)*smoothstep(42.,45.,p.y)*smoothstep(.12,.47,forward.z);
-			}else{
-				fur=mix(fur,vec3(.012,.009,.009),crease);
-			}
+			float crease=(1.-smoothstep(1.4,2.4,seam))*smoothstep(39.,42.,p.y)*smoothstep(-10.,-4.,p.z)*smoothstep(-.5,-.1,forward.z);
+			// 耳冠分界在两种毛色的上层，随侧转淡出。
+			fold_line=crease*smoothstep(8.,24.,p.z)*smoothstep(42.,45.,p.y)*smoothstep(.12,.47,forward.z);
 		}
 		if(marking==3){
 			float split=6.-.067*p.y;

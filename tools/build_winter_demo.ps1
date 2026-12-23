@@ -439,6 +439,17 @@ application/trademarks=""
     Write-Host ("[build_winter_demo] 导入完成（退出码 {0}，{1} 秒）" -f $importStep.Code, $importStep.Seconds)
     $manifest.Add("无头导入: 退出码 $($importStep.Code)，$($importStep.Seconds) 秒")
 
+    # 从工程外运行校验脚本，读取暂存包实际会加载的角色。测试脚本不进入发行包。
+    Write-Host '[build_winter_demo] 核对五小只模型与节日穿搭…'
+    $castScript = Join-Path $game 'tests\friend_version.gd'
+    $castStep = Invoke-GodotStep -Name 'cast' -WorkDir $runProj -TimeoutSec 180 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --quit-after 200 --script "{1}" --log-file "{2}"' -f $runProj, $castScript, (Join-Path $runLogs 'cast.godot.log'))
+    Assert-CleanLog $castStep
+    if (!(Select-String -LiteralPath $castStep.Out -Pattern '^Approved cast 5 actors, 0 errors$' -Quiet)) {
+        throw "未完成五小只模型版本检查。日志: $($castStep.Out)"
+    }
+    $manifest.Add("角色复核: 五只通过（含 Bibi 头模、基础几何、关节、毛色、比例和节日穿搭）")
+
     # 4a) StageOnly：无头启动复查主场景后收尾
     if ($StageOnly) {
         Write-Host '[build_winter_demo] 无头启动复查（--quit-after 120）…'

@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from team import parser, run
+from team import REVIEWERS, parser, run
 from team_flow import MODELS, ROOT, Ledger
 
 NEW = ["tools/queue_%s.py" % n for n in "abcdef"]  # 仓库中不存在，仅作授权清单名
@@ -110,6 +110,38 @@ class QueueFlow(unittest.TestCase):
     def dispatches(self):
         return [e["task"] for e in self.db.events() if e["kind"] == "dispatch"]
 
+    def test_qwen_project_slots_and_queue(self):
+        a, b = self.parent(), self.parent("第二板")
+        def submit(key, parent, category):
+            return self.start(key, parent, [], "qwen", "max", category)
+
+        first = submit("extract", a, "long-context")
+        self.assertEqual(first["model"], {"providerID": "qwen-local", "id": "qwen4-35b-a3b-ultra", "variant": "max"})
+        with self.assertRaisesRegex(ValueError, "超长上下文上限 1"):
+            submit("other", b, "long-context")
+        self.assertEqual(submit("images", b, "vision")["state"], "running")
+        self.assertEqual(submit("numbers", a, "data")["state"], "running")
+        self.assertEqual(submit("next", a, "long-context")["state"], "queued")
+        with self.assertRaisesRegex(ValueError, "上限 3"):
+            submit("draft", b, "draft")
+        self.assertEqual(len(self.c.created), 5)
+
+    def test_qwen_max_only_and_no_final_review(self):
+        p = self.parent()
+        for variant in ("high", "low"):
+            with self.assertRaisesRegex(ValueError, "档位"):
+                self.start("wrong", p, [], "qwen", variant, "data")
+        for category in ("transaction", "save", "review", "model"):
+            with self.assertRaisesRegex(ValueError, "Qwen4"):
+                self.start("wrong", p, [], "qwen", "max", category)
+        for flag in ("--independent", "--pilot"):
+            with self.assertRaisesRegex(ValueError, "Qwen4"):
+                self.start("wrong", p, [], "qwen", "max", "data", (flag,))
+        with self.assertRaisesRegex(ValueError, "Qwen4"):
+            self.cli("start", p, "wrong", "独立验收", "--member", "qwen", "--variant", "max")
+        self.assertNotIn("Qwen4", REVIEWERS)
+        self.assertEqual(self.c.created, [p])
+
     def test_kimi_art_can_isolate_context_but_never_take_reviews(self):
         p = self.parent()
         for flag in ("--independent", "--pilot"):
@@ -163,6 +195,28 @@ class QueueFlow(unittest.TestCase):
         self.assertEqual(len(self.c.sent), total)  # 重复 watch 不重发
         self.assertEqual(self.dispatches(), ["t1", "t2", "t3"])  # 单独编号且 FIFO
 
+    def test_manual_accept_without_reply_does_not_trap_new_work(self):
+        p = self.parent()
+        prior = self.start("interrupted", p, HELD)
+        sid = prior["sid"]
+        self.c.complete(sid)
+        self.c.sessions[sid]["outcome"] = "failed"
+        self.cli("watch", "interrupted", "--seconds", "0")
+        self.assertEqual(self.db.read("interrupted")["state"], "review")
+        self.cli("check", "interrupted", "PASS", HELD[1])
+        self.cli("review", "interrupted", "Codex", HELD[1])
+        self.cli("accept", "interrupted")
+        self.assertFalse(self.db.read("interrupted").get("reply"))
+        # 旧会话即使后来显示成功，也不能用未登记的回复分发续单。
+        self.c.sessions[sid]["outcome"] = "succeeded"
+        nxt = self.start("retry", p, HELD)
+        self.assertEqual(nxt["state"], "running")
+        self.assertNotEqual(nxt["sid"], sid)
+        self.assertEqual(self.dispatches(), ["interrupted", "retry"])
+        follow = self.start("follow", p, NEW[:1])
+        self.assertEqual(follow["lane"], nxt["lane"])
+        self.assertEqual(follow["state"], "queued")
+
     def test_overlap_waits_until_previous_accepted(self):
         p = self.parent()
         self.start("t1", p, HELD)
@@ -206,9 +260,9 @@ class QueueFlow(unittest.TestCase):
         self.assertEqual(row["state"], "running")
         p2 = self.parent("板二")
         cases = [("tp", dict(parent=p2, files=NEW[2:3])),
-                 ("tm", dict(member="wb", variant="max", category="logic", files=NEW[3:4])),
+                 ("tm", dict(member="ds", variant="max", files=NEW[3:4])),
                  ("tw", dict(files=[])),
-                 ("tv", dict(variant="low", files=NEW[4:5])),
+                 ("tv", dict(variant="max", files=NEW[4:5])),
                  ("tc", dict(category="tools", files=NEW[5:6]))]
         for key, kw in cases:
             row = self.start(key, kw.get("parent", p), kw.get("files", []),

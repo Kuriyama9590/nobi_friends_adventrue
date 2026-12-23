@@ -91,6 +91,36 @@ static func list(game,run_left:float)->Array:
 			if kind!="portrait" or (star==3 and f>=0):add(out,kind,star,f,ids,4.,item,owner)
 	return out
 
+## 拍照成功后，由 Banban 领一次现有 portrait 回应。只读背包与站位，不扣物品。
+static func photo_reply(game)->Dictionary:
+	var sim=game.sim
+	var ids:=nearby(sim)
+	if 3 not in ids:return {}
+	var f:=best_friend(sim,ids,3,2)
+	if f<0:return {}
+	var film:bool=sim.bag.quantity(3,"胶卷")>=1
+	var out:Array=[]
+	add(out,"portrait",3,f,ids,4.,"胶卷" if film else "",3 if film else -1)
+	return {} if out.is_empty() else out[0]
+
+## 拍照后的挂起回应只在快照仍成立时开演：不换人、不换区、不离队、不走远或忙碌。
+static func photo_valid(game,shot:Dictionary)->bool:
+	var sim=game.sim
+	if shot.is_empty() or int(shot.get("hero",-1))!=sim.selected:return false
+	var here:int=int(shot.get("zone",-1))
+	if sim.actor().zone!=here or not free_to_play(sim.actor()):return false
+	if shot.item!="" and sim.bag.quantity(int(shot.owner),shot.item)<=0:return false
+	var group:Array=sim.team(sim.selected)
+	for raw in shot.ids:
+		var i:int=int(raw)
+		if i not in group or sim.people[i].zone!=here or not free_to_play(sim.people[i]):return false
+		if i!=sim.selected and not near(sim,sim.selected,i):return false
+	var lead:int=int(shot.lead)
+	if lead not in shot.ids or (lead!=sim.selected and not near(sim,sim.selected,lead)):return false
+	var friend:int=int(shot.friend)
+	if friend<0 or friend not in shot.ids or not near(sim,lead,friend,2.48):return false
+	return true
+
 # 加权抽取前先排除刚才做过的事。种类少时只放宽最早的那一项。
 static func choose(pool:Array,recent:Array,star:int,rng:RandomNumberGenerator)->Dictionary:
 	if pool.is_empty():return {}

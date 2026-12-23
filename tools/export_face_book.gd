@@ -1,9 +1,7 @@
 extends SceneTree
 ## 从五只立体样角离线导出单张图。编号是选图页与镜头记录的公共索引。
-const Studio = preload("res://nobi_study/friends.gd")
 const Gestures = preload("res://nobi_study/gestures.gd")
-const Rabbit = preload("res://nobi_study/nobi.gd")
-const Carrot = preload("res://nobi_study/yesbi.gd")
+const Cast = preload("res://nobi_study/friend_models.gd")
 const OUT = "res://builds/五小只表情册/"
 const SIZE = 640
 func _initialize():
@@ -36,9 +34,8 @@ func run():
 			quit(1)
 			return
 	var front_only := OS.get_cmdline_user_args().has("--front")
-	for i in Studio.HEROES.size():
-		var actor = Carrot.new() if i==4 else Rabbit.new()
-		actor.hero = Studio.HEROES[i]
+	for i in Cast.HEROES.size():
+		var actor = Cast.make(i)
 		root.add_child(actor)
 		var folder = OUT+actor.hero+"/"
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))

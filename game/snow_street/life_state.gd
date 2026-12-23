@@ -6,7 +6,8 @@ const Days=preload("res://snow_street/winter_days.gd")
 var days:=Days.new()
 var month:=12
 var year:=2026
-const HEROES=["Nobi","Bobo","Bibi","Banban","Yesbi"]
+const Cast=preload("res://nobi_study/friend_models.gd")
+const HEROES=Cast.HEROES
 const AREAS=["街坊","一楼","二楼","后院","游乐厅","音乐厅"]+Plan.Shops.NAMES
 const AUTO=["去看圣诞树","摆餐具","看绘本","玩小火车","整理草莓"]
 const DEST=["圣诞树","餐桌","沙发","游戏室","冰箱"]
@@ -40,6 +41,7 @@ var history:Array=[]
 var done:Dictionary={}
 var story:=0.
 var story_seen:=false
+var midnight_settled:=false
 var transition:=0.
 var book:Array=[]
 var meeting:=false
@@ -53,7 +55,7 @@ func _init(rects:Array)->void:
 	nav=Plan.new(rects)
 	for i in 5:
 		people.append({"p":Vector2(10.,22.75)+LINE[i],"zone":0,"face":0.,"moving":false,"stride":0.,"auto":false,
-			"look":[1,4,3,2,5][i],"tasks":[],"path":PackedVector2Array(),"busy":"","remaining":0.,"waiting":false,
+			"look":Cast.HOLIDAY[i],"tasks":[],"path":PackedVector2Array(),"busy":"","remaining":0.,"waiting":false,
 			"next_idle":7.+3.*i,"stair":-1.,"intent":"","trail":false,"bath_wait":false})
 
 func say(text:String)->void:
@@ -66,6 +68,9 @@ func team(i:int)->Array:
 	return []
 
 func actor()->Dictionary:return people[selected]
+
+static func area_name(zone:int)->String:
+	return Plan.Shops.TAILOR_NAME if zone==Plan.Shops.TAILOR else AREAS[zone]
 
 func clear(i:int)->void:
 	var a:Dictionary=people[i]
@@ -124,7 +129,9 @@ func position_for(zone:int,goal:Vector2,rank:int)->Vector2:
 	for j in range(1,rank+1):
 		var best:=goal
 		var score:=-INF
-		for n in 49:
+		# 成排的机器围住拐角时，队伍往过道方向多找几排，不挤在机门前。
+		var rings:=7 if zone==Plan.Shops.LAUNDRY else 3
+		for n in 1+16*rings:
 			var r:float=1.17+floorf((n-1)/16.)*.38
 			var offset:Vector2=OFFSET[j] if n==0 else Vector2.RIGHT.rotated((n+j*4)*TAU/16.)*r
 			var q:=goal+offset
@@ -484,6 +491,9 @@ func advance(i:int,dt:float,green:bool)->void:
 	if a.busy in ["等伙伴上床",Days.Visits.WAIT]:return
 	if a.remaining>0:
 		a.remaining-=dt
+		# 只留住故事叫来的这次合浴或大通铺。自由活动、离开故事和日常任务照常计时。
+		if not a.tasks.is_empty() and not days.tale.away and a.tasks[0].get("tale_pose","")==days.tale.key and days.tale.key in ["spring","quilt"]:
+			a.remaining=maxf(a.remaining,4.18 if days.tale.key=="spring" else 1.08)
 		if a.remaining<=0:complete(i)
 		return
 	if a.tasks.is_empty():
@@ -568,7 +578,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 				lookback+=1
 			if distance<index*1.03:lookback=history.size()+1
 		var goal:Vector2=history[mini(lookback,history.size()-1)]
-		var yield_space:bool=a.zone==0 or Plan.Shops.interior(a.zone)
+		var yield_space:bool=a.zone==0 or Plan.Shops.walkable_room(a.zone)
 		var wait_close:bool=history.size()<lookback and a.p.distance_to(f.p)<slack*index and a.zone==f.zone
 		if wait_close:
 			if not yield_space or not f.tasks.is_empty():continue
@@ -587,7 +597,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 ## 各自步行到空位，避免队尾永远留在过道另一端。保留非跟随任务。
 func settle_aisle()->void:
 	var a:=actor()
-	if not Plan.Shops.interior(a.zone):return
+	if not Plan.Shops.walkable_room(a.zone):return
 	var group:=team(selected)
 	var behind:=[]
 	for i in group:
@@ -622,7 +632,8 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	if pace<=0:return
 	dt=minf(.12,dt*pace)
 	time+=dt
-	minutes+=dt
+	# 故事里等玩家看纸条、逛店会用掉真实时间，日历由场景转换推进。
+	if not days.tale.active() or days.tale.away:minutes+=dt
 	if minutes>=1440.:
 		var old:=Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":date})
 		var tomorrow:=Time.get_date_dict_from_unix_time(old+86400)
@@ -635,10 +646,14 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 			note("圣诞快乐！在时光里可以重温平安夜")
 			story_seen=true
 	if story>0.:
+		var previous_story:=story
 		story=maxf(0.,story-dt)
-		if story==0. and not days.night.ending and people.all(func(a):return a.zone==1 and a.tasks.is_empty()):
+		if story==0. and not days.night.ending and not (days.tale.key=="meal" and not days.tale.away) and people.all(func(a):return a.zone==1 and a.tasks.is_empty()):
 			days.night.ending=true
 			story=16.
+			midnight_settled=false
+		if days.night.ending and not midnight_settled and ((previous_story>3.5 and story<=3.5) or (previous_story>0. and story<=0.)):
+			_settle_eve_midnight()
 		if story==0.:days.night.ending=false
 	var motion:bool=direction.length()>.001 and actor().stair<0.
 	var followed:Array=[]
@@ -646,17 +661,25 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	else:
 		if manual:
 			settle_aisle()
-			if actor().zone==0 or Plan.Shops.interior(actor().zone):Spacing.settle(self)
+			if actor().zone==0 or Plan.Shops.walkable_room(actor().zone):Spacing.settle(self)
 		manual=false
 	for i in 5:
 		if (not motion or i!=selected) and i not in followed:advance(i,dt,green)
 	settle_beds()
 	days.night.tick(self,dt)
 
+func _settle_eve_midnight()->void:
+	if midnight_settled:return
+	midnight_settled=true
+	if days.eve.remember("midnight","hug" if days.night.closer else "cheek"):
+		days.wave+=1
+
 func save_at(path:String)->bool:
+	# 没有文件名时不能先拼接 ".part"，否则会在工作目录留下临时存档。
+	if path.get_file().strip_edges().is_empty():return false
 	var cfg:=ConfigFile.new()
 	cfg.set_value("life","version",2)
-	cfg.set_value("life","shop_plan",1)
+	cfg.set_value("life","shop_plan",2)
 	cfg.set_value("life","month",month)
 	cfg.set_value("life","year",year)
 	cfg.set_value("life","days",days.save())
@@ -684,12 +707,16 @@ func migrate(list:Array,jobs:Days)->void:
 		if not a is Dictionary:continue
 		if a.get("zone")==0 and a.get("p") is Vector2:
 			a.p=nav.street.restore_point(a.p)
+		elif a.get("zone")==2 and a.get("p") is Vector2:
+			a.p=Plan.before_mirror(a.p)
 		var tasks:Variant=a.get("tasks",[])
 		if not tasks is Array:continue
 		for task in tasks:
 			if not task is Dictionary:continue
 			if task.get("z")==0 and task.get("goal") is Vector2:
 				task.goal=nav.street.restore_point(task.goal)
+			elif task.get("z") is int and task.z==2 and task.get("goal") is Vector2:
+				task.goal=Plan.before_mirror(task.goal)
 			if task.get("kind","")=="街坊委托":
 				var token:Variant=task.get("item","")
 				var old:Variant=task.get("label","")
@@ -758,22 +785,25 @@ func read_at(path:String)->bool:
 	if v.minutes<0 or v.minutes>=1440 or not is_finite(v.minutes) or not is_finite(v.time):return false
 	if not is_finite(v.story) or v.story<0. or (coming.night.ending and v.story<=0.):return false
 	var furniture:Variant=cfg.get_value("life","shop_plan",0)
-	if not furniture is int or furniture not in [0,1]:return false
+	if not furniture is int or furniture not in [0,1,2]:return false
 	for a in v.people:
 		if not a is Dictionary:return false
 		for k in people[0]:
 			if k!="round" and (not a.has(k) or typeof(a[k])!=typeof(people[0][k])):return false
 		if not a.p.is_finite() or not is_finite(a.stair) or not is_finite(a.remaining):return false
 	if furniture==0 and not preload("res://snow_street/shop_restore.gd").apply(self,v.people):return false
+	if furniture==1 and not preload("res://snow_street/shop_restore.gd").white_whale(self,v.people):return false
 	migrate(v.people,coming)
 	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
 	var occupied:={2:[],3:[]}
+	var person_index:=-1
 	for a in v.people:
-		if a.zone not in range(AREAS.size()) or not nav.allows(a.zone,a.p) or not coming.has_look(a.look) or a.stair>3:return false
+		person_index+=1
+		if not nav.allows(a.zone,a.p) or not coming.has_look(a.look,person_index) or a.stair>3:return false
 		if a.tasks.is_empty() and (a.stair>=0 or a.remaining>0):return false
 		for task in a.tasks:
 			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
-			if not task.z is int or task.z not in range(AREAS.size()) or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
+			if not task.z is int or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
 			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float or not is_finite(task.duration):return false
 			if task.kind=="送礼" and int(task.item) not in range(5):return false
 			if task.has("seat") and (task.kind!="泡澡" or not task.seat is int or task.seat<0 or task.seat>=(2 if task.z==2 else 5)):return false
@@ -803,4 +833,5 @@ func read_at(path:String)->bool:
 	arcade=new_arcade
 	manual=false
 	history.clear()
+	midnight_settled=days.night.ending and story<=3.5 and days.eve.seen("midnight","hug" if days.night.closer else "cheek")
 	return true

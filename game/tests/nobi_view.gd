@@ -48,7 +48,7 @@ func run() -> void:
 		quit(1)
 		return
 	await snap("home",-.33,.12,false,true,1)
-	await compare_back()
+	await back_views()
 	await lineup()
 	print("STUDIO frames ready")
 	quit()
@@ -265,8 +265,11 @@ func check_controls() -> bool:
 	var ball:MeshInstance3D=studio.rabbit.parts.tail.get_child(0)
 	var root_pos:Vector3=studio.rabbit.parts.tail.position
 	if not ball.scale.is_equal_approx(Vector3.ONE*.84): return false
+	key(KEY_R)
+	if studio.yaw!=0.: return false
 	key(KEY_V)
-	if not studio.rabbit.previous or not ball.scale.is_equal_approx(Vector3.ONE*.9): return false
+	# V 切背面：只动视角，尾球固定 0.84，几何与关节不动。
+	if absf(studio.yaw-PI)>.001 or not ball.scale.is_equal_approx(Vector3.ONE*.84): return false
 	if not root_pos.is_equal_approx(studio.rabbit.parts.tail.position): return false
 	if studio.rabbit.parts.left_foot.position.x!=-43. or studio.rabbit.parts.right_foot.position.x!=43.: return false
 	var i:=0
@@ -275,7 +278,8 @@ func check_controls() -> bool:
 			if not p.is_finite() or now[i]!=p:return false
 			i+=1
 	key(KEY_V)
-	if not root_pos.is_equal_approx(studio.rabbit.parts.tail.position): return false
+	# 再按 V 回正面：视角复原，尾球仍 0.84。
+	if absf(studio.yaw)>.001 or not root_pos.is_equal_approx(studio.rabbit.parts.tail.position): return false
 	if not ball.scale.is_equal_approx(Vector3.ONE*.84): return false
 	key(KEY_SPACE)
 	key(KEY_R)
@@ -307,42 +311,15 @@ func check_controls() -> bool:
 	return true
 
 
-func compare_back() -> void:
+## 只拍当前模型的正侧、斜后与背面，供图形验收；不再摆放旧版模型与版本字幕。
+func back_views() -> void:
 	studio._act(8)
 	studio.zoom=.76
 	studio.present()
 	studio.set_piece.hide()
-	var offset:=Vector3.RIGHT*.48
-	studio.rabbit.position=offset
-	studio.pad.position=offset
-	var old:=Studio.Rabbit.new()
-	old.previous=true
-	studio.add_child(old)
-	old.position=-offset
-	old.scale=Vector3.ONE*Studio.SCALE
-	old.rotation.y=studio.yaw
-	old.animate({},"smile",0.,false)
-	var shadow:=studio.shadows[0].duplicate() as MeshInstance3D
-	studio.add_child(shadow)
-	shadow.position=old.position
-	var layer:=CanvasLayer.new()
-	studio.add_child(layer)
-	for i in 2:
-		var caption:=Label.new()
-		caption.text=["10 版","11 版"][i]
-		caption.position=Vector2(166.+i*628.,680.)
-		caption.size=Vector2(320,56)
-		caption.add_theme_color_override("font_color",Color("ffefcc"))
-		caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		caption.add_theme_font_size_override("font_size",28)
-		layer.add_child(caption)
 	for shot in [["profile",-90.],["rear",-137.],["tail",-180.]]:
 		var angle:=deg_to_rad(float(shot[1]))
-		old.rotation.y=angle
 		studio.rabbit.rotation.y=angle
 		studio.pad.rotation.y=angle
 		for j in 4: await RenderingServer.frame_post_draw
-		if root.get_texture().get_image().save_png(OUT+shot[0]+".png")!=OK: push_error("尾巴对照图保存失败")
-	layer.queue_free()
-	old.queue_free()
-	shadow.queue_free()
+		if root.get_texture().get_image().save_png(OUT+shot[0]+".png")!=OK: push_error("背面视角图保存失败")

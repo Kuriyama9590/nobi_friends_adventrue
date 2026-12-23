@@ -5,7 +5,7 @@ extends RefCounted
 ## 所有位移都在角色局部原地完成，无横向漂移；手随躯干起跳，手臂相对躯干抬高不超过 10.8（含基位差实机不超过 14）。
 
 const DURATION := 6.4
-const HEROES := ["Nobi", "Bobo", "Bibi", "Banban", "Yesbi"]
+const HEROES := preload("res://nobi_study/friend_models.gd").HEROES
 const PASS := [0.34, 0.92, 1.50, 2.08]
 const ARM_MAX := 10.8
 

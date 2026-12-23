@@ -12,7 +12,7 @@
 
 ## 开始试玩
 
-**五小只过圣诞**　拿到 Windows 包后看[首晚试玩](docs/圣诞小屋/首晚试玩.md)，从读心愿到拍团聚照。重开时先按 **M** 再点「继续上次」。去[北口夜市](docs/圣诞小屋/街区外景/09北口夜市.md)可选「出发 → 抱鼓熊」，沿小吃街走到桥下看电车。[独立包构建与复测](docs/圣诞小屋/README.md#windows-独立试玩)供开发使用。[电玩城散场以后](docs/圣诞小屋/街区外景/散场以后.html)是下轮图纸提案，尚未接入试玩。
+**五小只过圣诞**　拿到 Windows 包后看[首晚试玩](docs/圣诞小屋/首晚试玩.md)，从读心愿到拍团聚照。想直接看五段互动，按 **J → 今晚，挤一挤 → 过一次平安夜**。重开时先按 **M** 再点「继续上次」。去[北口夜市](docs/圣诞小屋/街区外景/09北口夜市.md)可选「出发 → 抱鼓熊」，沿小吃街走到桥下看电车。[独立包构建与复测](docs/圣诞小屋/README.md#windows-独立试玩)供开发使用。[电玩城散场以后](docs/圣诞小屋/街区外景/散场以后.html)是下轮图纸提案，尚未接入试玩。
 
 用 Godot 4.8 打开 [game/project.godot](game/project.godot)。运行所需的脚本和星河底画都在仓库里，离线相册和演示包可以按需下载。Windows 用户双击 [game/开始试玩.cmd](game/开始试玩.cmd)，在弹出的菜单里点下表按钮（按「圣诞街坊、小镇、冒险、角色」四组排列），详见[引擎路径](docs/训练场.md#在-windows-上打开)。
 
@@ -29,7 +29,7 @@
 | 旧船八页素材对照 | 预览旧船素材 | 打开 [preview.tscn](game/old_boat/preview.tscn) 按 `F6` |
 | [五小只立体样角](docs/圣诞小屋/README.md) · 全员同框与互动试稿 | 预览五小只 | 打开 [friends.tscn](game/nobi_study/friends.tscn) 按 `F6` |
 | [动作排练](docs/圣诞小屋/动作排练.md) · 单人、双人和五人各四段，可连播 | 动作排练 | 打开 [rehearsal.tscn](game/nobi_study/rehearsal.tscn) 按 `F6` |
-| 诺比样角单人对照 · 10、11 版侧脸与尾球 | 预览诺比样角 | 打开 [studio.tscn](game/nobi_study/studio.tscn) 按 `F6` |
+| 诺比样角 · [立体定稿](docs/圣诞小屋/模型版本.md)正侧背面与原画对照 | 预览诺比样角 | 打开 [studio.tscn](game/nobi_study/studio.tscn) 按 `F6` |
 
 ## 试玩磨坊镇
 

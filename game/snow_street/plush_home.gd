@@ -9,6 +9,9 @@ var room:=0
 var slot:=0
 var last:Dictionary={}
 var layers:=[]
+const Bed=preload("res://snow_street/bed_frame.gd")
+var shared:Node3D
+var joined:=false
 var block:=BoxMesh.new()
 
 static func owned(a:Dictionary,id:int)->int:
@@ -80,6 +83,7 @@ static func floor_id(r:int)->int:
 	return 1 if r==5 else 2
 
 func setup(app)->void:
+	shared=Bed.build(app.art.rooms.get_node("Upper"))
 	for r in 7:
 		var layer:=Node3D.new()
 		layer.name="Display%d"%r
@@ -90,7 +94,10 @@ func setup(app)->void:
 	sync(app)
 
 func sync(app)->void:
-	if is_same(last,app.sim.arcade):return
+	var together:=Bed.joined(app.sim)
+	if is_same(last,app.sim.arcade) and together==joined:return
+	joined=together
+	shared.visible=joined
 	last=app.sim.arcade
 	for r in 7:decorate(app,r)
 
@@ -114,14 +121,19 @@ func decorate(app,r:int)->void:
 	var k:float=.71 if r<5 else (.656 if r==5 else .8)
 	var art=app.art
 	var count:int=FIRST[r+1]-FIRST[r]
-	art.mesh_at(root,block,Vector3(0,-.048,0),Vector3(length,.09,.543),"8c4e34")
-	art.mesh_at(root,block,Vector3(0,-.04,.277),Vector3(length,.073,.024),hue)
-	art.mesh_at(root,block,Vector3(0,-.018,0),Vector3(length-.087,.033,.51),hue)
-	if r<5:
-		art.mesh_at(root,block,Vector3(0,-.438,-.103),Vector3(length-.08,.704,.122),"734433")
-		art.mesh_at(root,block,Vector3(0,-.426,-.022),Vector3(length-.168,.584,.055),hue)
-		for j in 3:
-			art.mesh_at(root,art.unit,Vector3((j-1)*.365,-.42,.017),Vector3(.066,.066,.045),"f7d790")
+	if r<5 and joined:
+		# 每一对陈列钉仍标示各自的颜色，背板和床架则连成一体。
+		for s in [-1.,1.]:
+			art.mesh_at(root,art.unit,Vector3(s*.592,-.041,.303),Vector3(.042,.043,.024),hue)
+	else:
+		art.mesh_at(root,block,Vector3(0,-.048,0),Vector3(length,.09,.543),"8c4e34")
+		art.mesh_at(root,block,Vector3(0,-.04,.277),Vector3(length,.073,.024),hue)
+		art.mesh_at(root,block,Vector3(0,-.018,0),Vector3(length-.087,.033,.51),hue)
+		if r<5:
+			art.mesh_at(root,block,Vector3(0,-.438,-.103),Vector3(length-.08,.704,.122),"734433")
+			art.mesh_at(root,block,Vector3(0,-.426,-.022),Vector3(length-.168,.584,.055),hue)
+			for j in 3:
+				art.mesh_at(root,art.unit,Vector3((j-1)*.365,-.42,.017),Vector3(.066,.066,.045),"f7d790")
 	for i in count:
 		var s:int=FIRST[r]+i
 		var x:float=step*(i-(count-1)*.5)

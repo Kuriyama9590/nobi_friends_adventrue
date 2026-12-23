@@ -6,6 +6,13 @@ const PanelUI=preload("res://snow_street/life_menu.gd")
 const SAVE="user://winter_life_1.cfg"
 var sim:Sim
 var art:=Art.new()
+var tale:=preload("res://snow_street/tale.gd").new()
+var fitting:=preload("res://snow_street/fitting.gd").new()
+var after:=preload("res://snow_street/afterword.gd").new()
+var stats:=preload("res://snow_street/playtest.gd").new()
+var welcome:=preload("res://snow_street/welcome.gd").new()
+var keepsake:=preload("res://snow_street/tale_album.gd").new()
+var eve:=preload("res://snow_street/eve_stage.gd").new()
 var ui:=PanelUI.new()
 var camera:=Camera3D.new()
 var yaw:=0.
@@ -38,6 +45,9 @@ var contact:=preload("res://snow_street/companion_touch.gd").new()
 const PREFS:="user://winter_camera.cfg"
 const CLICK_RADIUS:=7.
 var user_save:=SAVE
+var save_guard:=preload("res://snow_street/save_guard.gd").new()
+const SavePrompt=preload("res://snow_street/save_prompt.gd")
+var save_prompt:SavePrompt
 var gesture_pos:=Vector2.INF
 var bell_mark:=-1.
 var contact_points:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
@@ -86,16 +96,26 @@ func _ready()->void:
 	finish.mesh.size=Vector2(2,2)
 	ambience.shader=preload("res://snow_street/depth.gdshader")
 	finish.material_override=ambience
+	# 主视口的屏幕效果不参与试衣镜二次取景。
+	finish.layers=preload("res://snow_street/dressing_mirror.gd").MAIN_ONLY
 	finish.extra_cull_margin=16000
 	finish.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	camera.add_child(finish)
+	add_child(eve)
 	add_child(ui)
+	eve.invite.install(ui)
 	ui.setup(self)
 	art.moments.setup(self)
 	add_child(arcade)
 	arcade.setup(self)
 	add_child(workshop)
 	display_home.setup(self)
+	tale.setup(self)
+	fitting.setup(self)
+	after.setup(self)
+	keepsake.setup(self)
+	arcade.round_finished.connect(stats.play)
+	var regular_start:=get_tree().current_scene==self and "--free-life" not in OS.get_cmdline_user_args() and not get_tree().has_meta("visit_shop") and not get_tree().has_meta("visit_arcade")
 	var fast:bool="--arcade" in OS.get_cmdline_user_args() or get_tree().has_meta("arcade_fast")
 	if get_tree().has_meta("arcade_fast"):get_tree().remove_meta("arcade_fast")
 	if fast or get_tree().has_meta("visit_arcade"):
@@ -117,10 +137,17 @@ func _ready()->void:
 		for i in 5:sim.people[i].p=sim.position_for(0,door,i)
 		if shop_id==Shops.DINER:interact()
 		else:shop_door()
+	if regular_start and not fast:tale.begin()
 	_update_view()
 	ui.render()
 
+	welcome.setup(self,regular_start and not fast)
+
+func _exit_tree()->void:
+	if stats.enabled():stats.keep(true)
+
 func set_hero(i:int)->void:
+	if album_viewing():return
 	interrupt_moment()
 	sim.select(i)
 	if ui.page=="背包":ui.origin=i
@@ -162,6 +189,7 @@ func follow_aim(aim:Vector3,back:Vector3,dt:float,reset:bool)->Vector3:
 var order_zoom:=0.
 var dusk:=-1.
 var flurries:=-1.
+var wash:=preload("res://snow_street/laundry_view.gd").new()
 var shop_lighting:=preload("res://snow_street/shop_light.gd").new()
 
 func _update_view(dt:float=0.)->void:
@@ -176,6 +204,7 @@ func _update_view(dt:float=0.)->void:
 		changing=0.
 		confined=indoors
 		ambience.set_shader_parameter("floor_id",zone)
+		surface.set_shader_parameter("visitor_zone",zone)
 		outdoors.visible=not indoors
 		scenery.background_mode=Environment.BG_COLOR if indoors else Environment.BG_SKY
 		scenery.background_color=Color("151728") if zone>=4 else Color("241e2d")
@@ -189,6 +218,7 @@ func _update_view(dt:float=0.)->void:
 				has_shop_return_yaw=true
 				yaw=0.
 			elif zone>=3:yaw=0.
+			if zone==Shops.LAUNDRY:yaw=-.545
 			elif last_zone==3:yaw=0.
 		last_zone=zone
 		last_hero=sim.selected
@@ -337,11 +367,21 @@ func _update_view(dt:float=0.)->void:
 	if (zone>=Shops.FIRST or seated) and not (bird or overhead or dressing):
 		center.x=lerpf(center.x,6.,.42)
 		center.z=lerpf(center.z,3.6,.38)
+		if zone==Shops.TAILOR:
+			center=sim.at(sim.selected).lerp(Vector3(3.46,.06,2.08),.58)+Vector3.UP*.86
 		if seated:
 			var desk:=Shops.table(zone)
 			center=Vector3(desk.x,1.04,desk.y-.18)
-		var reach_scale:=.95 if seated else 1.38
+		if zone==Shops.LAUNDRY:
+			center.x=lerpf(center.x,6.18,.34)
+			center.z=lerpf(center.z,3.42,.47)
+		var reach_scale:=.95 if seated else 1.32 if zone==Shops.LAUNDRY else 1.38
 		target=center+offset*clampf(look*reach_scale,2.,8.5)+Vector3.UP*maxf(2.65,height+(.34 if seated else 1.13))
+		if zone==Shops.TAILOR:target=center+offset*clampf(look*.95,2.18,5.95)+Vector3.UP*clampf(height,1.21,3.42)
+	if zone==Shops.LAUNDRY or wash.focus>=0:
+		var shot:=wash.shot(self,dt,center,target,ui.page=="" and not (bird or overhead or dressing))
+		center=shot[0]
+		target=shot[1]
 	var ordering:=zone>=Shops.FIRST and ui.page=="采买"
 	var goal_zoom:=float(ordering)
 	order_zoom=goal_zoom if switched or dt<=0. or ui.motion_off else move_toward(order_zoom,goal_zoom,dt*2.15)
@@ -378,8 +418,8 @@ func _update_view(dt:float=0.)->void:
 	shop_lighting.update(art,surface,zone,sim.minutes)
 	art.windows.lighting(dusk)
 	art.water.material_override.set_shader_parameter("night",dusk)
-	ambience.set_shader_parameter("halo_strength",.21 if indoors else lerpf(.43,.73,dusk))
-	interior.set_shader_parameter("night",.36*dusk)
+	ambience.set_shader_parameter("halo_strength",lerpf(.26,.365,dusk) if indoors else lerpf(.43,.73,dusk))
+	interior.set_shader_parameter("night",.17*dusk)
 	if not indoors:
 		for index in strollers.size():
 			var guest:=strollers[index]
@@ -392,14 +432,17 @@ func _update_view(dt:float=0.)->void:
 				shift_z=maxf(shift_z,1.13*(1.-smoothstep(.14,1.45,gap)))
 			guest.position.z+=shift_z
 	art.paint(camera.position,zone,dressing)
+	fitting.sync(dt)
+	keepsake.update()
 	var tint:=Vector3.ONE.lerp(Vector3(.74,.793,.941),dusk)
-	if indoors:tint=Vector3(.97,.934,.897).lerp(Vector3(.938,.841,.759),dusk)
-	if Shops.interior(zone):
-		tint=Vector3(.471,.532,.682).lerp(tint,shop_lighting.lamps)
+	if indoors:tint=Vector3(1.012,.983,.947).lerp(Vector3(1.009,.962,.901),dusk)
+	if zone==3:
+		tint=tint.lerp(Vector3(1.012,.938,.856),dusk*.92)
 	elif zone==0:
 		var near_terrace:=1.-smoothstep(1.78,4.75,a.p.distance_to(Shops.TERRACE))
 		tint=tint.lerp(Vector3(1.046,.869,.722),near_terrace*(.63+.37*dusk))
 	art.fill_light(Vector3.ONE if dressing else tint)
+	tale.frame(dt)
 	if north.active in north.STALLS or north.active in north.SHOPS or north.active in ["桥北看台","高架电车"]:
 		# 柜台镜头从客人眼前看，避免帽檐截在屏幕下缘。
 		for i in 5:
@@ -459,13 +502,33 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
+	if welcome.active:return
+	if stats.enabled():
+		stats.tick(delta,sim.pace>0. and get_window().has_focus() and not (eve.active and eve.paused) and not (arcade.active and arcade.paused) and not (tale.sleigh.active and tale.sleigh.paused))
+		var state=sim.days.tale
+		stats.reach(state.ORDER.find(state.key)+1)
+	if tale.sleigh.active:
+		tale.sleigh.step(minf(.5,delta))
+		return
+	if after.echo.active:
+		after.echo.frame(minf(delta,.08))
+		return
+	if fitting.active:
+		fitting.pose(minf(delta,.08))
+		return
+	if not tale.guiding():eve.holiday.tick(self,delta)
+	if eve.active:
+		eve.step(delta)
+		return
+	if eve.again and sim.actor().zone not in [1,2]:eve.again=false
+	if confirming_save():return
 	if arcade.active:
 		if not art.moments.current.is_empty() or pointing:interrupt_moment()
 		arcade.update_game(delta)
 		return
 	var dt:=minf(delta,.08)
 	var dir:=Vector2.ZERO
-	if not stop_motion and ui.page=="" and sim.story<=0.:
+	if not stop_motion and ui.page=="" and not album_viewing() and sim.story<=0.:
 		dir=Vector2(pressed(KEY_D,KEY_RIGHT)-pressed(KEY_A,KEY_LEFT),pressed(KEY_S,KEY_DOWN)-pressed(KEY_W,KEY_UP))
 		dir=dir.normalized().rotated(-yaw)*(5.35 if held.has(KEY_SHIFT) else 2.75)
 		yaw+=dt*1.6*(pressed(KEY_Q)-pressed(KEY_E))
@@ -500,13 +563,19 @@ func _process(delta:float)->void:
 			sim.tree_on=true
 			sim.days.reunion(sim)
 			for person in sim.people:person.face=0.
-	contact.step(self,dt)
-	art.moments.step(self,dt)
+	if not tale.guiding():contact.step(self,dt)
+	if tale.guiding():tale.step(dt)
+	else:art.moments.step(self,dt)
 	_update_view(dt)
 	ui.render()
+	fitting.arrived()
+	after.step()
 	if workshop.active:workshop.tick(dt)
 
 func pressed(k:int,alt:=0)->int:return 1 if held.has(k) or held.has(alt) else 0
+
+func album_viewing()->bool:
+	return is_instance_valid(ui) and ui.has_method("album_view_open") and ui.album_view_open()
 
 func lift(change:float)->void:
 	if change==0:return
@@ -560,31 +629,79 @@ func toggle_ground()->void:
 	sim.say(note)
 	if ui.page=="时光":ui.rebuild()
 
+func confirming_save()->bool:
+	return is_instance_valid(save_prompt) and save_prompt.visible
+
 func save_game()->void:
+	if confirming_save() or album_viewing():return
 	# 留影跨一个渲染帧，存档必须等照片和手帐索引一起写完。
 	if snapping:
 		save_after_photo=true
 		return
-	if sim.save_at(user_save):sim.say("进度已保存到本机")
-	else:sim.say("保存失败，原存档仍保留")
+	if save_guard.needs_confirmation(user_save):
+		interrupt_moment()
+		clear_gesture()
+		held.clear()
+		navigating=false
+		if not is_instance_valid(save_prompt):
+			save_prompt=SavePrompt.new()
+			add_child(save_prompt)
+			save_prompt.confirmed.connect(_confirm_save)
+			save_prompt.cancelled.connect(save_guard.cancel)
+		save_prompt.show_prompt(ui)
+		return
+	_write_progress()
+
+func _confirm_save()->void:
+	# 询问期间可能有另一份试玩进程更新了这个档。
+	if not save_guard.confirm(user_save):
+		ui.notice("存档已变化，这次没有覆盖。请重新选择")
+		return
+	_write_progress()
+
+func _write_progress()->void:
+	if sim.save_at(user_save):
+		save_guard.mark_current(user_save)
+		ui.notice("进度已保存到本机")
+	else:ui.notice("保存失败，原存档仍保留")
 
 func load_game()->void:
+	if eve.active:return
+	if fitting.active:fitting.leave()
+	if confirming_save():return
 	if snapping:
-		sim.say("正在留影，请稍后再继续上次")
+		ui.notice("正在留影，请稍后再继续上次")
 		return
-	if sim.read_at(user_save):
-		if workshop.active:workshop.close()
-		interrupt_moment()
-		art.moments.reset()
-		art.leave_table(false)
-		held.clear()
-		ui.page=""
-		ui.rebuild()
-		ui.preview=-1
-		ui.photo_ix=0
-		bell_mark=sim.done.get("bell",-1.)
-		sim.say("已继续上次的生活进度")
-	else:sim.say("没有可用的生活存档")
+	# 验档失败时保留正在操作的货单、试做进度和镜头。
+	if not sim.read_at(user_save):
+		ui.notice("没有可用的生活存档")
+		return
+	save_guard.mark_current(user_save)
+	ui.expanded=false
+	ui.photo_ix=0
+	ui.show_page("") # 同正常关页一起收起试做台、清空点单和按键。
+	clear_gesture()
+	art.moments.reset()
+	eve.again=false
+	art.leave_table(false)
+	bell_mark=sim.done.get("bell",-1.)
+	# 同一间店也可能相隔一整天。第一帧按存档时钟和落脚点重新取景。
+	dusk=-1.
+	flurries=-1.
+	previous_page=""
+	last_zone=-1
+	has_shop_return_yaw=false
+	reset_camera()
+	fitting.asked=-1
+	wash.reset()
+	after.reset()
+	tale.loaded()
+	ui.notice("已继续上次的生活进度")
+	if arcade.active:
+		arcade.leave() # 退出机台时会刷新镜头和界面。
+	else:
+		_update_view()
+		ui.render()
 
 func pause_game()->void:
 	if sim.pace>0:
@@ -592,11 +709,23 @@ func pause_game()->void:
 		sim.pace=0.
 	else:sim.pace=previous_time
 
+func clear_gesture()->void:
+	contact.fingers.clear()
+	contact.multiple=false
+	dragged=false
+	queued=false
+	orbit_left=false
+	touch_drag=false
+	gesture_pos=Vector2.INF
+
 func _notification(what:int)->void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and stats and stats.enabled():
+		stats.keep(true)
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if tale.sleigh.active and not tale.sleigh.paused:tale.sleigh.freeze()
+		if eve.active:eve.freeze(true)
 		interrupt_moment()
-		contact.fingers.clear()
-		contact.multiple=false
+		clear_gesture()
 		if workshop.active:workshop.cancel_press()
 		if arcade.active and not arcade.paused:arcade.toggle_pause()
 		held.clear()
@@ -604,6 +733,35 @@ func _notification(what:int)->void:
 		navigating=false
 
 func _input(e:InputEvent)->void:
+	if tale.sleigh.active:
+		if e is InputEventKey:
+			get_viewport().set_input_as_handled()
+			tale.sleigh.keypress(e)
+		return
+	if welcome.active:
+		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
+			get_viewport().set_input_as_handled()
+			welcome.dismiss()
+		return
+	if after.echo.active:
+		if e is InputEventKey:
+			get_viewport().set_input_as_handled()
+			after.echo.keypress(e)
+		return
+	if fitting.active:
+		if e is InputEventKey:
+			get_viewport().set_input_as_handled()
+			fitting.keypress(e)
+		return
+	if eve.active:
+		get_viewport().set_input_as_handled()
+		eve.controls.command(eve,e)
+		return
+	if confirming_save():return
+	# 相册大图模态期间不吃触点、不路由工坊/机台、不改按键表；左键与触屏照常交给大图 GUI。
+	if album_viewing():
+		if e is InputEventKey and not e.pressed:held.erase(e.keycode)
+		return
 	if e is InputEventScreenTouch:contact.observe(self,e)
 	if workshop.active:
 		get_viewport().set_input_as_handled()
@@ -645,8 +803,25 @@ func ground_enabled()->bool:
 	return ui.page=="" and sim.actor().busy!="睡觉" and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
+	if tale.sleigh.active:return
+	if welcome.active:
+		get_viewport().set_input_as_handled()
+		return
+	if fitting.active or after.echo.active:
+		get_viewport().set_input_as_handled()
+		return
+	if eve.active:
+		get_viewport().set_input_as_handled()
+		return
+	if confirming_save():return
+	# 兜底拦截一切漏过 GUI 的输入，确保不触发走路、点地、转镜、拍照、切人或二次 Esc 关手帐。
+	if album_viewing():
+		if e is InputEventKey and not e.pressed:held.erase(e.keycode)
+		get_viewport().set_input_as_handled()
+		return
 	if workshop.active:return
 	if e is InputEventMouse and contact.simulated(e):return
+	if not e is InputEventKey and tale.point(e):return
 	if e is InputEventScreenTouch:
 		if contact.multiple or e.canceled:return
 		if e.pressed:
@@ -665,6 +840,7 @@ func _unhandled_input(e:InputEvent)->void:
 		if e.ctrl_pressed:
 			if e.keycode==KEY_S:save_game()
 			return
+		if tale.keypress(e.keycode):return
 		if ui.page!="" and e.keycode in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN,KEY_F]:return
 		if north.active!="" and e.keycode not in [KEY_P,KEY_H,KEY_SPACE,KEY_F]:
 			north.active=""
@@ -746,6 +922,7 @@ func point_begin(screen:Vector2,touch:bool,shift:bool)->void:
 	gesture_pos=Vector2.INF
 	queued=shift
 	contact.begin(self,screen)
+	eve.invite.begin(self,screen)
 	art.moments.halt()
 
 func point_travel(screen:Vector2,delta:Vector2,ctrl:bool)->void:
@@ -760,10 +937,14 @@ func point_travel(screen:Vector2,delta:Vector2,ctrl:bool)->void:
 func point_end(screen:Vector2)->void:
 	if not pointing:return
 	pointing=false
+	if sim.story>6.5 and sim.story<11. and sim.days.night.ending and ui.page=="" and not dragged and not orbit_left and screen.distance_to(press_point)<=(18. if touch_drag else CLICK_RADIUS):
+		if contact.pick(self,screen).get("id",-1)==1:sim.days.night.closer=true
 	if orbit_left or not ground_enabled():
 		contact.cancel(self)
 		return
 	if contact.finish(self,screen):return
+	if eve.invite.finish(self,screen):return
+	if not dragged and sim.actor().zone==Shops.LAUNDRY and screen.distance_to(press_point)<=(18. if touch_drag else CLICK_RADIUS) and wash.tap(self,screen,queued):return
 	if not dragged and not touch_drag and screen.distance_to(press_point)>CLICK_RADIUS:return
 	if allow_ground or touch_drag:direct(screen,queued or dragged,true)
 
@@ -793,7 +974,10 @@ func can_sit()->bool:
 	var id:=dining_id()
 	return id>=0 and sim.open(Shops.cashier(id)) and not sim.meeting and sim.story<=0. and not sim.days.night.playing()
 
-func shop_sit()->void:
+func shop_sit(everyone:=false)->void:
+	if sim.actor().zone==Shops.LAUNDRY and ui.page=="":
+		wash.approach(sim)
+		return
 	interrupt_moment()
 	var a:=sim.actor()
 	if sim.story>0. or sim.meeting or sim.days.night.playing():return
@@ -803,7 +987,12 @@ func shop_sit()->void:
 		sim.say("起身啦，继续逛逛吧。")
 		return
 	if not can_sit():
-		sim.say("打烊啦，明天再来吧。" if dining_id()>=0 else "这里可以挑好带走。")
+		var id:=dining_id()
+		if id<0:
+			sim.say("这里可以挑好带走。")
+		else:
+			var opens:int=Sim.Pantry.Catalog.hours(Shops.cashier(id))[0]
+			sim.say("还没开门，今天 %02d:00 再来吧。"%opens if sim.minutes<opens*60 else "打烊啦，明天再来吧。")
 		return
 	if ui.page!="":ui.show_page("")
 	art.leave_table()
@@ -812,7 +1001,7 @@ func shop_sit()->void:
 	sim.history.clear()
 	for i in 5:
 		var friend:Dictionary=sim.people[i]
-		if a.zone==0 and (i not in sim.team(sim.selected) or friend.p.distance_to(Shops.TERRACE)>9.):continue
+		if a.zone==0 and ((not everyone and i not in sim.team(sim.selected)) or friend.p.distance_to(Shops.TERRACE)>9.):continue
 		if friend.zone!=a.zone or friend.tasks.size()>=24:continue
 		if friend.tasks.any(func(step):return step.z!=a.zone):continue
 		art.diners[i]=-1.
@@ -824,6 +1013,13 @@ func shop_sit()->void:
 
 func shop_door()->void:
 	if ui.page!="" or sim.story>0. or sim.days.night.playing() or sim.meeting:return
+	if sim.actor().zone==Shops.TAILOR:
+		fitting.asked=-1
+		sim.order(0,Shops.TAILOR_STREET,"回到裁缝铺门口")
+		return
+	if fitting.nearby()!=-1:
+		fitting.use()
+		return
 	var a:=sim.actor()
 	if a.zone==0:
 		var stall:=north.stall(a.p,CART_X)
@@ -847,14 +1043,34 @@ func by_window()->bool:
 	return absf(delta.y if room in [22,23] else delta.x)>1.1
 
 func interact()->void:
+	if album_viewing():return
 	if sim.story>0.:
 		if sim.days.night.ending and sim.story>6.5 and sim.story<11.:sim.days.night.closer=true
 		return
 	if sim.days.night.playing() and sim.selected in sim.days.night.pair():
 		sim.days.night.respond(sim)
 		return
+	if tale.visible():
+		tale.choose()
+		return
+	if fitting.nearby()!=-1:
+		fitting.use()
+		return
+	if sim.actor().zone==Shops.TAILOR:
+		return
+	if tale.dawn.near:
+		tale.dawn.ring()
+		return
+	if keepsake.nearby():
+		keepsake.open()
+		return
+	var episode:=eve.nearby()
+	if episode!="":
+		eve.start(episode)
+		return
 	var a:=sim.actor()
 	if a.zone>=Shops.FIRST:
+		if a.zone==Shops.LAUNDRY and wash.use(self):return
 		ui.shop=Shops.cashier(a.zone)
 		ui.show_page("采买")
 	elif a.zone==0 and Sim.Plan.Walk.machine_at(a.p)>=0:
@@ -873,6 +1089,7 @@ func interact()->void:
 		sim.visit({"上楼":"上楼","下楼":"下楼","一楼电梯":"二楼电梯","二楼电梯":"一楼电梯"}[near_name])
 	elif a.zone>=4 and near_name in ["双鼓舞台","选曲台","练习鼓","抓娃娃","气垫球","兑换台","合影亭","观景窗"]:
 		arcade.enter(near_name)
+		after.pair(sim.days.purse.quest)
 	elif a.zone>=4:ui.show_page("出发")
 	elif a.zone==0 and a.p.distance_to(Vector2(14,15.61))<1.8:sim.visit("玄关")
 	elif a.zone==1 and a.p.distance_to(Vector2(14,12.9))<1.8:sim.visit("家门口")
@@ -914,20 +1131,27 @@ func snow_subjects()->int:
 	return framed
 
 func take_photo()->void:
+	if eve.active:
+		eve.capture(false)
+		return
+	if album_viewing():return
 	if snapping:return
 	interrupt_moment()
 	if ui.preview>=7:
-		sim.say("先选一套已经拥有的衣服吧")
+		ui.notice("先选一套已经拥有的衣服吧")
 		return
 	if DisplayServer.get_name()=="headless":
-		sim.say("请在图形试玩中拍照")
+		ui.notice("请在图形试玩中拍照")
 		return
 	var folder:=ProjectSettings.globalize_path("user://winter_album")
 	if DirAccess.make_dir_recursive_absolute(folder)!=OK:
-		sim.say("无法建立相册目录")
+		ui.notice("无法建立相册目录")
 		return
 	snapping=true
 	var hud:=ui.visible
+	var everyday:bool=ui.page=="" and not arcade.active and not workshop.active and sim.story<=0. and not sim.meeting and not sim.days.night.playing() and art.table_zone<0
+	var photographer:=sim.selected
+	var place:int=sim.actor().zone
 	ui.hide()
 	if arcade.active:arcade.hide()
 	for dot in art.dots:dot.hide()
@@ -937,7 +1161,8 @@ func take_photo()->void:
 	var hit:=sim.days.in_frame(sim) and ui.page!="衣橱"
 	var album:=sim.days
 	var card:=album.earned_card(sim.minutes,snow_subjects())
-	var label:String="%02d/%02d  %s   %s · %s"%[sim.month,sim.date,sim.clock_text(),Sim.HEROES[sim.selected],near_name if near_name!="" else Sim.AREAS[sim.actor().zone]]
+	var label:String="%02d/%02d  %s   %s · %s"%[sim.month,sim.date,sim.clock_text(),Sim.HEROES[sim.selected],near_name if near_name!="" else Sim.area_name(sim.actor().zone)]
+	if sim.story>0. and sim.days.night.ending:label="围炉   ·   "+ui.scene_clock()+"   "+Sim.HEROES[sim.selected]+" · 平安夜"
 	await RenderingServer.frame_post_draw
 	var frame:=get_viewport().get_texture().get_image()
 	ui.visible=hud
@@ -949,12 +1174,13 @@ func take_photo()->void:
 	var saved:=frame!=null and frame.save_png(photo_path(id))==OK
 	if saved:
 		album.add_print(id,label,hit,card)
+		if everyday and photographer==sim.selected and place==sim.actor().zone:art.moments.notice_photo(self)
 		ui.photo_ix=0
-		if card>=0:sim.say(("★  " if hit else "")+"收下这场雪    ·    "+album.SNOW_CARDS[card])
-		else:sim.say("拍到了！手帐里多了一颗星星" if hit else "拍好啦，打开手帐的留影页看看吧")
+		if card>=0:ui.notice(("★  " if hit else "")+"收下这场雪    ·    "+album.SNOW_CARDS[card])
+		else:ui.notice("拍到了！手帐里多了一颗星星" if hit else "拍好啦，去手帐的「相册」看看吧")
 	else:
-		sim.say("相片保存失败")
+		ui.notice("相片保存失败")
 	if pending:
 		save_game()
-		if not saved:sim.say("相片保存失败，"+sim.message)
+		if not saved:ui.notice("相片保存失败，"+sim.message)
 	ui.rebuild()

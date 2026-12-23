@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>今晚，挤一挤 · 平安夜互动分镜</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f0e3;color:#293c34;font:16px/1.65 "Microsoft YaHei","PingFang SC",sans-serif}
+main{max-width:1200px;margin:auto;padding:32px 26px}
+h1,h2,h3,p{margin:0}h1{font:700 clamp(32px,5vw,48px)/1.5 "Source Han Serif SC","SimSun",serif;letter-spacing:.04em}
+small,.meta{font-size:14px;color:#8d4634;letter-spacing:.06em;font-weight:700}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0;padding-bottom:20px;border-bottom:1px dashed #bbb39c}
+nav a{border:1px solid #acb6a8;padding:8px 18px;text-decoration:none;color:#225442;border-radius:40px;font-weight:700}
+nav a:hover,nav a.on{background:#215942;color:white;border-color:#215942}
+h2{font-size:23px}header p,.view{color:#59695b}
+.view{margin:2px 0 18px}
+section{display:grid;gap:16px;grid-template-columns:repeat(3,1fr)}
+article{background:#fffcf6;border:1px solid #dcd6c4;border-radius:16px;overflow:hidden}
+article div{padding:15px 18px 22px}h3{font-size:18px;color:#963922;margin:0 0 4px}article p{font-size:15px}
+svg{width:100%;display:block;background:#e9e2cd}svg text{font:600 12.5px "Microsoft YaHei",sans-serif;fill:#29372f;text-anchor:middle}
+aside{padding:17px 22px;border-left:4px solid #31694c;background:#e5e8d9;margin:20px 0;border-radius:0 12px 12px 0}
+footer{color:#526258;font-size:14px}footer a{color:#296044}b{color:#1c513d}
+@media(max-width:830px){section{grid-template-columns:1fr}main{padding:18px}article{display:grid;grid-template-columns:42% 1fr;align-items:center}article div{padding:12px}nav a{padding:6px 11px}}
+@media(max-width:580px){article{display:block}svg{max-height:225px}}
+</style>
+<main>
+<header><div class="meta">分镜提案　/　圣诞小屋　·　12 月 24 日</div>
+<h1>今晚，挤一挤</h1><p>点选一处，看看谁先伸手，什么时候轮到你。</p></header>
+<nav aria-label="小屋里的五个片段"></nav>
+<h2 id="scene"></h2><p class="view" id="view"></p>
+<section id="panels"></section>
+<aside id="back"></aside>
+<footer>位置草图　·　彩色圆点代表伙伴，虚线圈是可以碰的地方。<br>重看用故事里的钟。原队伍、衣服、行程、生活时钟与镜头在退出时恢复。不会再吃一锅汤，也不会多领回礼。<br><a href="今晚，挤一挤.md">完整剧本</a>　<a href="耳朵借我一下-动作交接.md">双人动作交接</a></footer>
+</main>
+<script>
+const cast=[['Nobi','#f4b39f'],['Bobo','#a9cbdf'],['Bibi','#f1d187'],['Banban','#d5bbdf'],['Yesbi','#bad28b']]
+const line=(d,c='#805842',w=4,more='')=>'<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linecap="round" stroke-linejoin="round" '+more+'/>'
+const move=d=>line(d,'#286349',3.5,'marker-end="url(#arr)"')
+const label=(x,y,s)=>'<text x="'+x+'" y="'+y+'">'+s+'</text>'
+const circle=(x,y,r,fill,s='#6b5842',a='')=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+fill+'" stroke="'+s+'" stroke-width="2" '+a+'/>'
+const who=(i,x,y,r=28)=>circle(x,y,r,cast[i][1])+label(x,y+4,cast[i][0])
+const tap=(x,y,r=17)=>circle(x,y,r,'none','#ae372e','stroke-dasharray="5 4"')
+const hand=(x,y)=>circle(x,y,7,'#fff9ea')
+const pad='<rect x="35" y="59" width="250" height="94" rx="25" fill="#d3ac8a"/><path d="M48 108 H272 M160 60 V151" stroke="#ae896e" fill="none" stroke-width="2"/>'
+const rug='<ellipse cx="160" cy="146" rx="143" ry="31" fill="#d6a795"/><ellipse cx="160" cy="146" rx="129" ry="24" fill="none" stroke="#f9d9aa" stroke-width="2"/>'
+const scarf=d=>line(d,'#9f342b',14)+line(d,'#fed59b',13,'stroke-dasharray="3 17"')
+const book='<path d="M55 114L100 120 145 114 145 146 100 152 55 146Z" fill="#fff7db" stroke="#886440" stroke-width="2"/>'+line('M100 121v29M62 137l30 4M110 141l27 -5','#af8966',2)
+const ear=d=>line(d,'#805842',17)+line(d,'#f6d898',13)
+const leaf=(x,y)=>line('M'+x+' '+y+' q-10 -11 -4 -21 m4 21 q5 -16 18 -19','#44814c',6)
+const star='<path d="M161 56 L171 80 199 82 178 102 184 129 160 115 136 129 142 102 121 82 149 80Z" fill="#e2a051" stroke="#915428" stroke-width="3"/>'
+const cam=(x,y)=>'<g transform="translate('+x+','+y+')"><rect x="-19" y="-13" width="38" height="26" rx="5" fill="#4c6963"/>'+circle(0,0,9,'#bce9e4')+'</g>'
+const group=who(1,82,78)+who(0,140,78)+who(2,200,78)
+const scenes={
+scarf:['围巾','一人一半','沙发正前方，先看两只手。点围巾穗才靠近。',[
+['绕了两圈',pad+who(0,101,78)+who(1,219,86)+scarf('M69 103Q114 128 135 99Q92 86 70 113Q140 155 188 108')+hand(189,108)+tap(180,111,22),'Nobi 把余下的一小截递出去。Bobo 只够把它绕在手腕上。'],
+['拆开一圈',pad+who(0,108,83)+who(1,216,83)+scarf('M82 104Q128 155 215 108')+hand(145,125)+move('M164 109Q184 81 201 115'),'点穗子，Nobi 低头拆掉一圈，再给 Bobo 套上。走开时，Bobo 晃晃毛线手环。'],
+['挪近一点',pad+who(0,132,87)+who(1,188,87)+scarf('M106 108Q147 133 219 104')+hand(152,115)+move('M215 145Q187 140 159 120'),'两只脸挨着。Bobo 把多出的部分塞到 Nobi 下巴底下。']
+],'镜头退回原处，围巾留在扶手上。玩家可以走向别处，晚些时候再回来。'],
+book:['耳朵','耳朵借我一下','沙发斜前方，固定双人近景。书在下方，给耳尖和叶子各留出空位。',[
+['挡住最后一行',pad+who(2,98,77)+who(4,229,115,24)+leaf(229,92)+book+ear('M112 77 Q147 98 129 127')+tap(129,127,17)+move('M214 72Q195 70 179 88'),'Bibi 歪头，Yesbi 也跟着歪。点一下耳尖，或按住它。'],
+['托起来',pad+who(2,98,77)+who(4,188,118,24)+leaf(190,92)+book+ear('M112 77 Q133 96 170 85')+hand(160,96)+hand(180,97)+move('M213 122Q235 106 216 84'),'Yesbi 钻到耳朵底下，两只手托稳耳尖。Bibi 接着念小熊的故事。再点或松手。'],
+['找到小熊了',pad+who(2,98,77)+who(4,170,130,23)+book+ear('M112 77 Q149 77 155 117')+leaf(170,109)+tap(180,93,19)+hand(143,138),'Yesbi 低头闭上眼，耳尖轻轻贴着额角。点叶子，Yesbi 探头比嘘。等一会儿，它从底下伸手翻页。']
+],'Bibi 放低声音，两只挨着看。镜头拉回，点地面离开，另一只先夹好书签。'],
+star:['星星饼干','怎么还剩这么多','点心台正面，构图从两只的脸落到手上的星星，再回到两只鼻尖。',[
+['眼睛跟着转',who(0,64,96)+who(1,255,96)+star+hand(121,109)+hand(133,128)+tap(161,93,46)+move('M109 49H207'),'Nobi 捧着五角星。挪一挪，Bobo 歪头跟着看。松手或点 Bobo。'],
+['只少了一小尖',who(0,78,88)+who(1,235,87)+star+circle(196,82,11,'#e9e2cd','#e9e2cd')+hand(180,128)+move('M190 63Q158 29 129 63')+tap(78,88,33),'Bobo 咬去小小一个尖，转过来把完整的那边递给 Nobi。'],
+['一大口还是一小口',who(0,122,99)+who(1,198,99)+line('M150 78Q193 98 149 127','#d79639',12)+hand(141,128)+hand(169,133),'点 Nobi，两只分吃剩下的月牙，鼻尖碰在一起。推回去，Bobo 先佯装要咬一大口。']
+],'嚼完退回点心台。再送一次，Bobo 会先把嘴张大。离开小屋后忘掉这个小玩笑。'],
+photo:['合影毯','往左一点','从地毯一侧看相机，点倒影再转回合影正面。',[
+['谁没在画面里',rug+group+who(4,259,100,23)+who(3,143,148)+cam(107,145)+tap(106,144,27),'Banban 倒退两步。点相机，四只已在取景框里，窗玻璃里却有一只贴着墙。'],
+['再往前一点',rug+group+who(4,230,135,22)+tap(154,134,28)+cam(277,43)+move('M49 157Q78 132 120 135'),'点窗里的 Banban。Yesbi 拍拍中间的地毯，Banban 架好相机跑过来。'],
+['坐到我这里来',rug+group+who(3,145,130)+who(4,202,134,23)+tap(202,134,27)+cam(41,32),'点空位，Banban 滑进来鼓腮。点 Yesbi，两个抱满怀。等一等，尾巴最后一刻才入镜。']
+],'只有实际按下快门、成功拍到的照片才进相册。拍完回到地毯，普通合影入口照旧保留。'],
+midnight:['两次拥抱','先松一下','客厅地毯，沿现有正面镜头推近。两次拥抱之间留足松手、退开和玩家选择的时间。',[
+['23:59　还来得及',rug+who(1,106,99)+who(0,220,99)+hand(141,111)+hand(186,111)+tap(106,99,34)+move('M195 65Q162 46 133 65'),'点 Bobo 或等两只自己靠近。Bobo 张手接住 Nobi，在她背上拍两下。'],
+['00:00　先松一下',rug+who(1,87,104)+who(0,224,112)+move('M161 68H268')+tap(224,112,35)+hand(126,115)+label(234,37,'拖到地毯边'),'树灯从下往上亮。等一等就贴脸，点 Bobo 或按 F 再抱紧，也可把 Nobi 往后拖，松手助跑。'],
+['下一位',pad+who(1,89,92)+who(0,143,92)+who(2,198,91)+who(3,249,143)+who(4,58,144,23)+scarf('M49 116Q131 142 210 115')+tap(249,143,33)+move('M215 156Q178 159 153 134'),'轻抱时蹭出一个喷嚏，助跑时软垫弹起来。Yesbi 清出地毯，Banban 蹲低准备。点它，它却轻轻挤进来。']
+],'镜头退回客厅，交还操作。留下看五只把围巾摊开，也可直接走开。手帐可以重看，原来的照片和晚饭结算都保留。']
+}
+function show(){
+ const key=Object.hasOwn(scenes,location.hash.slice(1))?location.hash.slice(1):'midnight'
+ const [tab,name,view,shots,back]=scenes[key]
+ document.querySelector('nav').innerHTML=Object.keys(scenes).map(k=>'<a class="'+(k===key?'on':'')+'" href="#'+k+'">'+scenes[k][0]+'</a>').join('')
+ document.querySelector('#scene').textContent=name
+ document.querySelector('#view').textContent=view
+ document.querySelector('#panels').innerHTML=shots.map(([title,image,desc],i)=>
+ '<article><svg viewBox="0 0 320 192" aria-label="'+title+'"><defs><marker id="arr'+i+'" orient="auto" markerHeight="6" markerWidth="7" refX="6" refY="3"><path d="M0 0 7 3 0 6Z" fill="#286349"/></marker></defs>'+image.replaceAll('#arr)','#arr'+i+')')+'</svg><div><h3>0'+(i+1)+'　'+title+'</h3><p>'+desc+'</p></div></article>').join('')
+ document.querySelector('#back').innerHTML='<b>回到小屋　</b>'+back+' 中途按 Esc 或点返回即可退出。'
+}
+show()
+addEventListener('hashchange',show)
+</script>
+</html>

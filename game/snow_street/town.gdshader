@@ -7,7 +7,9 @@ uniform sampler2D shop : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lights : filter_linear_mipmap, repeat_disable, hint_default_black;
 #include "res://snow_street/radiance.gdshaderinc"
 uniform bool shop_room=false;
+uniform int visitor_zone=0;
 #include "res://snow_street/shop_illumination.gdshaderinc"
+#include "res://snow_street/drum_glass.gdshaderinc"
 uniform float beat=0.0;
 uniform vec4 headlamps[4];
 uniform vec4 north_beams[6];
@@ -22,10 +24,13 @@ varying vec3 normal_w;
 varying flat vec4 color;
 varying flat float grainSeed;
 varying flat float window_pane;
+varying flat float shade_glass;
 void vertex(){
     color=INSTANCE_CUSTOM;
     local=VERTEX;
     vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+    // 荷叶灯罩和铜边的尺寸来自 snow_fittings.hanging23。
+    shade_glass=shop_room && abs(size.x-.667)<.002 && abs(size.y-.331)<.002 && abs(size.z-.667)<.002?1.:0.;
     window_pane=abs(size.y-1.432)<.003 && abs(size.z-.058)<.001?1.:0.;
     if(abs(VERTEX.x)>1.5){
         float r=min(.135,min(size.x,min(size.y,size.z))*.31);
@@ -34,6 +39,11 @@ void vertex(){
     }
     // 双鼓后的音柱以固定底边伸缩。鼓点的瞬时亮度来自本次按键和应答。
     vec3 anchor=MODEL_MATRIX[3].xyz;
+    drum_id=vec2(0.);
+    if(visitor_zone==27 && abs(size.x-.728)<.001 && abs(size.y-.037)<.001 && abs(size.z-.728)<.001){
+        float id=anchor.z<2.?1.+round((anchor.x-6.67)/1.08):6.+round((anchor.z-3.61)/1.28);
+        drum_id=vec2(id,anchor.y>1.45?1.:0.);
+    }
     if(color.a==1. && abs(anchor.z+71.404)<.012 && abs(anchor.x+49.)<4.1 && anchor.y>5.5){
         float travel=.56+.29*cos(10.472*seconds+anchor.x*4.9)+beat*.42;
         VERTEX.y=(VERTEX.y+.5)*travel-.5;
@@ -455,6 +465,9 @@ void fragment(){
             float bounce=.42+.58*max(0.,n.y);
             base+=color.rgb*(vec3(.24,.139,.071)*hearth+cool*.154*edge_light+vec3(.091,.066,.05)*bounce);
             base+=vec3(.028,.019,.014)*hearth;
+            // 楼下的红地毯和木墙靠灯罩的漫反射补光，楼上保留淡色软装。
+            float cover=world.y<4.?1.:.34;
+            base+=max(vec3(0.),1.-base)*vec3(.137,.119,.093)*cover*(.68+.32*smoothstep(.08,.32,base.r))*(.86+.14*bounce);
         }
         float gloss=(material==5.||material==4.)?.62:(material==3.||material==12.)?.32:material==2.?.14:.0;
         if(gloss>.0 && distance(eye,world)<42.){
@@ -512,13 +525,31 @@ void fragment(){
         base+=vec3(.937,.571,.246)*(.15+.47*color.rgb)*table_heat*warm*(.67+.33*n.y);
         base+=vec3(.755,.305,.082)*table_heat*.052*(1.+.15*sin(seconds*4.56));
     }
+    // 试玩时的房间补光只跟随玩家所在楼层，街面和窗外的天空仍走正常昼夜。
+    if((visitor_zone==4 || visitor_zone==5) && material!=1. && material<21. && material!=4.){
+        float ceiling=(.71+.29*max(0.,n.y))*smoothstep(-75.,-72.,p.y)*(1.-smoothstep(-52.,-50.,p.y));
+        vec3 lantern=mix(vec3(.13,.127,.109),vec3(.196,.174,.163),float(visitor_zone==5));
+        base+=max(vec3(0.),1.-base)*lantern*ceiling*(.31+.69*smoothstep(.055,.318,base.b));
+    }
+    if(visitor_zone==3 && material!=1. && material<21.){
+        float lit_path=1.-smoothstep(4.1,6.7,abs(p.y+4.));
+        lit_path*=1.-smoothstep(5.,9.5,abs(p.x-13.));
+        float steam=exp2(-.093*dot(p-vec2(16.6,-5.4),p-vec2(16.6,-5.4)));
+        base+=max(vec3(0.),1.-base)*vec3(.27,.197,.142)*lit_path*(.79+.55*steam)*night;
+    }
     if(shop_room){
-        if(material==1.)base*=mix(.29,1.,work_lights);
+        if(drum_id.x>0.)base=drum_glass(vec2(local.x,-local.z)*2.,V,n,night);
+        else if(material==1.)base*=work_lights;
         else if(material==4. && window_pane>.5){
             base=winter_pane(world,n,V,night,seconds);
         }else if(material<32.|| (material>=64. && material<96.)){
             vec3 raw=(material<21.||material==26.)?base/max(.29,lit):base;
             base=room_light(raw,world,n,V,material,night);
+            if(shade_glass>.5){
+                float transmit=1.-smoothstep(-.36,.46,local.y);
+                base=mix(base,vec3(1.,.796,.428),(.09+.46*transmit)*work_lights);
+                base+=vec3(.27,.193,.138)*smoothstep(.16,.48,-local.y);
+            }
         }
     }
     if(material==27.){

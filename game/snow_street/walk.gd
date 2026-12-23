@@ -136,6 +136,10 @@ static func at_garden(p:Vector2)->bool:
 static func at_edge(p:Vector2)->bool:
 	var x:=p.x
 	var z:=p.y
+	# 小铁轨通往裁缝铺。店角的木柱与南侧长椅头相接，给垂耳和毛球留足转身距离。
+	if x>=-62. and x<=-61. and z>=44.60 and z<46.98:return true
+	# 四张长椅中间原有一条净宽 1.80 米的过道。
+	if x>=-61. and x<=-57. and z>=44.6 and z<=46.60 and absf(x+57.25)>.18:return true
 	if at_garden(p):return true
 	# 北巷侧墙含雪帽的外沿在 -15.92 和 35.92，保留对面店铺的后退空间。
 	if z>=-39.65 and z<=-9. and x>=-16.42 and x<=36.42:return true
@@ -175,6 +179,8 @@ func restore_point(p:Vector2)->Vector2:
 	if at_garden(p):
 		var inset:=garden_limit(p.y)+.028
 		return Vector2(clampf(p.x,inset,12.-inset),p.y)
+	# 旧版长椅内部本就不允许站人。只救回原先能到达、现在离椅背和店角太近的点。
+	if p.y>45. and p.y<46.32 and p.x> -61. and p.x< -44.9:return p
 	if at_edge(p) and not allows(p):
 		for n in range(1,25):
 			for k in 24:
@@ -184,6 +190,7 @@ func restore_point(p:Vector2)->Vector2:
 
 # 只延伸到暖帘前的踏步，不放开门框、柜台与两侧墙身。按角色半径留出净宽。
 static func on_threshold(p:Vector2)->bool:
+	if p.x>=-61.46 and p.x<=-60.99 and absf(p.y-42.30)<.19:return true
 	if p.y>=-35. and p.y<=17.:
 		var side:=signf(p.x+49.)
 		var dx:=absf(p.x+49.)
@@ -215,7 +222,7 @@ func allows(p:Vector2)->bool:
 	if absf(x-12.84)<.39 and absf(z+46.263)<.4:return false
 	if z< -45.84 and z> -48.41 and (absf(x-5.94)<1.52 or absf(x-10.45)<1.52):return false
 	if x>=-62 and x<=-36 and z> -35.96 and z<17.96 and absf(x+49)>3.96 and absf(z+9)>3.02 and not on_threshold(p):return false
-	if z>45 and z<46.32 and x< -44.9 and x> -61:return false
+	if z>45 and z<46.32 and x< -44.9 and x> -61 and absf(x+57.25)>.18:return false
 	if x>=1.65 and x<=10.35:
 		if z>=51 and z<=52.15 and absf(x-6)>1.04:return false
 		if z>52 and z<57.24 and absf(x-6)>2.58:return false

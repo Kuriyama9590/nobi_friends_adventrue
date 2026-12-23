@@ -6,9 +6,18 @@ const USE={"globe":["客厅","摇一摇水晶球"],"lamps":["圣诞树","拨亮�
 const CLOTHES=["rose","mint","ginger"]
 const HOT=["胡萝卜浓汤","热可可"]
 const Visits=preload("res://snow_street/winter_visits.gd")
+const EveMemory=preload("res://snow_street/eve_memory.gd")
+const Tale=preload("res://snow_street/tale_state.gd")
 var night:=Visits.new()
+var eve:=EveMemory.new()
+var tale:=Tale.new()
+const Purse=preload("res://snow_street/carrot_purse.gd")
+var purse:=Purse.new()
 var ledger:=Ledger.new()
 var placed:Array=[]
+# 新开故事先只摆日常衣物，旧试玩中已经在用的款式随旧档保留。
+var first_christmas:=false
+const FESTIVE:=[1,2,3,5,6]
 var favorite:Array=[]
 var photos:Array=[]
 var shared:=""
@@ -147,15 +156,22 @@ func prepare_guest(sim)->bool:
 	wave+=1
 	return true
 
-func has_look(index:int)->bool:
+func has_look(index:int,who:=-1)->bool:
+	if index==12:return true
+	if index==11:return tale.has_christmas_clothes()
+	if first_christmas and index in FESTIVE and not tale.has_christmas_clothes():return false
+	if index==10:return who in range(5) and purse.unlocked and purse.has(who)
 	return index>=0 and (index<7 or (index<10 and CLOTHES[index-7] in ledger.owned))
 
-func buy(sim,key:String)->bool:
+func buy(sim,key:String,who:=-1)->bool:
+	if who not in range(-1,5):return false
 	if not ledger.purchase(key,sim.bag):
-		sim.say(ledger.error)
+		if key not in LABELS:sim.say("找不到这件东西了。")
+		elif key in ledger.owned:sim.say(LABELS[key]+"已经买过啦。")
+		else:sim.say("钱不够，"+LABELS[key]+"要 "+str(Ledger.PRICES[key])+" 元，咱们还差 "+str(Ledger.PRICES[key]-sim.bag.money)+" 元。")
 		return false
 	if key in USE:placed.append(key)
-	else:sim.actor().look=7+CLOTHES.find(key)
+	else:sim.people[sim.selected if who<0 else who].look=7+CLOTHES.find(key)
 	sim.note(("已摆好" if key in USE else "已穿上")+LABELS[key]+"  ·  全家可用")
 	wave+=1
 	return true
@@ -221,7 +237,8 @@ func finish(sim,i:int,token:String)->bool:
 	if job.place=="雪灯桥" and job.who=="花栗鼠":sim.done.bridge_lights=true
 	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
 	var again:bool=ledger.history.get(job.who,0)>1
-	sim.note(job.who+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！  +¥"+str(job.pay))
+	var extra:=purse.errand() if purse.unlocked else 0
+	sim.note(job.who+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！  +¥"+str(job.pay)+("   萝卜币 +%d"%extra if extra else ""))
 	wave+=1
 	return true
 
@@ -295,42 +312,68 @@ func use(sim,key:String,who:=-1)->bool:
 
 func save()->Dictionary:
 	return {"night":night.save(),"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
-		"visits":visits,"wishes":wishes,"last_moment":last_moment,"photos":photos.duplicate(true)}
+		"visits":visits,"wishes":wishes,"last_moment":last_moment,"photos":photos.duplicate(true),"eve":eve.save(),"tale":tale.save(),"purse":purse.save(),"first_christmas":first_christmas}
 
 func restore(data:Dictionary)->bool:
 	if data.is_empty():return true
+	var source:Dictionary=data.duplicate(true)
 	var example:=save()
 	example.erase("night")
+	example.erase("eve")
+	example.erase("tale")
+	example.erase("purse")
+	if not source.has("first_christmas"):source.first_christmas=false
 	var loaded:=Visits.new()
-	if data.has("night") and not loaded.restore(data.night):return false
-	if not data.has("treats"):data.treats={}
-	if not data.has("stamps"):data.stamps=0
-	if not data.has("tracking"):data.tracking=false
+	if source.has("night") and not loaded.restore(source.night):return false
+	var loaded_eve:=EveMemory.new()
+	if source.has("eve") and not loaded_eve.restore(source.eve):return false
+	var loaded_tale:=Tale.new()
+	if source.has("tale") and not loaded_tale.restore(source.tale):return false
+	var wallet:=Purse.new()
+	if source.has("purse") and not wallet.restore(source.purse):return false
+	if source.has("purse") and wallet.unlocked!=(loaded_tale.key=="end"):return false
+	if loaded_tale.key=="end" and not source.has("purse"):wallet.unlock()
+	if not source.has("treats"):source.treats={}
+	if not source.has("stamps"):source.stamps=0
+	if not source.has("tracking"):source.tracking=false
 	for optional in ["guest","visiting"]:
-		if not data.has(optional):data[optional]=""
+		if not source.has(optional):source[optional]=""
 	for key in example:
-		if not data.has(key) or typeof(data[key])!=typeof(example[key]):return false
-	if not ledger.restore(data.ledger):return false
-	if data.stamps<0 or data.stamps>data.photos.size():return false
+		if not source.has(key) or typeof(source[key])!=typeof(example[key]):return false
+	var loaded_ledger:=Ledger.new()
+	if not loaded_ledger.restore(source.ledger):return false
+	if source.stamps<0 or source.stamps>source.photos.size():return false
 	for key in ["guest","visiting"]:
-		if data[key]!="" and not ledger.history.has(data[key]):return false
-	var left:int=data.visits
-	for who in data.treats:
-		var count:Variant=data.treats[who]
-		if who not in TASTES or who not in ledger.history or not count is int or count<=0 or count>left:return false
+		if source[key]!="" and not loaded_ledger.history.has(source[key]):return false
+	var left:int=source.visits
+	for who in source.treats:
+		var count:Variant=source.treats[who]
+		if who not in TASTES or who not in loaded_ledger.history or not count is int or count<=0 or count>left:return false
 		left-=count
-	if data.visits<0:return false
-	if data.shared!="" and data.shared not in HOT and (data.visiting=="" or data.shared!=TASTES[data.visiting].dish):return false
-	for key in data.placed:
-		if key not in USE or key not in ledger.owned or data.placed.count(key)>1:return false
-	if data.favorite.size() not in [0,5]:return false
-	for index in data.favorite:
-		if not index is int or not has_look(index):return false
-	for pic in data.photos:
+	if source.visits<0:return false
+	if source.shared!="" and source.shared not in HOT and (source.visiting=="" or source.shared!=TASTES[source.visiting].dish):return false
+	for key in source.placed:
+		if key not in USE or key not in loaded_ledger.owned or source.placed.count(key)>1:return false
+	if source.favorite.size() not in [0,5]:return false
+	for who in source.favorite.size():
+		var index:Variant=source.favorite[who]
+		if not index is int or index<0:return false
+		if index==12:continue
+		if index==11 or source.first_christmas and index in FESTIVE:
+			if not loaded_tale.has_christmas_clothes():return false
+			continue
+		if index==10:
+			if not wallet.has(who):return false
+		elif index>=7 and (index>=10 or CLOTHES[index-7] not in loaded_ledger.owned):return false
+	for pic in source.photos:
 		if not pic is Dictionary or not pic.has_all(["id","label"]):return false
 		if pic.has("snow") and (not pic.snow is int or pic.snow not in range(SNOW_CARDS.size())):return false
 		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
 	for key in example:
-		if key!="ledger":set(key,data[key])
+		if key!="ledger":set(key,source[key])
+	ledger=loaded_ledger
 	night=loaded
+	eve=loaded_eve
+	tale=loaded_tale
+	purse=wallet
 	return true

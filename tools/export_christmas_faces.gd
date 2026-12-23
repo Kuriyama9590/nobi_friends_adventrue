@@ -1,8 +1,6 @@
 extends SceneTree
 ## 从立体样角的表情画布导出离线分镜用的笔触，不重建角色模型。
-const Studio = preload("res://nobi_study/friends.gd")
-const Rabbit = preload("res://nobi_study/nobi.gd")
-const Carrot = preload("res://nobi_study/yesbi.gd")
+const Cast = preload("res://nobi_study/friend_models.gd")
 
 func _initialize() -> void:
 	run.call_deferred()
@@ -10,9 +8,9 @@ func _initialize() -> void:
 func run() -> void:
 	var images := []
 	var indices := []
-	for hero in Studio.HEROES:
-		var actor = Carrot.new() if hero=="Yesbi" else Rabbit.new()
-		actor.hero = hero
+	for i in Cast.HEROES.size():
+		var hero:String = Cast.HEROES[i]
+		var actor = Cast.make(i)
 		root.add_child(actor)
 		var row := {}
 		var faces := ["pout","beam","wow","sleep","laugh","squeeze","inhale","chew","shy","wink"]

@@ -73,23 +73,24 @@ vec3 room_light(vec3 surface,vec3 pos,vec3 n,vec3 V,float tag,float dusk){
     }
     float lift=probes.r;
     float bounce=probes.b;
-    float opening=mix(.242,1.,work_lights);
-    float shade=clamp(.43+.63*probes.a,.49,1.);
+    float opening=work_lights;
+    float shade=clamp(.62+.46*probes.a,.63,1.);
     shade*=1.-.24*crease*floor_mask;
-    shade*=.82+.18*smoothstep(0.,.566,max(edge,pos.y*.37));
-    vec3 task=mix(vec3(1.,.698,.424),vec3(.997,.935,.852),white);
+    shade*=.90+.10*smoothstep(0.,.566,max(edge,pos.y*.37));
+    vec3 task=mix(vec3(1.,.778,.56),vec3(.997,.935,.852),white);
     vec3 sky=mix(vec3(.812,.943,1.),vec3(.434,.598,1.),dusk);
-    vec3 ambient=mix(vec3(.526,.509,.515),vec3(.259,.283,.378),dusk);
-    ambient*=.69+.17*n.y+.22*lift;
+    vec3 ambient=mix(vec3(.694,.682,.676),vec3(.706,.670,.634),dusk);
+    ambient*=.81+.13*n.y+.16*lift;
     float from_side=.62+.38*max(max(-n.x*sign(p.x-6.),n.z),above);
     vec3 window=sky*probes.g*from_side*mix(.659,.418,dusk);
     vec3 L=normalize(vec3(clamp(merchant.x-p.x,-1.22,1.22),2.73-pos.y,1.84-p.y));
     float counter_light=(.51+.49*max(0.,dot(n,L)))*counter;
-    float pool=.091+.157*lift+.357*beam*(.26+.74*lift)+.371*bounce+.233*counter_light;
-    pool*=.78+.28*above+.055*n.z;
-    vec3 bulb=task*pool*opening*(1.+.30*dusk);
+    float pool=.166+.174*lift+.316*beam*(.46+.54*lift)+.338*bounce+.185*counter_light;
+    pool*=.87+.19*above+.049*n.z;
+    vec3 bulb=task*pool*opening*(1.+.206*dusk);
     vec3 warm_floor=vec3(.189,.111,.07)*opening*(.62-.35*n.y);
     vec3 tone=surface*(ambient+bulb+window+warm_floor);
+    tone+=vec3(.042,.032,.022)*(.52+.48*lift);
     tone+=vec3(.079,.049,.034)*(beam*opening+bounce*.68)*(.41+.59*above);
     tone+=sky*probes.g*(.073+.112*rim);
     tone+=task*pow(max(0.,dot(n,normalize(V+L))),18.)*opening*beam*(tag==2.?.084:.028);
@@ -101,8 +102,10 @@ vec3 room_light(vec3 surface,vec3 pos,vec3 n,vec3 V,float tag,float dusk){
         return surface*mix(vec3(.886,.922,.961),vec3(1.048,.978,.892),work_lights)+.036*rim;
     }
     // 高光保留颜色。压住瓷面、黄铜表盘和白手套的过曝。
-    tone=max(vec3(.008),tone*shade);
+    // 奶白的墙砖与台面比木头反光强，保留明暗和釉色。
+    float porcelain=smoothstep(.38,.79,min(surface.r,min(surface.g,surface.b)));
+    tone=max(vec3(.008),tone*shade*(1.-.142*porcelain));
     float peak=max(tone.r,max(tone.g,tone.b));
     float rolloff=max(.0,peak-.72);
-    return tone*((peak-rolloff+rolloff/(1.+3.4*rolloff))/max(.001,peak));
+    return tone*((peak-rolloff+rolloff/(1.+3.75*rolloff))/max(.001,peak));
 }

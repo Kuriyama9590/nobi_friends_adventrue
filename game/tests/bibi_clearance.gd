@@ -514,8 +514,8 @@ func run() -> void:
 	var head0 := actor.parts.head as Node3D
 	var mi0 := head0.get_child(0) as MeshInstance3D
 	check(mi0.mesh==group.TurnHead,"Bibi 头网必须是四视图定稿")
-	for key in ["round_bibi","soft_bibi","pool_bibi"]:
-		check(bool(actor.surface.get_shader_parameter(key)), "精修材质参数未启用 "+key)
+	check(actor.surface.get_shader_parameter("marking")==2, "Bibi 毛色序号错误")
+	check(bool(actor.surface.get_shader_parameter("round_bibi")), "垂耳接触变形未启用")
 	check(bool(actor.outline.get_shader_parameter("round_bibi")), "精修描边未启用")
 	var probe := EarFaceProbe.new(actor)
 	check(probe.ready, "头部探针不可用：%s" % probe.problem)

@@ -7,6 +7,7 @@ const SLICE:=Vector2i(128,80)
 var volumes:={}
 var room_id:=-1
 var lamps:=1.
+var aura:GradientTexture2D
 var hours:=Vector2(0.,1440.)
 
 func light_grid(room:Node3D,zone:int)->ImageTexture3D:
@@ -34,7 +35,9 @@ func update(art,material:ShaderMaterial,zone:int,minutes:float)->void:
 		var inside:=Shops.interior(zone)
 		material.set_shader_parameter("shop_room",inside)
 		if inside:
-			var grid:=light_grid(art.stores.get_node("Room%d"%zone),zone)
+			var room:Node3D=art.stores.get_node("Room%d"%zone)
+			lamp_shades(room,zone)
+			var grid:=light_grid(room,zone)
 			material.set_shader_parameter("shop_grid",grid)
 			material.set_shader_parameter("baked_shop",grid!=null)
 			var layout:Array=Shops.LAYOUT[zone-Shops.FIRST]
@@ -50,8 +53,37 @@ func update(art,material:ShaderMaterial,zone:int,minutes:float)->void:
 			lamps=-1.
 		room_id=zone
 	if not Shops.interior(zone):return
-	# 离柜后仍留门灯。晨起反向点亮工作区，全天店不参加熄灯。
-	var amount:=1. if zone==24 else smoothstep(hours.x-8.,hours.x,minutes)*(1.-smoothstep(hours.y+2.,hours.y+11.,minutes))
+	# 在店内始终开着顶灯和陈列灯。打烊只收一点柜台灯，交易仍由店铺时刻表决定。
+	var amount:=1. if zone==24 else .94+.06*smoothstep(hours.x-8.,hours.x,minutes)*(1.-smoothstep(hours.y+2.,hours.y+11.,minutes))
 	if not is_equal_approx(amount,lamps):
 		material.set_shader_parameter("work_lights",amount)
 		lamps=amount
+
+func lamp_shades(room:Node3D,zone:int)->void:
+	# 俯看时，灯芯会被铜沿遮住。用一张小贴图把透光延伸到灯沿外，
+	# 跟随每盏吊灯单独让镜，柜员的近景里不会余下一团孤零零的光。
+	var group:=room.get_node_or_null("Pendants")
+	if group==null:return
+	if aura==null:
+		aura=GradientTexture2D.new()
+		aura.fill=GradientTexture2D.FILL_RADIAL
+		aura.fill_from=Vector2(.5,.5)
+		aura.fill_to=Vector2(1.,.5)
+		aura.width=96
+		aura.height=96
+		var grad:=Gradient.new()
+		grad.offsets=PackedFloat32Array([0.,.12,.32,.58,1.])
+		grad.colors=PackedColorArray([Color("fff6bdad"),Color("ffe79b81"),Color("ffcb7451"),Color("ffb74f20"),Color("ffb74f00")])
+		aura.gradient=grad
+	var globe:=zone in [6,8,18,20,22,28]
+	for lamp in group.get_children():
+		if not lamp.has_meta("light_center") or lamp.has_node("Lamplight"):continue
+		var source:Vector3=lamp.get_meta("light_center")
+		var light:=Sprite3D.new()
+		light.name="Lamplight"
+		light.texture=aura
+		light.pixel_size=.017
+		light.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		light.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		light.position=source-Vector3.UP*(.065 if globe else .214)
+		lamp.add_child(light)

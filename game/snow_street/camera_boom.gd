@@ -23,6 +23,7 @@ func index_scene(scene:Node3D)->void:
 		if group=="street":
 			rows=rows.duplicate()
 			rows.append_array(PackedVector3Array([
+				Vector3(-64.1,2.37,42.92),Vector3(2.37,2.45,3.34),Vector3.ZERO,
 				Vector3(-49,5.,-51.1),Vector3(15.,5.,.82),Vector3.ZERO,
 				Vector3(10,1.93,7),Vector3(10.,1.93,7.),Vector3.ZERO]))
 		var grid:={}

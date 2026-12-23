@@ -1,9 +1,7 @@
 extends SceneTree
 ## 仅在隔离桌面用 Godot 4.8 --path game --audio-driver Dummy --script <本文件绝对路径>。
 ## 取正式样角运行时生成的网格和表情，写出一个无需本地服务器的 WebGL 数据文件。
-const Studio = preload("res://nobi_study/friends.gd")
-const Rabbit = preload("res://nobi_study/nobi.gd")
-const Carrot = preload("res://nobi_study/yesbi.gd")
+const Cast = preload("res://nobi_study/friend_models.gd")
 var meshes := []
 var keys := {}
 var raw := PackedByteArray()
@@ -56,11 +54,11 @@ func _parts(parent: Node, xf: Transform3D, pieces: Array, joint: String) -> void
 
 func _export() -> void:
 	var actors := []
-	for hero in Studio.HEROES:
-		var actor = Carrot.new() if hero=="Yesbi" else Rabbit.new()
-		actor.hero = hero
+	for i in Cast.HEROES.size():
+		var hero:String = Cast.HEROES[i]
+		var actor = Cast.make(i)
 		root.add_child(actor)
-		if hero=="Bibi" and actor.parts.head.get_child(0).mesh!=Studio.TurnHead:
+		if hero=="Bibi" and actor.parts.head.get_child(0).mesh!=Cast.Rabbit.BibiHead:
 			printerr("Bibi 未使用四视图定稿，取消导出")
 			quit(1)
 			return
@@ -81,7 +79,7 @@ func _export() -> void:
 		_parts(actor, Transform3D.IDENTITY,pieces,"")
 		var face := Marshalls.raw_to_base64(image.save_png_to_buffer())
 		print(actor.hero," parts ",pieces.size()," face ",image.get_used_rect())
-		friends.append({"name":actor.hero,"scale":Studio.SCALE*Studio.RATIO[i],"pieces":pieces,"face":face})
+		friends.append({"name":actor.hero,"scale":Cast.STUDIO_UNIT*Cast.RATIO[i],"pieces":pieces,"face":face})
 	var out := FileAccess.open("res://../docs/圣诞小屋/五小只数据.js",FileAccess.WRITE)
 	if not out:
 		printerr("无法写出文件 ",FileAccess.get_open_error())

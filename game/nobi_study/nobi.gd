@@ -10,18 +10,12 @@ const HEAD_DEPTH:=.84
 const BODY_DEPTH:=.94
 const BACK_RATIO:=.93
 const TAIL_SCALE:=.84
-const OLD_TAIL_SCALE:=.90
 const Shapes=preload("res://nobi_study/shapes.gd")
 const COATS={"Nobi":0,"Bobo":1,"Bibi":2,"Banban":3}
 var hero:="Nobi"
 var ear_motion:=Transform3D.IDENTITY
 var cat_tail:MeshInstance3D
 const FOOT_OFFSET:=43.
-var previous:=false:
-	set(value):
-		previous=value
-		if is_node_ready() and hero=="Nobi":
-			_update_version()
 const CHEEKS=[
 	Vector3(0,-55,0),Vector3(26,-54.1,28),Vector3(51,-51.5,46),Vector3(69,-48,58),
 	Vector3(81,-44,65),Vector3(90,-36.5,70),Vector3(93.5,-26,73),Vector3(92.8,-16,73),
@@ -172,9 +166,8 @@ func _piece(parent:Node3D,mesh:Mesh,color:Color,feature:int,weight:float) -> Mes
 		edge.set_shader_parameter("head",true)
 		mat.set_shader_parameter("lines",canvas.get_texture())
 		if hero=="Bibi":
-			# 单独实例化、预览、排练和网页导出共用同一套头耳与毛色。
-			for key in ["round_bibi","soft_bibi","pool_bibi"]:
-				mat.set_shader_parameter(key,true)
+			# 长垂耳贴脸时保持圆弧。毛色由 marking 唯一确定。
+			mat.set_shader_parameter("round_bibi",true)
 			edge.set_shader_parameter("round_bibi",true)
 		surface=mat
 		outline=edge
@@ -216,11 +209,8 @@ func _ready() -> void:
 	if hero=="Banban":
 		cat_tail=_piece(parts.tail,Shapes.cat_tail(),paws,0,2.)
 	else:
-		_piece(parts.tail,_ball(Vector3(16.,14.,14.)),Color.WHITE,0,1.64)
-		_update_version()
-
-func _update_version() -> void:
-	parts.tail.get_child(0).scale=Vector3.ONE*(OLD_TAIL_SCALE if previous else TAIL_SCALE)
+		var ball:=_piece(parts.tail,_ball(Vector3(16.,14.,14.)),Color.WHITE,0,1.64)
+		ball.scale=Vector3.ONE*TAIL_SCALE
 
 func animate(pose:Dictionary,cel:String,t:float,walking:bool) -> void:
 	for key:String in BASE:

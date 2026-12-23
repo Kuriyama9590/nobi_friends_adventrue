@@ -43,7 +43,7 @@ async function friendsPass(gl){
     uniform mat3 view,model,part;
     uniform float scale,outline;
     uniform vec2 zoom;
-    out vec3 local,normal_in_model,NORMAL;
+    out vec3 local,normal_in_model,NORMAL,viewPosition;
     out vec2 UV;
     out float height;
     void main(){
@@ -56,6 +56,7 @@ async function friendsPass(gl){
       height=pos.y;
       NORMAL=(model*transpose(inverse(part))*normal)*view;
       vec3 q=(pos-eye)*view;
+      viewPosition=q;
       // 褶皱处的背面描边仅退深度，透视投影下不缩小外轮廓。
       float depth=-q.z;
       if(fold&&outline>0.){
@@ -69,21 +70,23 @@ async function friendsPass(gl){
     .replace('ALBEDO=mix','vec3 ALBEDO=mix')
     .replace(/}\s*$/,'frag=outline>0.?vec4(.18,.106,.103,0.):vec4(pow(max(ALBEDO,vec3(0.)),vec3(.4545)),0.);}')
   shader(gl.FRAGMENT_SHADER,`
-    in vec3 local,normal_in_model,NORMAL;
+    in vec3 local,normal_in_model,NORMAL,viewPosition;
     in vec2 UV;
     in float height;
     uniform float clipHeight;
     uniform sampler2D lines;
-    uniform vec3 coat,forwardAxis;
+    uniform vec3 coat,forwardAxis,environment_tint;
+    uniform mat4 PROJECTION_MATRIX;
     uniform int marking,feature;
     uniform float outline;
-    const bool round_bibi=true,soft_bibi=true,pool_bibi=true;
+    // 与 Godot 空间着色器一致：VIEW 为视图空间片元指向相机的向量，不影响 VIEW_MATRIX 标识符。
+    #define VIEW (-viewPosition)
     out vec4 frag;
     `+body)
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
   const u={}
-  for(const name of 'eye view zoom origin model scale part joint coat marking feature lines forwardAxis outline clipHeight'.split(' '))
+  for(const name of 'eye view zoom origin model scale part joint coat marking feature lines forwardAxis outline clipHeight PROJECTION_MATRIX environment_tint'.split(' '))
     u[name]=gl.getUniformLocation(program,name)
   const buffer=gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer)
@@ -115,12 +118,16 @@ async function friendsPass(gl){
   }
   const faces=await Promise.all(friendsData.map(actor=>texture(actor.face)))
   const moods=await Promise.all(storyFaces.png.map(texture))
-  return (cast,eye,axes,f,t,clip=-100)=>{
+  return (cast,eye,axes,f,t,clip=-100,environmentTint)=>{
     if(!cast.length)return
     gl.useProgram(program)
     gl.uniform3fv(u.eye,eye)
     gl.uniformMatrix3fv(u.view,false,axes.flat())
-    gl.uniform2f(u.zoom,f*gl.drawingBufferHeight/gl.drawingBufferWidth,f)
+    const zoomX=f*gl.drawingBufferHeight/gl.drawingBufferWidth,zoomY=f
+    gl.uniform2f(u.zoom,zoomX,zoomY)
+    // 此处为透视投影（w=-q.z），PROJECTION_MATRIX[3][3]=0，走真实视线夹角而非正交的 n.z。
+    gl.uniformMatrix4fv(u.PROJECTION_MATRIX,false,[zoomX,0,0,0,0,zoomY,0,0,0,0,-1.0002,-1,0,0,-.060006,0])
+    gl.uniform3fv(u.environment_tint,environmentTint||[1,1,1])
     gl.activeTexture(gl.TEXTURE4);gl.uniform1i(u.lines,4)
     gl.uniform1f(u.clipHeight,clip)
     gl.frontFace(clip>0?gl.CCW:gl.CW)

@@ -153,9 +153,16 @@ func can_pay(ui)->bool:
 	return payment_issue(ui,cart)==""
 
 
+## 仅显示文案：营业中与全天店为「营业中」，今日未到开门点为「未开门」，已过打烊点为「已打烊」。
+func state_word(sim,shop:String)->String:
+	if sim.open(shop):return "营业中"
+	var h:=Catalog.hours(shop)
+	return "未开门" if h.size()>=2 and sim.minutes<float(h[0])*60. else "已打烊"
+
+
 func payment_issue(ui,items:Dictionary)->String:
 	if not current(ui) or items.is_empty():return "请回到原柜台"
-	if not ui.sim.open(ui.shop):return "已经打烊"
+	if not ui.sim.open(ui.shop):return state_word(ui.sim,ui.shop)
 	var cost:=0
 	var n:=0
 	for item in items:
@@ -538,9 +545,10 @@ func build(ui)->void:
 	# 顶部小笺表头：营业/服务/余额行（文案契约原样）+ 店主手书介绍 + 朱砂印章
 	var hours:=Catalog.hours(shop)
 	var opened:bool=sim.open(shop)
+	var state_txt:=state_word(sim,shop)
 	var service:String=("堂食" if seated else ("柜台取货" if inside else "外带"))
 	if dine_after_order:service="取餐后入座"
-	var status:=service+"    /    %02d:00 — %02d:00    ·    %s    ·    余额 ¥ %d"%[hours[0],hours[1],"营业中" if opened else "已打烊",sim.bag.money]
+	var status:=service+"    /    %02d:00 — %02d:00    ·    %s    ·    余额 ¥ %d"%[hours[0],hours[1],state_txt,sim.bag.money]
 	var note_row:=HBoxContainer.new()
 	note_row.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	note_row.add_theme_constant_override("separation",10)
@@ -610,7 +618,9 @@ func build(ui)->void:
 		if not art.ready_to_share(sim.selected):
 			_text(ui,ui.content,"正在享用…" if art.meal.since>=0. else "等大家坐好再开动",21 if ui.phone else 15,soft)
 		elif food.is_empty():
-			_text(ui,ui.content,"先点份吃的，送到后点「点单 / 分享」。" if ui.phone else "先点份吃的，送到后再按 F 就能一起分享。",21 if ui.phone else 14,soft).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			var empty_tip:="先点份吃的，送到后点「点单 / 分享」。" if ui.phone else "先点份吃的，送到后再按 F 就能一起分享。"
+			if not opened:empty_tip=state_txt+"，暂不点单；可起身歇脚或稍后再来。"
+			_text(ui,ui.content,empty_tip,21 if ui.phone else 14,soft).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		else:
 			for item in food:
 				var sb:Button=Art.card(ui.button(ui.content,"一起享用    "+item+"   × 1",ui.share.bind(item)),item,ink,84 if ui.phone else 54,true)
@@ -644,7 +654,7 @@ func build(ui)->void:
 	total.add_theme_color_override("font_disabled_color",soft)
 	total.tooltip_text="查看已选账单小计"
 
-	checkout=chip(ui,footer,"确认下单" if opened else "已打烊",submit.bind(ui),true,18)
+	checkout=chip(ui,footer,"确认下单" if opened else state_txt,submit.bind(ui),true,18)
 	checkout.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	checkout.custom_minimum_size.y=86 if ui.phone else 52
 	checkout.add_theme_font_override("font",ui.bold)

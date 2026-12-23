@@ -17,6 +17,7 @@ const MenuArt=preload("res://snow_street/menu_art.gd")
 var orders:=preload("res://snow_street/order_sheet.gd").new()
 const Meal=preload("res://snow_street/shared_meal.gd")
 const Journal=preload("res://snow_street/journal_page.gd")
+const AlbumView=preload("res://snow_street/album_view.gd")
 var index_page:=VBoxContainer.new()
 var letterhead:=TextureRect.new()
 var display_font:=SystemFont.new()
@@ -45,8 +46,13 @@ var visible_page:=""
 var portrait:Array=[]
 var tabs:Array=[]
 var section_name:="心愿"
+var showing_eve_notes:=false
 var snow_hint:Label
 var photo_ix:=0
+var album_viewer:CanvasLayer
+var album_scroll_saved:=0
+var album_return_page:=""
+var album_return_section:=""
 var post:Button
 var tip:Button
 var last_offer:=""
@@ -63,8 +69,12 @@ var prompt:Button
 var placement:=-1
 var speaker:PanelContainer
 var words:Label
+var notice_label:Label
+var notice_text:=""
+var notice_until:=0.
 
 func toggle_menu()->void:
+	if album_view_open():close_album_view(false)
 	game.interrupt_moment()
 	show()
 	if page!="":show_page("")
@@ -306,8 +316,21 @@ func setup(app:Node)->void:
 	orders.attach(box,sc)
 	if phone:touch.install(self)
 	panel.hide()
+	notice_label=label(self,"",22 if phone else 18,Paper.PAPER)
+	notice_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	notice_label.add_theme_font_override("font",bold)
+	notice_label.add_theme_font_size_override("font_size",22 if phone else 18)
+	notice_label.add_theme_stylebox_override("normal",style("203d38f2",16))
+	notice_label.hide()
 	sync_tray()
 	rebuild()
+	visibility_changed.connect(_on_menu_visibility_changed)
+	tree_exiting.connect(_cleanup_album_viewer)
+
+func scene_clock()->String:
+	if sim.story>0. and sim.days.night.ending:
+		return "23:59" if 16.-sim.story<4.7 else "00:00"
+	return sim.clock_text()
 
 func render()->void:
 	if expanded and not phone:
@@ -320,9 +343,13 @@ func render()->void:
 	ribbon.refresh(false,"平安夜" if sim.date==24 and sim.month==12 else "圣诞节" if sim.date==25 and sim.month==12 else "冬日")
 	post.text=sim.days.promise(sim) if sim.days.wishes else "冬日手帐   ·   J"
 	post.tooltip_text="今晚的约定   ·   按 J 打开手帐"
+	if sim.days.purse.unlocked:
+		post.text=("收到回信" if sim.days.purse.ready else "约好了")+"   ·   %d 枚萝卜币"%sim.days.purse.coins
+		post.tooltip_text="按 J 读便条，找伙伴玩或去试衣。"
+	elif sim.days.tale.active():post.text="接着过圣诞   ·   J"
 	tip.text="街坊来信  ·  %d 封可接"%free_letters()
 	clock_label.text="%02d/%02d   %s   %d×   ¥ %d"%[sim.month,sim.date,sim.clock_text(),sim.pace,sim.bag.money]
-	compact.text="≡   %s   ·   %s   M"%[sim.clock_text() if sim.pace>0 else "已暂停","菜单" if page=="" else "切换"]
+	compact.text="≡   %s   ·   %s   M"%[scene_clock() if sim.pace>0 else "已暂停","菜单" if page=="" else "切换"]
 	pause_button.text="继续" if sim.pace==0 else "暂停"
 	height.text="鸟瞰" if game.bird else "俯角 %.0f°"%rad_to_deg(game.map_pitch) if game.oblique else "%.2f 米"%game.height_m
 	slider.set_value_no_signal(remap(game.map_pitch,.36,1.33,.48,10.) if game.oblique else game.height_m)
@@ -331,7 +358,7 @@ func render()->void:
 		var t:=sim.team(j)
 		var k:=sim.teams.find(t)
 		var tag:="独行" if t.size()==1 else str(k+1)+"队"+("★" if t[0]==j else "")
-		var desc:String=Sim.AREAS[f.zone]+" · "+sim.current(j)
+		var desc:String=Sim.area_name(f.zone)+" · "+sim.current(j)
 		portrait[j].refresh(j==i,Sim.HEROES[j],desc.left(8)+("…" if desc.length()>8 else ""),tag)
 		roster[j].tooltip_text=Sim.HEROES[j]+"  "+desc
 	if previous_hero!=i:
@@ -361,8 +388,10 @@ func render()->void:
 	var entry:=Sim.Plan.Shops.action(a.zone,a.p)
 	if entry!="" and game.north.active=="":
 		if a.zone>=Sim.Plan.Shops.FIRST:
-			info=Sim.AREAS[a.zone]+"    ·    "+entry
-			if Sim.Plan.Shops.cashier(a.zone)!="":info+="    ·    F 点单"
+			info=Sim.area_name(a.zone)+"    ·    "+entry
+			if a.zone==Sim.Plan.Shops.LAUNDRY:
+				info="白鲸洗衣    ·    F "+game.wash.hint(sim)+"    ·    G "+game.wash.walk_text(sim)+"    ·    Enter 出店"
+			elif Sim.Plan.Shops.cashier(a.zone)!="":info+="    ·    F 点单"
 			if Sim.Plan.Shops.has_table(a.zone):info+="    ·    G 入座 / 起身"
 		elif game.near_name=="":info=entry
 		else:info+="    ·    "+entry
@@ -370,6 +399,9 @@ func render()->void:
 	elif a.zone==0 and Sim.Plan.Shops.nearby(a.p)>=0 and game.north.active=="" and not game.by_window():
 		info=entry+("    ·    G 露天入座 / 起身" if Sim.Plan.Shops.nearby(a.p)==Sim.Plan.Shops.DINER else "    ·    F 外带")
 	elif a.zone==0 and game.north.stall(a.p,game.CART_X)!="":info+="    ·    Enter 点单"
+	var shut_shop:=closed_counter()
+	if not phone and shut_shop!="" and not expanded and page=="" and not sim.meeting and n.active<0 and not game.snapping:
+		info=closed_shop_text(shut_shop,false)
 	if sim.days.tracking:
 		info="留影  ·  "+sim.days.postcard(sim)+("    /    按 P 拍照" if sim.days.in_frame(sim) else "    /    在手帐查看地点")
 	if a.tasks.size():
@@ -388,15 +420,34 @@ func render()->void:
 		elif a.busy==n.WAIT:info="等另一位伙伴来  ·  J 查看邀约"
 	if sim.story>0 and n.ending:
 		var t:=16.-sim.story
+		clock_label.text="围炉   %s   %d×   ¥ %d"%[scene_clock(),sim.pace,sim.bag.money]
 		var line:=0 if t<2.2 else 1 if t<4.7 else 2 if t<6.9 else 3 if t<9.5 else 4 if t<12.3 else 5
 		var dialogue:=["今天还来得及抱一下吗？","来得及。","先松一下。","刚才那个是昨天的。","圣诞快乐！","下一位。"]
 		if simple:
 			speech([0,1,0,0,0,4][line],dialogue[line])
-			if t>5. and t<9.5 and not n.closer:offer_action("F    再抱紧一点")
-		info="平安夜  ·  23:59" if t<4.7 else "圣诞节  ·  00:00     P 留影    Esc 离开"
+			if t>5. and t<9.5 and not n.closer:offer_action("再抱紧一点" if phone else "F    再抱紧一点")
+			if n.closer and line==4:speech(1,"阿嚏！……乐。")
+		info="平安夜  ·  23:59" if t<4.7 else "圣诞节  ·  00:00"+("" if phone else "     P 留影    Esc 离开")
 	elif sim.story<=0 and sim.time<8. and entry=="" and a.tasks.is_empty() and not sim.meeting:
 		info="WASD 走动    ·    拖动转镜    ·    J 读小纸条    ·    M 菜单"
-	if not n.ending and not n.playing() and Time.get_ticks_msec()*.001<sim.flash_until:info=sim.message
+	var flash_on:=not n.ending and not n.playing() and Time.get_ticks_msec()*.001<sim.flash_until
+	if flash_on:info=sim.message
+	var fitting_spot:int=game.fitting.nearby()
+	if fitting_spot>=0 and not flash_on:info=game.fitting.hint(fitting_spot)
+	var episode:String=game.eve.nearby()
+	if fitting_spot>=0:episode=""
+	if game.tale.dawn.near:
+		episode=""
+		if not flash_on:info="窗台上的八音盒    ·    F 拧半圈星星"
+	if game.keepsake.nearby():
+		episode=""
+		if not flash_on:info="Banban 的小相册    ·    F 翻开看看"
+	if episode!="" and simple and not game.snapping:
+		if not phone:offer_action("F    "+Journal.Eve.TITLES[episode])
+		if not flash_on:info="手帐里可以连着玩五段" if phone else "按 J 打开手帐，连着玩五段"
+	var hours_hint:=""
+	if phone and shut_shop!="" and not expanded and page=="" and not sim.meeting and n.active<0 and not n.ending and not game.snapping and sim.story<=0. and a.tasks.is_empty() and not sim.days.tracking and Time.get_ticks_msec()*.001>=sim.flash_until:
+		hours_hint=closed_shop_text(shut_shop,true)
 	bottom.visible=info!="" and page==""
 	if displayed!=info:
 		displayed=info
@@ -417,6 +468,7 @@ func render()->void:
 				orders.reset()
 				sig=""
 			new_sig+=str([sim.selected,counter,game.art.diners,game.art.meal.since,Meal.available(sim.bag,game.art.diners.keys(),counter),sim.bag.items(i)])
+		if page=="时光":new_sig+=game.stats.status()
 		if page=="手帐":new_sig+=str(sim.bag.items(i))+str(sim.bag.items(5))+str(sim.bag.items(6))
 		if page=="生活":
 			for m in 5:new_sig+="1" if sim.nearby(i,m) else "0"
@@ -425,7 +477,91 @@ func render()->void:
 			refreshing=true
 			rebuild.call_deferred()
 
-	if phone:touch.refresh(self)
+	if phone:
+		touch.refresh(self,shut_shop,hours_hint)
+		if fitting_spot>=0:
+			touch.first.show()
+			touch.first.text=game.fitting.hint(fitting_spot,true)
+			touch.door.visible=fitting_spot==2
+		if episode!="":
+			touch.first.show()
+			touch.first.text=game.eve.invite.TEXT[episode]
+		if game.keepsake.nearby():
+			touch.first.show()
+			touch.first.text="翻小相册"
+		if game.tale.dawn.near:
+			touch.first.show()
+			touch.first.text="拧八音盒"
+		if fitting_spot>=0 or episode!="" or game.keepsake.nearby() or game.tale.dawn.near:
+			touch.actions.reset_size()
+			touch.actions.position.x=touch.right-touch.actions.size.x
+	sync_notice(flash_on)
+	game.eve.invite.refresh(game,episode)
+	game.tale.render(self)
+
+# 保存/读档/拍照反馈转发：原样走 sim.say 保留文案与 3.2 秒 flash，另存显式标记供遮挡时补提示。
+func notice(text:String)->void:
+	sim.say(text)
+	notice_text=text
+	notice_until=sim.flash_until
+
+func sync_notice(flash_on:bool)->void:
+	if album_view_open():
+		if is_instance_valid(notice_label) and notice_label.visible:notice_label.hide()
+		return
+	if not is_instance_valid(notice_label):return
+	var now:=Time.get_ticks_msec()*.001
+	var on:bool=now<notice_until and sim.flash_until==notice_until and sim.message==notice_text and notice_text!="" and visible and not game.snapping
+	if on and bottom.visible and flash_on and current.text==notice_text:on=false
+	if not on:
+		if notice_label.visible:notice_label.hide()
+		return
+	if notice_label.text!=notice_text:notice_label.text=notice_text
+	if notice_label.size!=notice_label.get_combined_minimum_size():notice_label.size=notice_label.get_combined_minimum_size()
+	var p:=notice_pos(notice_label.size)
+	if p==Vector2.INF:
+		if notice_label.visible:notice_label.hide()
+		return
+	if notice_label.position!=p:notice_label.position=p
+	if not notice_label.visible:notice_label.show()
+
+func notice_blockers()->Array:
+	var out:=[]
+	var xf:Transform2D=Transform2D(0,notice_label.position)*notice_label.get_global_transform().affine_inverse()
+	for c in [compact,invite_button,prompt,speaker,bottom,badge]:
+		if is_instance_valid(c) and c.is_visible_in_tree():out.append(xf*c.get_global_rect())
+	if phone:
+		for c in [touch.actions,touch.drawer,touch.hours_label]:
+			if is_instance_valid(c) and c.is_visible_in_tree():out.append(xf*c.get_global_rect())
+	if panel.is_visible_in_tree():
+		if is_instance_valid(letterhead) and letterhead.is_visible_in_tree():out.append(xf*letterhead.get_global_rect())
+		for b in panel.find_children("*","BaseButton",true,false):
+			if b.is_visible_in_tree():out.append(xf*b.get_global_rect())
+	if tray.visible:
+		for c in tray.get_children():
+			if c is Control and c.visible:out.append(xf*c.get_global_rect())
+	if is_instance_valid(slider) and slider.is_visible_in_tree():out.append(xf*slider.get_global_rect())
+	return out
+
+func notice_pos(ls:Vector2)->Vector2:
+	var vs:Vector2=get_viewport().get_visible_rect().size
+	var screen_local:=Rect2(Vector2(8,8)-offset,vs-Vector2(16,16))
+	return pick_notice_pos(ls,screen_local,notice_blockers(),vs.x*.5-offset.x)
+
+func pick_notice_pos(ls:Vector2,screen_local:Rect2,blocks:Array,cx:float)->Vector2:
+	var pts:Array[Vector2]=[]
+	for y in [10.,64.,600.,112.,162.,646.,208.,256.]:pts.append(Vector2(cx-ls.x*.5,y))
+	for y in [10.,64.,600.,112.,162.]:
+		pts.append(Vector2(cx-ls.x*.5-260.,y))
+		pts.append(Vector2(cx-ls.x*.5+260.,y))
+	for p in pts:
+		if not screen_local.encloses(Rect2(p,ls)):continue
+		var r:=Rect2(p,ls)
+		var hit:=false
+		for b in blocks:
+			if r.intersects(b):hit=true;break
+		if not hit:return p
+	return Vector2.INF
 
 func free_letters()->int:
 	var n:=3
@@ -435,6 +571,9 @@ func free_letters()->int:
 	return maxi(0,n)
 
 func show_page(name:String)->void:
+	if name!="" and game.tale.guiding():game.tale.leave()
+	if name=="手帐" and section_name=="心愿":section_name=game.after.first()
+	if album_view_open():close_album_view(false)
 	if game.workshop.active:game.workshop.close()
 	game.interrupt_moment()
 	# 没有柜台、店门、摊车或贩卖机位置时不打开通用采买页，改为前往店铺导航。
@@ -461,6 +600,8 @@ func header(text:String)->void:
 	label(content,text,14,"35665b").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func rebuild()->void:
+	if page!="手帐" or section_name!="平安夜":showing_eve_notes=false
+	if page!="" or expanded:game.eve.invite.refresh(game,"")
 	if page=="采买" and local_counter()=="":
 		orders.reset()
 		page=""
@@ -536,10 +677,13 @@ func rebuild()->void:
 		"手帐":
 			dress_page("203e35")
 			letterhead.texture=MenuArt.scene("")
-			badge.text="今晚的约定" if section_name=="心愿" else section_name
+			# 「房间布置」按钮打开独立面板，手帐里的同名内部页实际是纪念架。
+			badge.text="纪念架" if section_name=="布置" else Journal.TABS.get(section_name,section_name)
 			notebook()
 		"出发":
 			button(content,"追加到待办末尾" if append else "直接出发   ·   点击改为追加",func():append=not append;rebuild(),append)
+			row=bar(content)
+			for which in 2:button(row,game.fitting.PLACE[which],game.fitting.visit.bind(which),true,16)
 			row=bar(content)
 			var quick_stops:=["电玩城广场","电玩城","双鼓舞台"] if a.zone not in [4,5] else ["电玩城广场","双鼓舞台","下楼" if a.zone==5 else "上楼"]
 			for spot in quick_stops:
@@ -591,18 +735,33 @@ func rebuild()->void:
 				button(row,"删",shift_job.bind(j,0))
 		"衣橱":
 			row=bar(content)
+			button(row,"去服装店",game.fitting.visit.bind(0),false,15)
+			button(row,"卧室试衣间",game.fitting.visit.bind(1),false,15)
+			var designs=game.art.Wardrobe.Designs
+			button(content,"日常   ·   "+designs.title(22,id),try_on.bind(12),a.look==12,16)
+			if sim.days.has_look(11,id):
+				button(content,"平安夜   ·   "+designs.title(21,id),try_on.bind(11),a.look==11,16)
+			if sim.days.has_look(10,id):
+				button(content,"专属冬装   ·   "+game.fitting.NAMES[id],try_on.bind(10),a.look==10,16)
+			row=bar(content)
 			button(row,"记住全家",favorite.bind(true),false,14)
 			if sim.days.favorite.size():button(row,"穿回收藏",favorite.bind(false),false,14)
 			button(row,"全队同款",func():
+				if sim.team(id).any(func(j):return not sim.days.has_look(a.look,j)):
+					notice("每只的冬装都不一样，等这一队都有了再一起穿吧。")
+					return
 				for j in sim.team(id):sim.people[j].look=a.look
 				sim.say("已给本队换装"),true,14)
+			var shown:=0
 			for j in Art.OUTFITS.size():
-				if j%2==0:row=bar(content)
+				if j<7 and not sim.days.has_look(j,id):continue
+				if shown%2==0:row=bar(content)
+				shown+=1
 				var pick:=stamp(row,"look",j,try_on.bind(j),Vector2(148,68))
 				var price:="" if sim.days.has_look(j) else "¥ "+str(Sim.Days.Ledger.PRICES[Sim.Days.CLOTHES[j-7]])
 				pick.get_child(0).refresh((preview if preview!=-1 else a.look)==j,Art.OUTFITS[j],str(id),price)
 				pick.tooltip_text="试穿  ·  确认后才会扣款" if price!="" else "点击换装"
-			if preview>=7:
+			if preview>=7 and preview<10:
 				var key:String=Sim.Days.CLOTHES[preview-7]
 				var pay:=button(content,"买下"+Art.OUTFITS[preview]+"    ¥ "+str(Sim.Days.Ledger.PRICES[key]),confirm_look.bind(key),true)
 				content.move_child(pay,1)
@@ -634,11 +793,19 @@ func travel(spot:String)->void:
 	sim.say("前往 "+spot+("，到达后按 F 互动" if spot in ["电玩城广场","双鼓舞台","抓娃娃","练习鼓","气垫球","合影亭","兑换台","选曲台","观景窗","静雪花园","街角歇脚处"] else ""))
 
 func confirm_look(key:String)->void:
-	if sim.days.buy(sim,key):preview=-1
+	if sim.days.buy(sim,key):
+		game.stats.wear(7+Sim.Days.CLOTHES.find(key),sim.selected,true)
+		preview=-1
 	rebuild()
 
 func try_on(which:int)->void:
-	if sim.days.has_look(which):
+	if which not in range(13):return
+	if (which<7 or which==11) and not sim.days.has_look(which,sim.selected):return
+	if which==10 and not sim.days.has_look(10,sim.selected):
+		notice("到南街的口袋裁缝铺试试看吧。")
+		return
+	game.stats.wear(which,sim.selected)
+	if sim.days.has_look(which,sim.selected):
 		preview=-1
 		sim.actor().look=which
 	else:
@@ -681,6 +848,36 @@ func dress_page(tint:String)->void:
 	book.kind="diary" if page=="手帐" else "letter"
 	book.queue_redraw()
 
+# 仅显示用：当前 F 会打开货单且未开门的店名；橱窗看景、近景、摊车、贩卖机与可入座柜台不替换。
+func closed_counter()->String:
+	var a:=sim.actor()
+	if game.north.active!="" or game.can_sit():return ""
+	if a.zone==Sim.Plan.Shops.LAUNDRY and game.wash.Wash.near(sim)>=0:return ""
+	var shop:=""
+	if a.zone>=Sim.Plan.Shops.FIRST and Sim.Plan.Shops.interior(a.zone):
+		shop=Sim.Plan.Shops.cashier(a.zone)
+	elif a.zone==0 and Sim.Plan.Walk.machine_at(a.p)<0 and game.north.stall(a.p,game.CART_X)=="":
+		var id:int=Sim.Plan.Shops.nearby(a.p)
+		if id>=0 and not game.by_window():shop=Sim.Plan.Shops.cashier(id)
+	if shop=="" or sim.open(shop):return ""
+	return shop
+
+func closed_shop_text(shop:String,short_form:=false)->String:
+	var hours:=Catalog.hours(shop)
+	if hours.size()<2 or sim.open(shop):return ""
+	var before_open:bool=sim.minutes<float(hours[0])*60.
+	var status:="未开门" if before_open else "已打烊"
+	var day_word:="今天" if before_open else "明天"
+	var open_h:int=hours[0]
+	if short_form:return "%s · %s · %s %02d:00 开门"%[shop,status,day_word,open_h]
+	var a:=sim.actor()
+	var door:=""
+	if Sim.Plan.Shops.interior(a.zone) or (a.zone==0 and Sim.Plan.Shops.nearby(a.p)!=Sim.Plan.Shops.DINER):
+		door=Sim.Plan.Shops.action(a.zone,a.p)
+	var line:="%s    ·    %s    ·    %s %02d:00 开门"%[shop,status,day_word,open_h]
+	if door!="":line+="    ·    "+door
+	return line+"    ·    F 看货单"
+
 func local_counter()->String:
 	var a:=sim.actor()
 	if sim.story>0. or sim.meeting:return ""
@@ -718,7 +915,10 @@ func purchase(item:String,source:="",batch:=false)->void:
 		sim.say("这里买不到"+item)
 		return
 	if not sim.open(counter):
-		sim.say(counter+"已打烊，没扣钱")
+		var h:=Catalog.hours(counter)
+		if h.size()>=2 and sim.minutes<float(h[0])*60.:sim.say(counter+"未开门，今天 %02d:00 开门，没扣钱"%int(h[0]))
+		elif h.size()>=2:sim.say(counter+"已打烊，明天 %02d:00 开门，没扣钱"%int(h[0]))
+		else:sim.say(counter+"已打烊，没扣钱")
 		return
 	if sim.bag.money<Catalog.price(counter,item):
 		sim.say("余额不足，没扣钱")
@@ -788,15 +988,17 @@ func bed_action()->void:
 
 func switch_bed()->void:
 	if sim.is_bedtime():return
-	sim.done.shared_bed=not sim.done.get("shared_bed",false)
+	sim.done.shared_bed=not sim.done.get("shared_bed",true)
 	rebuild()
 
 func activities()->void:
+	if sim.days.purse.unlocked and game.near_name=="厨房":
+		button(content,"木勺、锅盖和小碗    ·    一起玩",game.after.go.bind(3),true,17)
 	row=bar(content)
 	var sleeping:bool=sim.actor().busy=="睡觉"
 	var together:=button(row,"一起起床" if sleeping else "五只一起睡",bed_action,true)
 	together.disabled=not sleeping and sim.is_bedtime()
-	button(row,"换回分床" if sim.done.get("shared_bed",false) else "拼成大通铺",switch_bed).disabled=sim.is_bedtime()
+	button(row,"换成分床" if sim.done.get("shared_bed",true) else "拼成大通铺",switch_bed).disabled=sim.is_bedtime()
 	header("点选追加到个人待办    ·    完成后放上餐桌")
 	for food in Sim.Pantry.RECIPES:
 		var list:=[]
@@ -849,11 +1051,12 @@ func high_five(j:int)->void:
 	page=""
 	rebuild()
 
-func bath(spring:bool)->void:
+func bath(spring:bool,everyone:=false)->void:
 	var place:="温泉" if spring else "浴室"
-	var group:=sim.team(sim.selected).duplicate()
+	var group:Array=range(5) if everyone else sim.team(sim.selected).duplicate()
 	group.erase(sim.selected)
 	group.push_front(sim.selected)
+	if everyone and spring and game.tale.guiding() and game.tale.st.key=="spring":group=[2,3,4,1,0]
 	var target:Array=Sim.Plan.PLACES[place]
 	for rank in mini(group.size(),5 if spring else 2):
 		var p:=Vector2(12.82,[-5.03,-6.12,-7.21,-3.94,-2.85][rank]) if spring else Vector2(17.05+rank*1.55,4.54)
@@ -865,6 +1068,8 @@ func bath(spring:bool)->void:
 	rebuild()
 
 func journal()->void:
+	var privacy:String=game.stats.status()
+	button(content,("玩家 ID" if game.stats.local_id.is_empty() else game.stats.local_id)+"   ·   "+privacy,game.welcome.open)
 	header("游戏时钟    ·    不影响设备时间")
 	row=bar(content)
 	for speed in [0.,1.,2.,4.]:
@@ -892,12 +1097,19 @@ func toggle_wishes()->void:
 func notebook()->void:
 	var d:=sim.days
 	Journal.tabs(self)
-	if sim.arcade.has("stub") and section_name!="心愿":
+	if sim.arcade.has("stub") and section_name not in ["心愿","接着过圣诞","约好了"]:
 		label(content,"雪夜合奏   ⁕   "+str(sim.arcade.stub)+"    ·    "+str(sim.arcade.get("tickets",0))+" 张券",14,"823442")
 	match section_name:
+		"约好了":game.after.build(self)
+		"小相册":game.keepsake.page(self)
+		"接着过圣诞":
+			header("手帐夹在「"+game.tale.Book.chapter(d.tale)+"」这一页。")
+			button(content,"回到刚才那儿",resume_tale,true,20)
+			button(content,"看看原来的晚饭计划",section.bind("心愿"))
 		"相约":invitations()
 		"布置":arrange_shelf()
 		"心愿":Journal.dinner(self)
+		"平安夜":Journal.evening(self)
 		"朋友":
 			if d.guest!="":host_guest()
 			header("收到过 %d 位街坊的回信    ·    见过就能邀请"%d.ledger.history.size())
@@ -949,6 +1161,8 @@ func notebook()->void:
 			button(content,"去衣橱试试三套新搭配",show_page.bind("衣橱"))
 			button(content,"去看街坊来信赚零钱",section.bind("委托"))
 		"留影":
+			if sim.done.get("tale_melody",false):button(content,"窗台上的小屋   ·   再看圣诞老人送礼物",game.tale.sleigh.watch,true,17)
+			if game.keepsake.installed():button(content,"翻翻 Banban 的小相册",game.keepsake.open,true,17)
 			header("邀请   /   "+d.postcard(sim)+"   ·   已集星标 "+str(d.stamps))
 			row=bar(content)
 			button(row,"去拍这张",go_photo,true,15)
@@ -965,18 +1179,21 @@ func notebook()->void:
 				frame.custom_minimum_size=Vector2(305,189)
 				frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 				frame.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				frame.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 				content.add_child(frame)
 				var path:String=game.photo_path(pic.id)
-				if FileAccess.file_exists(path):
-					var image:=Image.load_from_file(path)
-					if image:frame.texture=ImageTexture.create_from_image(image)
-				else:header("这张照片已经移走")
+				var tex:ImageTexture=AlbumView.cached_photo_texture(path)
+				if tex:frame.texture=tex
+				else:header("原图不可用，可翻看其他照片")
+				_attach_thumb_opener(frame,tex,photo_ix)
 				label(content,pic.label,14)
 				if pic.has("snow"):label(content,"雪景    "+d.SNOW_CARDS[pic.snow],14)
 				row=bar(content)
-				button(row,"上一张",photo_next.bind(-1))
+				var prev_b:=button(row,"上一张",photo_next.bind(-1))
 				label(row,"%d / %d"%[photo_ix+1,d.photos.size()],15)
-				button(row,"下一张",photo_next.bind(1))
+				var next_b:=button(row,"下一张",photo_next.bind(1))
+				prev_b.disabled=d.photos.size()<=1
+				next_b.disabled=d.photos.size()<=1
 			else:label(content,"这里还空着，先拍一张吧。")
 			header("照片会写入本机相册，记得保存游戏进度")
 
@@ -1011,7 +1228,13 @@ func invite_guest(who:String)->void:
 		content.get_parent().scroll_vertical=0
 	rebuild()
 
+func resume_tale()->void:
+	show_page("")
+	game.tale.resume()
+
 func section(name:String)->void:
+	if album_view_open():close_album_view(false)
+	showing_eve_notes=false
 	section_name=name
 	content.get_parent().scroll_vertical=0
 	rebuild()
@@ -1045,8 +1268,112 @@ func go_photo()->void:
 	show_page("")
 
 func photo_next(by:int)->void:
+	if sim.days.photos.is_empty():
+		photo_ix=0
+		rebuild()
+		return
+	if sim.days.photos.size()<=1:return
 	photo_ix=posmod(photo_ix+by,sim.days.photos.size())
 	rebuild()
+
+# 缩略图本身即大图入口；透明点击层不改变 TextureRect 的尺寸、拉伸与所在容器。
+func _attach_thumb_opener(frame:TextureRect,tex:ImageTexture,at:int)->void:
+	var open_btn:=Button.new()
+	open_btn.name="PhotoThumbButton"
+	open_btn.text=""
+	open_btn.focus_mode=Control.FOCUS_NONE
+	# 短点放大，拖动仍交给手帐的 ScrollContainer。
+	open_btn.mouse_filter=Control.MOUSE_FILTER_PASS
+	open_btn.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+	open_btn.tooltip_text="点开大图  ·  ← → 翻页  ·  Esc 返回手帐"
+	open_btn.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
+	open_btn.add_theme_stylebox_override("pressed",StyleBoxEmpty.new())
+	open_btn.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+	open_btn.add_theme_stylebox_override("hover",style("f3bc6230",0))
+	open_btn.pressed.connect(open_album_view.bind(at))
+	frame.add_child(open_btn)
+	open_btn.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var tag:=Label.new()
+	tag.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	tag.text="看大图" if tex else "查看说明"
+	tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	tag.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	tag.add_theme_font_override("font",bold)
+	tag.add_theme_font_size_override("font_size",20 if phone else 13)
+	tag.add_theme_color_override("font_color",Color(Paper.PAPER))
+	tag.add_theme_stylebox_override("normal",style("18312ee0",6))
+	open_btn.add_child(tag)
+	var place_tag:=func():
+		if not is_instance_valid(tag) or not is_instance_valid(frame):return
+		var ts:Vector2=tag.get_combined_minimum_size()
+		var drawn_w:float=frame.size.x
+		if tex!=null and tex.get_height()>0:drawn_w=minf(frame.size.x,frame.size.y*tex.get_width()/float(tex.get_height()))
+		tag.position=Vector2(maxf(4.,frame.size.x*.5+drawn_w*.5-ts.x-10.),8.)
+		tag.size=ts
+	frame.resized.connect(place_tag)
+	place_tag.call()
+
+func album_view_open()->bool:
+	return is_instance_valid(album_viewer) and album_viewer.is_open()
+
+func open_album_view(at_index:=-1)->void:
+	var photos:Array=sim.days.photos
+	if photos.is_empty():return
+	if album_view_open():
+		photo_ix=clampi(photo_ix if at_index<0 else at_index,0,photos.size()-1)
+		album_viewer.show_index(photo_ix,true)
+		return
+	photo_ix=clampi(photo_ix if at_index<0 else at_index,0,photos.size()-1)
+	var sc:=content.get_parent() as ScrollContainer
+	album_scroll_saved=sc.scroll_vertical if sc!=null else 0
+	album_return_page=page
+	album_return_section=section_name
+	_clear_album_input()
+	if is_instance_valid(notice_label) and notice_label.visible:notice_label.hide()
+	if not is_instance_valid(album_viewer):
+		album_viewer=AlbumView.new()
+		var host:Node=game if game is Node else self
+		host.add_child(album_viewer)
+		album_viewer.layer=maxi(layer+32,64)
+		album_viewer.setup(self)
+		album_viewer.close_requested.connect(close_album_view.bind(true))
+		album_viewer.page_changed.connect(func(at:int):photo_ix=clampi(at,0,maxi(0,sim.days.photos.size()-1)))
+	album_viewer.open_album(photo_ix)
+
+func close_album_view(sync_selection:=true)->void:
+	if not is_instance_valid(album_viewer) or not album_viewer.is_open():return
+	var viewed:int=album_viewer.current_index()
+	var n:int=sim.days.photos.size()
+	if sync_selection:photo_ix=(clampi(viewed,0,n-1) if n>0 else 0)
+	var restore_scroll:bool=sync_selection and page=="手帐" and section_name=="留影" and page==album_return_page and section_name==album_return_section and visible
+	if restore_scroll:
+		rebuild()
+		_restore_album_scroll(album_scroll_saved)
+		_restore_album_scroll.call_deferred(album_scroll_saved)
+		get_tree().process_frame.connect(_restore_album_scroll.bind(album_scroll_saved),CONNECT_ONE_SHOT)
+	_clear_album_input()
+	album_viewer.dismiss()
+
+func _restore_album_scroll(scroll_pos:int)->void:
+	if page!="手帐" or section_name!="留影" or not visible:return
+	var sc:=content.get_parent() as ScrollContainer
+	if is_instance_valid(sc):sc.scroll_vertical=maxi(0,scroll_pos)
+
+func _clear_album_input()->void:
+	if game==null:return
+	if game.has_method("interrupt_moment"):game.interrupt_moment()
+	if game.get("held") is Dictionary:game.held.clear()
+	if game.get("pointing")!=null:game.pointing=false
+	if game.get("navigating")!=null:game.navigating=false
+	if game.has_method("clear_gesture"):game.clear_gesture()
+
+func _on_menu_visibility_changed()->void:
+	if not visible and album_view_open():close_album_view(false)
+
+func _cleanup_album_viewer()->void:
+	if is_instance_valid(album_viewer):
+		album_viewer.dismiss()
+		if not album_viewer.is_queued_for_deletion():album_viewer.queue_free()
 
 func favorite(save_it:bool)->void:
 	preview=-1
@@ -1169,6 +1496,7 @@ func reset_charms()->void:
 	rebuild()
 
 func open_mail(to:String)->void:
+	if to=="心愿":to=game.after.first()
 	section_name=to
 	if page=="手帐":section(to)
 	else:show_page("手帐")

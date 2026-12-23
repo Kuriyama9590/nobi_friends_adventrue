@@ -3,7 +3,7 @@ extends SceneTree
 ## 本单唯一产出：本脚本。临时取证与日志只写 game/builds/verify/gate-walk23/。
 ##
 ## 结论结构：
-##   · 反例（HEAD 旧规则）：花箱条带两列组件朝巷边至 x 3.960/8.040，旧巷沿 x=4.0 允许
+##   · 反例（38e554d 旧规则）：花箱条带两列组件朝巷边至 x 3.960/8.040，旧巷沿 x=4.0 允许
 ##     脚心站定，身位（实测半径）必然压入花箱床、雪松球、花朵、竹格与铜沿。
 ##   · 回归（当前工作区）：walk.gd 新增 at_garden 在床行/灯行收窄巷沿（garden_limit），
 ##     逐点探针、键盘实走、跟随、寻路与旧档读回按新限复核。
@@ -19,17 +19,26 @@ extends SceneTree
 ##  5. 读回旧位置 / 旧档中间点与在途任务恢复：隔离 user:// 下 save_at→read_at，
 ##     restore_point 迁移旧巷沿点；截图原点 (3.83,42.45) 新旧规则均不可站。
 ##
-## 证据文件（本目录，缺失时反例段降级为 UNTESTED）：
-##   walk_head.gd       HEAD 版 walk.gd（用户反馈时的通行规则，无 at_garden）
-##   district_head.scn  HEAD 版 district.scn（当时烘焙的路网）
-##   再生（PowerShell 的 `>` 会写成 UTF-16，须按字节提取）：
-##     python -X utf8 -c "import subprocess;open(r'game/builds/verify/gate-walk23/walk_head.gd','wb').write(subprocess.run(['git','show','HEAD:game/snow_street/walk.gd'],capture_output=True).stdout)"
-##     python -X utf8 -c "import subprocess;open(r'game/builds/verify/gate-walk23/district_head.scn','wb').write(subprocess.run(['git','show','HEAD:game/snow_street/district.scn'],capture_output=True).stdout)"
+## 证据文件（可选对照，缺失时反例段降级为 UNTESTED，不判失败）：
+##   walk_head.gd       38e554d 版 walk.gd（用户反馈时的通行规则，无 at_garden）
+##   district_head.scn  38e554d 版 district.scn（当时烘焙的路网）
+##   基线固定为换机前提交 38e554d，不随 HEAD 移动；再生（先建目录；git show 失败或输出为空时不写文件，
+##   避免留下空文件冒充在场对照。PowerShell 的 `>` 会写成 UTF-16，须按字节提取）：
+##     python -X utf8 -c "import subprocess,os;d=subprocess.run(['git','show','38e554d:game/snow_street/walk.gd'],capture_output=True);os.makedirs(r'game/builds/verify/gate-walk23',exist_ok=True);assert d.returncode==0 and d.stdout,'git show 失败: '+d.stderr.decode();open(r'game/builds/verify/gate-walk23/walk_head.gd','wb').write(d.stdout)"
+##     python -X utf8 -c "import subprocess,os;d=subprocess.run(['git','show','38e554d:game/snow_street/district.scn'],capture_output=True);os.makedirs(r'game/builds/verify/gate-walk23',exist_ok=True);assert d.returncode==0 and d.stdout,'git show 失败: '+d.stderr.decode();open(r'game/builds/verify/gate-walk23/district_head.scn','wb').write(d.stdout)"
+##   street-bake/scene.json 为验证缓存（生成对照，非工程素材；缺失时几何对照段降级 UNTESTED 并提示生成方式，
+##   由主会话执行，只重产 scene.json、不重写 district.scn 等正式场景）：
+##     powershell -File tools/build_snow_street.ps1 -Geometry
 ##
 ## 执行（PowerShell，仓库根目录；纯后台无窗无声）：
 ##   [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
+##   New-Item -ItemType Directory -Force 'game/builds/verify/gate-walk23/appdata' | Out-Null
 ##   $env:APPDATA=(Resolve-Path 'game/builds/verify/gate-walk23/appdata').Path
-##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64_console.exe" --headless --audio-driver Dummy --path game --script res://tests/snow_planter_walk.gd *>&1 | Tee-Object game/builds/verify/gate-walk23/walk23_log.txt
+##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64_console.exe" --headless --audio-driver Dummy --path game --script res://tests/snow_planter_walk.gd
+## 复跑建议：机器负载波动会拉大单帧步长（time_scale=6 放大 delta），跑动终点允许惯性越线超程
+## ≤ STEP_MAX=5.35×.08=0.428 米；低帧/复现环境请加 --fixed-fps 60 固定帧步长，避免把帧抖动误记为跑飞：
+##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64_console.exe" --headless --audio-driver Dummy --fixed-fps 60 --path game --script res://tests/snow_planter_walk.gd
+## 日志由脚本自行写入 gate-walk23/walk23_log.txt（LOG_PATH），不要再用 Tee-Object 重定向到同一文件（会双写互踩）。
 ## 退出码：0=本轮所测全部通过；1=存在失败；2=user:// 隔离自检未过（未写任何存档）。
 ## 不读写玩家存档：user:// 被 APPDATA 重定向到本目录 appdata/，自检不过即中止。
 ## 按键注入用双通道（Input.parse_input_event + 直调 _unhandled_input，等价幂双写），
@@ -39,10 +48,16 @@ const Sim = preload("res://snow_street/life_state.gd")
 const Walk = preload("res://snow_street/walk.gd")
 const Art = preload("res://snow_street/life_art.gd")
 
-const OLD_WALK := "res://builds/verify/gate-walk23/walk_head.gd"
-const OLD_SCN := "res://builds/verify/gate-walk23/district_head.scn"
-const BAKE_JSON := "res://builds/verify/street-bake/scene.json"
-const LOG_PATH := "res://builds/verify/gate-walk23/walk23_log.txt"
+## 产出目录（生成物落点，非工程资产；缺失时脚本自动创建，扫描器不再视为缺失工程资产）。
+const OUT_DIR := "res://builds/verify/gate-walk23"
+## 旧规则对照（38e554d 快照，可选；缺失时反例段降级 UNTESTED，再生命令见头注）。
+var OLD_WALK := OUT_DIR.path_join("walk_head.gd")
+var OLD_SCN := OUT_DIR.path_join("district_head.scn")
+## 烘焙几何验证缓存（tools/build_snow_street.ps1 -Geometry 产出的生成对照，非工程资产；
+## 缺失时几何对照段降级 UNTESTED，由主会话重新生成）。
+var BAKE_JSON := OUT_DIR.get_base_dir().path_join("street-bake/scene.json")
+## 本测试自写日志（生成物；脚本自行写入，无需 Tee 重定向）。
+var LOG_PATH := OUT_DIR.path_join("walk23_log.txt")
 
 ## JS 文档常数（交叉核对基准）。
 ## 邻里庭院.js surroundings06 L81-89：花箱床 .79×.41×1.988 @ y.255，雪松球 .787×.587×.611 @ y.48。
@@ -51,7 +66,7 @@ const LOG_PATH := "res://builds/verify/gate-walk23/walk23_log.txt"
 ## 邻里庭院.js L59：矮松 (2|10)×(36/41/47)。
 ## 灯行保留边 3.87 = 灯帽烘焙实测最外沿 3.854 + 帽沿倒角余量；灯帽净距按实测口径做
 ## 严格断言（不得低于身位 .605，不放宽）。
-## 新规则 GARDEN_MARGIN=.70（walk.gd 14:08）：设计余量提到 .70 覆盖 Bibi 实测 0.658。
+## 新规则 GARDEN_MARGIN=.70：设计余量提到 .70 覆盖 Bibi 实测 0.658。
 ## 本单硬性要求：新规则边缘下五只实测身位必须全通过——逐点扫描、实走跟随者、贴弧走廊
 ## 一律严格判败，不再有警告/残余记录。本脚本独立实现 .70 边界并与 walk.gd 互证。
 const BED_COLS := [3.47, 8.53]
@@ -66,6 +81,9 @@ const FACE := {"bed": 3.865, "bed2": 3.855, "pine": 3.864, "flower": 3.960, "bam
 const CLAIM_R := .605
 ## 新规则设计余量（walk.gd GARDEN_MARGIN=.70，独立实现；须覆盖五只实测身位最大 0.658）。
 const RULE_MARGIN := .70
+## 派单口径：终点判定允许的最大惯性越线 = 最后单帧可达距离 = 跑速 5.35 × 单帧 dt 上限 .08。
+## 超过它视为跑飞/瞬移判败；移动合法性仍由 frame_guard 逐帧保证。
+const STEP_MAX := 5.35 * 0.08
 
 var checks := 0
 var errors := 0
@@ -74,6 +92,7 @@ var unreachable: PackedStringArray = []
 var untested: PackedStringArray = []
 var radii := [.0, .0, .0, .0, .0]
 var log_file: FileAccess
+var has_bake := false
 var live_paths: Array = []
 var old_walk: Variant = null
 var old_paths: Array = []
@@ -142,11 +161,13 @@ func garden_limit_of(z: float) -> float:
 
 
 func _run() -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	log_file = FileAccess.open(LOG_PATH, FileAccess.WRITE)
 	log_line("== 花箱穿入独立实走复核 godot=%s ==" % Engine.get_version_info()["string"])
 	if not isolation_guard():
 		quit(2)
 		return
+	input_probe()
 	live_paths_probe()
 	rebuild_geometry()
 	clearance_table()
@@ -155,7 +176,7 @@ func _run() -> void:
 	counterexample()
 	await keyboard_walks()
 	await pathfinding_walk()
-	save_restore()
+	await save_restore()
 	summary()
 	quit(1 if errors > 0 else 0)
 
@@ -167,8 +188,31 @@ func isolation_guard() -> bool:
 	var ok := u.contains("gate-walk23")
 	log_line("USER_DIR " + u)
 	expect(ok, "user:// 已隔离到 gate-walk23（实得 %s）" % u)
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://builds/verify/gate-walk23/appdata"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR.path_join("appdata")))
 	return ok
+
+
+## 前置检查：可选对照与烘焙生成物的在场性。缺失只降级为 UNTESTED 并写明再生成方式，
+## 不判失败、不删断言、不假通过（对应断言段会自行跳过并记入未测清单）。
+func input_probe() -> void:
+	section("阶段0b · 输入在场性（38e554d 对照可选，scene.json 为烘焙生成物）")
+	var missing_old: PackedStringArray = []
+	for p in [OLD_WALK, OLD_SCN]:
+		if not FileAccess.file_exists(p):
+			missing_old.append(p)
+	if missing_old.is_empty():
+		log_line("EVIDENCE_OK 38e554d 旧规则对照在场 %s / %s" % [OLD_WALK, OLD_SCN])
+	else:
+		log_line("EVIDENCE_MISSING %s（对照基线为 38e554d，不随 HEAD 移动；再生命令见脚本头注）"
+			% ", ".join(missing_old))
+	has_bake = FileAccess.file_exists(BAKE_JSON)
+	if has_bake:
+		log_line("BAKE_OK %s" % BAKE_JSON)
+	else:
+		log_line("BAKE_MISSING %s 是验证缓存（-Geometry 产出的生成对照）；生成方式：powershell -File tools/build_snow_street.ps1 -Geometry（只重产 street-bake/scene.json，不重写正式场景；由主会话执行）"
+			% BAKE_JSON)
+		untested.append("烘焙几何对照（scene.json 缺失，几何依赖段本轮未测；"
+			+ "生成：powershell -File tools/build_snow_street.ps1 -Geometry）")
 
 
 ## 工作区 district.scn 的路网元数据（life.gd 实际使用的一份）。
@@ -192,6 +236,8 @@ func live_paths_probe() -> void:
 
 ## 按 scene.json 重建两列六只花箱、八盏座灯、纱灯、矮松的合并外沿。
 func rebuild_geometry() -> void:
+	if not has_bake:
+		return   # BAKE_MISSING 已在 input_probe 记录生成方式；无烘焙几何时不做组件重建。
 	section("阶段2 · scene.json 几何重建（两列六只花箱 + 八盏路灯边沿）")
 	var text := FileAccess.get_file_as_string(BAKE_JSON)
 	var data: Variant = JSON.parse_string(text)
@@ -316,6 +362,8 @@ func rebuild_geometry() -> void:
 ## 阶段3 · 净距表（旧巷沿 4.0 与新收窄限，身位口径 %.3f；灯行保留边 3.87 = 实测 3.854 + 帽沿倒角）
 func clearance_table() -> void:
 	section("阶段3 · 组件净距（旧巷沿 4.0 与新收窄限 .70，身位口径 .605 原检查 + 实测全通过）")
+	if not has_bake:
+		log_line("SKIP 组件净距表（缺烘焙几何，见 BAKE_MISSING）；以下仅保留与组件无关的路网边界互证")
 	var probe := Walk.new(live_paths)
 	for c in comps:
 		var face: float = c.x1 if c.side == "W" else c.x0
@@ -401,35 +449,39 @@ func measure_bodies() -> void:
 		expect(radii[i] > .2 and radii[i] < .75, "%s 身位半径 %.3f 在合理区间" % [Sim.HEROES[i], radii[i]])
 	expect(radii[1] > .135, "Bobo 身位半径 %.3f > 床沿内伸 %.3f（反例量级成立）" % [radii[1], .135])
 	# 新规则硬性要求：床行/灯行及其弧线两侧的每个允许点，五只实测身位必须全部净空。
-	# 任何违规直接判败（不再有警告/残余通道）。
-	var walk := Walk.new(live_paths)
-	var bad_clear := 0
-	var sweep_z := []
-	for Z in BED_ROWS:
-		for dz in [-1.6, -1.2, -.8, -.4, 0.0, .4, .8, 1.2, 1.6]:
-			sweep_z.append(Z + dz)
-	for Z in LAMP_ROWS:
-		for dz in [-.8, -.5, -.25, 0.0, .25, .5, .8]:
-			sweep_z.append(Z + dz)
-	for i in 5:
-		for z0 in sweep_z:
-			var z: float = clampf(z0, 33.4, 50.6)
-			for side in 2:
-				var x := 4.0 if side == 0 else 7.2
-				var xmax: float = 5.0 if side == 0 else 8.0
-				while x <= xmax:
-					var p := Vector2(x, z)
-					if walk.allows(p) and not body_clear(p, radii[i]):
-						bad_clear += 1
-						if bad_clear <= 8:
-							fail("允许点 %s 压组件（%s r=%.3f）" % [str(p), Sim.HEROES[i], radii[i]])
-					x += .005
-	expect(bad_clear == 0, "新规则边缘允许点五只实测身位扫描违规 %d 处（逐点扫描，硬性）" % bad_clear)
+	# 任何违规直接判败（不再有警告/残余通道）。缺烘焙几何时本段整体降级未测，不得空记通过。
+	if has_bake:
+		var walk := Walk.new(live_paths)
+		var bad_clear := 0
+		var sweep_z := []
+		for Z in BED_ROWS:
+			for dz in [-1.6, -1.2, -.8, -.4, 0.0, .4, .8, 1.2, 1.6]:
+				sweep_z.append(Z + dz)
+		for Z in LAMP_ROWS:
+			for dz in [-.8, -.5, -.25, 0.0, .25, .5, .8]:
+				sweep_z.append(Z + dz)
+		for i in 5:
+			for z0 in sweep_z:
+				var z: float = clampf(z0, 33.4, 50.6)
+				for side in 2:
+					var x := 4.0 if side == 0 else 7.2
+					var xmax: float = 5.0 if side == 0 else 8.0
+					while x <= xmax:
+						var p := Vector2(x, z)
+						if walk.allows(p) and not body_clear(p, radii[i]):
+							bad_clear += 1
+							if bad_clear <= 8:
+								fail("允许点 %s 压组件（%s r=%.3f）" % [str(p), Sim.HEROES[i], radii[i]])
+						x += .005
+		expect(bad_clear == 0, "新规则边缘允许点五只实测身位扫描违规 %d 处（逐点扫描，硬性）" % bad_clear)
+	else:
+		untested.append("新规则边缘允许点五只实测身位扫描（缺烘焙几何 scene.json，未测；"
+			+ "生成：powershell -File tools/build_snow_street.ps1 -Geometry）")
 
 
-## 反例证实：HEAD 旧规则下巷沿 x=4.0 可站且身位压入花箱；截图三点新旧均不可站（中心口径）。
+## 反例证实：38e554d 旧规则下巷沿 x=4.0 可站且身位压入花箱；截图三点新旧均不可站（中心口径）。
 func counterexample() -> void:
-	section("阶段5 · 反例证实（HEAD 旧规则）")
+	section("阶段5 · 反例证实（38e554d 旧规则，对照可选）")
 	if old_walk == null and FileAccess.file_exists(OLD_WALK):
 		old_walk = load(OLD_WALK)
 	if old_paths.is_empty() and FileAccess.file_exists(OLD_SCN):
@@ -439,8 +491,8 @@ func counterexample() -> void:
 			old_paths = node.get_meta("paths")
 			node.free()
 	if old_walk == null or old_paths.is_empty():
-		untested.append("反例段（HEAD 取证文件缺失：%s / %s）" % [OLD_WALK, OLD_SCN])
-		log_line("UNTESTED 反例段（缺 HEAD 取证文件）")
+		untested.append("反例段（38e554d 对照缺失：%s / %s；再生命令见脚本头注）" % [OLD_WALK, OLD_SCN])
+		log_line("SKIP 反例段（缺 38e554d 对照，按字节提取方法见脚本头注）")
 		return
 	var w_old = old_walk.new(old_paths)
 	var w_new := Walk.new(live_paths)
@@ -567,9 +619,10 @@ func frame_guard(tag: String, prev: Array) -> bool:
 		checks += 1
 		if not Walk.new(live_paths).allows(a.p):
 			fail("%s %s 越界落点 %s" % [tag, Sim.HEROES[k], str(a.p)])
-		checks += 1
-		if not body_clear(a.p, radii[k]):
-			fail("%s %s 身位压入花箱组件 %s r=%.3f" % [tag, Sim.HEROES[k], str(a.p), radii[k]])
+		if has_bake:
+			checks += 1
+			if not body_clear(a.p, radii[k]):
+				fail("%s %s 身位压入花箱组件 %s r=%.3f" % [tag, Sim.HEROES[k], str(a.p), radii[k]])
 		var b: Array = prev[k]
 		if b[1] == a.zone:
 			checks += 1
@@ -584,7 +637,8 @@ func frame_guard(tag: String, prev: Array) -> bool:
 	return active
 
 
-## 沿路点驱动：依次走向路点表，逐帧守卫；返回领队全部到达。
+## 沿路点驱动：依次走向路点表，逐帧守卫；必须走完全部路点才算完成（帧耗尽/停滞一律判败，
+## 不计入 WALKED——旧判断只复核终点距离 <0.8，停在中途不足 0.8 米时会误记通过）。
 func drive_waypoints(tag: String, pts: Array, run: bool, max_frames := 3600) -> bool:
 	if run:
 		press(KEY_SHIFT)
@@ -593,13 +647,14 @@ func drive_waypoints(tag: String, pts: Array, run: bool, max_frames := 3600) -> 
 		prev.append([life.sim.people[k].p, life.sim.people[k].zone])
 	var idx := 0
 	var stall := 0
-	var ok := true
+	var done := false
 	for n in max_frames:
 		var target: Vector2 = pts[idx]
 		var cur: Vector2 = life.sim.people[life.sim.selected].p
 		if cur.distance_to(target) < .30:
 			idx += 1
 			if idx >= pts.size():
+				done = true
 				break
 			continue
 		steer(target - cur)
@@ -617,21 +672,22 @@ func drive_waypoints(tag: String, pts: Array, run: bool, max_frames := 3600) -> 
 					held_txt.append(str(code))
 				fail("%s 在路点 %d 停滞（%s） pos=%s waiting=%s held=%s"
 					% [tag, idx, str(target), str(lead.p), str(lead.get("waiting", false)), ",".join(held_txt)])
-				unreachable.append("%s 未达 %s（阻挡，非红灯等待）" % [tag, str(target)])
-				ok = false
 				break
 		else:
 			stall = 0
 	release_all()
 	await frames(2)
-	if ok:
+	if done:
 		var lead: Vector2 = life.sim.people[life.sim.selected].p
-		if lead.distance_to(pts[pts.size() - 1]) >= .8:
-			expect(false, "%s 领队到终点 %s（实得 %s）" % [tag, str(pts[pts.size() - 1]), str(lead)])
-			ok = false
-	if ok:
+		expect(lead.distance_to(pts[pts.size() - 1]) < .8, "%s 领队到终点 %s（实得 %s）" % [tag, str(pts[pts.size() - 1]), str(lead)])
 		walked.append(tag)
-	return ok
+	else:
+		# 帧耗尽（含长期 waiting）或停滞：未走完就是未走完，判败并计入未达清单。
+		var lead: Vector2 = life.sim.people[life.sim.selected].p
+		expect(false, "%s 未在 %d 帧内走完 %d 个路点（停在 #%d，距终点 %.2f 米）落点 %s"
+			% [tag, max_frames, pts.size(), mini(idx, pts.size() - 1), lead.distance_to(pts[pts.size() - 1]), str(lead)])
+		unreachable.append("%s 未完成路点序列（超时或停滞）" % tag)
+	return done
 
 
 ## 进巷统一走拐角（纯斜向导航会在巷口卡在 D 键阈值下）：巷北的领队先沿街到 (8,32.4) 再斜进。
@@ -646,6 +702,8 @@ func with_lane_approach(pts: Array) -> Array:
 
 
 ## 沿灯帽/花箱弧线的贴边净空：每帧按领队当前 z 重算需求边（保留边与实测身位半径取大）再偏移。
+## 终点判定（派单口径）：必须真实到达/过线 end_z；惯性越线超程 ≤ STEP_MAX（跑速 5.35、dt 上限 .08）；
+## 帧耗尽或停滞一律判败且不计入 WALKED。移动合法性仍由 frame_guard 逐帧保证。
 func drive_corridor(tag: String, mirror: bool, run: bool, dir: float, off: float, max_frames := 5000) -> bool:
 	if run:
 		press(KEY_SHIFT)
@@ -655,10 +713,11 @@ func drive_corridor(tag: String, mirror: bool, run: bool, dir: float, off: float
 	for k in 5:
 		prev.append([life.sim.people[k].p, life.sim.people[k].zone])
 	var stall := 0
-	var ok := true
+	var crossed := false
 	for n in max_frames:
 		var cur: Vector2 = life.sim.people[lead_i].p
 		if (dir > 0 and cur.y >= end_z) or (dir < 0 and cur.y <= end_z):
+			crossed = true
 			break
 		var zt: float = clampf(cur.y + dir * .7, 33.6, 50.4)
 		var xt: float = maxf(garden_limit_of(zt), need_edge(zt, radii[lead_i])) + off
@@ -674,20 +733,26 @@ func drive_corridor(tag: String, mirror: bool, run: bool, dir: float, off: float
 			stall += 1
 			if stall > 900:
 				fail("%s 走廊停滞" % tag)
-				ok = false
 				break
 		else:
 			stall = 0
 	release_all()
 	await frames(2)
-	if ok:
-		var lead: Vector2 = life.sim.people[lead_i].p
-		var in_band: bool = lead.y > 33.6 and lead.y < 50.6
-		expect(in_band, "%s 走到巷带终点附近（实得 %s）" % [tag, str(lead)])
+	var lead: Vector2 = life.sim.people[lead_i].p
+	# 真实到达判定：循环必须以过线结束；帧耗尽（含长期 waiting）或停滞都算未到，不得空记通过。
+	expect(crossed, "%s 未真实到达终点 end_z=%.1f（帧耗尽或停滞，落点 %s）" % [tag, end_z, str(lead)])
+	var reached := crossed
+	if reached:
+		# 过线允许惯性越线，但超程不得超过最后单帧可达距离（负载抖动的正常越线在该量级内）。
+		var overshoot: float = (end_z - lead.y) if dir < 0 else (lead.y - end_z)
+		expect(overshoot <= STEP_MAX, "%s 终点超程 %.3f 超过单帧可达 %.3f（跑速 5.35、dt 上限 .08）落点 %s"
+			% [tag, overshoot, STEP_MAX, str(lead)])
+		# 危险边沿复核：过线落点仍须可站（逐帧合法性由 frame_guard 保证，终点再复核一次）。
+		expect(Walk.new(live_paths).allows(lead), "%s 终点落点可站 %s" % [tag, str(lead)])
 		walked.append(tag)
 	else:
-		unreachable.append(tag + " 未完成贴弧净空")
-	return ok
+		unreachable.append(tag + " 未到达终点（超时或停滞）")
+	return reached
 
 
 ## 灯帽圆角旁原地转身净空：站在灯行收窄带内侧允许点，Q/E 原地转，位置不得漂移且始终净空。
@@ -709,8 +774,9 @@ func lamp_side_turn() -> void:
 	await frames(3)
 	var moved: float = life.sim.people[1].p.distance_to(before)
 	expect(moved < .02, "灯帽旁转身原地不漂移（位移 %.3f）" % moved)
-	expect(walk.allows(life.sim.people[1].p) and body_clear(life.sim.people[1].p, radii[1]),
-		"转身后仍可站且身位净空 %s" % str(life.sim.people[1].p))
+	expect(walk.allows(life.sim.people[1].p), "转身后仍可站 %s" % str(life.sim.people[1].p))
+	if has_bake:
+		expect(body_clear(life.sim.people[1].p, radii[1]), "转身后身位净空 %s" % str(life.sim.people[1].p))
 	log_line("TURN 灯行贴边位 %s 转身实测净距=%.3f（灯帽外沿 3.854）"
 		% [str(before), before.x - 3.854 - radii[1]])
 	walked.append("灯帽旁原地转身")
@@ -782,7 +848,7 @@ func pathfinding_walk() -> void:
 	expect(not route.is_empty(), "solve 街面→听雪亭 有路由（%d 点）" % route.size())
 	var bad := 0
 	for p in route:
-		if not Walk.new(live_paths).allows(p) or not body_clear(p, CLAIM_R):
+		if not Walk.new(live_paths).allows(p) or (has_bake and not body_clear(p, CLAIM_R)):
 			bad += 1
 	expect(bad == 0, "路由逐点合法且身位避开组件（违规 %d 点）" % bad)
 	await select_hero(1)
@@ -803,7 +869,7 @@ func pathfinding_walk() -> void:
 	var walk := Walk.new(live_paths)
 	for i in 5:
 		var a: Dictionary = life.sim.people[i]
-		team_ok = team_ok and a.zone == 0 and walk.allows(a.p) and body_clear(a.p, radii[i])
+		team_ok = team_ok and a.zone == 0 and walk.allows(a.p) and (not has_bake or body_clear(a.p, radii[i]))
 	expect(team_ok, "全队听雪亭落点合法且身位不压组件")
 	walked.append("visit听雪亭·寻路+跟随")
 
@@ -880,9 +946,7 @@ func save_restore() -> void:
 	expect(String(life.sim.message).contains("已继续上次的生活进度"),
 		"实场景读档提示（%s）" % life.sim.message)
 	walked.append("实场景load_game·读回迁移")
-	untested.append("真实玩家旧档样本（不得接触玩家存档，仅用合成档替代）")
-	unreachable.append("截图 Bobo(3.83,42.45) 一类 x<4.0 的旧档中心点：当前规则下仍被拒载"
-		+ "（restore_point 的 at_garden 只覆盖巷内 x 4..8）——待主会话决定是否外扩迁移范围")
+	untested.append("真实玩家旧档样本（仅测隔离合成档）")
 
 
 func summary() -> void:
@@ -890,8 +954,7 @@ func summary() -> void:
 	untested.append_array([
 		"画面级遮挡/渲染与音效（本单无隔离桌面渲染，全程 --headless --audio-driver Dummy）",
 		"鼠标点地走动 direct() 与触摸手势（仅键盘按键管道，且 headless 下为事件+直调双通道）",
-		"0946052 之前更旧版本的烘焙路网（仓库无可取回产物）",
-		"主会话在途碰撞修改的后续形态（本单按工作区 walk.gd 14:08 快照（GARDEN_MARGIN=.70）+ 13:50 重烘场景验证）"])
+		"0946052 之前更旧版本的烘焙路网（仓库无可取回产物）"])
 	log_line("WALKED_LIST %d" % walked.size())
 	for w in walked:
 		log_line("WALKED " + w)

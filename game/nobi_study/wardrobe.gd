@@ -2,6 +2,8 @@ extends RefCounted
 ## 服装使用角色局部坐标，衣身、下装与头饰分别跟随自己的关节。
 const Cloth=preload("res://nobi_study/cloth.gdshader")
 const Edge=preload("res://nobi_study/edge.gdshader")
+const Designs=preload("res://nobi_study/atelier/designs.gd")
+const Winter=preload("res://nobi_study/winter_clothes.gd")
 const CREAM="fff1ce"
 const GOLD="ffbd43"
 const RED="d62e43"
@@ -33,6 +35,14 @@ func change(actor:Node3D,slot:int,id:int) -> void:
 	var old:=joint.get_node_or_null(PLACE[slot])
 	if old:old.free()
 	if not id:return
+	if id>=21:
+		cloth=null
+		Designs.dress(self,actor,slot,joint,id)
+		return
+	if id==20:
+		cloth=null
+		Winter.dress(self,actor,slot,joint)
+		return
 	cloth=Node3D.new()
 	cloth.name=PLACE[slot]
 	joint.add_child(cloth)
@@ -216,6 +226,11 @@ func _hat(id:int,side:int) -> void:
 	if fruit:
 		cloth.position=Vector3(39*side,45,21)
 		cloth.scale=Vector3.ONE*.62
+		if id==4:
+			# Yesbi 的针织帽落在前额中央，叶子在帽后摆动。只收短前后深度，帽檐贴住额头。
+			cloth.position=Vector3(0,49,24)
+			cloth.rotation=Vector3(.06,0,0)
+			cloth.scale.z=.51
 	if topper:
 		if id==2:
 			cloth.position.y+=9.

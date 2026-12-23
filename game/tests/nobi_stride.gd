@@ -1,6 +1,6 @@
 extends SceneTree
 
-## 立体样角步态。新旧两版各用实测脚距，检查左右脚镜像半步、支撑脚贴地、脚掌间距和 V 切换，再核对尾球。
+## 立体样角步态。检查左右脚镜像半步、支撑脚贴地、脚掌间距和 V 切背面/正面视角，再核对尾球固定 0.84。
 const Studio=preload("res://nobi_study/studio.gd")
 const CYCLE:=.8
 const FRAMES:=48
@@ -35,9 +35,8 @@ func stride() -> Dictionary:
 	var spread:float=rest[1].x  # 半间距
 	check(absf(rest[0].x+spread)<TOL and spread>0.,"待机两脚应左右对称")
 	var radii:Vector3=feet[1].get_child(0).mesh.get_aabb().size*.5
-	# 尾球缩放两版均为 0.90，尾巴低于身体关节 10（09 版为 5）；离地按包围盒最低角量，地面取待机时的脚底。
+	# 尾球缩放固定 0.84，尾巴低于身体关节 10；离地按包围盒最低角量，地面取待机时的脚底。
 	var drop:=-10.
-	var scale_expected:=.9 if studio.rabbit.previous else .84
 	studio.motion="walk"
 	var frames:Array=[]
 	var gap:=INF
@@ -57,7 +56,7 @@ func stride() -> Dictionary:
 		check(support,"第 %d 帧没有支撑脚贴地"%i)
 		# 脚掌按椭球近似。另一只脚心进入本脚两倍单位球即相交。
 		gap=minf(gap,((feet[0].transform.affine_inverse()*feet[1].transform).origin/radii).length())
-		check((tail.scale*ball.scale).distance_to(Vector3.ONE*scale_expected)<.001,"第 %d 帧尾球缩放应为 %.2f"%[i,scale_expected])
+		check((tail.scale*ball.scale).distance_to(Vector3.ONE*.84)<.001,"第 %d 帧尾球缩放应为 0.84"%i)
 		check(absf(tail.position.y-studio.rabbit.parts.body.position.y-drop)<TOL,"第 %d 帧尾巴相对身体高度应为 %d"%[i,drop])
 		clear=minf(clear,tail.position.y-Vector3(absf(tail.basis.x.y),absf(tail.basis.y.y),absf(tail.basis.z.y)).dot(ball.mesh.get_aabb().size*.5*tail.scale*ball.scale)-rest[0].y+radii.y)
 	check(swing.x>1. and swing.y>1.,"步态没有抬脚或前后迈步")
@@ -69,21 +68,32 @@ func stride() -> Dictionary:
 		check(same(frames[i][0],Transform3D(mirror*mate.basis*mirror,mirror*mate.origin)),"第 %d 帧左右脚不镜像半步"%i)
 	return {"spread":spread,"gap":gap,"clear":clear,"frames":frames}
 
-func run() -> void:
-	root.add_child(studio)
-	studio.set_process(false)
-	var before:=stride()
-	var was:bool=studio.rabbit.previous
+func press_v() -> void:
 	var event:=InputEventKey.new()
 	event.keycode=KEY_V
 	event.pressed=true
 	studio._unhandled_input(event)
-	check(studio.rabbit.previous!=was,"V 应切换新旧版本")
-	var after:=stride()
+
+## 视角切换不得影响步态：脚距与三轴脚位应逐帧一致。
+func compare_strides(a:Dictionary,b:Dictionary,label:String) -> void:
+	check(absf(a.spread-b.spread)<TOL,"%s脚距应一致"%label)
 	for i in FRAMES:
 		for side in 2:
-			var a:Vector3=before.frames[i][side].origin
-			var b:Vector3=after.frames[i][side].origin
-			check(absf(a.y-b.y)<TOL and absf(a.z-b.z)<TOL,"V 切换后第 %d 帧脚掌 %d 的纵向或前后动作改变"%[i,side])
-	print("Nobi stride: V 前后两脚中心间距 %s → %s，最小脚掌间距 %.2f 倍脚掌半径（无量纲），尾球最低点离地最小 %.1f 原画像素，%d checks，%d failed"%[before.spread*2.,after.spread*2.,minf(before.gap,after.gap),minf(before.clear,after.clear),checks,failed])  # 间距为 spread*2，gap 以脚掌半径为单位
+			var p:Vector3=a.frames[i][side].origin
+			var q:Vector3=b.frames[i][side].origin
+			check(p.distance_to(q)<TOL,"%s第 %d 帧脚掌 %d 的位置改变"%[label,i,side])
+
+func run() -> void:
+	root.add_child(studio)
+	studio.set_process(false)
+	var front:=stride()
+	press_v()
+	check(absf(studio.yaw-PI)<.001,"V 应回到背面视角（PI），实际 %.4f"%studio.yaw)
+	var back:=stride()
+	press_v()
+	check(absf(studio.yaw)<.001,"再按 V 应回到正面视角（0），实际 %.4f"%studio.yaw)
+	var again:=stride()
+	compare_strides(front,back,"切背面后")
+	compare_strides(back,again,"切回正面后")
+	print("Nobi stride: 正面/背面脚距 %.3f/%.3f（两脚心间距），最小脚掌间距 %.2f 倍脚掌半径（无量纲），尾球最低点离地最小 %.1f 原画像素，%d checks，%d failed"%[front.spread*2.,back.spread*2.,minf(minf(front.gap,back.gap),again.gap),minf(minf(front.clear,back.clear),again.clear),checks,failed])  # 间距为 spread*2，gap 以脚掌半径为单位
 	quit(1 if failed else 0)

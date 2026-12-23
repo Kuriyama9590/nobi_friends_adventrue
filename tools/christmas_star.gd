@@ -4,8 +4,7 @@ const Play = preload("res://nobi_study/play_moves.gd")
 const Star = preload("res://nobi_study/star_toss.gd")
 const Ensemble = preload("res://nobi_study/ensemble.gd")
 const Relay = preload("res://nobi_study/relay.gd")
-const Rabbit = preload("res://nobi_study/nobi.gd")
-const Carrot = preload("res://nobi_study/yesbi.gd")
+const Cast = preload("res://nobi_study/friend_models.gd")
 const TARGET = Vector2(640,112)
 const ORDER = [0,3,4,2,1]
 const OUT = "res://builds/星星接力/frames/"
@@ -182,8 +181,7 @@ func run():
 	cam.far = 2500
 	root.add_child(cam)
 	for i in 5:
-		var actor = Carrot.new() if i==4 else Rabbit.new()
-		actor.hero = Relay.HEROES[i]
+		var actor = Cast.make(i)
 		cast.append(actor)
 		root.add_child(actor)
 		actor.scale = Vector3.ONE*1.22*[1.0,1.0,1.0,0.75,0.58][i]

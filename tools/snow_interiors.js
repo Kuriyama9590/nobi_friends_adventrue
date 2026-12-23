@@ -30,11 +30,48 @@ function roundHarvest23(g,{type='cabbage'}){
   }
   tin09(g,0,.155,0,.53,.061,'#e4c18a')
   if(type==='carrot'){
-    for(let j=0;j<6;j++){
-      const f=frame(g,0,0,1.0472*j)
-      placeAsset(f,'handCarrot',0,.18,.178,{scale:.43+.035*(j%3),yaw:.51*j})
+    // 胡萝卜横放在垫纸上并浅斜叠靠，根尖不朝下；叶柄与叶片沿根轴向篮沿舒展。
+    // 每根参数 [x,y,z,yaw,tilt,roll,s,tone]：原点在根尖、局部+Y沿根轴，tilt为根轴离水平仰角。
+    const poses=[
+      [-0.1074,0.19801,-0.139,1.52124,0.24776,5.92129,0.46527,0],
+      [0.11719,0.19465,-0.04089,-1.53096,0.27278,0.85,0.43286,1],
+      [-0.10399,0.19656,0.06372,1.6475,0.25245,1.05408,0.43758,2],
+      [0.12474,0.19531,0.12085,-1.37862,0.26905,0.6054,0.45342,0],
+      [0.13879,0.30206,-0.05308,-1.8436,0.0922,2.02027,0.4095,2],
+      [-0.09483,0.30455,0.08861,1.35067,0.06535,0.30155,0.42508,1],
+      [0.12207,0.29613,-0.00462,-1.37505,0.19523,3.81263,0.42161,0]
+    ]
+    const skins=['#f69033','#ef8b2e','#f89b39']
+    for(const [ox,oy,oz,yaw,tilt,roll,s,tone] of poses){
+      const cy=Math.cos(yaw),sy=Math.sin(yaw),sT=Math.sin(tilt),cT=Math.cos(tilt),cr=Math.cos(roll),sr=Math.sin(roll)
+      // B = Ry(yaw)*Rx(PI/2-tilt)*Ry(roll) 的三列，保证纯旋转不含镜像。
+      const ex=[cr*cy-sr*sy*sT,sr*cT,-cr*sy-sr*cy*sT]
+      const ey=[sy*cT,sT,cy*cT]
+      const ez=[sr*cy+cr*sy*sT,-cr*cT,-sr*sy+cr*cy*sT]
+      const P=(x,y,z)=>[ox+s*(ex[0]*x+ey[0]*y+ez[0]*z),oy+s*(ex[1]*x+ey[1]*y+ez[1]*z),oz+s*(ex[2]*x+ey[2]*y+ez[2]*z)]
+      const clamp1=v=>Math.max(-1,Math.min(1,v))
+      const c0=P(0,.248,0)
+      g.detail('carrotRoot23',c0[0],c0[1],c0[2],.247*s,.496*s,.247*s,skins[tone%3],Math.atan2(ey[0],ey[2]),Math.acos(clamp1(ey[1])))
+      for(const [j,[ry,rd]] of [[.128,.047],[.231,.071],[.334,.099],[.405,.118]].entries()){
+        const la=j%2?-.40:.57,cl=Math.cos(la),sl=Math.sin(la)
+        const nx=sl*ex[0]+cl*ez[0],ny=sl*ex[1]+cl*ez[1],nz=sl*ex[2]+cl*ez[2]
+        const ar=Math.atan2(nx,nz),tr=-Math.asin(clamp1(ny))
+        const p1=P(sl*rd,ry,cl*rd),p2=P(cl*.013+sl*(rd+.003),ry+.016,cl*(rd+.003)-sl*.013)
+        g.ball(p1[0],p1[1],p1[2],(.049+.013*j)*s,.009*s,.006*s,'#bf5d2e',ar,tr)
+        g.ball(p2[0],p2[1],p2[2],.037*s,.006*s,.007*s,'#ffb352',ar,tr)
+      }
+      for(let j=0;j<5;j++){
+        const a=j*Math.PI*.4,ca=Math.cos(a),sa=Math.sin(a)
+        const dx=sa*Math.sin(.376),dy=Math.cos(.376),dz=ca*Math.sin(.376)
+        const ux=dx*ex[0]+dy*ey[0]+dz*ez[0],uy=dx*ex[1]+dy*ey[1]+dz*ez[1],uz=dx*ex[2]+dy*ey[2]+dz*ez[2]
+        const p1=P(sa*.021,.512,ca*.021)
+        g.soft(p1[0],p1[1],p1[2],.018*s,.086*s,.017*s,'#4d8036',Math.atan2(ux,uz),Math.acos(clamp1(uy)))
+        const lx=sa*Math.cos(1.12),ly=Math.sin(1.12),lz=ca*Math.cos(1.12)
+        const vx=lx*ex[0]+ly*ey[0]+lz*ez[0],vy=lx*ex[1]+ly*ey[1]+lz*ez[1],vz=lx*ex[2]+ly*ey[2]+lz*ez[2]
+        const p2=P(sa*.029,.502,ca*.029)
+        g.detail('leaf',p2[0],p2[1],p2[2],.084*s,.094*s,.24*s,j%2?'#447941':'#80a745',Math.atan2(vx,vz),-Math.asin(clamp1(vy)))
+      }
     }
-    placeAsset(g,'handCarrot',0,.18,0,{scale:.58})
   }else if(type==='mushroom'){
     for(let j=0;j<7;j++){
       const f=frame(g,0,0,1.0472*j),r=j===6?0:.162

@@ -124,22 +124,37 @@
   // 杯/罐把手：用 handle 默认 C 口朝 -X，与杯壁右侧平接。
 
   // ---------- 生鲜与果蔬小件（底面 y0 落地） ----------
-  // 锥形胡萝卜（带缨）：spout 倒置让宽肩在上、窄根朝下插入木托土层，根颈小唇埋入土面以下，宽口以圆润肩盖收拢。
-  // 返回根尖高度以便自检不穿底板。fronds 为羽状 sprig 缨叶数量。
-  function carrot(g, sx, soilY, sz, leanU, leanV, shoulderH, w, col = '#d98036', fronds = 2) {
-    // leanU/leanV 为从肩向根尖的水平方向倾向
-    const ux = leanU, uz = leanV, uy = -1, L = Math.hypot(ux, uy, uz), dx = ux / L, dy = uy / L, dz = uz / L
-    const dY = shoulderH // 肩部高出土面的竖直高度
-    const h = dY / (.95 * (-dy)) // 局部 ly=.45 处恰好落在土面 soilY（唇沿鼓凸 ly=.476 完全埋于土下）
-    const sy = soilY + dY
-    g.detail('spout', sx + .5 * h * dx, sy + .5 * h * dy, sz + .5 * h * dz, w, h, w, col, Math.atan2(dx, dz), Math.acos(dy))
-    g.ball(sx, sy - w * .035, sz, w * .99, w * .30, w * .99, col)
-    for (let k = 0; k < fronds; k++) {
-      const a = k * (2 * PI / fronds) + .4, sp = .5 + .1 * (k % 2)
-      const vx = Math.cos(a) * sp, vy = 1, vz = Math.sin(a) * sp, vl = Math.hypot(vx, vy, vz)
-      g.detail('sprig', sx, sy + w * .02, sz, w * 1.1, w * 1.1, .13, k % 2 ? 'u#568442' : 'u#487838', Math.atan2(vx, vz), -Math.asin(vy / vl))
+  // 横躺带缨胡萝卜：根腹落在纸垫 padY 上（最低点留约 1.6mm 净距不陷纸），叶柄叶缨沿根轴向根冠侧舒展。
+  // (mx, mz) 为根身中点水平位置；yaw 为根冠方位角（ey 水平方向 (sin yaw, cos yaw)），tilt 为根冠离水平仰角，roll 为绕根轴转角。
+  function carrot(g, mx, padY, mz, yaw, tilt, roll, s, col = '#d98036') {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), sT = Math.sin(tilt), cT = Math.cos(tilt), cr = Math.cos(roll), sr = Math.sin(roll)
+    // B = Ry(yaw)*Rx(PI/2-tilt)*Ry(roll) 的三列
+    const ex = [cr * cy - sr * sy * sT, sr * cT, -cr * sy - sr * cy * sT]
+    const ey = [sy * cT, sT, cy * cT]
+    const ez = [sr * cy + cr * sy * sT, -cr * cT, -sr * sy + cr * cy * sT]
+    // carrotRoot23 车削轮廓截面最低点（含 1.9% 棱纹余量），据此把根腹贴到纸垫上方
+    const prof = [[0, -.5], [.061, -.493], [.096, -.441], [.143, -.313], [.241, -.189], [.317, .016], [.39, .157], [.46, .243], [.483, .33], [.476, .375], [.421, .44], [.319, .479], [.142, .5], [0, .494]]
+    const rH = Math.hypot(ex[1], ez[1])
+    let minOffY = Infinity
+    for (const [rn, yn] of prof) {
+      const off = s * (ey[1] * (.248 + yn * .496) - rn * .247 * 1.019 * rH)
+      if (off < minOffY) minOffY = off
     }
-    return sy + h * dy // 局部 ly=+.5 根尖（S + h*u），仅没入土面下约 5% dY
+    const ox = mx - s * .248 * ey[0], oy = padY + .0016 - minOffY, oz = mz - s * .248 * ey[2]
+    const P = (x, y, z) => [ox + s * (ex[0] * x + ey[0] * y + ez[0] * z), oy + s * (ex[1] * x + ey[1] * y + ez[1] * z), oz + s * (ex[2] * x + ey[2] * y + ez[2] * z)]
+    const c1 = P(0, .248, 0), clamp1 = v => Math.max(-1, Math.min(1, v))
+    g.detail('carrotRoot23', c1[0], c1[1], c1[2], .247 * s, .496 * s, .247 * s, col, Math.atan2(ey[0], ey[2]), Math.acos(clamp1(ey[1])))
+    for (let j = 0; j < 5; j++) {
+      const a = j * PI * .4, ca = Math.cos(a), sa = Math.sin(a)
+      const dx = sa * Math.sin(.376), dy = Math.cos(.376), dz = ca * Math.sin(.376)
+      const ux = dx * ex[0] + dy * ey[0] + dz * ez[0], uy = dx * ex[1] + dy * ey[1] + dz * ez[1], uz = dx * ex[2] + dy * ey[2] + dz * ez[2]
+      const p1 = P(sa * .021, .512, ca * .021)
+      g.soft(p1[0], p1[1], p1[2], .018 * s, .086 * s, .017 * s, '#4d8036', Math.atan2(ux, uz), Math.acos(clamp1(uy)))
+      const lx = sa * Math.cos(1.12), ly = Math.sin(1.12), lz = ca * Math.cos(1.12)
+      const vx = lx * ex[0] + ly * ey[0] + lz * ez[0], vy = lx * ex[1] + ly * ey[1] + lz * ez[1], vz = lx * ex[2] + ly * ey[2] + lz * ez[2]
+      const p2 = P(sa * .029, .502, ca * .029)
+      g.detail('leaf', p2[0], p2[1], p2[2], .084 * s, .094 * s, .24 * s, j % 2 ? '#447941' : '#80a745', Math.atan2(vx, vz), -Math.asin(clamp1(vy)))
+    }
   }
   // 白菜：层叶抱合（外 4 片绿叶 + 内 3~4 片浅绿叶 + 嫩心），非圆球套壳。bottom 贴合 supportY。
   function cabbage(g, x, supportY, z, s = 1, innerCount = 3) {
@@ -223,11 +238,11 @@
     const f = sub(g, x, y, z)
     const tr = woodTray(f, 0, 0, 0, .90, .50, .078, 3, 1, 'w#b58556', '#d98036')
     const c0 = tr.cells[0], c1 = tr.cells[1], c2 = tr.cells[2]
-    boxB(f, c0.x, tr.floorY, c0.z, c0.w, .034, c0.d, '#5b4333')
-    const soilY = tr.floorY + .034
-    carrot(f, c0.x - .062, soilY, c0.z - .035, .08, .04, .15, .078, '#d98036', 2)
-    carrot(f, c0.x + .055, soilY, c0.z - .05, .06, -.06, .165, .08, '#e08a3c', 2)
-    carrot(f, c0.x - .005, soilY, c0.z + .075, -.05, .06, .14, .074, '#cf7630', 2)
+    boxB(f, c0.x, tr.floorY, c0.z, c0.w - .006, .007, c0.d - .006, '#efe0be') // 纸垫
+    const paperY = tr.floorY + .007
+    carrot(f, c0.x - .072, paperY, c0.z - .03, .06, .26, .3, .31, '#d98036')
+    carrot(f, c0.x + .004, paperY, c0.z + .035, PI - .09, .25, 1.4, .30, '#e08a3c')
+    carrot(f, c0.x + .076, paperY, c0.z - .01, -.07, .27, 2.3, .32, '#cf7630')
     cabbage(f, c1.x - .006, tr.floorY, c1.z - .118, .88, 3)
     cabbage(f, c1.x + .008, tr.floorY, c1.z + .122, .78, 3)
     mushroom(f, c2.x - .06, tr.floorY, c2.z - .10, 1.0, true)
@@ -240,11 +255,11 @@
     const f = sub(g, x, y, z)
     const tr = woodTray(f, 0, 0, 0, .78, .54, .078, 2, 2, 'w#ad7b4e', '#5f8445')
     const [bL, bR, fL, fR] = tr.cells // cells 顺序 j 行 i 列：bL,bR 为 z 较小后排
-    boxB(f, bL.x, tr.floorY, bL.z, bL.w, .034, bL.d, '#5b4333')
-    const soilY = tr.floorY + .034
-    carrot(f, bL.x - .10, soilY, bL.z + .01, .05, .04, .13, .076, '#d98036', 2)
-    carrot(f, bL.x, soilY, bL.z - .02, .03, -.03, .145, .08, '#e08a3c', 2)
-    carrot(f, bL.x + .10, soilY, bL.z + .01, -.06, .04, .125, .074, '#cf7630', 2)
+    boxB(f, bL.x, tr.floorY, bL.z, bL.w - .006, .007, bL.d - .006, '#efe0be') // 纸垫
+    const paperY = tr.floorY + .007
+    carrot(f, bL.x - .012, paperY, bL.z - .068, PI * .5 - .08, .26, .7, .31, '#d98036')
+    carrot(f, bL.x + .014, paperY, bL.z + .002, -PI * .5 + .07, .25, 2.1, .30, '#e08a3c')
+    carrot(f, bL.x - .008, paperY, bL.z + .07, PI * .5 + .06, .27, 3.4, .31, '#cf7630')
     cabbage(f, bR.x, tr.floorY, bR.z, 1.08, 4)
     for (const [du, dv, a] of [[-.08, -.05, 1.5], [.08, -.05, 1.8], [-.08, .05, 1.3], [.08, .05, 1.65]])
       potato(f, fL.x + du, tr.floorY, fL.z + dv, a, .86, du < 0 ? '#967249' : '#8d6b44')
@@ -255,14 +270,14 @@
   function w16_2(g, x, y, z) {
     const f = sub(g, x, y, z)
     const topB = board(f, 0, 0, 0, .92, .54)
-    // 左后抬高胡萝卜木槽（种在土层里）与左前矮土豆格前后分离
-    const back = woodTray(f, -.23, topB, -.10, .40, .30, .13, 1, 1, 'w#9e6e45', '#d98036')
-    const hSoil = back.floorY - (topB + .072) // 土从底板到顶面 .085 高
-    boxB(f, back.cells[0].x, back.floorY, back.cells[0].z, back.cells[0].w, .072, back.cells[0].d, '#5b4333')
-    const soilY = back.floorY + .072
-    carrot(f, -.30, soilY, -.11, .06, .04, .125, .074, '#d98036', 2)
-    carrot(f, -.22, soilY, -.15, -.04, .05, .135, .078, '#e08a3c', 2)
-    carrot(f, -.15, soilY, -.07, -.06, -.04, .12, .072, '#cf7630', 2)
+    // 左后浅木槽纸垫横放胡萝卜与左前矮土豆格前后分离
+    const back = woodTray(f, -.23, topB, -.10, .40, .30, .082, 1, 1, 'w#9e6e45', '#d98036')
+    const bc = back.cells[0]
+    boxB(f, bc.x, back.floorY, bc.z, bc.w - .006, .007, bc.d - .006, '#efe0be') // 纸垫
+    const paperY = back.floorY + .007
+    carrot(f, bc.x - .012, paperY, bc.z - .075, PI * .5 - .07, .26, 1.2, .31, '#d98036')
+    carrot(f, bc.x + .014, paperY, bc.z + .002, -PI * .5 + .06, .25, 2.8, .30, '#e08a3c')
+    carrot(f, bc.x - .006, paperY, bc.z + .077, PI * .5 + .05, .27, 4.5, .31, '#cf7630')
     const front = woodTray(f, -.23, topB, .17, .40, .18, .055, 1, 1, 'w#b58556', null)
     potato(f, front.cells[0].x - .11, front.floorY, front.cells[0].z, .12, .86, '#967249')
     potato(f, front.cells[0].x, front.floorY, front.cells[0].z + .005, -.06, .86, '#8d6b44')

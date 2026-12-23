@@ -9,6 +9,8 @@ extends SceneTree
 ## 进店走真实 Enter 流程（同 snow_shops.gd），G/F 走真实按键；机位沿用 street.gd 与街坊镜头.js 已验收机位，新机位集中在常量里便于微调。
 ## 12 月 23 日改版：6..28 仅 22 间室内；19 去室内与二楼（29 只随旧档识别）；商品按店、座位与能否享用判定。
 ## 出图：隔离桌面运行  godot --path game --audio-driver Dummy -- --photos
+## 12 月 23 日实拍修正：--photos 启动即建 views/ 目录（原图、拼图与 manifest 落盘都检查返回值，拼图裁去空白整行）；
+## 机位时间经 set_time 走 life.gd 快进追时路径（dusk/flurries 重置吸附），白天/夜晚机位与清单标题一致。
 ## 语法自测：--headless --audio-driver Dummy --check-only --script res://tests/snow_open_views.gd
 
 const Shops=preload("res://snow_street/shop_plan.gd")
@@ -40,6 +42,7 @@ var failed:=0
 var checks:=0
 var photos:=false
 var sheet:Image
+var sheet_cells:={}
 var notes:=[]
 
 func _initialize()->void:run.call_deferred()
@@ -91,7 +94,34 @@ func snap(id:String,index:int)->void:
 	pic.resize(W,H,Image.INTERPOLATE_LANCZOS)
 	pic.convert(Image.FORMAT_RGB8)
 	sheet.blit_rect(pic,Rect2i(0,0,W,H),Vector2i(index%4*W,floori(index/4.)*H))
+	sheet_cells[index]=true
 	print("VIEW ",id)
+
+## 机位时间准备：硬设 minutes 后按 life.gd 快进追时路径重置 dusk/flurries（<0 时直接吸附目标），
+## 避免 _update_view(dt=0) 沿用上一机位的黄昏（昼夜与清单标题不符）；只动测试侧状态，不改生产代码。
+func set_time(minutes:float)->void:
+	app.sim.minutes=minutes
+	app.dusk=-1.
+	app.flurries=-1.
+	app._update_view()
+	var target:float=1.-smoothstep(308.,402.,minutes)+smoothstep(1070.,1170.,minutes)
+	ok(absf(app.dusk-target)<.001,"机位时间 %.0f → dusk %.3f 吸附 %.3f"%[minutes,app.dusk,target])
+
+## 拼图落盘：只保留拍到的整行（无空白整行，行内列位不变），并检查保存返回值。
+func save_sheet(path:String)->void:
+	if not photos or sheet==null:return
+	var rows:=[]
+	for idx in sheet_cells:
+		var r:int=floori(idx/4.)
+		if not rows.has(r):rows.append(r)
+	rows.sort()
+	if rows.is_empty():
+		print("PEND 拼图无已拍格，未保存 ",path)
+		return
+	var keep:=Image.create(sheet.get_width(),rows.size()*H,false,Image.FORMAT_RGB8)
+	for j in rows.size():
+		keep.blit_rect(sheet,Rect2i(0,rows[j]*H,sheet.get_width(),H),Vector2i(0,j*H))
+	ok(keep.save_png(path)==OK,"拼图保存 "+path)
 
 func look(id:String,index:int,eye:Vector3,target:Vector3,fov:=55.,street:=false,note:="")->void:
 	# 街面机位按防穿帮数据回收臂长；店内机位相机进店后由 art.paint 按眼位控制切墙，避免墙面挡镜头。
@@ -137,6 +167,7 @@ func door_view(z:int)->Array:
 func group1()->void:
 	print("== 分组1 沿街 23 家正门 ==")
 	sheet=Image.create(4*W,6*H,false,Image.FORMAT_RGB8)
+	sheet_cells={}
 	place(Vector2(14,20))
 	var index:=0
 	for z in range(6,29):
@@ -148,11 +179,12 @@ func group1()->void:
 		await look("door-%02d-%s"%[z,SHOP_ID[z-6]],index,v[0],v[1],v[2],true,
 			"分组1 第%d家 %s 正门近景（正侧略斜），看门前门后叠模%s"%[z,shop,extra])
 		index+=1
-	if photos:sheet.save_png(OUT+"sheet-g1.png")
+	save_sheet(OUT+"sheet-g1.png")
 
 func group2()->void:
 	print("== 分组2 外景地标 ==")
 	sheet=Image.create(4*W,4*H,false,Image.FORMAT_RGB8)
+	sheet_cells={}
 	place(Vector2(-49,12))
 	var index:=0
 	for item in G2_STATIC:
@@ -162,20 +194,17 @@ func group2()->void:
 		"静雪花园（主会话指定 x46.5 z−35）");index+=1
 	await look("view-rabbit-north",index,Vector3(42.6,2.05,-60.45),Vector3(43,2.3,-58.44),52.,true,
 		"北口兔灯·北横街 X38.5 斑马线行人灯（北口南岸）");index+=1
-	app.sim.minutes=MIN_DAY
-	app._update_view()
+	set_time(MIN_DAY)
 	await look("view-bridge-north-day",index,Vector3(83.5,4.85,25.4),Vector3(82.75,1.6,-40),59.,true,
 		"雪灯桥向北远望·白天（桥上望电车机位，电车桥在远处河上）");index+=1
 	await look("view-bridge-south-day",index,Vector3(83.5,4.85,27.65),Vector3(82.75,1.6,86),59.,true,
 		"雪灯桥向南远望·白天");index+=1
-	app.sim.minutes=MIN_NIGHT
-	app._update_view()
+	set_time(MIN_NIGHT)
 	await look("view-bridge-north-night",index,Vector3(83.5,4.85,25.4),Vector3(82.75,1.6,-40),59.,true,
 		"雪灯桥向北远望·夜晚");index+=1
 	await look("view-bridge-south-night",index,Vector3(83.5,4.85,27.65),Vector3(82.75,1.6,86),59.,true,
 		"雪灯桥向南远望·夜晚");index+=1
-	app.sim.minutes=MIN_DAY
-	app._update_view()
+	set_time(MIN_DAY)
 	for tram in [["view-tram-out-west",CLOCK_TRAM_OUT,Vector3(83.5,4.85,25.4),Vector3(71,3.2,-4),52.,
 		"近郊电车出洞·西洞口 x71（雪灯桥上向北偏西看电车桥）"],
 		["view-tram-river",CLOCK_TRAM_RIVER,Vector3(83.5,4.85,25.4),Vector3(85,1.2,-4),52.,
@@ -186,7 +215,7 @@ func group2()->void:
 		app.tick(0.)
 		await look(tram[0],index,tram[2],tram[3],tram[4],true,tram[5])
 		index+=1
-	if photos:sheet.save_png(OUT+"sheet-g2.png")
+	save_sheet(OUT+"sheet-g2.png")
 
 ## G 入座：真实按键 → 循环模拟到队伍无任务 → 复位镜头 → 再模拟 0.5 秒等入座插值（0.42 s）走稳。
 func sit_steady(label:String)->void:
@@ -218,10 +247,11 @@ func buy_page(label:String)->void:
 func group3()->void:
 	print("== 分组3 店内 G 入座与 F 采买 ==")
 	sheet=Image.create(4*W,2*H,false,Image.FORMAT_RGB8)
+	sheet_cells={}
 	app.ui.motion_off=true
 	app.ui.show()
 	app.ui.render()
-	app.sim.minutes=MIN_DAY
+	set_time(MIN_DAY)
 	var index:=0
 	# 鹿角奶茶 28：窗边桌店样本（有桌+本店单）：内景与 F 提示行 → G 入座 → F 采买 → 工作台特写 → 出门。
 	if not app.art.stores.has_node("Room28"):
@@ -281,10 +311,12 @@ func group3()->void:
 		app.ui.show_page("")
 		app.ui.render()
 		enter();arrive(0,"花铺出门")
-	if photos:sheet.save_png(OUT+"sheet-g3.png")
+	save_sheet(OUT+"sheet-g3.png")
 
 func run()->void:
 	photos="--photos" in OS.get_cmdline_user_args()
+	# --photos 启动即建 views/：新机缺目录曾让全部截图、拼图与 manifest 落盘失败。
+	if photos:DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	app=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -296,7 +328,6 @@ func run()->void:
 	await group2()
 	await group3()
 	if photos:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 		notes.push_front("open-views 实拍清单 · 原图与拼图小样均在 "+OUT)
 		notes.push_front("运行：隔离桌面 godot --path game --audio-driver Dummy -- --photos（本脚本不自行渲染）")
 		notes.push_front("拼图列 4、每格 320×200；sheet-g1/g2/g3.png 按下列顺序自左向右、自上而下排列")

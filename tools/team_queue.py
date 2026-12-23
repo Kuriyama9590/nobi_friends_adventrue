@@ -36,6 +36,8 @@ def queue_decision(rows):
         return None, "等待首单创建会话"
     if not prior["watching"] or prior["state"] in {"stopped", "stopping"}:
         return None, f'前单 {prior["task"]} 已停用或叫停，请核对并取消待派项'
+    if prior["state"] == "accepted" and not prior.get("reply"):
+        return None, f'前单 {prior["task"]} 已人工验收但没有可核对的交付回复，请核对并取消待派项后重新派单'
     if prior["state"] not in {"delivered", "passed", "reviewed", "accepted"} or not prior.get("reply"):
         return None, f'等待前单 {prior["task"]} 交付，当前状态 {prior["state"]}'
     for row in rows:
@@ -53,6 +55,9 @@ def reusable_lane(tasks, task):
             continue
         group = lane_tasks(tasks, row)
         prior = last_dispatched(group) or group[0]
+        # 服务中断后可凭成果人工验收，但没有回复编号就无法安全地发送续单。
+        if prior["state"] == "accepted" and not prior.get("reply"):
+            continue
         if prior["state"] not in {"stopped", "stopping"}:
             return row["lane"]
     return None

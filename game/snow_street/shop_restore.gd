@@ -65,3 +65,24 @@ static func apply(sim,list:Array)->bool:
 			keep.append(task)
 		a.tasks=keep
 	return true
+
+# 第一版有两个日用品柜台。只迁移当时确实能站的点，不借换家具修复损坏的存档。
+static func linen_point(sim,p:Vector2)->Vector2:
+
+	if not p.is_finite() or p.x<.69 or p.x>11.31 or p.y<1.67 or p.y>6.68:return Vector2.INF
+	if p.x<=5.11 and p.y<=2.52:return Vector2.INF
+	for rect in [[3.91,4.66,2.26,1.17],[9.15,4.17,3.96,1.04]]:
+		if absf(p.x-rect[0])<=rect[2]*.5+.46 and absf(p.y-rect[1])<=rect[3]*.5+.46:return Vector2.INF
+	return sim.nav.point(Shops.LAUNDRY,p,2.5)
+
+static func white_whale(sim,list:Array)->bool:
+	for a in list:
+		if a.zone==Shops.LAUNDRY:
+			a.p=linen_point(sim,a.p)
+			if not a.p.is_finite():return false
+		for task in a.tasks:
+			if not task is Dictionary or not task.get("z") is int or not task.get("goal") is Vector2:return false
+			if task.z==Shops.LAUNDRY:
+				task.goal=linen_point(sim,task.goal)
+				if not task.goal.is_finite():return false
+	return true

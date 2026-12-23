@@ -137,6 +137,10 @@ func finish(game,screen:Vector2)->bool:
 				var who:int=target.id
 				var part:String=target.part
 				var side:int=target.side
+				if who in [0,1] and game.eve.holiday.can_join(game):
+					cancel(game)
+					game.eve.start("midnight")
+					return true
 				game.set_hero(who)
 				game.art.moments.greet(game,who,part,side)
 	cancel(game)

@@ -28,7 +28,7 @@ func key(code:Key) -> void:
 # 找到手掌内的一枚躯干顶点即可证明两者相接。手半径取最短半轴。
 func check_paws(actor:Node3D) -> void:
 	if actor.hero=="Bibi":
-		check(actor.parts.head.get_child(0).mesh==Friends.TurnHead and actor.surface.get_shader_parameter("pool_bibi"),"排练中的 Bibi 未使用精修定稿")
+		check(actor.parts.head.get_child(0).mesh==Friends.TurnHead and actor.surface.get_shader_parameter("marking")==2 and actor.surface.get_shader_parameter("round_bibi"),"排练中的 Bibi 未使用精修定稿")
 	var fruit:bool = actor.hero=="Yesbi"
 	if not fruit:
 		var depth := overlap(actor)

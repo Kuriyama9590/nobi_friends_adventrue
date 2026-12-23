@@ -14,6 +14,9 @@ var angles:=[1.08,.27,-.76]
 func _ready() -> void:
 	hero="Yesbi"
 	_init_face()
+	# 网页导出与动作工具按关节名找部件，避免节点创建顺序改变自动编号。
+	root_joint.name="fruit"
+	greens.name="greens"
 	add_child(root_joint)
 	var fruit:=_piece(root_joint,_loft(ROOT_SHAPE,false,true),Color("ffaf08"),5,3.4)
 	fruit.material_override.set_shader_parameter("lines",canvas.get_texture())
@@ -26,6 +29,7 @@ func _ready() -> void:
 		for kind in ["hand","foot"]:
 			var joint:=Node3D.new()
 			var key:String=side+"_"+kind
+			joint.name=key
 			parts[key]=joint
 			if kind=="hand":root_joint.add_child(joint)
 			else:add_child(joint)

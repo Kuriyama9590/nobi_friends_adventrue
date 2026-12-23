@@ -101,11 +101,12 @@ class Exercise(unittest.TestCase):
         auto_check(self.db, self.c, self.t, self.root)
 
     def test_per_owner_limit_across_parents(self):
-        for member in ["kimi", "wb", "glm"]:
+        for member in ["kimi", "ds", "glm"]:
+            category = "model" if member == "kimi" else "docs"
             rows = []
             for i in range(4):
                 key = member + str(i)
-                row = new_task(key, route(member, "max"), "plan", [], "art", "normal", self.root)
+                row = new_task(key, route(member, "max"), "plan", [], category, "normal", self.root)
                 row.update(parent="board" + str(i), sid=key, state="sending" if i == 0 else "running")
                 if i == 2 and member != "glm":
                     with self.assertRaisesRegex(ValueError, "上限 2"):
@@ -230,16 +231,33 @@ class Exercise(unittest.TestCase):
         self.assertEqual(self.c.sent, 2)
         self.assertEqual(describe(self.db, self.t)["queue"], [])
 
-    def test_no_implicit_member_or_variant(self):
-        for flags in [[], ["--member", "kimi"], ["--variant", "max"]]:
+    def test_no_implicit_member_or_unrelated_variant(self):
+        for flags in [[], ["--member", "ds"], ["--member", "glm"], ["--variant", "max"]]:
             with patch("sys.stderr"), self.assertRaises(SystemExit):
                 parser().parse_args(["start", "p", "links", "只读核对链接", *flags])
+
+    def test_kimi_start_defaults_to_high_never_falls_back(self):
+        base = ["p", "cape", "圣诞斗篷建模", "--member", "kimi", "--category", "model"]
+        args = parser().parse_args(["start", *base])
+        self.assertEqual(args.variant, "high")
+        self.assertEqual(route("kimi", args.variant), dict(providerID="kimi-coding", id="k3.2-flash", variant="high"))
+        with patch("sys.stderr"), self.assertRaises(SystemExit):
+            parser().parse_args(["attach", *base])
+        model = route("kimi", "max")
+        self.c.get = lambda path: {"data": [{**model, "enabled": True, "variants": [{"id": "max"}]}]}
+        with self.assertRaisesRegex(ValueError, "未启用此组合"):
+            launch(self.db, self.c, args)
+        self.assertEqual(self.c.sent, 0)
+        self.assertEqual(parser().parse_args(["start", *base, "--variant", "max"]).variant, "max")
+        self.assertEqual(parser().parse_args(["start", *base]).variant, "high")
 
     def test_kimi_role_for_new_and_resumed_work(self):
         model = route("kimi", "max")
         for category in ["frontend", "ui", "art", "model", "animation", "shader", "vfx", "tech-art"]:
             self.assertEqual(new_task("shop", model, "plan", [], category, "normal")["owner"], "Kimi")
-        for category in ["tools", "docs", "test"]:
+        forbidden = ["logic", "gameplay", "backend", "walk", "performance", "input",
+                     "save", "collision", "navigation", "debug", "tools", "docs", "test"]
+        for category in forbidden:
             with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
                 new_task("links", model, "plan", [], category, "normal")
             old = dict(self.t, owner="Kimi", model=model, category=category)
@@ -272,7 +290,7 @@ class Exercise(unittest.TestCase):
                                     "--variant", "max", "--category", "model"])
         model = route("kimi", "max")
         self.assertEqual(model, dict(providerID="kimi-coding", id="k3.2-flash", variant="max"))
-        rows = [{**route("wb", "max"), "enabled": True, "variants": [{"id": "max"}]}]
+        rows = [{**route("ds", "max"), "enabled": True, "variants": [{"id": "max"}]}]
         self.c.get = lambda path: {"data": rows if path == "model" else [{"id": "plan"}]}
         with self.assertRaisesRegex(ValueError, "未启用此组合"):
             launch(self.db, self.c, args)
@@ -284,21 +302,52 @@ class Exercise(unittest.TestCase):
             launch(self.db, self.c, args)
             create.assert_called_once_with("lamp", "plan", model, "p")
             self.assertEqual(send.call_args.args[2]["owner"], "Kimi")
-        args.member = "wb"
+        args.member = "ds"
         args.variant = None
         with self.assertRaisesRegex(ValueError, "--variant"):
             launch(self.db, self.c, args)
 
-    def test_kimi_channels_and_retired_routes(self):
-        self.assertEqual(route("wb", "max"), dict(providerID="workbuddy-vps", id="kimi-k3.2-flash", variant="max"))
-        for key in ["ds", "free", "ginka", "hy"]:
-            with self.assertRaises(ValueError):
-                route(key, "max")
-        for owner in ["DeepSeek", "HY4"]:
-            for flag in [{}, {"repair": True}, {"revise": True}]:
-                with self.assertRaisesRegex(ValueError, "停派"):
-                    transmit(self.db, self.c, dict(self.t, owner=owner), "续派", **flag)
-        for i, member in enumerate(["kimi", "wb", "kimi"]):
+    def test_kimi_approved_backup_shares_role_and_slots(self):
+        args = parser().parse_args(["start", "p", "cloth", "节日礼服", "--member", "kimi-wb", "--category", "model"])
+        self.assertEqual(args.variant, "high")
+        self.assertEqual(route(args.member, args.variant),
+                         dict(providerID="workbuddy", id="kimi-k3.2-flash", variant="high"))
+        with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
+            new_task("server", route("kimi-wb", "high"), "plan", [], "backend", "normal")
+        for i, member in enumerate(["kimi", "kimi-wb", "kimi-wb"]):
+            task = new_task("cloth" + str(i), route(member, "high"), "plan", [], "model", "normal")
+            task.update(parent="p" + str(i), sid="c" + str(i), state="running")
+            self.assertEqual(task["owner"], "Kimi")
+            if i < 2:
+                self.db.save(task)
+            else:
+                with self.assertRaisesRegex(ValueError, "上限 2"):
+                    self.db.save(task)
+        self.assertEqual(route("kimi", "high")["providerID"], "kimi-coding")
+
+    def test_channels_owners_and_retired_credit_kimi(self):
+        self.assertEqual(route("ds", "max"), dict(providerID="workbuddy", id="deepseek-v4.1-flash", variant="max"))
+        self.assertEqual(route("hy", "high"), dict(providerID="workbuddy", id="hy4flash-free", variant="high"))
+        self.assertEqual(route("free", "high"), dict(providerID="opencode", id="deepseek-v4.1-flash-free", variant="high"))
+        self.assertEqual(route("ginka", "max"), dict(providerID="ginka", id="deepseek-v4.1-flash-1214", variant="max"))
+        with self.assertRaises(ValueError):
+            route("wb", "max")  # 旧通道标识仍停用
+        with self.assertRaises(ValueError):
+            route("ds", "high")  # 错档不可发
+        with self.assertRaises(ValueError):
+            route("hy", "max")  # 该通道无 max 档
+        retired = dict(self.t, owner="Kimi",
+                       model=dict(providerID="workbuddy-vps", id="kimi-k3.2-flash", variant="max"))
+        for flag in [{}, {"repair": True}, {"revise": True}]:
+            with self.assertRaisesRegex(ValueError, "停派"):
+                transmit(self.db, self.c, retired, "续派", **flag)
+        # 用户明确授权的非美术工作按显式成员与档位派给 DeepSeek 和 HY4，不自动转通道。
+        variants = {"ds": "max", "hy": "high", "free": "high", "ginka": "high"}
+        for member, category in [("ds", "logic"), ("hy", "debug"), ("free", "backend"), ("ginka", "performance")]:
+            row = new_task("try-" + member, route(member, variants[member]), "plan", [], category, "normal")
+            self.assertIn(row["owner"], ("DeepSeek", "HY4"))
+        # DeepSeek 的 ds、free、ginka 三个通道共用 2 个名额。
+        for i, member in enumerate(["ds", "free", "ginka"]):
             row = new_task("dev" + str(i), route(member, "max"), "plan", [], "logic", "normal")
             row.update(parent=str(i), sid=str(i), state="running")
             if i == 2:
@@ -460,7 +509,8 @@ class Exercise(unittest.TestCase):
     def test_wrong_actual_model(self):
         self.send()
         self.c.complete()
-        self.c.messages[1]["model"] = route("wb", "max")
+        # 旧积分 Kimi 通道已在实际会话中运行，核对时按模型不符停用。
+        self.c.messages[1]["model"] = dict(providerID="workbuddy-vps", id="kimi-k3.2-flash", variant="max")
         self.c.messages.pop(0)
         with self.assertRaises(ValueError):
             sync(self.db, self.c, self.t)

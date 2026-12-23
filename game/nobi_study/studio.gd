@@ -1,13 +1,14 @@
 extends Node3D
 
-const Rabbit=preload("res://nobi_study/nobi.gd")
+const Cast=preload("res://nobi_study/friend_models.gd")
+const Rabbit=Cast.Rabbit
 const Room=preload("res://nobi_study/studio_room/room.gd")
 const Original=preload("res://actor/actor.tscn")
 const GROUP=preload("res://mill_3d/friends.gd")
 const MOODS=["smile","beam","wow","laugh","sleep"]
 const WORDS=["微笑","眯眼笑","惊讶","大笑","打盹"]
-const SCALE=.8/211.
-var rabbit:=Rabbit.new()
+const SCALE=Cast.STUDIO_UNIT
+var rabbit:=Cast.make(0)
 var camera:=Camera3D.new()
 var room:=Room.new()
 var set_piece:=Node3D.new()
@@ -181,7 +182,7 @@ func _ui() -> void:
 	_button(6,"小屋",982,714,100)
 	_button(7,"暂停",1140,30,104)
 	_button(8,"左视图  L",771,30,150)
-	_button(9,"切到 10 版  V",932,30,194)
+	_button(9,"背面  V",932,30,194)
 	tags.append(_text("原画",261,102,200,22))
 	tags.append(_text("立体",819,102,200,22))
 	_styles()
@@ -191,10 +192,10 @@ func _styles() -> void:
 	controls[4].text="停止旋转" if auto_spin else "自动旋转"
 	controls[6].text="展台" if indoors else "小屋"
 	controls[7].text="继续" if paused else "暂停"
-	version_label.text="10 版" if rabbit.previous else "11 版"
-	controls[9].text="切到 11 版  V" if rabbit.previous else "切到 10 版  V"
+	version_label.text="定稿"
+	controls[9].text="正面  V" if is_equal_approx(yaw,PI) else "背面  V"
 	for i in controls.size():
-		var on:bool=[motion=="idle",motion=="walk",motion=="wave",false,auto_spin,compare,indoors,paused,false,rabbit.previous][i]
+		var on:bool=[motion=="idle",motion=="walk",motion=="wave",false,auto_spin,compare,indoors,paused,false,is_equal_approx(yaw,PI)][i]
 		var style:=StyleBoxFlat.new()
 		style.set_corner_radius_all(18)
 		style.bg_color=Color("ffe0a2") if on else Color("153736ed")
@@ -240,7 +241,9 @@ func _act(i:int) -> void:
 			clock=0.
 			paused=true
 			zoom=.88
-		9: rabbit.previous=not rabbit.previous
+		9:
+			yaw=0. if is_equal_approx(yaw,PI) else PI
+			auto_spin=false
 	_styles()
 	present()
 

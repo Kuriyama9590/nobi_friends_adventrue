@@ -213,8 +213,9 @@ func run() -> void:
 	root.add_child(direct)
 	check(skull.mesh==refined and skull_of(direct).mesh==refined,"直接加载和场景必须使用同一份定稿")
 	for model in [direct,bibi]:
-		for param in ["round_bibi","soft_bibi","pool_bibi"]:
-			check(model.surface.get_shader_parameter(param)==true,"未应用四视图毛色 "+param)
+		check(model.surface.get_shader_parameter("marking")==2,"Bibi 毛色序号错误")
+		check(model.surface.get_shader_parameter("round_bibi")==true,"未启用长垂耳接触变形")
+		check(model.outline.get_shader_parameter("folded_ear")==true,"垂耳描边丢失")
 		check(model.outline.get_shader_parameter("round_bibi")==true,"描边与毛色不一致")
 		mesh_ok(skull_of(model).mesh,"Bibi")
 	direct.free()

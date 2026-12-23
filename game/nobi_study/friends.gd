@@ -1,7 +1,7 @@
 extends "res://nobi_study/studio.gd"
 
-const HEROES:=["Nobi","Bobo","Bibi","Banban","Yesbi"]
-const RATIO:=[1.,1.,1.,.75,.58]
+const HEROES:=Cast.HEROES
+const RATIO:=Cast.RATIO
 const PLACES:=[-1.305,-.525,.255,.975,1.545]
 var models:Array[Node3D]=[]
 var pads:Array[Node3D]=[]
@@ -29,13 +29,7 @@ func _ui() -> void:
 	models.append(rabbit)
 	pads.append(pad)
 	for i in range(1,5):
-		var doll:Node3D
-		if i==4:
-			doll=preload("res://nobi_study/yesbi.gd").new()
-		else:
-			doll=Rabbit.new()
-			doll.hero=HEROES[i]
-		doll.name=HEROES[i]
+		var doll:=Cast.make(i)
 		add_child(doll)
 		models.append(doll)
 		var base:=pad.duplicate() as Node3D
@@ -87,7 +81,6 @@ func select_hero(i:int) -> void:
 	selected=i
 	max_elevation=1.46 if i==2 else .62
 	elevation=minf(elevation,max_elevation)
-	if i!=0:rabbit.previous=false
 	if selected<0:
 		indoors=false
 		compare=false
@@ -110,7 +103,6 @@ func _styles() -> void:
 		button.add_theme_color_override("font_color",Color("55362c") if on else Color("fff5d8"))
 		for state in ["font_pressed_color","font_hover_color"]:button.add_theme_color_override(state,Color("55362c"))
 	controls[8].text="左视  L"
-	controls[9].text=("看 11 版  V" if rabbit.previous else "看 10 版  V") if selected==0 else "背面  V"
 	controls[5].text="返回" if compare else "画稿对照"
 	tags[0].text="分层画稿"
 	info.visible=not compare
@@ -142,12 +134,6 @@ func _act(i:int) -> void:
 		expression((face_index+1)%Gestures.FACES.size())
 		return
 	if i==8:face_index=0
-	if i==9 and selected!=0:
-		yaw=0. if is_equal_approx(yaw,PI) else PI
-		auto_spin=false
-		_styles()
-		present()
-		return
 	if selected<0 and i in [5,6]:return
 	super._act(i)
 
@@ -292,7 +278,7 @@ func _pair_controls() -> void:
 		return
 	for b in picker+favorites+[controls[5],controls[6]]:b.hide()
 	for b in tabs:_paint_chip(b,false,true)
-	controls[9].text="背面  V"
+	controls[9].text="正面  V" if is_equal_approx(yaw,PI) else "背面  V"
 	controls[4].position.x=1090
 	info.text="拖动旋转    滚轮缩放    空格暂停    逗号 / 句号逐帧"
 	var text:String=["%s 和 %s 贴贴","%s 和 %s 拥抱","%s 举起 %s","%s 在下，%s 在上"][pair_index]
@@ -303,8 +289,6 @@ func pair_action(index:int) -> void:
 	if pair_index<0:
 		for key in ["paused","clock","yaw","elevation","zoom","compare","indoors","auto_spin"]:
 			before_pair[key]=get(key)
-		before_pair.previous=rabbit.previous
-		rabbit.previous=false
 		if selected in [0,1,2]:
 			if pair_b==selected:pair_b=pair_a
 			pair_a=selected
@@ -357,8 +341,6 @@ func leave_pair() -> void:
 	pair_index=-1
 	for obj in hidden_clothes:obj.show()
 	hidden_clothes.clear()
-	rabbit.previous=before_pair.previous
-	before_pair.erase("previous")
 	for key in before_pair:set(key,before_pair[key])
 	before_pair.clear()
 	for i in 3:_contact(models[i],Vector4.ZERO)
@@ -543,16 +525,7 @@ func _refresh_panel() -> void:
 	rail_hint.text=target+"    /    "+Gestures.NAMES[Gestures.IDS.find(motion)]+"    ·    "+Gestures.WORDS[face_index]+"        "+note
 
 func _outfit(i:int,id:int) -> Array:
-	if id==6:return _outfit(i,[1,4,3,2,5][i])
-	var female:=i in [0,2,3]
-	# 上衣、画面左侧、围巾、下装、画面右侧。
-	match id:
-		1:return [1,1,0,3 if female else 1,5 if female else 0]
-		2:return [2,2,1,4 if female else 2,2]
-		3:return [3,3,0,4 if female else 2,6 if female else 0]
-		4:return [4,4,3 if female else 1,1,7]
-		5:return [5,5 if female else 4,0,3 if female else 1,7 if female else 0]
-	return [0,0,0,0,0]
+	return Cast.outfit(i,Cast.HOLIDAY[i] if id==6 else id)
 
 func _current(i:int,slot:int) -> int:
 	var values:=[looks[i].x,looks[i].y,looks[i].z,bottoms[i],right_hats[i]]

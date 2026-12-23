@@ -265,7 +265,7 @@ function machine10(g,x,y0,z,w,h,d,body,accent){
 // 背台器物收在 z∈[.26,.54]、高 ≤.62，躲开 Clerk 脑后（z≥.61）与上方托架（y≥1.61）。
 function workEquip10(g,kind,accent,wood){
   const {box:b,soft:s,ball:o}=g,CT=.92,BT=.92,HT=1.76
-  backStock23(g,kind)
+  if(kind!=='laundry')backStock23(g,kind)
   if(kind==='milktea'){
     // 封杯机（右）：底座、立柱、机头、横置卷膜、压杯座、控制键
     const mx=10.52,mz=1.76
@@ -457,10 +457,10 @@ function workEquip10(g,kind,accent,wood){
     for(let k=0;k<3;k++)b(10.40+k*.34,CT+.03,1.74,.28,.06,.36,['#4a3d3c','#6e4438','#d8cfc0'][k])
   }else if(kind==='laundry'){
     // 熨烫蒸汽台、折叠毛巾叠与洗衣篮
-    b(8.12,CT+.03,1.74,.76,.06,.40,'f#b9dce6')
-    for(let k=0;k<3;k++)b(10.45+k*.34,CT+.10,1.74,.28,.20,.36,'f#'+['e8f4f8','f2c9d2','d6e6c8'][k])
-    crate10(g,11.05,CT,1.52,.48,.36,.30,'k#c9a26f')
-    s(8.72,CT+.08,1.84,.24,.16,.22,'m#c8d0d5')
+    b(8.12,CT+.03,1.774,.76,.06,.351,'f#b9dce6')
+    for(let k=0;k<3;k++)b(10.12+k*.281,CT+.078,1.762,.27,.156,.312,'f#'+['e8f4f8','f2c9d2','d6e6c8'][k])
+    crate10(g,11.116,CT,1.758,.446,.312,.305,'k#c9a26f')
+    s(8.72,CT+.08,1.8,.24,.16,.22,'m#c8d0d5')
   }else if(kind==='konbini'){
     // 关东煮六格机与饭团篮、收银扫码枪
     b(8.05,CT+.11,1.74,.80,.22,.44,'m#b8c2c8')
@@ -545,7 +545,17 @@ function workTool10(g,kind,accent){
     b(x+.10,1.25,z,.18,.04,.14,'w#b88752',0,-.25)
     for(let q=0;q<5;q++)o(x+.06+(q%3)*.035,1.29,z-.03+Math.floor(q/3)*.05,.035,.03,.035,q%2?'#d86c2c':'#7c3d24')
   }else if(kind==='veg'){
-    placeAsset(g,'handCarrot',x,1.064,z+.029,{scale:.479,yaw:.29})
+    // 微敞牛皮纸小袋装带叶胡萝卜：袋底 1.063，袋身在 y=1.12 截面正中 (x,z)、外宽 .146、外深 .115，双手搭在袋身两侧。
+    const w=.146,d=.115,t=.004,yc=1.1025,hh=.067,lipH=.024,tilt=.22
+    b(x,1.066,z,w,.006,d,'k#c9a26f') // 袋底 1.063..1.069，内底 1.069
+    for(const q of [-1,1]){
+      b(x+q*(w/2-t/2),yc,z,t,hh,d-2*t,'k#c9a26f') // 左右竖壁
+      b(x,yc,z+q*(d/2-t/2),w,hh,t,'k#c9a26f') // 前后竖壁
+      b(x+q*(.071+.012*Math.sin(tilt)),1.134+.012*Math.cos(tilt),z,.107,lipH,t,'k#d8b482',q*Math.PI/2,tilt) // 两侧外翻袋口
+      b(x,1.134+.012*Math.cos(tilt),z+q*(.0555+.012*Math.sin(tilt)),w,lipH,t,'k#d8b482',0,q*tilt) // 前后外翻袋口
+    }
+    // 根尖入袋（内底 1.069 上方 3mm），最粗肩径 .1026 小于内腔深 .107 不蹭袋壁，橙肩与叶缨露在袋口上方。
+    placeAsset(g,'handCarrot',x,1.072,z,{scale:.43,yaw:.35})
   }else if(kind==='fruit'){
     placeAsset(g,'winterFruit',x,1.066,z+.021,{scale:.527})
   }else if(kind==='chestnut'){
@@ -638,7 +648,7 @@ function counterKit23(id){
   return {accent,kind,style,wood:palette23(id).cabinet}
 }
 
-function shopRooms10(add,rooms){
+function shopRooms10(add,rooms,washers){
   for(const [id,cx,desk,...stands] of rooms){
     if(id===19)continue
     const path='Shops/Room'+id+'/'
@@ -650,9 +660,11 @@ function shopRooms10(add,rooms){
     const kit={id,cx,accent,wood,style,board,kind,front:dye.front}
     add(path+'Shop',g=>{
       shopFloor23(g,kit,baseTrim)
-      shopWall23(g,kit)
+      if(id===27)dealer27(g,kit,washers)
+      else shopWall23(g,kit)
       const bar=frame(g,cx-ROOM10_CX,0)
-      workCounters10(bar,accent,wood,style,id)
+      if(id===27)press27(bar)
+      else workCounters10(bar,accent,wood,style,id)
       workEquip10(bar,kind,accent,wood)
       // 踏台固定不动，两级踏步沉在后柜之间。
       const q=cx>6?-1:1
@@ -662,7 +674,8 @@ function shopRooms10(add,rooms){
         g.soft(cx+q*(.445+.30*k),ROOM10_YF+h/2,ROOM10_CZ,.30,h,.81,'w#945c3a')
       }
       if(desk)placeAsset(g,'streetTable',desk,ROOM10_YF,4.62,kit)
-      stands.forEach((stand,i)=>shopIsland23(g,kit,stand,i))
+      if(id===27)linenStation27(g,kit,stands)
+      else stands.forEach((stand,i)=>shopIsland23(g,kit,stand,i))
     })
     add(path+'Ceiling',g=>shopCeiling23(g,kit))
     shopLamps23(add,path,kit,desk,stands)

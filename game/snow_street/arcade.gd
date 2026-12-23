@@ -109,6 +109,11 @@ var hockey_concede:=[0.,0.]
 var hockey_move:=[0.,0.]
 var hockey_touch_hold:={}
 var hockey_mouse_hold:=0
+signal round_finished(place:String,won:int,prize:int)
+var coin_gain:=0
+
+func coin_text()->String:
+	return "   ·   萝卜币 +%d"%coin_gain if coin_gain>0 else ""
 
 static func cabinet(i:int)->Vector3:
 	if i>=10:return Vector3(-44.29+(i-10)*1.795,0,-52.9)
@@ -443,6 +448,7 @@ func claw_settle()->void:
 func finish(won:int,description:String)->void:
 	if phase!="play":return
 	phase="end"
+	coin_gain=0
 	if station=="气垫球":
 		clear_hockey_holds()
 		frame_hockey()
@@ -481,6 +487,15 @@ func finish(won:int,description:String)->void:
 	if challenge and station in ["抓娃娃","气垫球"]:
 		var victory:bool=claw_hits>0 if station=="抓娃娃" else points.x>points.y
 		finish_cheer=cheer("win" if victory else "lose")
+	# 只在真实一局从 play 转进 end 时结算。重画、重开和离场都不补发。
+	var prize:=machine_id if station=="抓娃娃" and won>0 else -1
+	if sim.days.purse.unlocked:
+		var other:=-1
+		if station=="气垫球" and hockey_opp_present():other=hockey_right_hero()
+		elif is_music() and mode>0 and partner>0 and partner<cast.size():other=cast[partner]
+		coin_gain=sim.days.purse.game_finished(station,won,sim.selected,other,prize)
+		if coin_gain:sim.days.wave+=1
+	round_finished.emit(station,won,prize)
 	queue_redraw()
 
 func is_music()->bool:return station in ["练习鼓","双鼓舞台","选曲台"]
@@ -892,7 +907,7 @@ func pose_hockey()->void:
 			motion.left_foot=Transform3D(Basis.IDENTITY,Vector3(stride*3.,maxf(0.,stride)*6.,0.))
 			motion.right_foot=Transform3D(Basis.IDENTITY,Vector3(-stride*3.,maxf(0.,-stride)*6.,0.))
 		app.art.wear(hero,int(sim.people[hero].look))
-		m.transform=Transform3D(Basis(Vector3.UP,angle+yaw*.07).scaled(Vector3.ONE*(1.06/211.)*ratio),pos)
+		m.transform=Transform3D(Basis(Vector3.UP,angle+yaw*.07).scaled(Vector3.ONE*Art.Cast.HOME_UNIT*ratio),pos)
 		m.animate(motion,"laugh" if cheering else ("worry" if conceding else ("grin" if swing>.35 else "smile")),elapsed,false)
 		var top:=HK_CENTER+Vector3(-to_center*1.648,1.111,dz)
 		hockey_stage.place(side,m.parts[palm].global_position,top,pos,ratio)
@@ -911,7 +926,7 @@ func hockey_ticket()->void:
 		ink(640,58,best_line(),22 if app.ui.phone else 19,ICE,true)
 		ink(640,94,finish_cheer if finish_cheer!="" else "%s（你）  对  %s（人机）"%[me_name,opp_name],22,GOLD if finish_cheer!="" else PAPER,true)
 		ink(640,592,grade,24 if challenge else 30,GOLD,true)
-		ink(640,638,"本局 +%d 张奖券      ·      共 %d 张奖券"%[reward,balance("tickets")],24,PAPER)
+		ink(640,638,"本局 +%d 张奖券      ·      共 %d 张奖券"%[reward,balance("tickets")]+coin_text(),24,PAPER)
 		machine_button(295,712,210,"再来一次" if app.ui.phone else "空格 再来一次",KEY_SPACE,true)
 		machine_button(535,712,190,"换对手" if app.ui.phone else "Tab 换对手",KEY_TAB)
 		machine_button(760,712,160,"拍照" if app.ui.phone else "P 拍照",KEY_P)
@@ -1158,7 +1173,7 @@ func machine_ticket()->void:
 	machine_button(1176,63,153,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
 	if again:
 		ink(640,615,grade,29,INK,true)
-		ink(640,653,"本局 +%d 张奖券    ·    %s × %d    ·    已收集 %d / %d 款"%[reward,title,balance("plush_%d"%machine_id),plush_total(),TOYS.size()]+("    手帐 › 房间布置" if reward>0 else ""),22,Color("844536"))
+		ink(640,653,"本局 +%d 张奖券    ·    %s × %d    ·    已收集 %d / %d 款"%[reward,title,balance("plush_%d"%machine_id),plush_total(),TOYS.size()]+(coin_text() if coin_gain>0 else "    手帐 › 房间布置" if reward>0 else ""),22,Color("844536"))
 		machine_button(343,727,212,"拍照",KEY_P)
 		machine_button(569,727,212,"回到大厅",KEY_ESCAPE)
 	else:
@@ -1191,7 +1206,7 @@ func ticket()->void:
 	tag(1178,47,152,"Esc   离开",KEY_ESCAPE)
 	if phase=="end":
 		ink(640,590,grade,29,GOLD,true)
-		ink(640,630,"本局  +%d 张      ·      共 %d 张奖券"%[reward,balance("tickets")],19)
+		ink(640,630,"本局  +%d 张      ·      共 %d 张奖券"%[reward,balance("tickets")]+coin_text(),19)
 		if finish_cheer!="":ink(640,667,finish_cheer,17,ICE,true)
 		tag(437,702,184,"空格   再来一次",KEY_SPACE,true)
 		tag(640,702,177,"P   拍照",KEY_P)

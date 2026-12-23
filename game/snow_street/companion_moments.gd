@@ -2,6 +2,8 @@ extends Node3D
 ## 非存档演出。生活时钟、物品账本、队伍、镜头和移动任务均由原来的系统持有。
 const Choices=preload("res://snow_street/companion_choices.gd")
 const Pose=preload("res://snow_street/companion_pose.gd")
+const PHOTO_WAIT:=[3.1,4.8]
+const PHOTO_COOLDOWN:=9.
 var bubble:=preload("res://snow_street/companion_whisper.gd").new()
 var props:=preload("res://snow_street/companion_props.gd").new()
 var rng:=RandomNumberGenerator.new()
@@ -21,6 +23,9 @@ var repeat_for:=0.
 var petting:=false
 var rub:=Vector2.ZERO
 var fresh:={}
+var pending:={}
+var pending_wait:=0.
+var photo_cool:=0.
 
 func setup(game)->void:
 	add_child(props)
@@ -36,6 +41,9 @@ func halt()->void:
 	quiet=0.
 	petting=false
 	rub=Vector2.ZERO
+	pending={}
+	pending_wait=0.
+	if not current.is_empty() and current.kind=="portrait":photo_cool=maxf(photo_cool,PHOTO_COOLDOWN)
 	if current.is_empty():return
 	current={}
 	elapsed=0.
@@ -51,7 +59,22 @@ func reset()->void:
 	repeat_for=0.
 	previous=-1
 	recent.clear()
+	photo_cool=0.
 	delay=rng.randf_range(9.,12.)
+
+## 拍照成功后的挂起回应：只记当时，不打断当前演出，不叠加。冷却或静置到点后由 step 起演。
+func notice_photo(game)->void:
+	pending={}
+	pending_wait=0.
+	if not current.is_empty() or blocked(game) or game.pointing or game.contact.multiple:return
+	var sim=game.sim
+	if not Choices.free_to_play(sim.actor()):return
+	var shot:=Choices.photo_reply(game)
+	if shot.is_empty():return
+	shot["hero"]=sim.selected
+	shot["zone"]=sim.actor().zone
+	pending=shot
+	pending_wait=rng.randf_range(PHOTO_WAIT[0],PHOTO_WAIT[1])
 
 func blocked(game)->bool:
 	var sim=game.sim
@@ -107,6 +130,7 @@ func step(game,dt:float)->void:
 			var info:Dictionary=fresh[item]
 			info.left-=dt
 			if info.left<=0. or game.sim.bag.quantity(info.who,item)==0:fresh.erase(item)
+	if photo_cool>0. and not blocked(game):photo_cool=maxf(0.,photo_cool-dt)
 	repeat_for=maxf(0.,repeat_for-dt)
 	rub*=exp(-dt*6.)
 	if game.sim.actor().moving:
@@ -118,6 +142,24 @@ func step(game,dt:float)->void:
 	if not current.is_empty():
 		elapsed+=dt
 		if not valid(game) or elapsed>=current.length:halt()
+		return
+	if not pending.is_empty():
+		if blocked(game) or game.pointing or game.contact.multiple or not Choices.photo_valid(game,pending):
+			pending={}
+			pending_wait=0.
+		else:
+			pending_wait-=dt
+			if pending_wait<=0. and photo_cool<=0.:
+				var shot:Dictionary=pending
+				pending={}
+				pending_wait=0.
+				quiet=0.
+				start(game,shot)
+				fresh.erase(shot.item)
+				recent.push_front(shot.kind)
+				if recent.size()>4:recent.pop_back()
+				previous=shot.lead
+				delay=rng.randf_range(14.5,27.2)
 		return
 	if blocked(game) or game.pointing or game.contact.multiple or not Choices.free_to_play(game.sim.actor()):
 		quiet=0.

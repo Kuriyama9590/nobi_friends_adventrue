@@ -108,6 +108,16 @@ func sample(sim,z:int)->Dictionary:
 		var h:=.805-.25*(smoothstep(.493,.673,d)+smoothstep(.793,.973,d)+smoothstep(1.093,1.273,d))
 		if d<.26:
 			pose.y=lerp_angle(0.,pose.y,smoothstep(0.,.26,d))
+		if z==27 and d<2.25:
+			# 洗衣房的踏板宽 1.19，外侧两级各深 .30。矮脚店员越过棱边后再落身。
+			h=.8052
+			var hop:=0.
+			for i in 3:
+				var edge:=.595+i*.30
+				h-=.25*smoothstep(edge+.224,edge+.337,d)
+				hop+=.034*smoothstep(edge+.14,edge+.225,d)*(1.-smoothstep(edge+.225,edge+.31,d))
+			return {"phase":"room","where":Vector3(pose.x,h,pose.z),"angle":pose.y,
+				"stride":d,"t":(t-path.pack)/(path.leave-path.pack),"inbound":incoming,"steps":true,"hop":hop}
 		return {"phase":"room","where":Vector3(pose.x,h,pose.z),"angle":pose.y,
 			"stride":d,"t":(t-path.pack)/(path.leave-path.pack),"inbound":incoming}
 	var dist:float=minf(path.street.length,(t-path.leave)*path.speed)
@@ -122,7 +132,9 @@ func sample(sim,z:int)->Dictionary:
 static func limbs(actor:Node3D,walk:float,down:float,reach:float)->void:
 	var arms:=actor.get_node("Sleeves") as Node3D
 	var pivot:=Vector3(0,.32,.06)
-	arms.rotation=Vector3(.895*down-.064*reach,walk*.182,0.)
+	# 放下手臂时前臂往围裙两侧收，手掌留在踏板上方，转身时不扫过后架。
+	arms.scale.z=1.-.327*down
+	arms.rotation=Vector3(.515*down-.064*reach,walk*.182,0.)
 	arms.position=pivot-arms.basis*pivot
 	for q in [-1,1]:
 		var shoe:=actor.get_node("Left" if q<0 else "Right") as Node3D
@@ -130,9 +142,63 @@ static func limbs(actor:Node3D,walk:float,down:float,reach:float)->void:
 
 static func walking(actor:Node3D,state:Dictionary)->void:
 	var wave:=sin(state.stride*7.14)*(-1. if state.inbound else 1.)
+	if state.has("steps"):
+		laundry_steps(actor,state,wave)
+		return
 	actor.position=state.where+Vector3.UP*(.019*absf(wave))
 	actor.rotation=Vector3(0,state.angle,.032*wave)
 	limbs(actor,wave,1.,0.)
+
+static func laundry_tail(actor:Node3D,tuck:float)->void:
+	# 只在初次进入窄道时按尾网的局部包围盒查找，烘焙批次顺序不影响动作。
+	if not actor.has_meta("laundry_tail"):
+		if tuck==0.:return
+		for child in actor.get_children():
+			if child is not MultiMeshInstance3D:continue
+			var mm:MultiMesh=child.multimesh
+			if mm.instance_count!=1:continue
+			var f:=mm.buffer
+			var xf:=Transform3D(Vector3(f[0],f[4],f[8]),Vector3(f[1],f[5],f[9]),Vector3(f[2],f[6],f[10]),Vector3(f[3],f[7],f[11]))
+			var box:=xf*mm.mesh.get_aabb()
+			if box.end.x>.55 and box.end.z<0. and box.position.y>.05:
+				actor.set_meta("laundry_tail",child.name)
+				break
+		if not actor.has_meta("laundry_tail"):return
+	var tail:=actor.get_node(NodePath(actor.get_meta("laundry_tail"))) as Node3D
+	var root:=Vector3(0,.21,-.17)
+	tail.basis=Basis(Vector3.RIGHT,.43*tuck)*Basis(Vector3.BACK,.57*tuck)
+	tail.position=root-tail.basis*root
+
+static func laundry_steps(actor:Node3D,state:Dictionary,wave:float)->void:
+	var d:float=state.stride
+	var flat:=smoothstep(1.6,2.25,d)
+	var tuck:=smoothstep(.06,.43,d)*(1.-smoothstep(1.65,2.12,d))
+	actor.position=state.where+Vector3.UP*(float(state.hop)+.019*absf(wave)*flat-.0002*flat)
+	actor.rotation=Vector3(0,state.angle,.032*wave*flat)
+	limbs(actor,wave*flat,1.,0.)
+	var arms:=actor.get_node("Sleeves") as Node3D
+	var pivot:=Vector3(0,.32,.06)
+	arms.rotation.x-=.63*tuck
+	arms.position=pivot-arms.basis*pivot
+	laundry_tail(actor,tuck)
+	# 一级 25 厘米，比整只鞋还高。两脚错开起落，短跳时越过竖面，
+	# 落地后脚心锁在同一踏面，避免随身体滑到下一级。
+	var travel:float=-1. if state.inbound else 1.
+	var lock:=smoothstep(.38,.6,d)*(1.-smoothstep(1.62,1.83,d))
+	for q in [-1,1]:
+		var shoe:=actor.get_node("Left" if q<0 else "Right") as Node3D
+		var shift:float=sin(d*PI/.30)*q
+		var swing:=Vector3(0,.04*maxf(0.,shift),.036*shift-.066*tuck)
+		var plant:=.505
+		var lift:=0.
+		for i in 3:
+			var edge:=.595+i*.30
+			var lead:float=q*travel*(-1. if i%2 else 1.)
+			var u:=smoothstep(edge+.123-lead*.018,edge+.322-lead*.012,d)
+			plant+=.30*u
+			lift+=.046*sin(u*PI)
+		swing=swing.lerp(Vector3(-q*.06,lift,(plant-d)*travel-.0655),lock)
+		shoe.position=swing.lerp(shoe.position,flat)
 
 func paint_room(sim,z:int,room:Node3D)->void:
 	if not prepared:return
@@ -141,6 +207,7 @@ func paint_room(sim,z:int,room:Node3D)->void:
 	var work:=room.get_node("Work") as Node3D
 	clerk.visible=state.phase in ["serve","pack","room"]
 	work.visible=state.phase=="serve" or (state.phase=="pack" and state.t<.77)
+	if z==27 and not state.has("steps"):laundry_tail(clerk,0.)
 	if not clerk.visible:return
 	if state.phase=="room":
 		walking(clerk,state)
@@ -158,6 +225,13 @@ func paint_room(sim,z:int,room:Node3D)->void:
 	var push:=lift*(1.+cos(beat))*mixing
 	work.position=Vector3(dx+.036*sin(beat)*mixing,push-.128*smoothstep(.12,.61,pack),.02*sin(beat*.5)*mixing+.174*smoothstep(.28,.66,pack))
 	limbs(clerk,0.,down,push*23.)
+	if z==16 and work.visible:
+		# 田野集的小纸袋直立在掌心之间，不能跟着独立的搅拌轨迹跑出手掌。
+		# 掌心中点和袋身握点分别对应 sleeves23 和 workTool10 的 veg 分支。
+		var sleeves:=clerk.get_node("Sleeves") as Node3D
+		var grip:=clerk.transform*sleeves.transform*Vector3(0,.315,.61)
+		work.position=grip-Vector3(Shops.counter_x(z),1.12,1.63)
+		work.position.y=maxf(work.position.y,.92-1.063)
 
 func paint_street(sim,host:Node3D,visible:bool)->void:
 	if not prepared:return

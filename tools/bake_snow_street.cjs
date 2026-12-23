@@ -103,7 +103,7 @@ function collect(inside,plan){
   northShops09.forEach((shop,i)=>add('StoreNorth'+i,g=>shop09(g,i,...shop)))
   for(let i=0;i<10;i++)add('StoreNorth1/Dining/Person'+i,g=>dinerActor10(g,i))
   add('North',north09)
-  shopRooms10(add,plan.rooms)
+  shopRooms10(add,plan.rooms,plan.washers)
   add('StreetSupper',g=>placeAsset(g,'supperForFive',plan.terrace[0],.023,plan.terrace[1]))
   // 店员的脚和手随它走，脚踏台始终留在柜后。以本地脚底为原点拆关节。
   for(const [id] of plan.rooms){
@@ -146,10 +146,12 @@ const files=[...fs.readFileSync(path.join(dir,'雪灯街坊.html'),'utf8').match
 const inside=process.argv.includes('--inside')
 const plan={}
 if(!inside){
-  for(const name of ['arcade','market','evening','north','craft','shops','fittings','wares','delicacies','interiors','displays'])
+  for(const name of ['arcade','market','evening','north','craft','shops','fittings','wares','delicacies','interiors','displays','laundry','linen_station'])
     files.push('../../../tools/snow_'+name+'.js')
   const src=fs.readFileSync(path.join(root,'game/snow_street/shop_plan.gd'),'utf8')
   plan.rooms=JSON.parse(src.match(/const LAYOUT\s*:=\s*(\[[\s\S]*?\n\])/)[1])
+  plan.washers=[...src.match(/const WASHERS\s*:=\s*\[([^\]]+)\]/)[1].matchAll(/Vector2\(([.\d]+),([.\d]+)\)/g)].map(m=>[+m[1],+m[2]])
+  if(plan.washers.length!==8)throw Error('白鲸洗衣机位缺失')
   plan.terrace=JSON.parse('['+src.match(/const TERRACE\s*:=\s*Vector2\((.*?)\)/)[1].replace(/\.(?=,|$)/g,'.0')+']')
   if(plan.rooms.length!==23||plan.rooms.some((entry,i)=>entry[0]!==i+6)||plan.terrace.length!==2)throw Error('shop_plan 格式不正确')
 }

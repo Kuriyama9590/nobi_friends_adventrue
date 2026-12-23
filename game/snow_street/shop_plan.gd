@@ -1,8 +1,23 @@
 extends RefCounted
-## 6～28 是稳定的商户编号。19 只在街上设摊，29 仅用于识别旧档。
+## 6～28 是稳定的商户编号。19 只在街上设摊，29 仅用于识别旧档，30 使用独立试衣流程。
 const FIRST:=6
 const DINER:=19
+const LAUNDRY:=27
+# 每列下洗上烘，靠右的一排是低机身洗烘一体机。标点在滚筒玻璃的中央。
+const WASHERS:=[Vector2(6.67,1.20),Vector2(7.75,1.20),Vector2(8.83,1.20),Vector2(9.91,1.20),Vector2(10.99,1.20),
+	Vector2(10.85,3.61),Vector2(10.85,4.89),Vector2(10.85,6.17)]
 const UPSTAIRS:=29
+const TAILOR:=30
+const TAILOR_NAME:="口袋裁缝铺"
+const TAILOR_STREET:=Vector2(-59.85,42.30)
+const TAILOR_THRESHOLD:=Vector2(-61.42,42.30)
+const TAILOR_DOOR:=Vector2(3.92,3.94)
+const TAILOR_LANDING:=Vector2(3.47,3.24)
+const TAILOR_MIRROR:=Vector2(5.04,1.98)
+const TAILOR_RACK:=Vector2(2.16,1.98)
+const TAILOR_FLOOR:=[.79,.79,5.81,3.97]
+# 后墙的挂衣杆、镜台和西面的裁缝桌分别留出宽耳转身的范围。
+const TAILOR_BLOCKS:=[[0.,0.,3.45,1.61],[3.18,0.,6.6,1.61],[0.,.90,1.49,4.56]]
 const NAMES=["小椿花舍","青岚茶行","月兔堂","七宝杂货","麦穗巷","半刻咖啡","海鸥鲜铺","福满家","石磨小院","松子仓","田野集","红果篮",
 	"栗香记","灯下大排档","糖燕儿","松风茶屋","千羽纸铺","琉璃花房","雪灯便利店","小铁轨","拾光写真","白鲸洗衣","鹿角奶茶"]
 const DOOR:=Vector2(1.32,6.48)
@@ -35,7 +50,7 @@ const LAYOUT:=[
 	[24,9.52,9.23,[2.98,4.24,1.21,1.98,"aisle"],[5.82,4.24,1.21,1.98,"aisle"]],
 	[25,2.73,0,[5.63,4.31,5.44,1.66,"train"],[10.51,4.38,1.31,1.29,"toys"]],
 	[26,9.27,0,[4.43,4.31,1.32,1.1,"lens"],[9.4,4.8,2.91,1.04,"albums"]],
-	[27,2.57,0,[3.91,4.66,2.26,1.17,"linen"],[9.15,4.17,3.96,1.04,"laundry"]],
+	[27,2.57,0,[4.82,4.83,3.20,1.10,"folding"],[11.36,4.89,1.10,3.80,"washers"],[0.53,3.72,0.73,2.46,"waiting"]],
 	[28,9.55,4.28,[8.9,4.06,3.09,1.1,"pearls"]]
 ]
 const SOUTH:=[Vector2(-51,33.3),Vector2(-54,50.9),Vector2(-34,34.35),Vector2(48,51.39),Vector2(47,33.96)]
@@ -43,6 +58,9 @@ const NORTH:=[Vector2(-27.87,-45.12),Vector2(-3.87,-45.12),Vector2(19.13,-45.12)
 
 static func interior(zone:int)->bool:
 	return zone>=FIRST and zone<UPSTAIRS and zone!=DINER
+
+static func walkable_room(zone:int)->bool:
+	return zone==TAILOR or interior(zone)
 
 static func has_table(shop:int)->bool:
 	return shop==DINER or (interior(shop) and LAYOUT[shop-FIRST][2]>0)
@@ -60,10 +78,11 @@ static func counter_x(zone:int)->float:
 static func checkout(zone:int)->Vector2:
 	return Vector2(counter_x(zone),2.78)
 
-static func landing(_zone:int)->Vector2:
-	return Vector2(1.32,5.63)
+static func landing(zone:int)->Vector2:
+	return TAILOR_LANDING if zone==TAILOR else Vector2(1.32,5.63)
 
 static func street(zone:int)->Vector2:
+	if zone==TAILOR:return TAILOR_STREET
 	if zone==UPSTAIRS:zone=DINER
 	if zone>=24:return SOUTH[zone-24]
 	if zone>=18:return NORTH[zone-18]
@@ -90,11 +109,15 @@ static func nearby(p:Vector2)->int:
 
 static var _footprints:={}
 static func obstacles(zone:int)->Array:
+	if zone==TAILOR:return TAILOR_BLOCKS
 	if not interior(zone):return []
 	if _footprints.has(zone):return _footprints[zone]
 	var plan:Array=LAYOUT[zone-FIRST]
 	var x:=counter_x(zone)
 	var blocks:=[[x-2.54,0.,x+2.54,2.52]]
+	if zone==LAUNDRY:
+		blocks[0][3]=2.628
+		blocks.append([5.65,0.,12.,1.774])
 	for i in range(3,plan.size()):
 		var r:Array=plan[i]
 		var w:float=r[2]*.5+.46
@@ -107,12 +130,13 @@ static func obstacles(zone:int)->Array:
 
 static func next_zone(from:int,to:int)->int:
 	if from>=FIRST:return 0
-	return to if interior(to) else 0
+	return to if walkable_room(to) else 0
 
 static func cashier(zone:int)->String:
 	return NAMES[zone-FIRST] if zone>=FIRST and zone<UPSTAIRS else ""
 
 static func action(zone:int,p:Vector2)->String:
+	if zone==TAILOR:return "F 看衣服    ·    Enter 出店"
 	if zone==0:
 		var id:=nearby(p)
 		if id<0:return ""

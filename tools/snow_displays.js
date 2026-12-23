@@ -179,17 +179,7 @@ function shopWall23(g,kit){
       if(j<n-1)limb10(f,x+gap*.5,1.98,.684,x+gap*.5,1.438,.77,.028,'m#ba8148')
     }
     f.box(0,1.987,.638,span-.257,.12,.827,iron)
-  }else if(id===27){
-    const n=Math.floor((span-.34)/1.275)
-    for(let j=0;j<n;j++){
-      const x=(j-(n-1)*.5)*1.275
-      f.soft(x,.785,.679,1.23,1.46,.509,'p#b4c7ce')
-      disk07(f,x,.763,.942,1.012,.115,iron)
-      disk07(f,x,.763,1.001,.852,.064,'g#639fbe')
-      f.detail('ring',x,.765,1.036,.872,.043,.872,'m#b8cbd7',0,1.57)
-      f.box(x-.192,1.367,.934,.417,.096,.062,'+88fff8')
-      disk07(f,x+.32,1.367,.948,.134,.076,bean09)
-    }
+
   }else if([7,11,28].includes(id)){
     const length=span-.36
     curatedShelf10(frame(g,mid-(length+.31)*.5,0),length,wood,kind)
@@ -336,6 +326,11 @@ function shopLamps23(add,path,kit,desk,stands){
     }
   }
   row(cx,1.876,2.412,2,flavor)
+  if(id===27){
+    row(4.82,4.83,2.66,2,'milkPendant')
+    row(8.92,2.29,2.704,2,'milkPendant')
+    return
+  }
   for(const stand of stands){
     const [x,z,w]=stand
     row(x,z,2.434,w>2.764?2:1,flavor)

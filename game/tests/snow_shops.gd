@@ -4,6 +4,8 @@ extends SceneTree
 ## （房号 29 只在识别旧档时出现），街面保留开敞灶台与原外景，另设室外五席：原地 F 点单、G 露天入座。
 ## 商品按店、座位和能否享用三重判定：柜台随 shop_plan.LAYOUT 逐店变化，堂食分享只认 SERVED 清单。
 ## 场景烘焙未完成时（缺 Room6/Clerk/Sleeves 即旧场景）画面依赖项记 PEND，不计失败；实拍由主会话执行。
+## 12 月 23 日实拍修正：--photos 启动即建 shops/ 目录，原图与拼图落盘都检查返回值（拼图裁去空白整行）；
+## 机位时间经 set_time 走 life.gd 快进追时路径（dusk/flurries 重置吸附），打烊/营业各机位昼夜与实拍一致。
 ## 语法自测：--headless --audio-driver Dummy --check-only --script res://tests/snow_shops.gd
 const Shops=preload("res://snow_street/shop_plan.gd")
 const Catalog=preload("res://snow_street/shop_catalog.gd")
@@ -16,6 +18,7 @@ var checks:=0
 var pends:=0
 var photos:=false
 var sheet:Image
+var sheet_cells:={}
 var shot:=0
 func _initialize()->void:run.call_deferred()
 
@@ -77,10 +80,37 @@ func snap(i:int)->void:
 	for f in 2:await process_frame
 	await RenderingServer.frame_post_draw
 	var pic:Image=root.get_texture().get_image()
-	ok(pic.save_png(OUT+str(i)+".png")==OK,"截图")
+	ok(pic.save_png(OUT+str(i)+".png")==OK,"截图 "+str(i))
 	pic.resize(360,225,Image.INTERPOLATE_LANCZOS)
 	pic.convert(Image.FORMAT_RGB8)
 	sheet.blit_rect(pic,Rect2i(0,0,360,225),Vector2i(i%4*360,floori(i/4.)*225))
+	sheet_cells[i]=true
+
+## 机位时间准备：硬设 minutes 后按 life.gd 快进追时路径重置 dusk/flurries（<0 时直接吸附目标），
+## 避免 _update_view(dt=0) 沿用上一机位的黄昏；只动测试侧状态，不改生产代码。
+func set_time(minutes:float)->void:
+	app.sim.minutes=minutes
+	app.dusk=-1.
+	app.flurries=-1.
+	app._update_view()
+	var target:float=1.-smoothstep(308.,402.,minutes)+smoothstep(1070.,1170.,minutes)
+	ok(absf(app.dusk-target)<.001,"机位时间 %.0f → dusk %.3f 吸附 %.3f"%[minutes,app.dusk,target])
+
+## 拼图落盘：只保留拍到的整行（无空白整行，行内列位不变），并检查保存返回值。
+func save_sheet(path:String)->void:
+	if not photos or sheet==null:return
+	var rows:=[]
+	for idx in sheet_cells:
+		var r:int=floori(idx/4.)
+		if not rows.has(r):rows.append(r)
+	rows.sort()
+	if rows.is_empty():
+		pend("拼图无已拍格，未保存 "+path)
+		return
+	var keep:=Image.create(sheet.get_width(),rows.size()*225,false,Image.FORMAT_RGB8)
+	for j in rows.size():
+		keep.blit_rect(sheet,Rect2i(0,rows[j]*225,sheet.get_width(),225),Vector2i(0,j*225))
+	ok(keep.save_png(path)==OK,"拼图保存 "+path)
 
 ## 新版规则账目：房号、餐桌、货单与SERVED、门位与提示的静态约束。
 func plan_probes(sim)->void:
@@ -157,8 +187,7 @@ func diner(sim,p:Vector2,label:String)->void:
 	ok(sim.save_at(DIR+"diner-terrace.cfg") and sim.read_at(DIR+"diner-terrace.cfg"),label+" 露天席读档")
 	sit()
 	ok(app.art.table_zone==-1 and app.art.diners.is_empty(),label+" 起身")
-	sim.minutes=1385.
-	app._update_view()
+	set_time(1385.)
 	app.interact()
 	ok(app.ui.page=="采买" and app.ui.shop=="灯下大排档",label+" 打烊仍可看单")
 	app.ui.purchase("热可可")
@@ -167,8 +196,7 @@ func diner(sim,p:Vector2,label:String)->void:
 	press(KEY_G)
 	for k in 60:sim.update(.05,Vector2.ZERO,true)
 	ok(app.art.table_zone==-1 and sim.message=="打烊啦，明天再来吧。",label+" 打烊不留座")
-	sim.minutes=1187.
-	app._update_view()
+	set_time(1187.)
 	if photos:
 		sit()
 		app._update_view()
@@ -279,8 +307,7 @@ func closing(sim)->void:
 	print("== 打烊反例 ==")
 	var p:=Shops.street(6)
 	place(sim,p)
-	sim.minutes=1245.
-	app._update_view()
+	set_time(1245.)
 	ok(not sim.open("小椿花舍"),"花舍已打烊")
 	var m0:int=sim.bag.money
 	app.interact()
@@ -289,8 +316,7 @@ func closing(sim)->void:
 	ok(sim.bag.money==m0 and sim.actor().tasks.is_empty(),"打烊不扣款不排队")
 	app.ui.show_page("")
 	app.ui.render()
-	sim.minutes=1187.
-	app._update_view()
+	set_time(1187.)
 
 func task(z:int,goal:Vector2,label:String,kind:="",item:String="",duration:float=0.)->Dictionary:
 	return {"z":z,"goal":goal,"label":label,"kind":kind,"item":item,"duration":duration}
@@ -355,6 +381,8 @@ func run()->void:
 	photos="--photos" in OS.get_cmdline_user_args()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 	if photos:
+		# 先建 shops/ 子目录再拍照：新机缺目录曾让 24 张截图与拼图全部落盘失败。
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 		sheet=Image.create(1440,2025,false,Image.FORMAT_RGB8)
 	app=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(app)
@@ -370,6 +398,7 @@ func run()->void:
 	cross_store(sim)
 	closing(sim)
 	legacy(sim)
+	save_sheet(OUT+"sheet.png")
 	print("Shop checks ",checks," failures ",failed," pend ",pends)
 	app.queue_free()
 	await process_frame

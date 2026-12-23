@@ -5,6 +5,9 @@ var ui
 var s
 var checks:=0
 var errors:=0
+## 测试档名每轮唯一（进程号与时间戳）：同一隔离 APPDATA 第二轮不会命中上一轮遗留存档，
+## 不触发 life.gd 的存档覆盖确认框（save_guard 拦「已存在且非本会话写入」的档）；历史文件保留不删。
+var save_tag:="%d_%d"%[OS.get_process_id(),int(Time.get_unix_time_from_system()*1000000.)]
 func check(ok:bool,item:String)->void:
 	checks+=1
 	if not ok:
@@ -36,7 +39,7 @@ func run():
 	app=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
-	app.user_save="user://winter_manual_test.cfg"
+	app.user_save="user://winter_manual_test_%s.cfg"%save_tag
 	ui=app.ui
 	s=app.sim
 	key(KEY_J)

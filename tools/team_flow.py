@@ -13,16 +13,22 @@ from team_queue import FINAL, lane_tasks, last_dispatched, overlaps, queue_decis
 from team_verify import LOCAL, ROOT, digest, signature
 
 MODELS = {
-    "kimi": ("kimi-coding", "k3.2-flash", ("max",)),
-    "glm": ("zhipuai-coding-plan", "glm-5.3-flash", ("low", "high", "max")),
-    "wb": ("workbuddy-vps", "kimi-k3.2-flash", ("max",)),
+    "kimi": ("kimi-coding", "k3.2-flash", ("high", "max")),
+    "kimi-wb": ("workbuddy", "kimi-k3.2-flash", ("high", "max")),
+    "glm": ("zhipuai-coding-plan", "glm-5.3-flash", ("high", "max")),
+    "qwen": ("qwen-local", "qwen4-35b-a3b-ultra", ("max",)),
+    "ds": ("workbuddy", "deepseek-v4.1-flash", ("max",)),
+    "hy": ("workbuddy", "hy4flash-free", ("high",)),
+    "free": ("opencode", "deepseek-v4.1-flash-free", ("low", "high", "max")),
+    "ginka": ("ginka", "deepseek-v4.1-flash-1214", ("high", "max")),
 }
-OWNERS = {"kimi": "Kimi", "wb": "Kimi", "glm": "GLM"}
+OWNERS = {"kimi": "Kimi", "kimi-wb": "Kimi", "glm": "GLM", "ds": "DeepSeek", "hy": "HY4", "free": "DeepSeek", "ginka": "DeepSeek",
+          "qwen": "Qwen4"}
 CODEBOOK = "docs/协作命令.md"
 RUNNING_STATES = {"sending", "running", "stopping"}
-CONCURRENCY_LIMITS = {"Kimi": 2}
-KIMI_CATEGORIES = {"logic", "gameplay", "backend", "walk", "performance", "input", "save", "collision", "navigation", "debug",
-                   "frontend", "ui", "model", "art", "animation", "shader", "vfx", "tech-art"}
+CONCURRENCY_LIMITS = {"Kimi": 2, "DeepSeek": 2, "Qwen4": 3}
+QWEN_CATEGORIES = {"simple", "batch", "data", "vision", "research", "long-context", "draft", "test-draft", "tools"}
+KIMI_CATEGORIES = {"frontend", "ui", "model", "art", "animation", "shader", "vfx", "tech-art"}
 
 
 def is_review(brief):
@@ -30,9 +36,14 @@ def is_review(brief):
 
 
 def check_role(owner, category, *, independent=False, pilot=False, files=()):
+    if owner == "Qwen4":
+        require(category in QWEN_CATEGORIES, "Qwen4 仅接基础工作，可用类别 " + "、".join(sorted(QWEN_CATEGORIES)))
+        require(not independent, "Qwen4 不承担独立验收，请交 HY4 等未参与实现的成员")
+        require(not pilot and not any(p.casefold() == CODEBOOK.casefold() for p in files),
+                "Qwen4 不承担命令表试点或正式维护")
     if owner == "Kimi":
         require(category in KIMI_CATEGORIES,
-                "Kimi 仅负责开发和美术交付。可用类别 " + "、".join(sorted(KIMI_CATEGORIES)))
+                "Kimi 仅负责前端、建模与技术美术。可用类别 " + "、".join(sorted(KIMI_CATEGORIES)))
         require(not independent, "Kimi 不承担独立复核。仅需隔离美术上下文时请用 --fresh")
         require(not pilot and not any(p.casefold() == CODEBOOK.casefold() for p in files),
                 "Kimi 不承担命令表文档试点或维护")
@@ -43,26 +54,35 @@ def slot_key(task):
     return ("sid", task["sid"]) if task.get("sid") else ("task", task["task"])
 
 
-def has_capacity(tasks, task):
+def capacity_block(tasks, task):
     """按项目账本、跨父任务统计在途子任务；停止与已交回状态不占名额。"""
     owner = task.get("owner")
     limit = CONCURRENCY_LIMITS.get(owner)
     if limit is None:
-        return True
-    occupied = {
-        slot_key(other)
+        return ""
+    active = [
+        other
         for other in tasks
         if other.get("task") != task.get("task")
         and other.get("owner") == owner
         and other.get("state") in RUNNING_STATES
-    }
+    ]
+    if owner == "Qwen4" and task.get("category") == "long-context" and any(
+        other.get("category") == "long-context" and slot_key(other) != slot_key(task) for other in active
+    ):
+        return "Qwen4 超长上下文上限 1 已满，请等待空位"
+    occupied = {slot_key(other) for other in active}
     occupied.add(slot_key(task))
-    return len(occupied) <= limit
+    return "" if len(occupied) <= limit else f"{owner} 同时运行上限 {limit} 已满，请等待空位"
+
+
+def has_capacity(tasks, task):
+    return not capacity_block(tasks, task)
 
 
 def require_capacity(tasks, task):
-    owner = task.get("owner")
-    require(has_capacity(tasks, task), f"{owner} 同时运行上限 {CONCURRENCY_LIMITS.get(owner)} 已满，请等待空位")
+    reason = capacity_block(tasks, task)
+    require(not reason, reason)
 
 
 HEADER = (
@@ -371,8 +391,11 @@ def transmit(db, client, t, text, repair=False, revise=False):
         t.update(attempt=t["attempt"] + 1, watching=True, reason="")
         for field in ("evidence_hash", "checked", "hill_run", "suite", "inputs", "reviewer", "reply"):
             t.pop(field, None)
+    if t["owner"] == "Qwen4":
+        text = (f"本单类别 {t['category']}。只做明确的简单实现、批处理或初筛，复杂玩法、交易、存档、"
+                "核心状态机、剧情定案和最终验收交回主会话。区分已验证与推测，附依据。\n" + text)
     if t["owner"] == "Kimi":
-        text = f"仅负责本单 {t['category']} 的实现和局部自检。独立复核、专项测试与文档交回主会话。\n" + text
+        text = f"仅负责前端、建模与技术美术，本单类别 {t['category']}，可做局部自检。独立复核、专项测试与文档交回主会话。\n" + text
     body = HEADER + "允许写入：" + ("、".join(t["files"]) or "无，只读") + "\n" + text
     check_capacity(db, t)
     previous = {k: t.get(k) for k in ("state", "previous_request", "request", "pending_since")}

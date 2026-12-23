@@ -4,11 +4,12 @@ const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 const Bath=preload("res://snow_street/bath_motion.gd")
 var wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 var drops:=[]
-const Rabbit=preload("res://nobi_study/nobi.gd")
-const Carrot=preload("res://nobi_study/yesbi.gd")
+const Cast=preload("res://nobi_study/friend_models.gd")
+const Rabbit=Cast.Rabbit
+const Carrot=Cast.Carrot
 const Wardrobe=preload("res://nobi_study/wardrobe.gd")
 const Sim=preload("res://snow_street/life_state.gd")
-const RATIO=[1.,1.,1.,.75,.58]
+const RATIO=Cast.RATIO
 const OUTFITS=["原造型","圣诞礼服","小驯鹿","森林精灵","雪地漫步","炉边冬日","双耳圣诞帽","莓果来信","薄荷松林","姜饼派对"]
 const COLORS=["ffb7bb","86c9f1","ffd090","d6c0ff","a5d884"]
 var bridge:=preload("res://snow_street/bridge_lights.gd").new()
@@ -116,11 +117,9 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	unit.radial_segments=16
 	unit.rings=8
 	for i in 5:
-		var m:Node3D=Carrot.new() if i==4 else Rabbit.new()
-		m.name=Sim.HEROES[i]
-		m.hero=Sim.HEROES[i]
+		var m:=Cast.make(i)
 		add_child(m)
-		m.scale=Vector3.ONE*(1.06/211.)*RATIO[i]
+		m.scale=Vector3.ONE*Cast.HOME_UNIT*RATIO[i]
 		models.append(m)
 		for part in m.find_children("*","MeshInstance3D",true,false):
 			var mat:Material=part.material_override
@@ -149,17 +148,16 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	add_child(water)
 
 func outfit(i:int,set_id:int)->Array:
+	if set_id<=5:return Cast.outfit(i,set_id)
 	var skirt:=i in [0,2,3]
 	match set_id:
-		1:return [1,1,0,3 if skirt else 1,5 if skirt else 0]
-		2:return [2,2,1,4 if skirt else 2,2]
-		3:return [3,3,0,4 if skirt else 2,6 if skirt else 0]
-		4:return [4,4,3 if skirt else 1,1,7]
-		5:return [5,5 if skirt else 4,0,3 if skirt else 1,7 if skirt else 0]
 		6:return [1,1,0,3 if skirt else 1,1]
 		7:return [5,6,1,4 if skirt else 2,5]
 		8:return [3,4,3,3 if skirt else 1,4]
 		9:return [2,1,2,3 if skirt else 2,7]
+		10,11,12:
+			var pattern:=set_id+10
+			return [pattern,pattern,pattern,pattern,pattern]
 	return [0,0,0,0,0]
 
 func wear(i:int,index:int)->void:
@@ -183,7 +181,7 @@ func twirl(i:int)->void:
 		old.kill()
 	var anim:=m.create_tween()
 	m.set_meta("change_motion",anim)
-	var normal:Vector3=Vector3.ONE*(1.06/211.)*RATIO[i]
+	var normal:Vector3=Vector3.ONE*Cast.HOME_UNIT*RATIO[i]
 	anim.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	anim.tween_property(m,"scale",normal*Vector3(1.03,.96,1.03),.075)
 	anim.tween_property(m,"scale",normal*Vector3(.985,1.045,.985),.112)
@@ -287,7 +285,7 @@ func animate(i:int,loc:Vector3)->void:
 			var hug:bool=not second or n.closer
 			frame=Cuddle.sample(hug,clock)[1-i]
 			var blend:=Bath.band(beat,0.,1.46,13.35,15.9)
-			center=center.lerp(Vector3(4.98,loc.y,4.94)+frame.pos*(1.06/211.),blend)
+			center=center.lerp(Vector3(4.98,loc.y,4.94)+frame.pos*Cast.HOME_UNIT,blend)
 			angle=frame.yaw*blend
 			pose=frame.pose
 			cel=frame.cel
@@ -340,6 +338,17 @@ func animate(i:int,loc:Vector3)->void:
 		pitch=bath.rot.x
 		roll=bath.rot.z
 		cel=bath.cel
+		if zone==3 and action.get("tale_pose","")=="spring" and not sim.days.tale.away and bath.wet>.75:
+			# 下水和上岸保留原路径。在池子里多坐一会儿时也有呼吸和水纹。
+			var naptime:float=1.-smoothstep(4.18,5.1,a.remaining)
+			center.y+=.012*sin(t*2.7)*naptime
+			bath.phase+=t*naptime
+			if i in [2,3]:
+				var lean:float=smoothstep(2.25,4.6,float(sim.days.tale.line))*naptime
+				cel="beam" if i==3 and sim.days.tale.line in [2,4] else "smile" if i==2 and sim.days.tale.line<5 else "sleep"
+				angle=lerp_angle(angle,-.25 if i==2 else -.91,naptime)
+				pose.head=Transform3D(Basis(Vector3.UP,.17 if i==3 else -.15)*Basis(Vector3.BACK,.075*lean if i==3 else -.19*lean),Vector3.ZERO)
+				if i==3:pose.left_hand=Transform3D(Basis.IDENTITY,Vector3(0.,5.+17.*lean,13.+21.*lean))
 		wake[i]=Vector4(center.x,center.z,bath.wet*(.23+.41*bath.drive)+bath.hit,bath.phase)
 		splash(i,bath,4.762 if zone==2 else .506)
 	elif "桥头挂雪灯" in task:
@@ -513,6 +522,21 @@ func cut_shop_roof(room:Node3D,eye:Vector3,zone:int)->void:
 	var right:=cx-3.42 if cx>6. else 11.68
 	var title:=Vector3((left+right)*.5,2.417,.712)
 	var half_width:=minf(1.189,(right-left)*.27)
+	# 店员在店可见时（营业、收摊、店内走动）按店员当前变换保护脸与眼；店员离场不多隐灯。
+	# 本地脸中心约 (0,.69,.23)，街坊头宽约 1.0m（半头宽 .48m），双眼在两侧约 .22m。
+	const FACE_LOCAL:=Vector3(0,.69,.23)
+	const HEAD_HALF_W:=.48
+	const SHADE_R:=.32
+	var clerk:=room.get_node_or_null("Clerk") as Node3D
+	var clerk_on:=clerk!=null and clerk.visible
+	var face:=Vector3.ZERO
+	var eye_l:=Vector3.ZERO
+	var eye_r:=Vector3.ZERO
+	if clerk_on:
+		var ct:=clerk.global_transform
+		face=ct*FACE_LOCAL
+		eye_l=ct*(FACE_LOCAL+Vector3(-HEAD_HALF_W*.46,.01,.01))
+		eye_r=ct*(FACE_LOCAL+Vector3(HEAD_HALF_W*.46,.01,.01))
 	for lamp in pendants.get_children():
 		var center:Vector3=lamp.get_meta("light_center",Vector3.INF)
 		if not center.is_finite():continue
@@ -524,7 +548,26 @@ func cut_shop_roof(room:Node3D,eye:Vector3,zone:int)->void:
 			var line:=eye.lerp(title,at_z)
 			if absf(line.x-center.x)<half_width*at_z+.36+margin and absf(line.y-center.y)<.276*at_z+.36+margin:
 				show_lamp=false
+		if show_lamp and zone==Shops.LAUNDRY:
+			# 让出后排机门和上方店名，侧排前的两盏也会随视线避开。
+			for p:Vector2 in Shops.WASHERS:
+				var top:=2.59 if p.y<2. else 1.39
+				if absf(eye.z-p.y)<.001:continue
+				var f:float=(eye.z-center.z)/(eye.z-p.y)
+				if f<=0. or f>=1.:continue
+				var aim:=eye.lerp(Vector3(p.x,top,p.y),f)
+				if absf(aim.x-center.x)<.54*f+.33+margin and aim.y>center.y-.35-margin:
+					show_lamp=false
+					break
+		if show_lamp and clerk_on and clerk_lamp_blocks(center,eye,face,eye_l,eye_r,SHADE_R,margin):
+			show_lamp=false
 		lamp.visible=show_lamp
+
+func clerk_lamp_blocks(center:Vector3,eye:Vector3,face:Vector3,eye_l:Vector3,eye_r:Vector3,shade_r:float,margin:float)->bool:
+	# 灯罩半径加脸部核心与单眼半径的有界近似；沿用 margin 滞回，隐灯后需更大净距才恢复。
+	if Geometry3D.get_closest_point_to_segment(center,eye,face).distance_to(center)<shade_r+.28+margin:return true
+	if Geometry3D.get_closest_point_to_segment(center,eye,eye_l).distance_to(center)<shade_r+.18+margin:return true
+	return Geometry3D.get_closest_point_to_segment(center,eye,eye_r).distance_to(center)<shade_r+.18+margin
 
 func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	moments.before_paint(get_parent())
@@ -535,7 +578,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	rooms.visible=inside
 	isolate(zone)
 	shift.paint_street(sim,self,zone==0)
-	stores.visible=zone>=Sim.Plan.Shops.FIRST
+	stores.visible=Shops.interior(zone)
 	if stores.visible:
 		var room:Node3D=stores.get_node("Room%d"%zone)
 		if room!=current_room:
@@ -573,9 +616,9 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 			if side=="W" and eye.x<(2.3 if level==2 else .3):visible_wall=false
 			if side=="E" and eye.x>19.6:visible_wall=false
 			rooms.get_node("Wall%d%s"%[level,side]).visible=visible_wall
-	var folded:bool=sim.done.get("folded",false)
+	var folded:bool=not preload("res://snow_street/bed_frame.gd").open_quilt(sim)
 	var occupied:bool=sim.people.any(func(a):return a.busy=="睡觉")
-	var together:bool=sim.done.get("shared_bed",false)
+	var together:bool=preload("res://snow_street/bed_frame.gd").joined(sim)
 	var bedding:="Sleeping" if occupied else ("Bundle" if folded else "Together") if together else ("Folded" if folded else "Quilts")
 	for layer in ["Quilts","Folded","Together","Bundle","Sleeping"]:
 		rooms.get_node(layer).visible=zone==2 and layer==bedding
@@ -586,11 +629,19 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	rooms.get_node("Train").position.x=1.-cos(TAU*progress)
 	water.visible=zone==2
 	if zone==2:water.material_override.set_shader_parameter("seconds",sim.time)
+	var game=get_parent()
+	var signal_time:float=game.eve.holiday.pulse if sim==game.sim else -1.
+	if sim.days.night.ending and sim.story>0.:signal_time=16.-sim.story-4.7
 	for b in lights:
 		b.visible=zone==1 and sim.tree_on
-		if sim.days.night.ending and sim.story>0.:
-			var chime:float=16.-sim.story-4.7-(b.position.y-1.04)*.48
-			b.scale=Vector3.ONE*.095*(1.+1.15*Bath.band(chime,0.,.17,.26,.7))
+		if signal_time>=0.:
+			var chime:float=signal_time-(0. if game.ui.motion_off else (b.position.y-1.04)*.48)
+			var glow:float=Bath.band(chime,0.,.17,.26,.7)
+			# 关灯时只让钟声经过的几颗短暂闪亮，不碰玩家的树灯开关。
+			if not sim.tree_on and sim==game.sim and game.eve.holiday.pulse>=0.:
+				b.visible=zone==1 and glow>.001
+				b.scale=Vector3.ONE*.095*2.15*glow
+			else:b.scale=Vector3.ONE*.095*(1.+1.15*glow)
 		else:b.scale=Vector3.ONE*.095
 	for c in crumbs:c.visible=zone==1 and sim.dirt
 	for i in 5:

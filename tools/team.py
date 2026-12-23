@@ -15,7 +15,7 @@ from team_flow import (
     Ledger,
     LedgerChanged,
     advance,
-    has_capacity,
+    capacity_block,
     check_capacity,
     latest_turn,
     check_model,
@@ -37,7 +37,7 @@ from team_queue import lane_tasks, last_dispatched, queue_decision
 from team_verify import SUITES, current_report, digest, run_suite, suite_files
 
 COMMANDS = "doctor parent start attach status watch stop disable verify check review revise accept close stats mark".split()
-REVIEWERS = ["Codex", *dict.fromkeys(o for o in OWNERS.values() if o != "Kimi")]
+REVIEWERS = ["Codex", *dict.fromkeys(o for o in OWNERS.values() if o not in {"Kimi", "Qwen4"})]
 
 
 def connect():
@@ -192,8 +192,8 @@ def describe(db, t):
         result["session"] = (last_dispatched(rows) or {}).get("sid")
         if result["queue"]:
             head, why = queue_decision(rows)
-            if head and not has_capacity(tasks, head[1]):
-                why = "等待并发空位"
+            if head:
+                why = capacity_block(tasks, head[1]) or why
             result["queue_wait"] = why or "等待 watch 核对会话空闲及收件箱"
     return result
 
@@ -330,8 +330,21 @@ def record(db, t, cmd, a, root=ROOT):
         db.save(t, "accepted")
 
 
+class TeamParser(argparse.ArgumentParser):
+    """只有 Kimi 新派单有默认档位，接管旧会话时仍按实核对。"""
+
+    def parse_args(self, args=None, namespace=None):
+        parsed = super().parse_args(args, namespace)
+        if parsed.cmd in {"start", "attach"} and parsed.variant is None:
+            if parsed.cmd == "start" and parsed.member in {"kimi", "kimi-wb"}:
+                parsed.variant = "high"
+            else:
+                self.error("请指定 --variant")
+        return parsed
+
+
 def parser():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = TeamParser(description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
     for name in COMMANDS:
         q = sub.add_parser(name)
@@ -346,14 +359,15 @@ def parser():
         if name in {"start", "attach"}:
             q.add_argument("brief" if name == "start" else "sid")
             q.add_argument("--member", choices=MODELS, required=True)
-            q.add_argument("--variant", choices=["low", "high", "max"], required=True)
+            q.add_argument("--variant", choices=["low", "high", "max"],
+                           help="仅 Kimi 新单默认为 high，特别必要时才指定 max")
             q.add_argument("--file", action="append", default=[])
             q.add_argument("--category", default="tools")
             q.add_argument("--difficulty", choices=["low", "normal", "high"], default="normal")
             q.add_argument("--pilot", action="store_true")
         if name == "start":
             q.add_argument("--topic", help="同岗位的相近工作使用相同短主题")
-            q.add_argument("--independent", action="store_true", help="独立复核，禁止派给 Kimi")
+            q.add_argument("--independent", action="store_true", help="独立复核，禁止派给 Kimi、Qwen4")
             q.add_argument("--fresh", action="store_true", help="仅隔离上下文，不改变任务职责")
         if name == "watch":
             q.add_argument("--seconds", type=int, default=600)

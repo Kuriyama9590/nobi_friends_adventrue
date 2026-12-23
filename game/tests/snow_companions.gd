@@ -1,6 +1,7 @@
 extends SceneTree
 ## 独立实跑：待机分镜（companion_choices/moments/pose/props/whisper）与触摸分镜（companion_touch + life 输入）。
 ## 只读生产代码，不改任何生产文件；测试存档只写 user://snow_companions_test.cfg，不碰 winter_life_1.cfg。
+## friend-proof23 是测试产出目录（OUT_DIR：日志与结果，非工程资产），缺失时由脚本自动创建。
 ##
 ## 隔离运行（PowerShell，仓库根目录；user:// 与日志都落在 friend-proof23，不碰玩家数据）：
 ##   $work="$PWD\game\builds\verify\friend-proof23"
@@ -17,6 +18,8 @@ const Choices=preload("res://snow_street/companion_choices.gd")
 const Whisper=preload("res://snow_street/companion_whisper.gd")
 const TouchScript=preload("res://snow_street/companion_touch.gd")
 const SLOT:="user://snow_companions_test.cfg"
+## 产出目录（生成物落点，非工程资产；缺失时自动创建，扫描器不再视为缺失工程资产）。
+const OUT_DIR:="res://builds/verify/friend-proof23"
 const SPAWN:=Vector2(10.,22.75)
 const DT:=.05
 const PROP_KINDS:=["sneak","cake","cocoa","milk","berry","train","card","carrot","flowers","portrait","read","chestnut"]
@@ -175,6 +178,7 @@ func belly_world(i:int)->Vector3:
 func _initialize():run.call_deferred()
 
 func run():
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	app=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(app)
 	app.set_process(false)
@@ -1035,12 +1039,15 @@ func report()->void:
 	var line:="Snow companions: %d checks, %d failures, %d skipped"%[checks,bad,skipped.size()]
 	print(line)
 	for item in skipped:print("未测项: ",item)
-	print("日志: game/builds/verify/friend-proof23/snow_companions.log")
-	var dir:=ProjectSettings.globalize_path("res://builds/verify/friend-proof23")
-	DirAccess.make_dir_recursive_absolute(dir)
-	var f:=FileAccess.open(dir+"/snow_companions_result.txt",FileAccess.WRITE)
+	# 目录已在 run() 开头创建，这里不再重复 mkdir；日志路径由启动命令 --log-file 决定，脚本不猜测。
+	var result_path:=OUT_DIR.path_join("snow_companions_result.txt")
+	var f:=FileAccess.open(result_path,FileAccess.WRITE)
 	if f:
 		f.store_line(line)
 		f.store_line("未测项:")
 		for item in skipped:f.store_line("  "+item)
 		f.close()
+		print("结果文件: "+ProjectSettings.globalize_path(result_path))
+	else:
+		bad+=1
+		print("FAIL 结果文件写入失败 ",result_path," 错误码 ",FileAccess.get_open_error())

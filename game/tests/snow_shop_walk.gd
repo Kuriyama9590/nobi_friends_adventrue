@@ -14,7 +14,9 @@ extends SceneTree
 ## 运行约束：只允许无头静音后台运行。user:// 必须在工程根 game/builds/verify/ 之下（标准化绝对路径），
 ## 允许原工具 tools/build_snow_street.ps1 -NorthCheck 的 north-window/checks-<guid>/userdata 等本项目隔离目录；
 ## 本单默认落点为 street-walk23/，真实玩家存档目录一律拒绝。
-## 命令（仓库根目录 PowerShell）：
+## 命令（仓库根目录 PowerShell；先建隔离目录，run.log 由引擎 --log-file 写入，需目录先存在；
+## report.json/failures.txt/restricted.txt 由脚本写入 OUT_DIR，目录缺失时脚本自动创建）：
+##   New-Item -ItemType Directory -Force 'game/builds/verify/street-walk23/shop-walk/appdata' | Out-Null
 ##   $env:APPDATA = (Resolve-Path 'game/builds/verify/street-walk23/shop-walk/appdata').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" --headless --audio-driver Dummy `
 ##     --path (Resolve-Path 'game').Path --script res://tests/snow_shop_walk.gd `
@@ -39,7 +41,8 @@ const Catalog = preload("res://snow_street/shop_catalog.gd")
 
 const DT := 0.05
 const ARRIVE_TOL := 0.24
-const OUT_RES := "res://builds/verify/street-walk23/shop-walk"
+## 产出目录（生成物落点，非工程资产；report/failures/restricted 写入处，脚本自动创建）。
+const OUT_DIR := "res://builds/verify/street-walk23/shop-walk"
 const FAIL_WORDS := ["去不了这里", "这里没有落脚处", "待办已满", "已停下"]
 const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVW"
 ## 新约定下的有桌店集合（含 19 号露天席），与 SERVED 店集一一对应。
@@ -1802,8 +1805,9 @@ func user_dir_is_isolated() -> bool:
 	# user:// 必须落在工程根 game/builds/verify/ 之下（绝对路径标准化，Windows 大小写不敏感）。
 	# 允许原工具 tools/build_snow_street.ps1 -NorthCheck 的 north-window/checks-<guid>/userdata
 	# 及其它本项目隔离目录；真实玩家存档目录一律拒绝。
+	# 隔离基准取 OUT_DIR 上两级（res://builds/verify），与产出目录同源，避免另写工程路径字面量。
 	var ud := ProjectSettings.globalize_path("user://").replace("\\", "/").to_lower()
-	var base := ProjectSettings.globalize_path("res://builds/verify").replace("\\", "/").to_lower()
+	var base := ProjectSettings.globalize_path(OUT_DIR.get_base_dir().get_base_dir()).replace("\\", "/").to_lower()
 	if base.ends_with("/"):
 		base = base.substr(0, base.length() - 1)
 	return ud.begins_with(base + "/")
@@ -1832,7 +1836,7 @@ func run() -> void:
 	app.set_process(false)
 	app.user_save = "user://snow_shop_walk_test_save_SHOULD_NEVER_BE_WRITTEN.cfg"
 	app.ui.motion_off = true
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_RES))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 
 	sim = app.sim
 	ok(sim != null and sim.people.size() == 5, "sim_init", "life.tscn sim not ready or five missing")
@@ -1976,20 +1980,20 @@ func run() -> void:
 	for sp in report["follow_spread_samples"].slice(0, 5):
 		print("FOLLOW_SPREAD_TOP max_d=", sp.data.max_d, " zone=", sp.data.zone, " label=", sp.label)
 
-	var f := FileAccess.open(OUT_RES + "/report.json", FileAccess.WRITE)
+	var f := FileAccess.open(OUT_DIR.path_join("report.json"), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(to_jsonable(report), "  "))
 		f.close()
 	else:
 		print("WARN cannot write report.json: ", FileAccess.get_open_error())
 
-	var f2 := FileAccess.open(OUT_RES + "/failures.txt", FileAccess.WRITE)
+	var f2 := FileAccess.open(OUT_DIR.path_join("failures.txt"), FileAccess.WRITE)
 	if f2 != null:
 		for item in failures:
 			f2.store_line(JSON.stringify(to_jsonable(item)))
 		f2.close()
 
-	var f3 := FileAccess.open(OUT_RES + "/restricted.txt", FileAccess.WRITE)
+	var f3 := FileAccess.open(OUT_DIR.path_join("restricted.txt"), FileAccess.WRITE)
 	if f3 != null:
 		for item in restricted:
 			f3.store_line(JSON.stringify(to_jsonable(item)))

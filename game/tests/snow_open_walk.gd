@@ -5,7 +5,7 @@ extends SceneTree
 ## 1. 两处连续实走：街面 (-24.5,-37) → 热饮机前 → 后场 z-28 → 返回；
 ##    (46.5,-37) → 静雪小公园 z-25 → 返回。逐帧校验 allows/clear/同区无瞬移，
 ##    并按"被挡处必须有 at_edge/at_display/at_seat 实体"判定空气墙。
-## 2. 独立对照模型：11 台贩卖机坐标取自烘焙 scene.json（2026-12-22 20:59）箱簇指纹，
+## 2. 独立对照模型：11 台贩卖机坐标取自烘焙 scene.json（验证缓存，-Geometry 可重产）箱簇指纹，
 ##    与 walk.gd MACHINES 交叉核对；逐台从公共路锚点实走到机前激活区，
 ##    machine_at 返回本机索引，F 接线（life.gd/life_menu.gd）与货道（shop_catalog.gd）静态核对，
 ##    并逐台走一次 bag.buy 真实扣款购买。
@@ -18,14 +18,25 @@ extends SceneTree
 ##    编组间距不重叠；并实走到 高架电车 / 桥北看台 两个 POI，采样高架步道边缘。
 ## 5. 随行：路线与机器实走全程带一名随行，逐帧合法、终点聚拢。
 ##
-## 执行（PowerShell，仓库根目录；后台静音无窗，APPDATA 隔离到 game/builds/verify/open-walk）：
+## 执行（PowerShell，仓库根目录；后台静音无窗，APPDATA 隔离到 OUT_DIR=game/builds/verify/open-walk）：
 ##   [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
+##   New-Item -ItemType Directory -Force 'game/builds/verify/open-walk' | Out-Null   # 空目录先创建再 Resolve-Path
 ##   $env:APPDATA=(Resolve-Path 'game/builds/verify/open-walk').Path
 ##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" --headless --audio-driver Dummy --path game --script res://tests/snow_open_walk.gd
 ## 退出码：0=本轮所测全部通过；1=存在失败（基线失败也会给出明细行，便于对照修复进度）。
+## scene.json 是验证缓存（生成对照，非正式工程素材），由主会话执行
+##   powershell -File tools/build_snow_street.ps1 -Geometry
+## 重新生成（只重产 street-bake/scene.json，不重写 district.scn 等正式场景）；
+## 缺失或解析失败时 load_bake 处如实失败退出 1，属必需输入，不降级未测。
 
 const Sim=preload("res://snow_street/life_state.gd")
 const Walk=preload("res://snow_street/walk.gd")
+
+## 测试产出/隔离目录（APPDATA 落点；空目录由头注命令先创建）。
+const OUT_DIR:="res://builds/verify/open-walk"
+## scene.json 验证缓存（生成对照，非正式工程素材）：由主会话跑 tools/build_snow_street.ps1 -Geometry
+## 重产（只写 street-bake/scene.json，不重写正式场景）。路径从同一验证根拼接，不另写素材字面量。
+var BAKE_JSON:=OUT_DIR.get_base_dir().path_join("street-bake/scene.json")
 
 ## 独立对照模型：坐标/朝向/公共路锚点全部来自烘焙 scene.json 的箱簇指纹与场景矩形，
 ## 不拷贝 walk.gd 的任何常量。朝向=机前玩家所在侧（UP=北/-z，LEFT=西/-x）。
@@ -165,7 +176,7 @@ func _run()->void:
 	print("BASELINE walk.gd md5=",FileAccess.get_md5("res://snow_street/walk.gd"),
 		" stage.gd md5=",FileAccess.get_md5("res://snow_street/stage.gd"),
 		" district.scn md5=",FileAccess.get_md5("res://snow_street/district.scn"),
-		" scene.json mtime=",Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time("res://builds/verify/street-bake/scene.json")),
+		" scene.json mtime=",Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time(BAKE_JSON)),
 		" district.scn mtime=",Time.get_datetime_string_from_unix_time(FileAccess.get_modified_time("res://snow_street/district.scn")))
 	# —— 阶段 0：district.scn 元数据与步行层探针 ——
 	var district:Node=load("res://snow_street/district.scn").instantiate()
@@ -414,13 +425,13 @@ func street_tram_loop()->void:
 		for z in [-8.5,-6.5,-4.5,-2.5,-0.7]:
 			expect(walk.allows(Vector2(x,z)),"步行巷可走 (%.1f,%.1f)"%[x,z])
 
-## 读取 scene.json（独立对照数据源；与 district.scn 是否同炉由 BASELINE 的 mtime 人工核对）。
+## 读取 scene.json（独立对照数据源，验证缓存；与 district.scn 是否同炉由 BASELINE 的 mtime 人工核对）。
 func load_bake()->bool:
-	var path:="res://builds/verify/street-bake/scene.json"
-	if not FileAccess.file_exists(path):
-		fail("scene.json 不存在，请先跑 tools/build_snow_street.ps1 -Bake 烘焙")
+	# 必需输入：缺失或解析失败都如实失败（退出 1），不降级未测、不冒充通过。
+	if not FileAccess.file_exists(BAKE_JSON):
+		fail("scene.json 验证缓存不存在，请由主会话跑 tools/build_snow_street.ps1 -Geometry 重新生成（不重写正式场景）")
 		return false
-	bake=JSON.parse_string(FileAccess.get_file_as_string(path))
+	bake=JSON.parse_string(FileAccess.get_file_as_string(BAKE_JSON))
 	if bake==null or not bake.has("layers"):
 		fail("scene.json 解析失败")
 		return false
