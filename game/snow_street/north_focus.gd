@@ -38,7 +38,11 @@ func camera_shot(camera:Camera3D,positions:Array)->void:
 	else:
 		var place:Array=Plan.PLACES[active]
 		var x:float=place[1]
-		if active in SHOPS:
+		if active=="栗子炉房":
+			target=Vector3(-24.638,1.776,-46.576)
+			eye=target+Vector3(.216,.459,2.992)
+			camera.fov=45.5
+		elif active in SHOPS:
 			var front:=Vector3.LEFT if active=="玻璃花房" else Vector3.RIGHT if active=="花纸屋" else Vector3.BACK
 			target=Vector3(x,1.94,place[2])-front*(2.18 if front.z==0. else 1.71)
 			eye=target+front*4.635+Vector3.UP*1.013

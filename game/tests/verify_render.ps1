@@ -2,11 +2,13 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('friends_view','friends_lineup','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses')]
+    [ValidateSet('friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_tale_run')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
-    [string]$Godot = "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64.exe"
+    [string]$Godot = "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64.exe",
+    [string]$Batch,
+    [switch]$Outdoors
 )
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw '没有可用的 Windows 隔离桌面，停止图形验证。' }
@@ -29,7 +31,19 @@ $work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
 $log = Join-Path $work "$Test.log"
 $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
 if ($Pose) { $arguments += " -- --$Pose" }
-if ($Test -eq 'friends_lineup') { $arguments += ' -- --isolated' }
+if ($Test -eq 'snow_tale_run') {
+    $arguments += ' --windowed --resolution 1280x800 -- --free-life --isolated --fast --review'
+}
+if ($Test -in 'friends_lineup','snow_reindeer') { $arguments += ' -- --isolated' }
+# 室内/户外昼夜实拍：独立存档，批次名必须是标识符，--Outdoors 换拍全队户外机位。
+if ($Test -eq 'snow_indoor_light') {
+    $arguments += ' -- --isolated'
+    if ($Batch) {
+        if ($Batch -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw "批次名只允许标识符，收到 $Batch。" }
+        $arguments += " --batch $Batch"
+    }
+    if ($Outdoors) { $arguments += ' --outdoors' }
+}
 if ($Test -eq 'hills_walk' -and $env:NOBI_HILLS_CLIP -eq '1') { $arguments += " --fixed-fps 24" }
 if ($Test -eq 'mill_3d' -and $env:NOBI_3D_CLIP -eq '1') { $arguments += " --fixed-fps 24" }
 
@@ -77,7 +91,8 @@ namespace Nobi {
             try {
                 if (!CreateProcess(exe, new StringBuilder(args), IntPtr.Zero, IntPtr.Zero, false,
                     0x08000000, IntPtr.Zero, cwd, ref start, out pi)) throw new Win32Exception();
-                if (WaitForSingleObject(pi.process, 180000) != 0) {
+                uint timeout = args.Contains(" --review") ? 600000u : 180000u;
+                if (WaitForSingleObject(pi.process, timeout) != 0) {
                     TerminateProcess(pi.process, 1);
                     WaitForSingleObject(pi.process, 5000);
                     throw new TimeoutException("Godot render test timed out");
@@ -99,6 +114,9 @@ namespace Nobi {
 $previous = $env:APPDATA
 try {
     $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
+    if ($Test -eq 'snow_tale_run') {
+        $env:APPDATA = [IO.Directory]::CreateDirectory("$work\tale\userdata-$PID").FullName
+    }
     [IO.File]::WriteAllText($log, '')
     $status = [Nobi.RenderTest]::Run($exe, $arguments, $game)
     $result = Get-Content -LiteralPath $log -Raw -Encoding UTF8

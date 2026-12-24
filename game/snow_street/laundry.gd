@@ -155,7 +155,7 @@ static func use(sim)->bool:
 				return true
 			"wet":
 				if not _store(sim,index,"dry"):
-					sim.say("这台机器好像卡住了，等会儿再试吧。")
+					sim.say("这台机器好像卡住了，稍后再试吧。")
 					return true
 				sim.say("洗好啦，放进烘干机烘 5 秒。")
 				return true
@@ -174,7 +174,7 @@ static func use(sim)->bool:
 			sim.say("白鲸洗衣已经打烊啦，明天再来洗吧。")
 		return true
 	if not _store(sim,index,"wash"):
-		sim.say("这台机器好像卡住了，等会儿再试吧。")
+		sim.say("这台机器好像卡住了，稍后再试吧。")
 		return true
 	sim.say("把围巾放进 %d 号机洗啦，7 秒就好。"%[index+1])
 	return true

@@ -114,6 +114,7 @@ function cabinet23(g,{w=2.8,d=1.2,accent='#436055',wood='w#995837',kind='panel'}
 }
 
 // 五人桌以两只在北、三只在南落座。木栓、脚踏与坐垫都是实物，保留膝前空间。
+const supperPlaces23=[[.63,-1.03],[-.63,-1.03],[-1.2,1.03],[1.2,1.03],[0,1.03]]
 function fivePlace23(g,o){
   const id=o.id||19,hot=id===19,cafe=[11,28,24].includes(id),japan=[21,8,14].includes(id)
   const {rim,walnut}=joinery23
@@ -146,7 +147,7 @@ function fivePlace23(g,o){
     for(const y of [.464,.49])f.box(0,y,.008,hot?.36:.234,.008,.004,'f#efcb87')
     for(let j=-2;j<=2;j++)f.soft(j*.038,.417,0,.019,.054,.012,'f#e6c696')
   }
-  for(const [i,[x,z]] of [[.63,-1.03],[-.63,-1.03],[-1.2,1.03],[1.2,1.03],[0,1.03]].entries()){
+  for(const [i,[x,z]] of supperPlaces23.entries()){
     const f=frame(g,x,z,z<0?Math.PI:0),cloth='f'+(i%2===0?accent:(hot?'#b45b2d':'#a66940'))
     if(japan){
       f.soft(0,.165,0,.51,.33,.491,wood)
@@ -165,6 +166,7 @@ function fivePlace23(g,o){
     }
     const u=x*.941,v=Math.sign(z)*.322
     g.soft(u,.772,v,.451,.009,.256,cafe?'k#c28a5b':'f#edd0ac')
+    if(o.emptyRunner)continue
     if(hot||japan)placeAsset(g,'dishes',u,.777,v,{accent:i%2?'g#47675c':'g#a7493b',dinner:hot,yaw:z<0?Math.PI:0})
     else{
       g.detail('plate',u,.789,v,.219,.029,.219,cream12)
@@ -182,6 +184,8 @@ function fivePlace23(g,o){
     }
   }
   if(hot){
+    // 露天五人桌的热锅独立成层，点餐演出期间可以换成当天的三道菜。
+    if(o.emptyRunner)return
     placeAsset(g,'soupPot',0,.778,0,{scale:.473})
     for(const q of [-1,1]){
       tin09(g,q*.58,.817,0,.108,.081,'g#5f4941')

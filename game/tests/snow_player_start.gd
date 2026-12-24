@@ -1,14 +1,17 @@
 extends SceneTree
 ## 正式首启报名卡集成回归 · snow_player_start（GLM 独立单）
-## 主测 game/snow_street/player_card.gd + welcome.gd 在真实 life.tscn 首启链路里的行为：
-## 首启默认未勾、换一个、输入/非法/重复 Enter、按键遮断与开局剧情、未同意或无地址不联网、
+## 主测 game/snow_street/player_card.gd + welcome.gd 在真实 life.tscn 首启链路里的行为。
+## 新设计（标题层先行）：首启与已登记回访都先进独立标题层 title.active，此时 welcome.active=false、
+## tale.guiding()=false，开局剧情冻结、时钟不走、输入不穿透；title.panel.start（Button）点下才进原流程——
+## 首次弹登记（提交后进入纸条），已有偏好直接开始主线；title.panel.resume 仅有存档才显示，恢复保存进度。
+## 其余断言：首启默认未勾、换一个、输入/非法/重复 Enter、按键遮断与开局剧情、未同意或无地址不联网、
 ## 再次设置与取消、勾选后离线不传、撤回、二次进入与读档无关、详情页与横屏窄屏布局、Esc/取消策略。
 ## 与 snow_share_choice.gd（数据层字段与持久化）互补，不重复其断言；该文件由主会话维护，本单不改。
 ## 门禁：仅 --headless --audio-driver Dummy，且 user:// 落在工程 game/builds/verify/evening23/ 隔离 APPDATA。
 ## 全程不监听端口、不创建 HTTPRequest、不调用 send_now()/tick()，绝不联网、不接触真实账号；
 ## 回环地址仅按 playtest.gd 的隔离注入约定拼字符串（OS.has_feature("editor") + evening23 目录），断网环境同样可跑。
-## 运行（仓库根 PowerShell，后台静音，APPDATA 与日志全隔离）：
-##   $work="$PWD\game\builds\verify\evening23\snow-card24-check"
+## 运行（仓库根 PowerShell，后台静音，APPDATA 与日志全隔离，本单使用独立目录 title-check）：
+##   $work="$PWD\game\builds\verify\evening23\title-check"
 ##   New-Item -ItemType Directory -Force "$work\appdata","$work\logs" | Out-Null
 ##   $env:APPDATA="$work\appdata"
 ##   & "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64_console.exe" `
@@ -20,6 +23,7 @@ const LIFE:="res://snow_street/life.tscn"
 const LOOPBACK_PORT:=48210
 const LOOPBACK_URL:="http://127.0.0.1:%d/v1/playtest"%LOOPBACK_PORT
 const ID16:="bbbbbbbbbbbbbbbb"
+const SAVE_PATH:="user://winter_life_1.cfg" ## life.gd 的 SAVE 默认档位：标题层「继续」的可见与恢复依据，全程留在隔离 APPDATA。
 
 var checks:=0
 var bad:=0
@@ -138,6 +142,43 @@ func card():
 	return app.welcome.panel
 
 
+func title_layer():
+	## 新设计的独立标题层实例；未实现或未激活时为 null（按约定不做旧链路兼容，缺了就如实报失败）。
+	if app==null or not is_instance_valid(app) or not ("title" in app):
+		return null
+	var t=app.title
+	if t==null or not ("active" in t) or not t.active:
+		return null
+	return t
+
+
+func title_start()->Button:
+	## 标题层「开始」按钮（title.panel.start），点下进入原流程。
+	var t=title_layer()
+	if t==null or not ("panel" in t) or t.panel==null or not ("start" in t.panel):
+		return null
+	var b:Variant=t.panel.start
+	return b if b is Button else null
+
+
+func title_resume()->Button:
+	## 标题层「继续」按钮（title.panel.resume），仅有存档才显示。
+	var t=title_layer()
+	if t==null or not ("panel" in t) or t.panel==null or not ("resume" in t.panel):
+		return null
+	var b:Variant=t.panel.resume
+	return b if b is Button else null
+
+
+func press_start()->void:
+	## 点真实按钮，防止按钮信号可用、位置却跑到画面外。
+	var b:=title_start()
+	if b==null:
+		return
+	await uclick(b)
+	await frames(2)
+
+
 func submit_enter()->void:
 	# 聚焦输入框后按真实回车提交；卡片已关时为空操作。
 	var c=card()
@@ -149,7 +190,7 @@ func submit_enter()->void:
 
 
 func wipe()->void:
-	for p in [PT.PLAYER,PT.METRICS,PT.STOPPED,PT.PLAYER+".new",PT.METRICS+".new"]:
+	for p in [PT.PLAYER,PT.METRICS,PT.STOPPED,PT.PLAYER+".new",PT.METRICS+".new",SAVE_PATH]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
@@ -197,16 +238,75 @@ func bail()->void:
 	quit(1)
 
 
+func check_registration_frame(c)->void:
+	var vp:=root.get_visible_rect()
+	var paper:Control=c._paper
+	var bounds:Rect2=paper.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,paper.size)
+	var cam:Camera3D=app.camera
+	var inset:=vp.grow(-3.)
+	for i in 5:
+		var actor:Node3D=app.art.models[i]
+		var head:=actor.global_position+Vector3.UP*(.28 if i==4 else .73)
+		var pt:=cam.unproject_position(head)
+		var visible:=actor.is_visible_in_tree() and not cam.is_position_behind(head)
+		check(visible and inset.has_point(pt) and pt.x>bounds.end.x+2., "登记卡旁能看见角色 %d 的脸，画幅 %s" % [i,str(vp.size)], "投影 %s，纸张 %s"%[pt,bounds])
+
 func run()->void:
 	wipe()
-	section("A1 · 正式首启弹出报名卡，默认未勾选")
+	section("A1 · 正式首启先进标题层，点开始弹报名卡，默认未勾选")
 	await boot()
+	if not check(title_layer()!=null,"首启先进独立标题层（title.active）"):
+		untested.append("新标题层未实现或未激活（title.active=false）：首启链路进不去，全单中止待实现就绪后实测")
+		print("ABORT: 标题层未就绪（app.title 未实现或 active=false），按约定交付待实测")
+		await shutdown()
+		bail()
+		return
+	check(app.welcome.active==false,"标题层期间报名卡未弹出（welcome.active=false）")
+	check(app.tale.guiding()==false,"标题层期间开局剧情未接管（tale.guiding()=false）")
+	check(app.stats.ask and not app.stats.allowed and app.stats.local_id=="" and app.stats.endpoint=="","标题层期间统计：待询问、未同意、无 ID、无地址")
+	check(not FileAccess.file_exists(PT.PLAYER),"进标题层前未写偏好")
+	check(app.stats.request==null and app.find_children("*","HTTPRequest",true,false).is_empty(),"标题层无网络对象")
+	check(title_resume()==null or not title_resume().is_visible_in_tree(),"无存档时标题层不显示继续按钮")
+	if not check(title_start()!=null and title_start().is_visible_in_tree(),"标题层提供可见的开始按钮（start 为 Button）"):
+		untested.append("标题层开始按钮缺失：原报名卡链路进不去，全单中止")
+		print("ABORT: title.panel.start 缺失或不可见，按约定交付待实测")
+		await shutdown()
+		bail()
+		return
+	var first_rect:Rect2=title_start().get_global_rect()
+	var exit_rect:Rect2=app.title.panel.quit_button.get_global_rect()
+	check(first_rect.position.x>8. and first_rect.position.y>100. and first_rect.size.x>=140. and first_rect.size.y>=38.,"无存档时开始按钮有独立一行")
+	check(first_rect.end.y<exit_rect.position.y and root.get_visible_rect().encloses(exit_rect),"开始和退出不重叠且在屏幕内")
+	check(not app.eve.active and not app.eve.capturing,"封面没有启动合影演出")
+	# 标题页检查：不进剧情、时间不走、输入不穿透。
+	var title_line:int=app.sim.days.tale.line
+	var title_timer:float=app.tale.timer
+	var title_minutes:float=app.sim.minutes
+	for code in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_M,KEY_J,KEY_B,KEY_H,KEY_P,KEY_F,KEY_C,KEY_V,KEY_1,KEY_3]:
+		tap(code)
+	check(app.held.is_empty() and app.ui.page=="","标题页按键不穿透（不入 held、不换页）")
+	check(app.welcome.active==false,"标题页按键不弹报名卡")
+	for i in 3:app._process(0.08)
+	check(app.sim.days.tale.line==title_line and app.tale.timer==title_timer,"标题页开局剧情冻结（不翻行不走计时）")
+	check(app.sim.minutes==title_minutes,"标题页游戏时钟不走")
+	check(app.tale.guiding()==false,"手动推进后剧情仍未接管")
+	check(not metrics_exist(),"标题页无统计落盘")
+	# 点「开始」进入原流程：首启弹登记卡。
+	await press_start()
 	var c=card()
-	if not check(c!=null,"首启自动弹出报名卡（welcome.active）"):
+	if not check(c!=null,"点开始后首启弹出报名卡（welcome.active）"):
 		await shutdown()
 		bail()
 		return
 	check(app.welcome.first,"首启标记 first=true")
+	check(not app.welcome.first_view.is_empty(),"首启记录进屋后的镜头")
+	check_registration_frame(c)
+	root.content_scale_size=Vector2i(854,480)
+	await frames(4)
+	check_registration_frame(c)
+	root.content_scale_size=Vector2i(1280,800)
+	await frames(4)
+	check_registration_frame(c)
 	check(app.stats.ask and not app.stats.allowed and app.stats.local_id=="" and app.stats.endpoint=="","首启统计：待询问、未同意、无 ID、无地址")
 	check(PT.valid_name(c.edit.text),"预填建议 ID 合法："+c.edit.text)
 	check(not c.opt.button_pressed,"勾选框默认未勾选")
@@ -305,6 +405,7 @@ func run()->void:
 	check(app.ui.visible==true,"关闭卡片恢复主界面")
 	check(app.welcome.panel==null,"面板已释放")
 	check(app.sim.days.tale.key=="paper" and app.tale.talking,"开局剧情处于第一章且正在说话")
+	check(app.welcome.first_view.is_empty(),"进屋时释放登记页镜头")
 	check(app.tale.paper.is_visible_in_tree(),"剧情信纸可见")
 	var t0:float=app.tale.timer
 	for i in 3:app._process(0.08)
@@ -417,13 +518,33 @@ func run()->void:
 	check(not save_text.contains("bobo_02") and not save_text.contains("winter_player") and not save_text.contains("playtest"),"游戏存档不含报名数据")
 	check(app.stats.request==null,"存读档无网络对象")
 
-	section("A12 · 二次进入不弹卡，选择持久")
+	section("A12 · 二次进入先回标题层，点开始直接主线，选择持久")
 	await shutdown()
+	# 标题层「继续」按真实启动时序判断存档：真实二启时默认档位已在盘上，这里先把槽位档同步到默认路径。
+	if FileAccess.file_exists(slot):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(slot),ProjectSettings.globalize_path(SAVE_PATH))
 	await boot()
 	check(not app.welcome.active,"二次正式启动不再弹卡")
-	check(app.stats.local_id=="bobo_02" and not app.stats.allowed and not app.stats.ask,"ID 与撤回选择持久")
+	check(prefs_text()==prefs2 and app.stats.owner==null,"封面保留原偏好，不启动统计会话")
 	check(not FileAccess.file_exists(PT.STOPPED),"二次进入无残留停用守卫")
 	check(not metrics_exist() and app.stats.request==null,"二次进入无统计无网络")
+	if not check(title_layer()!=null,"回访先进独立标题层（title.active）"):
+		untested.append("A12 回访标题层未激活，点开始分支跳过")
+	elif not check(title_start()!=null and title_start().is_visible_in_tree(),"回访标题层提供可见开始按钮（start 为 Button）"):
+		untested.append("A12 开始按钮缺失，点开始分支跳过")
+	else:
+		check(app.tale.guiding()==false,"回访标题层期间开局剧情未接管")
+		check(title_resume()!=null and title_resume().is_visible_in_tree(),"有存档时标题层显示继续按钮（resume 为 Button）")
+		check(title_resume().get_global_rect().end.y<title_start().get_global_rect().position.y,"继续和重新开始各有一行")
+		check(title_resume().has_focus(),"有存档时聚焦继续上次")
+		# 点「开始」进入原流程：已有偏好直接开始主线，不再弹登记卡。
+		await press_start()
+		check(title_layer()==null,"点开始后标题层退场")
+		check(not app.welcome.active,"已有偏好点开始直接开始主线，不弹报名卡")
+		check(app.stats.local_id=="bobo_02" and not app.stats.allowed and not app.stats.ask,"ID 与撤回选择持久")
+		check(app.tale.guiding(),"主线接管（tale.guiding()）")
+		check(app.ui.visible==true,"点开始后主界面可见")
+		check(app.sim.days.tale.key=="paper","回访直接进入主线章节")
 	app.ui.show_page("时光")
 	await frames(1)
 	entry=btn_any(app.ui,"bobo_02")
@@ -509,12 +630,89 @@ func run()->void:
 	await frames(1)
 	await shutdown()
 
+	section("A12b · 标题层继续按钮：仅有存档才显示，点下恢复保存进度")
+	await boot()
+	if not check(title_layer()!=null,"恢复存档前进独立标题层（title.active）"):
+		untested.append("A12b 回访标题层未激活，继续按钮分支未测")
+	elif not check(title_start()!=null and title_start().is_visible_in_tree(),"A12b 标题层开始按钮可见"):
+		untested.append("A12b 开始按钮缺失，继续按钮分支未测")
+	elif not check(title_resume()!=null and title_resume().is_visible_in_tree(),"有存档时标题层显示继续按钮（resume 为 Button）"):
+		untested.append("A12b 继续按钮缺失或不可见（槽位存档存在=%s）"%str(FileAccess.file_exists(slot)))
+	else:
+		await uclick(title_resume())
+		await frames(2)
+		check(title_layer()==null,"点继续后标题层退场")
+		check(not app.welcome.active,"继续恢复不弹报名卡")
+		check(app.ui.notice_text=="已继续上次的生活进度","继续恢复存档（读档反馈文案）")
+		check(app.tale.st.away and not app.tale.guiding(),"先逛逛存档读回仍是自由活动")
+		check(app.stats.local_id=="bobo_02" and not app.stats.allowed and not app.stats.ask,"恢复后 ID 与撤回选择不变")
+	check(not metrics_exist() and app.stats.request==null,"继续分支无统计无网络")
+	await shutdown()
+
+	section("A12c · 剧情中途和损坏的存档")
+	await boot()
+	if check(title_start()!=null,"能从封面开始一段新故事"):
+		title_start().grab_focus()
+		tap(KEY_ENTER)
+		await frames(2)
+		check(title_layer()==null and app.tale.guiding(),"回车只进入主线")
+		check(app.tale.action=="hello","回车没有穿透到故事的第一个回应")
+		check(app.sim.save_at(slot),"写入主线中的独立测试存档")
+	await shutdown()
+	await boot()
+	if check(title_resume()!=null and title_resume().is_visible_in_tree(),"继续可见"):
+		await uclick(title_resume())
+		await frames(2)
+		check(app.tale.guiding() and app.tale.st.key=="paper","剧情中的存档恢复后主线接管")
+		check(app.ui.visible and not app.eve.active and not app.welcome.active,"首页不残留合影演出或登记卡")
+	await shutdown()
+	await boot()
+	if check(title_resume()!=null,"坏档仍能看到继续入口"):
+		var damaged:=FileAccess.open(slot,FileAccess.WRITE)
+		damaged.store_string("[life]\nversion=99\n")
+		damaged.close()
+		var digest:=FileAccess.get_sha256(slot)
+		await uclick(title_resume())
+		await frames(2)
+		check(title_layer()!=null and not app.tale.guiding(),"坏档留在封面")
+		check(title_layer()!=null and not app.title.panel.warning.text.is_empty(),"有明确读档反馈")
+		check(digest==FileAccess.get_sha256(slot),"未改动损坏的原档")
+		await press_start()
+		check(app.tale.guiding() and digest==FileAccess.get_sha256(slot),"开始新故事不会覆盖损坏的档")
+	await shutdown()
+
+	section("A12d · 真实触屏路径")
+	await boot()
+	if check(title_start()!=null,"封面触摸入口可用"):
+		var touch_at:Vector2=title_start().get_global_transform_with_canvas()*(title_start().size*.5)
+		for down in [true,false]:
+			var drag:=InputEventScreenTouch.new()
+			drag.index=0
+			drag.pressed=down
+			drag.position=touch_at if down else Vector2(3.,3.)
+			root.push_input(drag,true)
+		check(title_layer()!=null,"从按钮滑到空白处松开，不误入故事")
+		for down in [true,false]:
+			var touch:=InputEventScreenTouch.new()
+			touch.index=0
+			touch.position=touch_at
+			touch.pressed=down
+			root.push_input(touch,true)
+			await frames(2)
+			if down:check(title_layer()!=null,"触摸按下未松开前保留封面")
+		check(title_layer()==null and app.tale.guiding() and app.tale.action=="hello","触屏松开进入，不穿透到回应")
+	await shutdown()
+
 	section("B1 · 隔离回环注入：在线卡片与同意（断网环境，仅拼地址不发送）")
 	if not OS.has_feature("editor"):
 		untested.append("回环注入分支需 editor 特性，本进程 OS.has_feature(\"editor\")=false，在线卡片未测")
 	else:
 		wipe()
 		await boot()
+		if not check(title_layer()!=null,"注入前首启先进标题层（title.active）"):
+			untested.append("B1 注入前标题层未激活")
+		check(app.welcome.active==false,"注入前标题层不弹报名卡")
+		await press_start()
 		c=card()
 		if check(c!=null,"注入前首启仍弹卡"):
 			check(lbl(c,"当前是离线试玩")!=null,"注入前仍按离线明示")
@@ -578,6 +776,8 @@ func run()->void:
 	check(PT.VERSION==1 and PT.BUILD=="winter1","版本与构建标记未变")
 	if FileAccess.file_exists(slot):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	summary()
 	quit(1 if bad else 0)
 
@@ -616,9 +816,6 @@ func summary()->void:
 	print(line)
 	for item in untested:
 		print("UNTESTED ",item)
-	if bad>0:
-		print("存在疑似真缺陷：失败用例保留，未放宽。")
-		print("疑似缺陷 · player_card.gd _layout_regular：窄屏→常规切换后 _id_hint 仍是窄屏文案「只留本机」，未还原「只留本机 · 不用真名」；复现见 A14 末段（854×480 再还原 1280×800）。生产桌面 stretch=canvas_items+keep 视口固定，两布局不会同会话切换，影响有限，请主会话复核。")
 	var f:=FileAccess.open("user://snow_player_start_result.txt",FileAccess.WRITE)
 	if f:
 		f.store_line("%s · %s"%[Time.get_datetime_string_from_system(),line])
@@ -626,6 +823,4 @@ func summary()->void:
 		f.store_line("槽位 = %s（已删）"%slot)
 		for item in untested:
 			f.store_line("UNTESTED "+item)
-		if bad>0:
-			f.store_line("疑似缺陷 · player_card.gd _layout_regular：窄屏→常规切换后 _id_hint 未还原长版文案「只留本机 · 不用真名」（A14 末段复现）。")
 		f.close()

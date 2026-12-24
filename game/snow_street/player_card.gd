@@ -3,6 +3,8 @@ extends CanvasLayer
 ## 由主会话 new() 后 add_child，再调用 present(g, player_id, allowed, first, online)。
 ## enter / dice / cancel / edit / opt 的信号全部留给主会话连接；本脚本只绑定内部详情页换页与悬停按压弹性动效。
 
+signal paper_placed(bounds: Rect2)
+
 const PAPER := Color("fff5df")
 const PAPER_BACK := Color("f0d9b4")
 const PAPER_EDGE := Color("d8b584")
@@ -26,7 +28,7 @@ var warning: Label
 var game = null
 var regular: SystemFont
 var bold: SystemFont
-var display_font: SystemFont
+const Folio=preload("res://snow_street/journal_folio.gd")
 var motion_off := false
 
 var _built := false
@@ -225,8 +227,6 @@ func _ensure_built() -> void:
 	bold = SystemFont.new()
 	bold.font_names = regular.font_names
 	bold.font_weight = 700
-	display_font = SystemFont.new()
-	display_font.font_names = PackedStringArray(["KaiTi", "Kaiti SC", "STKaiti", "Noto Serif CJK SC", "SimSun"])
 
 	_sb_empty = StyleBoxEmpty.new()
 	_sb_card = _box(PAPER, PAPER_EDGE, 2, 20, 16, Vector2(0, 6), Color(0.22, 0.11, 0.04, 0.22), 0)
@@ -268,8 +268,8 @@ func _ensure_built() -> void:
 	_root.add_child(_paper)
 
 	_tag_label = _make_label(_paper, "冬日报名卡", bold, 13, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
-	_title = _make_label(_paper, "雪灯街坊", bold, 32, PINE, HORIZONTAL_ALIGNMENT_LEFT)
-	_sub = _make_label(_paper, "今天怎么称呼你呀？", display_font, 19, NARR_INK, HORIZONTAL_ALIGNMENT_LEFT)
+	_title = _make_label(_paper, "雪灯街坊", Folio.Marker, 32, PINE, HORIZONTAL_ALIGNMENT_LEFT)
+	_sub = _make_label(_paper, "今天怎么称呼你呀？", Folio.RoundFace, 19, NARR_INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_info_btn = _make_button(_paper, "i", _sb_info_n, _sb_info_h, _sb_p_p, bold, 17, PINE)
 	_info_btn.tooltip_text = "看看会收集哪些数据、怎么关闭"
 	_info_btn.pressed.connect(func(): _set_detail(not _detail_mode))
@@ -525,6 +525,7 @@ func _layout() -> void:
 		_layout_compact(vs)
 	else:
 		_layout_regular(vs)
+	paper_placed.emit(_paper.get_global_rect())
 
 
 func _layout_regular(vs: Vector2) -> void:
@@ -534,11 +535,12 @@ func _layout_regular(vs: Vector2) -> void:
 	var pad_x := 30.0
 	var inner_w := cw - pad_x * 2.0
 
-	_title.add_theme_font_override("font", bold)
+	_title.add_theme_font_override("font", Folio.Marker)
 	_set_font_sz(_title, 32)
 	_set_font_sz(_sub, 19)
 	_set_font_sz(_id_lbl, 16)
 	_set_font_sz(_id_hint, 13)
+	_id_hint.text = "只留本机 · 不用真名"
 	_set_font_sz(edit, 19)
 	_set_font_sz(warning, 13)
 	_set_font_sz(enter, 19)
@@ -634,13 +636,13 @@ func _layout_compact(vs: Vector2) -> void:
 	if not _detail_mode:
 		var x0 := pad_x
 		var y := 20.0
-		_title.add_theme_font_override("font", bold)
+		_title.add_theme_font_override("font", Folio.Marker)
 		_set_font_sz(_title, 24)
 		var tw := _measure(bold, "雪灯街坊", 24) + 4.0
 		_place(_title, Rect2(Vector2(x0 + 2.0, y), Vector2(tw, 32)))
 		var sx := x0 + 2.0 + tw + 10.0
 		var max_sub_w := maxf(60.0, (x0 + inner_w - 38.0) - sx)
-		var sub_fs := _fit_font(display_font, _sub.text, 15, 13, max_sub_w)
+		var sub_fs := _fit_font(Folio.RoundFace, _sub.text, 15, 13, max_sub_w)
 		_set_font_sz(_sub, sub_fs)
 		_place(_sub, Rect2(Vector2(sx, y + 5.0), Vector2(max_sub_w, 24)))
 

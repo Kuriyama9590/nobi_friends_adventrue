@@ -29,7 +29,7 @@ const CLOSE={
 	"远景":{"北 · 雪山":[12,15.6,23,0,0,9,65],"东 · 河岸":[71,7.3,12,0,-39,14,68],"南 · 杉林":[6,3.41,45,0,-180,6,68],"西 · 旧街":[-46,10,8,0,-270,1,68]},
 	"桥与隧道":{"雪灯桥":[83.5,1.6,26.8,22.6,-34,19,53],"上桥":[69,1.81,25.06,0,-88,1,65],"桥上望电车":[82.75,2.49,21.82,0,-1,1,59],"松雪隧道":[-78,3.31,26.8,14.17,87,6,60],"从洞口看街":[-83.86,1.73,28.38,0,-87,0,69]}
 }
-const SPECIES:=["栗色小熊","赤狐","三花猫","大熊猫","垂耳犬","花栗鼠"]
+const Ledger=preload("res://snow_street/errands.gd")
 const STALLS:=["鲜花","茶叶","和菓子","杂货","面包","咖啡","鲜鱼","肉铺","豆腐","干货","蔬菜","水果"]
 var camera:=Camera3D.new()
 var nav:Walk
@@ -573,7 +573,7 @@ func refresh()->void:
 			add_button(row,"看车过桥",watch_traffic.bind(true))
 		"家门口":add_button(row,"出门步行",doorstep)
 		"小动物":
-			for i in 6:add_button(row,SPECIES[i],pick.bind(i))
+			for i in Ledger.NEIGHBORS.size():add_button(row,Ledger.name_of(Ledger.NEIGHBORS[i]),pick.bind(i))
 			add_button(row,"结伴采买",pick.bind(-1))
 			for i in 3:add_button(row,["正面","侧面","背面"][i],func():pose[4]=float(i*90))
 		"商店街","灯笼广场":add_button(row,"挑下一摊",next_stall)

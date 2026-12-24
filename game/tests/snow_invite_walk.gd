@@ -228,7 +228,7 @@ func run()->void:
 	tap(KEY_J)
 	check(g.ui.page=="手帐","途中再开手帐")
 	check(push("去合奏一首"),"正在赴约时再点一次")
-	check("还有活儿" in sim.message,"伙伴手上有活儿时被拦下")
+	check("还在忙" in sim.message,"伙伴忙碌时被拦下")
 	check(p.quest==2 and a.walking==2,"被拦不改现有行程与便条")
 	tap(KEY_ESCAPE)
 	check(g.ui.page=="","合上手帐继续赴约")

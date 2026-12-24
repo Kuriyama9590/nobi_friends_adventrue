@@ -6,6 +6,7 @@ var panel
 var saved_ui:=true
 var first:=false
 var offline:=false
+var first_view:={}
 var active:bool:
 	get:return is_instance_valid(panel)
 
@@ -29,7 +30,12 @@ func open(start:=false)->void:
 	game.pointing=false
 	game.navigating=false
 	game.interrupt_moment()
-	if first:game.tale.frame(0.)
+	if first:
+		game.tale.frame(0.)
+		if game.tale.guiding() and game.tale.st.key=="paper" and game.tale.st.line==0:
+			var cam:Camera3D=game.camera
+			first_view={"pose":cam.transform,"fov":cam.fov,"h":cam.h_offset,"v":cam.v_offset}
+			panel.paper_placed.connect(_frame_card)
 	var s=game.stats
 	panel.present(game,s.suggested() if s.local_id.is_empty() else s.local_id,s.allowed and not s.ask,first,not s.endpoint.is_empty())
 	panel.dice.pressed.connect(shuffle)
@@ -39,6 +45,20 @@ func open(start:=false)->void:
 	panel.edit.text_changed.connect(changed)
 	panel.edit.max_length=16
 	panel.edit.focus_entered.connect(select_suggestion)
+
+# 只在新故事登记时临时挪开镜头。缩放、展开说明时均从原始构图算，避免累积偏移。
+func _frame_card(bounds:Rect2)->void:
+	if first_view.is_empty() or not active:return
+	_restore_camera()
+	game.title.card_frame(game,bounds)
+
+func _restore_camera()->void:
+	if first_view.is_empty():return
+	var cam:Camera3D=game.camera
+	cam.transform=first_view.pose
+	cam.fov=first_view.fov
+	cam.h_offset=first_view.h
+	cam.v_offset=first_view.v
 
 func select_suggestion()->void:
 	if not active:return
@@ -86,6 +106,8 @@ func submit()->void:
 
 func close()->void:
 	if not active:return
+	_restore_camera()
+	first_view.clear()
 	panel.hide()
 	panel.queue_free()
 	panel=null

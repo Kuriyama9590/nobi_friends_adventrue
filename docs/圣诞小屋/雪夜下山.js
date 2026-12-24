@@ -69,7 +69,7 @@
     $('dialog').hidden=!(paused||next==='won'||next==='lost')
     if($('dialog').hidden)return
     const won=next==='won'
-    $('result').textContent=paused?'歇一会儿':won?'到家啦！':'被雪浪追上了'
+    $('result').textContent=paused?'休息一下':won?'到家啦！':'被雪浪追上了'
     $('again').textContent=paused?'继续滑雪':'再来一趟'
     $('home').textContent=paused?'重新出发':'回到起点'
     $('stats').textContent=Math.floor(run.x)+' 米 · '+run.coins+' 枚金币 · '+run.bells+' 枚铃铛 · '+run.flips+' 次空翻'

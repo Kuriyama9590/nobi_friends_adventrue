@@ -1,7 +1,7 @@
 extends CanvasLayer
 ## 关灯后只推进这卷短片。主故事、重看、读档复位各有出口。
 const View=preload("res://snow_street/sleigh_view.gd")
-const LENGTH:=32.5
+const LENGTH:=View.Flight.END
 var game
 var active:=false
 var replay:=false
@@ -110,8 +110,11 @@ func draw_moment()->void:
 	var a:=1.-smoothstep(0.,.52,elapsed)
 	a=maxf(a,smoothstep(LENGTH-.69,LENGTH,elapsed))
 	if not soft:
-		for cut:float in [3.2,19.7,22.35,29.65]:
+		for cut:float in [3.2,19.7,22.35,View.Flight.HOME]:
 			a=maxf(a,.64*(1.-smoothstep(0.,.34,absf(elapsed-cut))))
+		# 窗台、烟囱、整队起飞之间只轻轻压暗几个画格，保留雪夜的底色。
+		for cut:float in [View.Flight.PARCEL,View.Flight.ROOFTOP]:
+			a=maxf(a,.35*(1.-smoothstep(0.,.21,absf(elapsed-cut))))
 	shade.color=Color("0b1228",a)
 	ribbon.modulate.a=1. if paused else (.85 if soft else .46+.4*(1.-smoothstep(1.,3.,guard)))
 	for b in [leave,hold,skip]:

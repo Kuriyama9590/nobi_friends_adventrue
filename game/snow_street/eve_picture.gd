@@ -4,7 +4,7 @@ const Cast=preload("res://nobi_study/friend_models.gd")
 const STAR:=Vector3(-.12,.039,.56)
 const STAND:=Vector3(-2.005,.325,1.127)
 const PANE:=Vector3(2.03,.74,-.37)
-const STEPS:=["invite","frame","turn","pick","rush","snap","after"]
+const STEPS:=["invite","frame","turn","pick","rush","snap","after","cover"]
 var ending:="sit"
 var points:={}
 var before:=[]
@@ -218,7 +218,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		var q:float=[0.,-1.,1.][i]
 		var glance:=frame if i==2 else 0.
 		var response:=laugh if i==0 else smoothstep(.23,.9,laugh)
-		var sway:=sin(2.*beat+i)*.023
+		var sway:=sin(2.*beat+i)*(.012 if phase=="cover" else .023)
 		var x:=q*(.94+(.069 if middle else .025)*opening-.012*land)
 		var h:=.326+.117*float(i==0)
 		var yaw:=-q*(.1+.12*land)-.11*(1.-opening)+.63*glance
@@ -229,6 +229,9 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.75),Vector3(2.*sign_x,3.,28.))
 			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(-sign_x*(8.+10.*response),2.+8.*response,21.+18.*response))
 		var cel:="laugh" if response>.34 else "wow" if glance>.52 else "smile"
+		if phase=="cover":
+			var t:=fposmod(beat+.51*i,5.6)
+			cel="blink" if t>=4.6 and t<4.75 else "grin" if i==0 else "smile"
 		_place(models[i],i,Vector3(x,h,-.365-.1*float(i==0)),yaw,pose,cel,beat+.32*i)
 	# 先拍两下，再向右让座。接住时从侧边包住 Banban。
 	var pat:=(_bump(u,.274,.126)+_bump(u,.51,.126)) if step==2 else 0.

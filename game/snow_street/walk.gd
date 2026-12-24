@@ -136,7 +136,7 @@ static func at_garden(p:Vector2)->bool:
 static func at_edge(p:Vector2)->bool:
 	var x:=p.x
 	var z:=p.y
-	# 小铁轨通往裁缝铺。店角的木柱与南侧长椅头相接，给垂耳和毛球留足转身距离。
+	# 咔嗒玩具屋通往裁缝铺。店角的木柱与南侧长椅头相接，给垂耳和毛球留足转身距离。
 	if x>=-62. and x<=-61. and z>=44.60 and z<46.98:return true
 	# 四张长椅中间原有一条净宽 1.80 米的过道。
 	if x>=-61. and x<=-57. and z>=44.6 and z<=46.60 and absf(x+57.25)>.18:return true

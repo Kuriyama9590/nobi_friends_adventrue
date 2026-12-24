@@ -1,4 +1,4 @@
-﻿extends RefCounted
+extends RefCounted
 ## 12 月 25 日圣诞早晨舞台调度：床边倒靴、窗前星孔吐司、树下袜子照片、拆礼盒与手风琴相册。
 ## 入口：tale_stage.gd 的 christmas(d) 委托 static func paint(s, d)。
 ## 只摆放镜头内演员与道具，不改角色模型与服装，不动导演/存档状态；s.low（精简动效）时收敛到完成态。
@@ -8,7 +8,7 @@ const Snacks = preload("res://snow_street/tale_snacks.gd")
 const Cast = preload("res://nobi_study/friend_models.gd")
 const Bed = preload("res://snow_street/bed_frame.gd")
 
-const CASE_POS := [Vector3(3.68, 1.66, 8.76), Vector3(8.85, 0.45, 3.03)]
+const CASE_POS := [Vector3(3.33, 1.66, 8.867), Vector3(8.85, 0.45, 3.03)]
 const CARD_W := 0.30
 const CARD_H := CARD_W * 288.0 / 512.0
 const HOLE_CY := 0.012
@@ -111,8 +111,7 @@ static func _star(art, parent: Node3D, pos: Vector3, width: float, thick: float,
 	return n
 
 
-static func _card_shell(art, keepsake, img_w: float, img_h: float, tex: Texture2D, borderless: bool) -> Node3D:
-	var root = Node3D.new()
+static func _card_shell(root: Node3D, art, keepsake, img_w: float, img_h: float, tex: Texture2D, borderless: bool) -> Node3D:
 	if borderless:
 		_box(art, root, Vector3(0.0, 0.0, -0.0040), Vector3(img_w - 0.0004, img_h - 0.0004, 0.005), "f7e7c6")
 	else:
@@ -280,6 +279,7 @@ static func _make_custom(art, keepsake, key: String) -> Node3D:
 			_box(art, tails, Vector3(0.046, 0.037, 0.036), Vector3(0.022, 0.007, 0.095), "c83d40", Vector3(0.22, -0.42, 0.0))
 			_ball(art, rib, Vector3(0.0, 0.004, (d + 0.02) * 0.5 + 0.018), Vector3(0.046, 0.046, 0.04), "f2be4c")
 			_box(art, rib, Vector3(0.0, -0.015, (d + 0.02) * 0.5 + 0.036), Vector3(0.026, 0.005, 0.004), "9c6b21")
+			preload("res://snow_street/parcel_finish.gd").dress(load("res://snow_street/tale_presents.gd"),art,bottom,lid,rib)
 		"mp_album_stage":
 			var book = Node3D.new()
 			book.name = "Book"
@@ -291,23 +291,18 @@ static func _make_custom(art, keepsake, key: String) -> Node3D:
 			under_pivot.position = Vector3(0.0, 0.089, 0.0212)
 			_box(art, under_pivot, Vector3(0.0, -0.089, 0.0), Vector3(0.318, 0.178, 0.0016), "fbf2dc")
 			_box(art, under_pivot, Vector3(0.0, -0.168, 0.0011), Vector3(0.08, 0.008, 0.0012), "d98a76")
-			for side in [-1.0, 1.0]:
-				var pivot = Node3D.new()
-				pivot.name = "WingL" if side < 0.0 else "WingR"
-				root.add_child(pivot)
-				pivot.position = Vector3(side * 0.294, 0.0, -0.158)
-				_wing_panel(art, pivot)
+			keepsake.bind_leaves(book,root)
 		"mp_card0", "mp_card1", "mp_card2", "mp_card3":
 			var idx = int(key.substr(7, 1))
-			return _card_shell(art, keepsake, CARD_W, CARD_H, keepsake.card(idx), false)
+			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(idx), false)
 		"mp_shared_card":
-			return _card_shell(art, keepsake, CARD_W, CARD_H, keepsake.card(0), false)
+			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(0), false)
 		"mp_card_pic":
-			return _card_shell(art, keepsake, CARD_W, CARD_H, keepsake.portrait(), false)
+			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.portrait(), false)
 		"mp_pair0":
-			return _card_shell(art, keepsake, CARD_W, CARD_H, keepsake.card(0), true)
+			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(0), true)
 		"mp_pair1":
-			return _card_shell(art, keepsake, CARD_W, CARD_H, keepsake.card(1), true)
+			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(1), true)
 	return root
 
 
@@ -442,6 +437,14 @@ static func _head_basis(nod: float, roll: float, yaw: float = 0.0) -> Basis:
 	return Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, nod) * Basis(Vector3.BACK, roll)
 
 
+# 在毛衣领口附近转头，让低头的下巴仍贴着领口。Yesbi 的头和身体共用同一关节。
+static func _look(s, i: int, basis: Basis) -> Transform3D:
+	var wiping:bool = s.current=="frame" and s.line<=1
+	if i == 4 or not wiping and s.current not in ["parcels","stockings","prints","parcel","album"]:
+		return Transform3D(basis,Vector3.ZERO)
+	var chin := Vector3(0., -49., 0.)
+	return Transform3D(basis,chin - basis*chin - Vector3.UP*3.)
+
 static func _apply_pose(s, i: int, pose: Dictionary, face: String) -> void:
 	var m: Node3D = s.art.models[i]
 	m.animate(pose, face, s.t + float(i) * 0.53, false)
@@ -454,7 +457,7 @@ static func _actor_at(s, i: int, wx: float, wz: float, wy: float, yaw: float, fa
 	var m: Node3D = s.art.models[i]
 	s.actor(i, wx - s.base.x, wz - s.base.z, yaw, "", face, 0, wy - s.base.y)
 	var p = pose.duplicate()
-	p["head"] = Transform3D(_head_basis(nod, roll, head_yaw), Vector3.ZERO)
+	p["head"] = _look(s, i, _head_basis(nod, roll, head_yaw))
 	_apply_pose(s, i, p, face)
 	m.set_meta("mp_nry", Vector3(nod, roll, head_yaw))
 	return m
@@ -485,7 +488,7 @@ static func _ik2(s, i: int, wl: Vector3, wr: Vector3, face: String = "", nod: fl
 	var ol: Vector3 = hl0.origin.limit_length(110.0)
 	var orr: Vector3 = hr0.origin.limit_length(110.0)
 	var pose = base_p.duplicate()
-	pose["head"] = Transform3D(hb, Vector3.ZERO)
+	pose["head"] = _look(s, i, hb)
 	var face_use = face
 	if face_use == "":
 		face_use = str(m.get_meta("mp_last_face")) if m.has_meta("mp_last_face") else "smile"
@@ -1005,7 +1008,7 @@ static func _breakfast(s) -> void:
 		_actor_g(s, 0, 5.45, 3.95, 0.35, "smile", Snacks.grasp(0, "toast"), 0.06)
 		_hold_prop(s, 0, "toast", -0.22)
 		_actor_g(s, 1, 6.62, 4.25, -0.15, "smile", {}, 0.04)
-		var m4 = _actor_g(s, 4, 6.6, 3.1, 0.15, "wow", {}, 0.0, _sway(s, 5.0, 0.1))
+		var m4 = _actor_g(s, 4, 6.6, 3.1, 0.15, "wow", {}, 0.0, s.reply_motion(4).y)
 		_ik2(s, 4, m4.to_global(Vector3(-64.0, 96.0, 32.0)), m4.to_global(Vector3(64.0, 96.0, 32.0)), "wow")
 		_aim(s, "bf_hat_find", Vector3(6.1, 1.56, 5.85), Vector3(6.2, 1.0, 3.6), 40.0, 0.05)
 		return
@@ -1141,7 +1144,7 @@ static func n_target_for(hole_c: Vector3, dir: Vector3, target_y: float) -> Vect
 
 
 # ---------------------------------------------------------------------------
-# 3. stockings：袜子往哪儿挂
+# 3. stockings：袜子挂在哪里
 # ---------------------------------------------------------------------------
 
 static func _stockings(s) -> void:
@@ -1150,250 +1153,188 @@ static func _stockings(s) -> void:
 
 	if ln <= 6:
 		_hanging_four(s, true, true, true)
-		var bibi_pose = {}
-		if ln in [3, 5]:
-			bibi_pose["right_hand"] = Transform3D(Basis(Vector3.BACK, -0.3), Vector3(-18.0, 24.0, 50.0))
-		_actor_g(s, 2, 7.65, 4.12, -0.38, "huffy" if ln in [3, 5] else "smile", bibi_pose, 0.04)
-		_actor_g(s, 3, 8.78, 4.38, 0.1, "smile" if ln == 4 else "shy", {}, 0.22 if ln == 6 else 0.06, 0.08 if ln == 4 else 0.0)
+		if ln not in [1, 2]:
+			var bibi_pose = {}
+			if ln in [3, 5]:
+				bibi_pose["right_hand"] = Transform3D(Basis(Vector3.BACK, -0.3), Vector3(-18.0, 24.0, 50.0))
+			_actor_g(s, 2, 7.65, 4.12, -0.38, "huffy" if ln in [3, 5] else "smile", bibi_pose, 0.04)
+			_actor_g(s, 3, 8.78, 4.38, 0.1, "smile" if ln == 4 else "shy", {}, 0.22 if ln == 6 else 0.06, 0.08 if ln == 4 else 0.0)
 		_actor_g(s, 1, 5.25, 4.5, 0.52, "shy" if ln == 2 else "smile", {}, 0.06 if ln == 2 else 0.0)
-		_actor_g(s, 0, 6.45, 4.3, 0.45, "smile")
+		var nobi := _actor_g(s, 0, 6.45, 4.3, -.46 if ln in [1,2] else .27, "smile")
 		if ln in [0, 1, 2]:
 			var mug = _node(s, "mp_mug")
 			mug.show()
-			_ik2(s, 0, _paw(s.art.models[0], -1) + Vector3(-0.03, 0.02, 0.02), _paw(s.art.models[0], 1), "smile")
-			_put(mug, _paw(s.art.models[0], -1) + Vector3(0.0, 0.02, 0.03), Basis.IDENTITY, 1.0)
+			var toward := nobi.to_global(Vector3(-30., 46., 51.))
+			_ik1(s, 0, -1, toward, "smile", 12)
+			_put(mug, _paw(nobi, -1) + Vector3(-.052, -.042, .083), Basis(Vector3.UP,-.25), 1.49)
 			s.targets.append(mug.global_position)
-		_aim(s, "st_gossip", Vector3(7.55, 1.88, 6.85), Vector3(7.85, 1.06, 3.95), 42.0, 0.055)
+		if ln in [1, 2]:
+			_aim(s, "st_mug", Vector3(5.926, 1.591, 6.443), Vector3(5.859, .771, 4.36), 40., .043)
+		else:
+			_aim(s, "st_gossip", Vector3(7.18, 2.13, 8.19), Vector3(7.079, 1.02, 4.21), 43., .055)
 		return
 
-	var fifth = _node(s, "mp_fifth")
-	fifth.get_node("Bulge").visible = true
-	fifth.get_node("Peek").visible = ln <= 8
-
-	if s.hot == "stocking":
-		# cue stocking 提示期分组近景：Yesbi 抱沉袜、Banban 托底、Nobi 轻拍、Bibi 在左侧看（4 人分组）
-		_hanging_four(s, true, true, false)
-		_actor_g(s, 4, 7.75, 4.35, 0.12, "beam")
-		_actor_g(s, 3, 8.78, 4.4, -0.35, "smile")
-		_actor_g(s, 0, 6.55, 4.42, 0.35, "smile")
-		_actor_g(s, 2, 5.35, 4.3, 0.5, "smile")
-		var shake_y = _sway(s, 18.0, 0.012)
-		var center_y = s.art.models[4].to_global(Vector3(0.0, 74.0, 42.0)) + Vector3(0.0, 0.05 + shake_y, 0.08)
-		var b5 = _face_basis(center_y, Vector3(7.6, 1.4, 6.0)) * Basis(Vector3.FORWARD, -0.35 + _sway(s, 18.0, 0.06))
-		_put(fifth, center_y, b5, 1.0)
-		_ik2(s, 4, center_y + b5 * Vector3(-0.07, -0.11, 0.03), center_y + b5 * Vector3(0.07, -0.11, 0.03), "beam")
-		_ik2(s, 3, _paw(s.art.models[3], -1), center_y + b5 * Vector3(0.06, -0.15, 0.02), "smile")
-		_ik2(s, 0, _paw(s.art.models[0], -1), center_y + Vector3(-0.12, 0.05, 0.04), "smile")
-		s.targets.append(fifth.global_position)
-		_aim(s, "st_shake_ready", Vector3(7.65, 1.74, 6.35), Vector3(7.8, 0.98, 4.25), 41.0, 0.05)
-		return
-
-	if ln == 7:
-		# 抖袜后一张相片正面朝下落到掌心平台，多只爪子按住又抬起
-		_hanging_four(s, true, true, false)
-		_actor_g(s, 4, 7.85, 4.3, 0.12, "smile")
-		_actor_g(s, 3, 8.82, 4.4, -0.38, "huffy")
-		_actor_g(s, 0, 6.75, 4.42, 0.35, "smile")
-		_actor_g(s, 2, 5.75, 4.45, 0.5, "smile")
-		var shake_d = 0.0 if s.low else exp(-s.age * 3.5) * sin(s.age * 26.0) * 0.05
-		var m4 = s.art.models[4]
-		var fy = m4.to_global(Vector3(0.0, 74.0, 42.0)) + Vector3(0.0, 0.05, 0.08)
-		_put(fifth, fy, _face_basis(fy, Vector3(7.5, 1.4, 6.0)) * Basis(Vector3.FORWARD, 0.45 + shake_d), 1.0)
-		var cuff_start = fifth.to_global(Vector3(0.0, 0.19, 0.0))
-		var center_hold = Vector3(7.55, 0.82, 4.62)
-		var u_out = _prog(s, 0.8, 7)
-		var cp = cuff_start.lerp(center_hold, u_out)
-		var flat_b = Basis(Vector3.UP, 0.15) * Basis(Vector3.RIGHT, PI * 0.5)
-		_put(_node(s, "mp_shared_card"), cp, flat_b, 1.0)
-		_ik2(s, 4, center_hold + Vector3(-0.09, -0.03, 0.02), center_hold + Vector3(0.06, -0.03, 0.04), "smile")
-		var lift_off = 1.0 if s.low else clampf((s.age - 0.55) / 0.7, 0.0, 1.0)
-		var b_stop = center_hold.lerp(m3_stop_ref(s), lift_off)
-		_ik2(s, 3, _paw(s.art.models[3], -1), b_stop, "huffy")
-		_ik2(s, 0, center_hold + Vector3(-0.05, 0.045 + lift_off * 0.1, 0.04), _paw(s.art.models[0], 1), "smile")
-		s.targets.append(cp)
-		_aim(s, "st_card_drop", Vector3(7.4, 1.8, 6.1), Vector3(7.55, 0.95, 4.5), 38.0, 0.045)
-		return
-
-	if ln == 8:
-		# Yesbi 洗过手了 + 翻面相片
-		_hanging_four(s, true, false, false)
-		_actor_g(s, 4, 7.95, 4.3, 0.12, "smile")
-		_actor_g(s, 3, 8.88, 4.4, -0.38, "smile")
-		_actor_g(s, 0, 6.85, 4.45, 0.35, "smile")
-		_actor_g(s, 2, 5.6, 4.45, 0.5, "smile")
-		var cp8 = Vector3(7.48, 0.84, 4.58)
-		var u_flip = smoothstep(0.0, 1.0, _prog(s, 0.75, 8))
-		var flip_ang = lerpf(PI * 0.5, -PI * 0.5 + 0.35, u_flip)
-		_put(_node(s, "mp_shared_card"), cp8, Basis(Vector3.UP, 0.1) * Basis(Vector3.RIGHT, flip_ang), 1.0)
-		_ik2(s, 4, cp8 + Vector3(-0.11, -0.03, 0.02), s.art.models[4].to_global(Vector3(64.0, 106.0, 44.0)), "smile")
-		_ik2(s, 3, cp8 + Vector3(0.1, -0.03, 0.02), _paw(s.art.models[3], 1), "smile")
-		s.targets.append(cp8)
-		_aim(s, "st_flip_smell", Vector3(7.4, 1.54, 5.95), Vector3(7.55, 0.98, 4.45), 38.0, 0.04)
+	# 摘的是有相片的那只。剩下的袜子还挂在树旁，留着最后给 Banban。
+	_hanging_four(s,true,false,true)
+	if ln in [7,8]:
+		var waiting:bool=s.hot=="stocking"
+		var nudge:=0. if waiting else (1. if s.low or ln>7 else smoothstep(.0,.444,s.age))
+		var drop:=0. if waiting else (1. if s.low or ln>7 else smoothstep(.223,.935,s.age))
+		var pull:=0. if ln==7 else (1. if s.low else smoothstep(.06,.665,s.age))
+		var tap:=0. if s.low else sin(nudge*PI)
+		var eye:=Vector3(7.537,1.37,6.25)
+		var who:="beam" if waiting else "smile"
+		var cat:="smile" if waiting else ("wow" if ln==7 else "grin")
+		_actor_g(s,0,6.807+.054*tap,4.231,.973,"beam" if ln==8 else "smile",{},.109+.05*tap,-.01)
+		_actor_g(s,4,7.485-.072*drop,4.155,.503,who,{},.017,.052)
+		_actor_g(s,3,8.043-.068*drop,4.218,-1.008,cat,{},.072,-.029)
+		var center:=Vector3(7.47-.246*drop,.716-.054*drop+.027*tap,4.412)
+		if pull<.973:
+			var sock:Node3D=s.props.hold(s.art,0,"stocking",0.,81)
+			var angle:=-.33+nudge*2.07+.092*tap
+			var origin:=center+Vector3(-.105*pull,-.032*pull,.0)
+			var frame:=_face_basis(origin,eye)*Basis(Vector3.FORWARD,angle)
+			_put(sock,origin,frame,.869)
+			_ik1(s,0,-1,sock.to_global(Vector3(-.044,-.051,.02)),"smile")
+			_ik1(s,4,-1,sock.to_global(Vector3(.08,.039,.0)),who)
+			if waiting:s.targets.append(origin)
+		var landing:=Vector3(7.702,.719,4.379)
+		_ik1(s,3,1,landing+Vector3(.135,-.04,-.025),cat)
+		if waiting:
+			var corner:=_node(s,"mp_pc_4")
+			_put(corner,center+Vector3(.048,.154,.0),Basis(Vector3.BACK,.213),.837)
+		else:
+			# 照片背朝上滑到 Banban 爪心，Yesbi 伸过来一只爪子让它闻闻。
+			var card:=_node(s,"mp_shared_card")
+			var dest:=landing+Vector3(.0,.029*pull,.008)
+			var pos:Vector3=Vector3(7.571,.742,4.455).lerp(dest,drop)
+			pos.y+=sin(PI*drop)*.079
+			var tilt:=lerpf(1.54,.009,drop)
+			var frame:=_face_basis(pos,eye)*Basis(Vector3.RIGHT,tilt)*Basis(Vector3.UP,PI)
+			_put(card,pos,frame,lerpf(.61,.98,drop))
+			_ik1(s,3,1,card.to_global(Vector3(-.132,-.043,-.019)),cat)
+			_ik1(s,4,-1,card.to_global(Vector3(.127,.009,-.013)),who)
+			s.targets.append(pos)
+		_aim(s,"st_shake_sock" if waiting else ("st_card_drop" if ln==7 else "st_flip_smell"),eye,Vector3(7.421,.965,4.231),40.,.022)
 		return
 
 	if ln == 9:
 		# 一人一张：四张真实卡分到四朋友手里，Banban 空手站旁
-		var owners = [[0, 5.28, 4.32, 0.28, 0], [1, 6.22, 4.56, 0.18, 1], [2, 7.18, 4.35, -0.1, 2], [4, 8.12, 4.58, -0.28, 3]]
+		var owners = [[0, 5.38, 4.32, 0.35, 0], [1, 6.254, 4.475, 0.19, 1], [2, 7.152, 4.36, -0.12, 2], [4, 7.891, 4.477, -0.337, 3]]
 		for item in owners:
 			var oi = int(item[0])
 			_actor_g(s, oi, float(item[1]), float(item[2]), float(item[3]), "smile")
 			var mc = s.art.models[oi]
-			var cc = mc.to_global(Vector3(0.0, 50.0 if oi != 4 else 72.0, 52.0)) + Vector3(0.0, 0.04, 0.04)
-			_place_card(s, _node(s, "mp_card" + str(int(item[4]))), oi, cc, Vector3(6.9, 1.4, 6.3), -0.06, 0.92, "smile")
-		_actor_g(s, 3, 8.78, 4.32, -0.4, "beam", {}, 0.05)
+			var cc = mc.to_global(Vector3(0.0, 48.0 if oi != 4 else 54.0, 52.0)) + Vector3(0.0, 0.04, 0.04)
+			_place_card(s, _node(s, "mp_card" + str(int(item[4]))), oi, cc, Vector3(6.91,1.57,7.269),-.06,.743 if oi==4 else .91,"smile")
+		_actor_g(s, 3, 8.555, 4.341, -.867, "beam", {}, 0.05)
 		_hanging_four(s, true, false, true)
-		_aim(s, "st_four_cards", Vector3(6.85, 1.66, 6.6), Vector3(6.95, 1.02, 4.35), 41.0, 0.045)
+		_aim(s, "st_four_cards", Vector3(6.929,1.638,7.631), Vector3(6.934,1.013,4.35),45.,.02)
 		return
 
-	# ln >= 10：Nobi 催 Banban 松手，只剩 Banban 一只爪按着
-	var m0 = _actor_g(s, 0, 6.32, 4.18, 0.35, "grin")
-	var eye10 = Vector3(6.65, 1.42, 5.85)
-	var c_center = m0.to_global(Vector3(8.0, 48.0, 56.0)) + Vector3(0.0, 0.05, 0.06) + Vector3(-_sway(s, 4.5, 0.01), 0.0, 0.0)
-	_place_card(s, _node(s, "mp_card0"), 0, c_center, eye10, 0.0, 1.0, "grin")
-	_actor_g(s, 3, 7.32, 4.28, -0.48, "shy")
-	# Nobi 手已托卡下沿，Banban 左手（内侧手）按在卡片右上边缘
-	_ik1(s, 3, -1, _node(s, "mp_card0").to_global(Vector3(CARD_W * 0.28, CARD_H * 0.42, 0.015)), "shy")
-	_aim(s, "st_last_paw", eye10, c_center + Vector3(0.08, 0.06, 0.0), 38.0, 0.035)
-
-
-static func m3_stop_ref(s) -> Vector3:
-	return s.art.models[3].to_global(Vector3(48.0, 62.0, 36.0))
+	# Nobi 伸爪接住，Banban 还舍不得松。压住的是相纸边缘，别遮住照片里的胡萝卜。
+	var let_go := 1. if s.low else smoothstep(.55,1.06,s.age)
+	_actor_g(s,0,6.453,4.224,.935,"grin",{},.051,-.026)
+	_actor_g(s,3,7.165,4.245,-.891,"shy",{},.039,.027)
+	var eye := Vector3(6.903,1.391,6.184)
+	var center := Vector3(6.841-.068*let_go,.717+.016*let_go,4.358)
+	var card := _node(s,"mp_card0")
+	_put(card,center,_face_basis(center,eye)*Basis(Vector3.UP,PI),1.141)
+	_ik1(s,0,-1,card.to_global(Vector3(.14,-.048,.014)),"grin")
+	_ik1(s,3,1,card.to_global(Vector3(-.134,.012,-.009))+Vector3(.132,.009,-.027)*let_go,"shy")
+	s.targets.append(center)
+	_aim(s,"st_last_paw",eye,Vector3(6.821,1.009,4.321),38.,.029)
 
 
 # ---------------------------------------------------------------------------
-# 4. prints：昨天你站在哪儿
+# 4. prints：昨天你站在哪里
 # ---------------------------------------------------------------------------
 
 static func _prints(s) -> void:
 	var ln: int = s.line
 	_base(s, 6.9, 4.3)
-
 	if ln <= 2:
-		_hanging_four(s, true, false, false)
-		if ln == 0 and (s.hot == "print" or not _cue_done(s, 0, "print")):
-			var m0 = _actor_g(s, 0, 6.45, 4.12, 0.18, "smile")
-			_actor_g(s, 1, 7.38, 4.32, -0.35, "smile")
-			_actor_g(s, 3, 5.48, 4.35, 0.45, "smile")
-			var eye_p = Vector3(6.5, 1.34, 5.62)
-			var center = m0.to_global(Vector3(0.0, 50.0, 56.0)) + Vector3(0.0, 0.04, 0.03)
-			var b_vis = _face_basis(center, eye_p)
-			_put(_node(s, "mp_card0"), center, b_vis * Basis(Vector3.UP, PI), 1.0)
-			_ik2(s, 0, center + b_vis * Vector3(-CARD_W * 0.34, -CARD_H * 0.52, -0.03), center + b_vis * Vector3(CARD_W * 0.34, -CARD_H * 0.52, -0.03), "smile")
-			s.targets.append(center)
-			_aim(s, "pr_flip_back", eye_p, center, 37.0, 0.03)
-			return
-		if ln == 0:
-			# 翻开第一张照片（翻牌动画展示背面->card(0) 正面）
-			var m0f = _actor_g(s, 0, 6.45, 4.12, 0.18, "wow")
-			_actor_g(s, 1, 7.38, 4.32, -0.35, "smile")
-			_actor_g(s, 3, 5.48, 4.35, 0.45, "smile")
-			var eye_p = Vector3(6.5, 1.36, 5.65)
-			var center = m0f.to_global(Vector3(0.0, 50.0, 56.0)) + Vector3(0.0, 0.04, 0.03)
-			var b_vis = _face_basis(center, eye_p)
-			var flip = lerpf(PI, 0.0, smoothstep(0.0, 1.0, _prog(s, 0.65, 0)))
-			_put(_node(s, "mp_card0"), center, b_vis * Basis(Vector3.UP, flip), 1.0)
-			_ik2(s, 0, center + b_vis * Vector3(-CARD_W * 0.33, -CARD_H * 0.52, -0.035), center + b_vis * Vector3(CARD_W * 0.33, -CARD_H * 0.52, -0.035), "wow")
-			s.targets.append(center)
-			_aim(s, "pr_flip_back", eye_p, center, 37.0, 0.03)
-			return
-		var eye2 = Vector3(6.8, 1.42, 6.15)
-		_actor_g(s, 0, 6.05, 4.12, 0.22, "grin" if ln == 2 else "smile")
-		_actor_g(s, 1, 7.58, 4.12, -0.2, "beam" if ln == 1 else "smile")
-		_actor_g(s, 2, 8.58, 4.42, -0.48, "smile")
-		var m0b = s.art.models[0]
-		var m1b = s.art.models[1]
-		var c0_c = m0b.to_global(Vector3(-6.0, 50.0, 56.0)) + Vector3(-0.05, 0.04, 0.06)
-		var c1_c = m1b.to_global(Vector3(6.0, 52.0 if ln == 1 else 50.0, 56.0)) + Vector3(0.05, 0.05, 0.06)
-		_place_card(s, _node(s, "mp_card0"), 0, c0_c, eye2, -0.06 if ln == 1 else 0.02, 1.0)
-		_place_card(s, _node(s, "mp_card1"), 1, c1_c, eye2, -0.04 if ln == 1 else 0.0, 1.0)
-		_aim(s, "pr_two_cards", eye2, Vector3(6.85, 1.02, 4.22), 40.0, 0.04)
+		# 背面的红星翻过去，Bobo 也把自己那张凑过来。
+		var bare:bool = ln == 0 and (s.hot == "print" or not _cue_done(s, 0, "print"))
+		var face := "smile" if bare else ("wow" if ln == 0 else ("grin" if ln == 2 else "smile"))
+		_actor_g(s, 0, 6.43, 4.156, .62, face, {}, .064, -.023)
+		_actor_g(s, 1, 7.336, 4.162, -.69, "beam" if ln == 1 else "smile", {}, .05, .02)
+		var eye := Vector3(6.845,1.423,6.232)
+		var center := Vector3(6.668,.783,4.393)
+		var u := 0. if bare else (1. if ln>0 or s.low else smoothstep(.02,.72,s.age))
+		var pivot := _face_basis(center,eye)
+		var b := pivot * Basis(Vector3.UP, PI*(1.-u))
+		var card := _node(s,"mp_card0")
+		center.y+=.027*sin(u*PI)
+		_put(card,center,b,1.)
+		var edge := card.to_global(Vector3(-.136 if u>.5 else .136,-.056,-.014))
+		# 纸片翻身时沿底边换指，中央留给照片。
+		_ik1(s,0,-1,edge,face)
+		s.targets.append(center)
+		if ln>0:
+			var reveal:=1. if s.low or ln>1 else smoothstep(.04,.625,s.age)
+			var twin:=Vector3(7.115,lerpf(.675,.779,reveal),4.401)
+			var pair:=_node(s,"mp_card1")
+			_put(pair,twin,_face_basis(twin,eye)*Basis(Vector3.BACK,.105*(1.-reveal)),1.)
+			_ik1(s,1,1,pair.to_global(Vector3(.132,-.05,-.02)))
+			s.targets.append(twin)
+		_aim(s, "pr_flip_back" if ln == 0 else "pr_two_cards",eye,Vector3(6.88,1.016,4.24),38.,.025)
 		return
 
-	if s.hot == "match" or ln in [3, 4, 5]:
-		# 紧凑三人分组近景：Nobi、Bobo 在前托两张卡，说话人从后侧面探入（纵深压缩横向跨度，让拼接照片占足画面）
-		_hanging_four(s, false, false, false)
-		_actor_g(s, 0, 6.48, 4.06, 0.16, "smile")
-		_actor_g(s, 1, 7.28, 4.26, -0.16, "smile" if ln != 4 else "beam")
-		if ln == 4 and s.hot == "":
-			_actor_g(s, 4, 5.84, 3.8, 0.45, "beam")
-		elif ln == 3 or s.hot == "match":
-			_actor_g(s, 2, 7.95, 3.74, -0.48, "beam")
-		else:
-			_actor_g(s, 3, 7.92, 3.76, -0.48, "grin")
-			_hold_prop(s, 3, "camera", -0.1, 2)
-
-		var eye_m = Vector3(6.88, 1.3, 5.64)
-		var c_des = Vector3(6.88, 0.88, 4.34)
-		var b_pair = _face_basis(c_des, eye_m)
-		var u_join = 0.0
-		if s.hot != "match":
-			u_join = 1.0 if (s.low or ln > 3) else smoothstep(0.0, 1.0, clampf(s.age / 0.55, 0.0, 1.0))
-		var gap_half = lerpf(0.085, 0.0, u_join)
-		var yaw_off = lerpf(0.18, 0.0, u_join)
-		var dy_off = lerpf(0.016, 0.0, u_join)
-		var p0 = c_des + b_pair * Vector3(-CARD_W * 0.5 - gap_half, dy_off, 0.0)
-		var p1 = c_des + b_pair * Vector3(CARD_W * 0.5 + gap_half, -dy_off, 0.0)
-		var b0 = b_pair
-		var b1 = b_pair
-		if u_join < 1.0:
-			b0 = (b_pair * Basis(Vector3.UP, yaw_off)).orthonormalized()
-			b1 = (b_pair * Basis(Vector3.UP, -yaw_off)).orthonormalized()
-		var n0 = _node(s, "mp_pair0")
-		var n1 = _node(s, "mp_pair1")
-		_put(n0, p0, b0, 1.0)
-		_put(n1, p1, b1, 1.0)
-		s.targets.append(c_des)
-		_ik2(s, 0, p0 + b_pair * Vector3(-CARD_W * 0.44, -CARD_H * 0.52, -0.035), p0 + b_pair * Vector3(CARD_W * 0.2, -CARD_H * 0.62, -0.035), "smile")
-		_ik2(s, 1, p1 + b_pair * Vector3(-CARD_W * 0.2, -CARD_H * 0.62, -0.035), p1 + b_pair * Vector3(CARD_W * 0.44, -CARD_H * 0.52, -0.035), "smile")
-		if ln == 3 and s.hot != "match" and (2 in s.marked):
-			var m2 = s.art.models[2]
-			var seam_pt = c_des
-			var shoulder = m2.to_global(Vector3(-30.0, 46.0, 28.0))
-			var dir_s = (seam_pt - shoulder).normalized()
-			_ik2(s, 2, _paw(m2, -1), shoulder + dir_s * 0.23, "beam")
-		elif ln == 4 and s.hot == "" and (4 in s.marked):
-			var m4p = s.art.models[4]
-			var tip_hint = c_des + b_pair * Vector3(-0.02, 0.0, 0.0)
-			var sh4 = m4p.to_global(Vector3(40.0, 88.0, 34.0))
-			var dir_t = (tip_hint - sh4).normalized()
-			_ik2(s, 4, _paw(m4p, -1), sh4 + dir_t * 0.15, "beam")
-		s.set_meta("mp_focus_pts", [
-			n0.to_global(Vector3(-CARD_W * 0.5, CARD_H * 0.5, 0.0)),
-			n1.to_global(Vector3(CARD_W * 0.5, CARD_H * 0.5, 0.0)),
-			n0.to_global(Vector3(-CARD_W * 0.5, -CARD_H * 0.5, 0.0)),
-			n1.to_global(Vector3(CARD_W * 0.5, -CARD_H * 0.5, 0.0)),
-		])
-		_aim(s, "pr_match_join", eye_m, c_des + Vector3(0.0, 0.02, 0.0), 36.0, 0.016)
+	if ln in [3,4,5]:
+		# 相机看向两张照片的接缝。说话的人在纸的另一边，画面这边只留两只拿照片的爪。
+		var waiting:bool = s.hot == "match"
+		var join := 0. if waiting else (1. if s.low or ln>3 else smoothstep(.03,.685,s.age))
+		var eye:=Vector3(6.88,1.412,6.19)
+		var mid:=Vector3(6.88,.757,4.471)
+		var frame:=_face_basis(mid,eye)
+		var gap:=.067*(1.-join)
+		var corners:=[]
+		for i in 2:
+			var side:=float(i*2-1)
+			var yaw:=-side*(.527+.137*join)
+			var face:="smile" if waiting else ("wow" if ln == 3 and join>.68 else ("beam" if ln==4 or i==0 else "grin"))
+			_actor_g(s,i,mid.x+side*(.421+gap*.622),4.223,yaw,face,{},.108,-side*.027)
+			var photo:=_node(s,"mp_pair"+str(i))
+			var center:=mid+frame*Vector3(side*(CARD_W*.5+gap),-side*.22*gap,0.)
+			_put(photo,center,frame*Basis(Vector3.UP,-side*2.45*gap),1.)
+			_ik1(s,i,int(side),photo.to_global(Vector3(side*.126,-.063,-.023)),face)
+			for y in [-1.,1.]:
+				corners.append(photo.to_global(Vector3(side*CARD_W*.5,y*CARD_H*.5,0.)))
+		s.set_meta("mp_focus_pts",corners)
+		s.targets.append(mid)
+		_aim(s,"pr_match_join",eye,mid+Vector3(0.,.207,0.),37.,.018)
 		return
 
-	if ln in [6, 7]:
-		_hanging_four(s, true, false, false)
-		_actor_g(s, 3, 6.35, 4.15, 0.2, "shy" if ln == 7 else "grin")
-		_actor_g(s, 2, 7.38, 4.36, -0.5, "smile")
-		var eye67 = Vector3(6.7, 1.38, 5.95)
-		var mc3 = s.art.models[3]
-		var cc = mc3.to_global(Vector3(0.0, 52.0, 56.0)) + Vector3(0.0, 0.05, 0.03)
-		if ln == 7:
-			cc = cc.lerp(mc3.to_global(Vector3(0.0, 48.0, 44.0)), 0.4)
-		_place_card(s, _node(s, "mp_card2"), 3, cc, eye67, -0.05 if ln == 6 else 0.08, 0.92, "shy" if ln == 7 else "grin")
-		if ln == 6:
-			_ik2(s, 2, _paw(s.art.models[2], -1), cc + Vector3(0.16, 0.02, 0.04), "smile")
-		_aim(s, "pr_card2_selfie", eye67, Vector3(6.8, 1.0, 4.25), 38.0, 0.04)
+	if ln in [6,7]:
+		var b_face:="shy" if ln==7 else "grin"
+		_actor_g(s,3,6.423,4.18,.797,b_face,{},.025,-.034)
+		_actor_g(s,2,7.168,4.166,-.763,"beam" if ln==7 else "smile",{},.081,.029)
+		var eye:=Vector3(6.83,1.383,6.107)
+		var photo:=_node(s,"mp_card2")
+		var fall:= (1. if s.low else smoothstep(.1,.63,s.age)) if ln==7 else .0
+		var center:=Vector3(6.77-.008*fall,.755-.011*fall,4.347)
+		_put(photo,center,_face_basis(center,eye)*Basis(Vector3.BACK,-.136+.161*fall),1.17)
+		_ik1(s,3,-1,photo.to_global(Vector3(-.134,-.043,-.018)),b_face)
+		_ik1(s,2,1,photo.to_global(Vector3(.129,-.057,-.014)))
+		s.targets.append(center)
+		_aim(s,"pr_card2_selfie",eye,Vector3(6.815,1.008,4.29),38.,.024)
 		return
 
-	if ln in [8, 9, 10]:
-		_hanging_four(s, false, false, false)
-		var eye8 = Vector3(6.75, 1.34, 5.85)
-		_actor_g(s, 4, 6.22, 4.12, 0.22, "pout" if ln == 8 else ("smile" if ln == 9 else "beam"))
-		_actor_g(s, 3, 7.25, 4.38, -0.45, "grin" if ln == 9 else "smile")
-		var m4 = s.art.models[4]
-		var cc = m4.to_global(Vector3(0.0, 74.0, 54.0)) + Vector3(0.0, 0.04, 0.05)
-		var cn = _node(s, "mp_card3")
-		_place_card(s, cn, 4, cc, eye8, -0.04, 1.0, "pout" if ln == 8 else "beam")
-		if ln == 10:
-			var cb = cn.global_basis.orthonormalized()
-			_ik2(s, 4, cc + cb * Vector3(-CARD_W * 0.36, -CARD_H * 0.55, -0.03), cc + cb * Vector3(-CARD_W * 0.19, -CARD_H * 0.42, 0.045), "beam")
-		_aim(s, "pr_card3_soup", eye8, Vector3(6.65, 0.98, 4.25), 38.0, 0.04)
+	if ln in [8,9,10]:
+		# Yesbi 把照片侧过来给 Banban 看。照片再大，也要看得见它自己从锅边探出的眼睛。
+		var proud:= (1. if s.low else smoothstep(.035,.575,s.age)) if ln==10 else .0
+		var expression:="pout" if ln==8 else ("smile" if ln==9 else "beam")
+		_actor_g(s,4,6.396,4.195,.83,expression,{},-.099+.101*proud,-.041)
+		_actor_g(s,3,6.971,4.185,-.702,"grin" if ln==9 else "smile",{},.15,.044)
+		var eye:=Vector3(6.66,1.221,5.911)
+		var center:=Vector3(6.652,.766+.008*proud,4.344)
+		var photo:=_node(s,"mp_card3")
+		_put(photo,center,_face_basis(center,eye)*Basis(Vector3.BACK,.024+.056*proud),1.074)
+		_ik1(s,4,-1,photo.to_global(Vector3(-.133,-.049+.053*proud,-.015)),expression)
+		_ik1(s,3,1,photo.to_global(Vector3(.124,-.055,-.015)))
+		s.targets.append(center)
+		_aim(s,"pr_card3_soup",eye,Vector3(6.678,.893,4.211),38.,.014)
 		return
 
 	# ln 11..13：鞋里那只袜子与挂着的第五只袜（第五只挂在伸手可及的低高度）
@@ -1442,165 +1383,80 @@ static func _prints(s) -> void:
 # ---------------------------------------------------------------------------
 
 static func _parcel(s) -> void:
-	var ln: int = s.line
-	_base(s, 6.7, 4.2)
-	var gift_done = _cue_done(s, 4, "gift")
-	var box = _node(s, "mp_parcel_box")
-	var lid = box.get_node("BoxLid") as Node3D
-	var bottom = box.get_node("BoxBottom") as Node3D
-	var rib = lid.get_node("Ribbon") as Node3D
-	var bow = rib.get_node("Bow") as Node3D
-	var loop_l = bow.get_node("LoopL") as Node3D
-	var loop_r = bow.get_node("LoopR") as Node3D
-	var tails = rib.get_node("Tails") as Node3D
-	var inner_album = _node(s, "mp_inner_album")
+	var ln:int=s.line
+	_base(s,6.81,4.15)
+	var tying:bool=ln<4 or s.hot=="gift" or (ln==4 and not _cue_done(s,4,"gift"))
+	var cat_face:="shy" if ln==0 else ("beam" if ln in [1,3,6] else ("wow" if ln in [4,9] else "smile"))
+	var companion:int=[1,1,1,1,1,0,1,0,4,2][clampi(ln,0,9)]
+	var friend_face:="beam" if ln in [0,2,5,7] else ("wow" if ln==9 else "smile")
+	var t:=1. if s.low else smoothstep(.02,.82,s.age)
+	var pull:=0. if tying else (1. if ln>4 or s.low else smoothstep(.06,.736,s.age))
+	var opened:=0. if tying else (1. if ln>4 or s.low else smoothstep(.46,1.25,s.age))
+	var lift:=0. if tying else (1. if ln>4 or s.low else smoothstep(.873,1.71,s.age))
+	var stretch:=t if ln==9 else 0.
+	var eye:=Vector3(6.797,1.383,6.301+.166*stretch)
+	var mid:=Vector3(6.81,.718,4.401)
+	if companion==4:eye=Vector3(6.826,1.231,5.866)
+	# 礼物在两只中间、低于嘴巴。Banban 认得那颗歪星星，舍不得扯破去年的纸。
+	_actor_g(s,3,6.451-.135*stretch,4.139,.897,cat_face,{},.04+.032*opened,-.037)
+	_actor_g(s,companion,(7.089 if companion==4 else 7.25)+.175*stretch,4.119,-.89,friend_face,{},.022 if companion==4 else .081,.033)
+	var box:=_node(s,"mp_parcel_box")
+	var lid:=box.get_node("BoxLid") as Node3D
+	var bottom:=box.get_node("BoxBottom") as Node3D
+	var wrap:=bottom.get_node("Wrap") as Node3D
+	var rib:=lid.get_node("Ribbon") as Node3D
+	var bow:=rib.get_node("Bow") as Node3D
+	var tails:=rib.get_node("Tails") as Node3D
+	if ln<=4:
+		var back:=t if ln==3 else 0.
+		var turn:=PI*back
+		var pose:=Basis(Vector3.RIGHT,.093+.062*back)*Basis(Vector3.UP,turn)*Basis(Vector3.BACK,.06*sin(turn))
+		var center:=mid+Vector3(0.,.026*sin(turn)-.079*lift,.035*sin(turn)+.013+.322*lift)
+		_put(box,center,pose,.916)
+		bottom.position=Vector3.ZERO
+		lid.position=Vector3(.267*opened,.115+.092*sin(opened*PI)-.104*opened,.056*opened)
+		lid.rotation=Vector3(.091*opened,.217*opened,-1.36*opened)
+		rib.visible=pull<.94
+		rib.position=Vector3(-.252*pull*pull,.076*sin(pull*PI)-.1*pull*pull,.088*pull)
+		wrap.visible=pull<.6
+		wrap.position.z=.019*pull
+		wrap.scale=Vector3(1.+.038*pull,1.-.12*pull,1.+.29*pull)
+		bow.get_node("LoopL").position=Vector3(-.05-.074*pull,.055-.025*pull,.0)
+		bow.get_node("LoopR").position=Vector3(.05+.087*pull,.055-.031*pull,.0)
+		bow.scale=Vector3(1.-.12*pull,1.-.71*pull,1.)
+		tails.position=Vector3(-.128*pull,-.038*pull,.055*pull)
+		s.targets.append(center)
+		var left:=center+Vector3(-.166+.093*sin(turn),-.019,.028)
+		var right:=center+Vector3(.16-.09*sin(turn),.013,.028)
+		if ln==0 or ln==4:
+			var loop_pt:Vector3=tails.to_global(Vector3(.067,.032,.051))
+			right=right.lerp(loop_pt,(1.-smoothstep(.038,.574,pull))*(.55 if ln==0 else .736))
+		if ln==3:
+			# 先翻到背面，再抹平翘起的贴纸。
+			left=left.lerp(bottom.to_global(Vector3(-.043,.022,-.085)),.78*smoothstep(.65,1.,back))
+		_ik1(s,3,-1,left,cat_face)
+		_ik1(s,companion,1,right,friend_face)
+		if ln==3 and back>.92:s.set_meta("mp_focus_pts",[bottom.to_global(Vector3(-.055,.022,-.0764))])
+		if tying or lift<=.03:
+			_aim(s,"prc_wrap_back" if back>.53 else "prc_wrap_front",eye,Vector3(6.85,.983,4.288),38.,.014)
+			return
 
-	bottom.position = Vector3.ZERO
-	bottom.visible = true
-	lid.visible = true
-	rib.visible = true
-	inner_album.hide()
-
-	if ln <= 3 or s.hot == "gift":
-		_actor_g(s, 3, 6.68, 4.16, 0.16, "smile" if ln != 4 else "beam")
-		_actor_g(s, 1, 7.72, 4.38, -0.48, "smile" if ln != 0 else "beam")
-		_actor_g(s, 0, 5.58, 4.4, 0.5, "smile")
-		var turn = 0.0
-		if ln == 3 and s.hot != "gift":
-			turn = PI * (1.0 if s.low else smoothstep(0.0, 1.0, clampf(s.age / 0.65, 0.0, 1.0)))
-		var box_center = s.art.models[3].to_global(Vector3(0.0, 50.0, 54.0)) + Vector3(0.0, 0.03, 0.03)
-		var eye_p = Vector3(6.85, 1.38, 5.88) if turn > 1.5 else Vector3(6.6, 1.4, 5.95)
-		var b_face = _face_basis(box_center, eye_p)
-		var b_box = (b_face * Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, -0.12 if turn < 1.5 else 0.05)).orthonormalized()
-		_put(box, box_center, b_box, 1.0)
-		lid.position = Vector3(0.0, 0.115, 0.0)
-		lid.rotation = Vector3.ZERO
-		bow.position = Vector3.ZERO
-		loop_l.position = Vector3(-0.05, 0.055, 0.0)
-		loop_r.position = Vector3(0.05, 0.055, 0.0)
-		tails.position = Vector3(_sway(s, 3.0, 0.003), 0.0, 0.0)
-		_ik2(s, 3, box_center + b_box * Vector3(-0.17, -0.05, -0.01), box_center + b_box * Vector3(0.17, -0.05, -0.01), "smile")
-		s.targets.append(box_center)
-
-		if ln == 0 or ln == 1:
-			_ik2(s, 1, _paw(s.art.models[1], -1), box.to_global(Vector3(-0.042, 0.14, 0.09)), "smile")
-		elif s.hot == "gift":
-			_ik2(s, 1, _paw(s.art.models[1], -1), box_center + b_box * Vector3(0.15, 0.11, 0.06), "smile")
-			_ik2(s, 0, _paw(s.art.models[0], -1), box_center + b_box * Vector3(-0.14, -0.08, 0.06), "smile")
-		if turn > 1.5:
-			var star_pt = box.to_global(Vector3(-0.055, 0.022, -0.0764))
-			s.set_meta("mp_focus_pts", [star_pt, box.to_global(Vector3(0.16, 0.12, -0.075)), box.to_global(Vector3(-0.16, -0.12, -0.075))])
-		_aim(s, "prc_wrap_back" if turn > 1.5 else "prc_wrap_front", eye_p, box_center, 37.0, 0.035)
-		return
-
-	# gift 已解开：拆丝带、掀盖、取出小相册
-	var u_untie = 1.0 if (s.low or ln > 4) else smoothstep(0.0, 1.0, clampf(s.age / 0.75, 0.0, 1.0))
-	var u_lid = 1.0 if (s.low or ln > 4) else smoothstep(0.0, 1.0, clampf((s.age - 0.45) / 0.85, 0.0, 1.0))
-
-	_actor_g(s, 3, 6.68, 4.16, 0.16, "beam" if ln in [4, 9] else "smile")
-	var eye_box = Vector3(6.6, 1.42, 5.95)
-	var box_center = s.art.models[3].to_global(Vector3(0.0, 50.0, 54.0)) + Vector3(0.0, 0.03, 0.03)
-	var b_box = _face_basis(box_center, eye_box)
-	var drop_box = 0.0
-	if not s.low:
-		drop_box = 1.0 if ln > 5 else (smoothstep(0.0, 1.0, clampf((s.age - 0.4) / 0.8, 0.0, 1.0)) if ln == 5 else 0.0)
-
-	if ln >= 6:
-		bottom.visible = false
-		lid.visible = false
-	else:
-		_put(box, box_center, b_box, 1.0)
-		bottom.position = Vector3(-0.05 * drop_box, -0.18 * drop_box, -0.04 * drop_box)
-		lid.position = Vector3(0.0, 0.115, 0.0).lerp(Vector3(0.31, 0.2, -0.06), u_lid) + Vector3(0.0, -0.18 * drop_box, 0.0)
-		lid.rotation = Vector3(0.0, 0.2 * u_lid, -1.05 * u_lid)
-		rib.visible = u_untie < 0.98
-		loop_l.position = Vector3(-0.05 - u_untie * 0.07, 0.055 - u_untie * 0.02, 0.0)
-		loop_r.position = Vector3(0.05 + u_untie * 0.07, 0.055 - u_untie * 0.02, 0.0)
-		tails.position = Vector3(-u_untie * 0.16, -u_untie * 0.04, 0.04 * u_untie)
-		rib.position = Vector3(-0.32 * u_untie * u_untie, 0.14 * u_untie - 0.18 * u_untie * u_untie, 0.0)
-		_ik2(s, 3, box_center + b_box * Vector3(-0.17, -0.05 - 0.18 * drop_box, -0.01), box_center + b_box * Vector3(0.17, -0.05 - 0.18 * drop_box, -0.01), "smile")
-		s.targets.append(box_center)
-
-	var lift_al = 1.0 if (s.low or ln > 4) else smoothstep(0.0, 1.0, clampf((s.age - 0.8) / 0.8, 0.0, 1.0))
-	var held_al_pos = s.art.models[3].to_global(Vector3(0.0, 50.0, 58.0)) + Vector3(0.0, 0.06, 0.06)
-	var al_pos = (box_center + b_box * Vector3(0.0, -0.02, 0.0)).lerp(held_al_pos, lift_al)
-	var al_basis = _face_basis(al_pos, eye_box) * Basis(Vector3.RIGHT, -0.1)
-
-	if ln == 4:
-		# 刚解开的礼盒里露出小相册
-		_actor_g(s, 1, 7.72, 4.38, -0.5, "smile")
-		_actor_g(s, 0, 5.58, 4.4, 0.5, "smile")
-		_put(inner_album, al_pos, al_basis, 0.5)
-		_ik2(s, 3, al_pos + al_basis * Vector3(-0.08, -0.06, 0.02), al_pos + al_basis * Vector3(0.08, -0.06, 0.02), "beam")
-		s.targets.append(al_pos)
-		_aim(s, "prc_open_box", eye_box, box_center + Vector3(0.0, 0.06, 0.0), 38.0, 0.035)
-		return
-
-	if ln == 5:
-		_actor_g(s, 0, 5.62, 4.38, 0.55, "beam")
-		al_basis = _face_basis(al_pos, eye_box) * Basis(Vector3.UP, 0.3)
-		_put(inner_album, al_pos, al_basis, 0.72)
-		_ik2(s, 3, al_pos + al_basis * Vector3(0.08, -0.09, -0.02), al_pos + al_basis * Vector3(-0.08, -0.1, -0.02), "smile")
-		_ik2(s, 0, _paw(s.art.models[0], -1), inner_album.to_global(Vector3(-0.125, -0.04, 0.012)), "beam")
-		s.targets.append(al_pos)
-		_aim(s, "prc_thread", eye_box, al_pos, 37.0, 0.035)
-		return
-
-	if ln == 6:
-		_actor_g(s, 1, 7.72, 4.38, -0.5, "smile")
-		_put(inner_album, al_pos, al_basis, 0.72)
-		_ik2(s, 3, al_pos + al_basis * Vector3(-0.09, -0.1, -0.02), al_pos + al_basis * Vector3(0.09, -0.1, -0.02), "smile")
-		var sc = _node(s, "mp_scissors")
-		sc.show()
-		_ik2(s, 1, _paw(s.art.models[1], -1), s.art.models[1].to_global(Vector3(-40.0, 50.0, 48.0)), "smile")
-		_put(sc, _paw(s.art.models[1], -1) + Vector3(0.0, 0.01, 0.035), Basis(Vector3.UP, -0.5) * Basis(Vector3.RIGHT, -0.5), 0.85)
-		s.targets.append(al_pos)
-		_aim(s, "prc_scissors", eye_box, Vector3(6.85, 1.0, 4.25), 38.0, 0.04)
-		return
-
-	if ln == 7:
-		# Nobi 两只手按着角，Yesbi 凑近看那个位置
-		_actor_g(s, 0, 5.96, 4.38, 0.55, "smile")
-		_actor_g(s, 4, 5.38, 4.68, 0.72, "wow")
-		al_pos = Vector3(6.36, 0.82, 4.42)
-		al_basis = _face_basis(al_pos, Vector3(6.25, 1.3, 5.85))
-		_put(inner_album, al_pos, al_basis, 0.8)
-		_ik2(s, 3, _paw(s.art.models[3], -1), inner_album.to_global(Vector3(0.09, -0.08, -0.01)), "smile")
-		var pressed_corner = inner_album.to_global(Vector3(-0.115, -0.075, 0.012))
-		_ik2(s, 0, pressed_corner + Vector3(-0.015, 0.015, 0.02), pressed_corner + Vector3(0.03, -0.01, 0.03), "smile")
-		_ik2(s, 4, _paw(s.art.models[4], -1), s.art.models[4].to_global(Vector3(-45.0, 54.0, 40.0)), "wow")
-		s.targets.append(pressed_corner)
-		_aim(s, "prc_pressed_spot", Vector3(6.25, 1.28, 5.75), pressed_corner + Vector3(0.05, 0.02, 0.0), 37.0, 0.035)
-		return
-
-	if ln == 8:
-		_actor_g(s, 0, 5.52, 4.4, 0.55, "smile")
-		_actor_g(s, 4, 7.62, 4.45, -0.5, "smile")
-		al_pos = Vector3(6.5, 0.88, 4.38)
-		al_basis = _face_basis(al_pos, eye_box)
-		_put(inner_album, al_pos, al_basis, 0.76)
-		_ik2(s, 3, al_pos + Vector3(0.06, -0.07, -0.02), al_pos + Vector3(-0.06, -0.07, -0.02), "smile")
-		_ik2(s, 4, _paw(s.art.models[4], -1), inner_album.to_global(Vector3(0.237, -0.015, -0.115)), "smile")
-		s.targets.append(al_pos)
-		_aim(s, "prc_ear_tab", eye_box, al_pos, 38.0, 0.04)
-		return
-
-	# ln == 9：“这么长！帮我接一下那头！”
-	inner_album.visible = true
-	_actor_g(s, 2, 5.72, 4.22, 0.45, "wow")
-	_actor_g(s, 0, 8.05, 4.45, -0.5, "smile")
-	var p_al = Vector3(6.38, 0.88, 4.44)
-	var b_al = _face_basis(p_al, Vector3(6.4, 1.35, 5.9))
-	var u_len = 1.0 if s.low else smoothstep(0.0, 1.0, clampf(s.age / 1.0, 0.0, 1.0))
-	var sx = lerpf(0.5, 1.0, u_len) * 0.95
-	inner_album.global_transform = Transform3D(b_al * Basis.from_scale(Vector3(sx, 0.95, 0.95)), p_al)
-	inner_album.show()
-	var far_left = inner_album.to_global(Vector3(-0.295, -0.02, -0.12))
-	var near_right = inner_album.to_global(Vector3(0.26, -0.04, -0.06))
-	_ik2(s, 3, _paw(s.art.models[3], -1), near_right, "beam")
-	_ik2(s, 2, far_left, _paw(s.art.models[2], 1), "wow")
-	s.targets.append(p_al)
-	_aim(s, "prc_so_long", Vector3(6.4, 1.42, 6.05), Vector3(6.38, 0.96, 4.35), 39.0, 0.04)
+	# 折好的布册先从盒里提出来。指一指缝歪的地方，再接住第一道折页。
+	var book:=_node(s,"mp_inner_album")
+	var out:=Vector3(6.784,.751,4.447)
+	if ln==8:out=Vector3(6.784,.693,4.411)
+	var here:=Vector3(6.8,.726,4.396).lerp(out,lift)+Vector3(0.,.144*sin(PI*lift),.026*sin(PI*lift))
+	var frame:=_face_basis(here,eye)*Basis(Vector3.BACK,(.019+.022*t) if ln==6 else .0)
+	var spread:=.77+.19*stretch
+	_put(book,here,frame,lerpf(.402,spread,lift))
+	_ik1(s,3,-1,book.to_global(Vector3(-.275,-.066,-.104)),cat_face)
+	var tab:=Vector3(.276,-.026,-.099)
+	if ln in [5,7]:tab=tab.lerp(Vector3(.151,-.101,.02),t)
+	if ln==8:tab=Vector3(.286,-.016,-.133)
+	_ik1(s,companion,1,book.to_global(tab),friend_face)
+	s.targets.append(here)
+	var label:String=["prc_open_box","prc_thread","prc_scissors","prc_pressed_spot","prc_ear_tab","prc_so_long"][ln-4]
+	_aim(s,label,eye,Vector3(6.854,.848 if ln==8 else .966,4.261),38.,.014)
 
 
 # ---------------------------------------------------------------------------
@@ -1624,151 +1480,121 @@ static func _place_album_stage(s, center: Vector3, eye: Vector3, u_open: float, 
 	for side in [-1.0, 1.0]:
 		var pivot = root.get_node("WingL" if side < 0.0 else "WingR") as Node3D
 		pivot.position = Vector3(side * 0.294, 0.0, -0.158)
-		pivot.rotation = Vector3(0.0, lerpf(1.22, PI, u_open) if side < 0.0 else lerpf(1.92, 0.0, u_open), 0.0)
+		pivot.rotation = Vector3(0.0, lerpf(1.53, PI, u_open) if side < 0.0 else lerpf(1.61, 0.0, u_open), 0.0)
 	s.targets.append(center)
 	return root
 
 
 static func _album(s) -> void:
-	var ln: int = s.line
-	_base(s, 6.85, 4.25)
-	var unfold_done = _cue_done(s, 0, "unfold")
-	var insert_done = _cue_done(s, 7, "insert")
-	var st_root = _node(s, "mp_album_stage")
-	var book = st_root.get_node("Book") as Node3D
-	var under_p = st_root.get_node("UnderPivot") as Node3D
-	under_p.visible = false
-	under_p.rotation = Vector3.ZERO
+	var ln:int=s.line
+	_base(s,6.85,4.25)
+	var closed:bool=ln==0 and (s.hot=="unfold" or not _cue_done(s,0,"unfold"))
+	var inserting:bool=ln==7 and _cue_done(s,7,"insert")
+	var root:=_node(s,"mp_album_stage")
+	var book:=root.get_node("Book") as Node3D
+	var under:=root.get_node("UnderPivot") as Node3D
+	var surf:=book.get_node("PrintSurface") as Node3D
+	var stand:=ln>=10
+	var desk:=Vector2(6.85,4.45)
+	var floor_y:float=s.sim.nav.ground(1,desk)
+	var spot:=Vector3(desk.x,floor_y+(.412 if stand else .193),desk.y)
+	var eye:=Vector3(6.85,1.44,6.527) if stand else Vector3(6.85,1.386,6.153)
+	var open:=0. if closed else (1. if ln>0 or s.low else smoothstep(.05,1.12,s.age))
+	var pinch:=0. if ln<10 else (1. if ln>10 or s.low else smoothstep(.071,.772,s.age))
+	var sway:=0. if s.low or ln!=0 else .013*sin(open*PI)
+	if stand:
+		_put(_node(s,"mp_stool"),Vector3(desk.x,floor_y,desk.y),Basis.IDENTITY)
+	# 下边靠在毯子上，折页往两边打开。最后竖到凳面上时把两边往回收一点。
+	spot.y+=sway
+	_place_album_stage(s,spot,eye,open)
+	if stand:
+		root.basis=Basis(Vector3.RIGHT,-.044)
+		root.get_node("WingL").rotation.y=PI+.398*pinch
+		root.get_node("WingR").rotation.y=-.398*pinch
+	var left:=root.get_node("WingL") as Node3D
+	var right:=root.get_node("WingR") as Node3D
+	var page_l:=left.to_global(Vector3(.144,-.042,.012))
+	var page_r:=right.to_global(Vector3(.144,-.04,-.011))
+	var turn:=1. if s.low else smoothstep(.045,.805,s.age)
+	var slide:=0. if not inserting else (1. if s.low else smoothstep(.01,.845,s.age))
+	var in_place:bool=ln>7 or (inserting and slide>=1.)
+	var mounted:=clampi(ln,0,4)
+	if ln in [1,2,3,4] and turn<1.:mounted-=1
+	s.game.keepsake.fill(book,in_place,mounted)
+	under.visible=ln==6 or (ln==7 and slide<.88)
+	under.rotation.x=-1.959*(turn if ln==6 else 1.)*(1.-slide)
 
-	if s.hot == "unfold" or (ln == 0 and not unfold_done):
-		_actor_g(s, 3, 7.05, 4.15, -0.15, "smile")
-		_actor_g(s, 2, 5.75, 4.2, 0.45, "smile")
-		_actor_g(s, 4, 6.42, 4.62, 0.05, "smile")
-		var pull = _sway(s, 3.5, 0.015)
-		var c_un = Vector3(6.4, 0.86, 4.38)
-		var eye_u = Vector3(6.42, 1.32, 5.92)
-		_place_album_stage(s, c_un, eye_u, 0.05, -0.18)
-		_ik2(s, 3, c_un + Vector3(0.26 + pull, -0.06, 0.0), c_un + Vector3(0.16, -0.1, -0.02), "smile")
-		_ik2(s, 2, c_un + Vector3(-0.28 - pull, -0.06, 0.0), c_un + Vector3(-0.18, -0.1, -0.02), "smile")
-		_ik2(s, 4, c_un + Vector3(-0.09, -0.14, 0.04), c_un + Vector3(0.09, -0.14, 0.04), "smile")
-		_aim(s, "al_unfold_pull", eye_u, c_un, 38.0, 0.04)
-		return
-
-	var u_open = 1.0 if (s.low or ln > 0) else smoothstep(0.0, 1.0, clampf(s.age / 0.9, 0.0, 1.0))
-	var inserted = ln > 7 or (ln == 7 and insert_done)
-
-	if ln in [10, 11, 12]:
-		# 立在小凳面上：Bobo 合两边、Banban 笑躲折痕、Nobi 按住一角；任何人均不站在镜头到相框的视线上
-		var stool = _node(s, "mp_stool")
-		var st_xz = Vector2(6.85, 4.45)
-		var g_st = s.sim.nav.ground(1, st_xz)
-		_put(stool, Vector3(st_xz.x, g_st, st_xz.y), Basis.IDENTITY, 1.0)
-		var eye_st = Vector3(6.85, 1.52, 6.12)
-		var base_c = Vector3(st_xz.x, g_st + 0.275 + 0.148, st_xz.y)
-		var nudge = _sway(s, 4.0, 0.018) if ln == 10 else 0.0
-		if ln == 10:
-			_actor_g(s, 1, 5.65, 4.48, 0.65, "smile")
-			_actor_g(s, 3, 8.05, 4.38, -0.62, "smile")
-			_place_album_stage(s, base_c + Vector3(nudge * 0.3, 0.0, 0.0), eye_st, 1.0, 0.0, -0.06)
-			_album_fill(s, book, true)
-			_ik2(s, 1, _paw(s.art.models[1], -1), base_c + Vector3(-0.27 - nudge, -0.04, 0.02), "smile")
-			_ik2(s, 3, _paw(s.art.models[3], -1), base_c + Vector3(0.27 + nudge, -0.04, 0.02), "smile")
-		elif ln == 11:
-			_actor_g(s, 1, 5.65, 4.48, 0.65, "grin")
-			_actor_g(s, 3, 8.15, 4.5, -0.68, "laugh")
-			_place_album_stage(s, base_c, eye_st, 1.0, 0.0, -0.06)
-			_album_fill(s, book, true)
-			var m3l = s.art.models[3]
-			_ik2(s, 3, m3l.to_global(Vector3(-52.0, 54.0, 40.0)), m3l.to_global(Vector3(52.0, 54.0, 40.0)), "laugh")
-		else:
-			# 12：双人近景（Nobi 站在相册左前外侧伸右手按住左外缘，头让开所有照片采样点视线）
-			var press_goal = base_c + Vector3(-0.24, -0.07, 0.0)
-			var n_xz12 = Vector2(press_goal.x - 0.14, press_goal.z - 0.02)
-			_actor_g(s, 3, 8.05, 4.45, -0.6, "smile")
-			_actor_g(s, 0, n_xz12.x, n_xz12.y, 0.85, "smile")
-			_place_album_stage(s, base_c, eye_st, 1.0, 0.0)
-			_album_fill(s, book, true)
-			_ik1(s, 0, 1, press_goal, "smile", 18)
-		s.targets.append(base_c)
-		_aim(s, "al_stand_fold", eye_st, base_c + Vector3(0.0, 0.04, 0.0), 38.0, 0.04)
-		return
-
-	var eye_m = Vector3(6.85, 1.44, 6.15)
-	var c_main = Vector3(6.85, 0.96, 4.35)
-	if ln <= 3:
-		_actor_g(s, 3, 7.62, 4.18, -0.3, "smile" if ln > 0 else "shy")
-		_actor_g(s, 0, 5.72, 4.32, 0.45, "smile")
-		_actor_g(s, 1, 8.48, 4.45, -0.5, "smile")
-		_actor_g(s, 2, 6.48, 4.72, 0.12, "smile")
-	elif ln in [4, 5, 6]:
-		_actor_g(s, 4, 5.78, 4.42, 0.48, "wow" if ln == 4 else "smile")
-		_actor_g(s, 3, 7.78, 4.2, -0.38, "beam" if ln == 5 else "smile")
-		_actor_g(s, 0, 6.62, 4.72, 0.2, "smile")
-	else:
-		_actor_g(s, 3, 7.62, 4.2, -0.38, "wow" if ln == 7 else ("smile" if ln == 8 else "grin"))
-		_actor_g(s, 4, 5.88, 4.35, 0.48, "smile" if ln != 7 else "beam")
-		_actor_g(s, 2, 8.52, 4.45, -0.55, "smile")
-
-	_place_album_stage(s, c_main, eye_m, u_open, 0.0)
-	_album_fill(s, book, inserted)
-	var peek_pic = _node(s, "mp_card_pic")
-	# 顶片纸层与底下合影只在第 6 行出现（第 7 行用 Yesbi 手中的照片展示待插入合影）
-	if ln == 6:
-		under_p.visible = true
-		var peel = 1.0 if s.low else smoothstep(0.0, 1.0, clampf((s.age - 0.2) / 0.8, 0.0, 1.0))
-		under_p.rotation = Vector3(-peel * 1.85, 0.0, 0.0)
-		s.game.keepsake.stamp(peek_pic.get_node("Front"), Vector2(CARD_W, CARD_H), s.game.keepsake.portrait())
-		_put(peek_pic, book.to_global(Vector3(0.0, 0.0, 0.0178)), book.global_basis.orthonormalized(), 1.0)
-		s.targets.append(peek_pic.global_position)
-
-	if ln == 1:
-		# Nobi 递上 card(0)（放在相册左前下方手位置，不挡中央框）
-		_place_card(s, _node(s, "mp_card0"), 0, Vector3(6.05, 0.86, 4.86), eye_m, -0.05, 0.8, "smile")
-	elif ln == 2:
-		var c0p = Vector3(6.02, 0.88, 4.88)
-		var c1p = c0p + Vector3(CARD_W * 0.82 + 0.004, 0.0, 0.0)
-		_put(_node(s, "mp_card0"), c0p, _face_basis(c0p, eye_m), 0.8)
-		_put(_node(s, "mp_card1"), c1p, _face_basis(c1p, eye_m), 0.8)
-		s.targets.append(c0p)
-		s.targets.append(c1p)
-		_ik2(s, 1, c1p + Vector3(-0.07, -0.07, -0.02), c1p + Vector3(0.07, -0.07, -0.02), "smile")
-	elif ln == 3:
-		_ik2(s, 2, _paw(s.art.models[2], -1), c_main + Vector3(-0.26, -0.02, 0.14), "smile")
-	elif ln == 5:
-		_ik2(s, 3, _paw(s.art.models[3], -1), c_main + Vector3(0.22, -0.04, 0.12), "beam")
-	elif ln == 6:
-		_ik2(s, 4, _paw(s.art.models[4], -1), under_p.to_global(Vector3(0.08, -0.155, 0.01)), "smile")
-	elif ln == 7 and not insert_done:
-		var pic = _node(s, "mp_card_pic")
-		s.game.keepsake.stamp(pic.get_node("Front"), Vector2(CARD_W, CARD_H), s.game.keepsake.portrait())
-		var m4h = s.art.models[4]
-		var pic_pos = m4h.to_global(Vector3(24.0, 72.0, 56.0)) + Vector3(0.04, 0.05, 0.03)
-		_put(pic, pic_pos, _face_basis(pic_pos, eye_m), 0.72)
-		_ik2(s, 4, pic_pos + Vector3(-0.07, -0.05, -0.02), pic_pos + Vector3(0.07, -0.05, -0.02), "beam")
-		s.targets.append(pic_pos)
-	elif ln == 7 and insert_done:
-		# 插入合影落位动画：手中照片滑入 PrintSurface 前方 .002，落稳后隐藏手中的复制件，只留 fill 真相片
-		var surf: Node3D = book.get_node("PrintSurface")
-		var u_in = 1.0 if s.low else smoothstep(0.0, 1.0, clampf(s.age / 0.55, 0.0, 1.0))
-		if u_in < 1.0:
-			var m4h2 = s.art.models[4]
-			var start_p = m4h2.to_global(Vector3(24.0, 72.0, 56.0)) + Vector3(0.04, 0.05, 0.03)
-			var end_p = surf.to_global(Vector3(0.0, 0.0, 0.0022))
-			var p_in = start_p.lerp(end_p, u_in)
-			var pic2 = _node(s, "mp_card_pic")
-			s.game.keepsake.stamp(pic2.get_node("Front"), Vector2(CARD_W, CARD_H), s.game.keepsake.portrait())
-			_put(pic2, p_in, _face_basis(p_in, eye_m), lerpf(0.72, 1.0, u_in))
-			s.targets.append(p_in)
-		s.targets.append(surf.global_position)
-
-	var ps_node: Node3D = book.get_node("PrintSurface")
-	s.set_meta("mp_focus_pts", [
-		ps_node.to_global(Vector3(-0.16, -0.09, 0.0)),
-		ps_node.to_global(Vector3(0.16, -0.09, 0.0)),
-		ps_node.to_global(Vector3(0.16, 0.09, 0.0)),
-		ps_node.to_global(Vector3(-0.16, 0.09, 0.0)),
-	])
-	_aim(s, "al_line_" + str(mini(ln, 10)), eye_m, c_main + Vector3(0.0, 0.03, 0.0), 38.0, 0.035)
+	# 相册的正面始终留给镜头。每次换到送照片的那只，Banban 帮忙托住另一端。
+	var left_id:=2
+	var right_id:=3
+	if ln in [1,2]:left_id=ln-1
+	elif ln in [3,4,5,6,7]:
+		left_id=3
+		right_id=2 if ln==3 else 4
+	elif ln in [8,9]:left_id=2
+	elif ln>=10:left_id=0 if ln==12 else 1
+	var left_face:="smile"
+	var right_face:="smile"
+	match ln:
+		0: right_face="shy" if closed else "wow"
+		1: left_face="beam"
+		2: left_face="wink"
+		3: right_face="grin"
+		4: right_face="wow"
+		5: left_face="beam"
+		6: right_face="beam" if turn>.55 else "smile"
+		7: left_face="wow"
+		8: left_face="beam"
+		9: right_face="grin"
+		10: left_face="smile"
+		11:
+			left_face="grin"
+			right_face="laugh"
+		12: left_face="beam"
+	var step:=.091*(1.-open)
+	var left_offset:=.583 if left_id==3 else .662
+	var right_offset:=.504 if right_id==4 else (.578 if right_id==3 else .659)
+	var shy:=0. if ln!=11 or s.low else sin(PI*smoothstep(.012,.786,s.age))
+	# 贴相片时爪子跟纸走，看完再抬眼看拍照的同伴。
+	var glance:=.0 if s.low else smoothstep(.44,1.05,s.age)*(1.-smoothstep(1.61,2.25,s.age))
+	var ask:=.0 if s.low else smoothstep(.1,.46,s.age)*(1.-smoothstep(.86,1.42,s.age))
+	var left_look:=ask if s.speaker==left_id else glance
+	var right_look:=ask if s.speaker==right_id else glance
+	_actor_g(s,left_id,spot.x-left_offset+step,4.147 if not stand else 4.238,.81,left_face,{},.102-.104*left_look,-.018+.026*left_look,.173*left_look)
+	var right_body:=_actor_g(s,right_id,spot.x+right_offset-step+.043*shy,4.138 if not stand else 4.24,-.86,right_face,{},(.036 if right_id==4 else .083)-.099*right_look,.031+.077*shy-.025*right_look,-.164*right_look)
+	_ik1(s,left_id,-1,page_l,left_face)
+	_ik1(s,right_id,1,page_r,right_face)
+	if ln in [1,2,3,4] and turn<1.:
+		var giver:=left_id if ln<3 else right_id
+		var hand:=-1 if ln<3 else 1
+		var paper:=_node(s,"mp_card"+str(ln-1))
+		var target:Node3D=book.get_meta("sides")[ln-1]
+		var start:=spot+Vector3(.374*hand,.103,.081)
+		var end:=target.global_position
+		var lift:=start.lerp(end,turn)+Vector3(.0,.043,.045)*sin(PI*turn)
+		_put(paper,lift,_face_basis(start,eye).slerp(target.global_basis.orthonormalized(),turn),lerpf(.79,.421,turn))
+		_ik1(s,giver,hand,paper.to_global(Vector3(hand*.131,-.051,-.018)))
+		s.targets.append(lift)
+	elif ln in [6,7] and not in_place:
+		# 先掀起夹层。Yesbi 抽出合影给 Banban 看，玩家按下去才把相纸滑进相角。
+		var picture:=_node(s,"mp_card_pic")
+		s.game.keepsake.stamp(picture.get_node("Front"),Vector2(CARD_W,CARD_H),s.game.keepsake.portrait())
+		var reveal:=smoothstep(.55,1.,turn) if ln==6 else 1.
+		var start:=surf.to_global(Vector3(0.,.0,.002))
+		var offset:=Vector3(.216,.058,.078)
+		var out:=reveal*(1.-slide)
+		var move:=start+offset*out+Vector3.UP*(.045*sin(PI*slide))
+		_put(picture,move,book.global_basis.orthonormalized()*Basis(Vector3.BACK,.108*out),1.+.067*slide)
+		_ik1(s,4,1,picture.to_global(Vector3(.127,-.038,-.018)),"beam")
+		s.targets.append(move)
+	elif ln==11:
+		_ik1(s,3,1,right_body.to_global(Vector3(49.,59.,42.)),"laugh")
+	elif ln==12:
+		_ik1(s,0,-1,page_l,"beam")
+	s.set_meta("mp_focus_pts",[page_l,page_r,surf.to_global(Vector3(-.16,-.09,0.)),surf.to_global(Vector3(.16,.09,0.))])
+	var shot:="al_stand_fold" if stand else ("al_unfold_pull" if closed else "al_line_"+str(ln))
+	var aim_y:=1.05 if stand else (.889 if right_id==4 else .968)
+	_aim(s,shot,eye,Vector3(6.85,aim_y,4.332),38.,.016)
 
 
 # ---------------------------------------------------------------------------
@@ -1778,193 +1604,85 @@ static func _album(s) -> void:
 static func _live_album_spot(s, to: int) -> Vector3:
 	var ks = s.game.keepsake
 	if ks.get("cabinet") != null and is_instance_valid(ks.cabinet) and ks.cabinet.visible:
-		return ks.cabinet.global_transform * Vector3(0.0, 0.42, 0.05)
-	return CASE_POS[to] + Vector3(0.0, 0.36, 0.05)
+		return ks.book.global_position
+	return CASE_POS[to] + Vector3(0.0, .144 if to==0 else .641, -.047 if to==0 else .05)
 
 
 static func _mantel(s) -> void:
-	var ln: int = s.line
-	_base(s, 6.4, 4.3)
-	var place_done = _cue_done(s, 0, "place")
-
-	if s.hot == "place" or not place_done:
-		var st_root = _node(s, "mp_album_stage")
-		(st_root.get_node("UnderPivot") as Node3D).visible = false
-		_actor_g(s, 3, 6.55, 4.18, 0.1, "beam")
-		_actor_g(s, 0, 5.5, 4.4, 0.45, "smile")
-		_actor_g(s, 2, 7.62, 4.42, -0.4, "smile")
-		var eye_p = Vector3(6.5, 1.5, 6.08)
-		var c_al = s.art.models[3].to_global(Vector3(0.0, 56.0, 54.0)) + Vector3(0.0, 0.05, 0.04)
-		_place_album_stage(s, c_al, eye_p, 1.0, 0.0)
-		_album_fill(s, st_root.get_node("Book"), true)
-		_ik2(s, 3, c_al + Vector3(-0.21, -0.1, 0.0), c_al + Vector3(0.21, -0.1, 0.0), "beam")
-		# 两手势交替指向矮柜和树旁方向：Bibi 也帮忙指一边
-		var cab_pt = CASE_POS[0] + Vector3(0.0, 0.35, 0.0)
-		var tree_pt = CASE_POS[1] + Vector3(0.0, 0.6, 0.0)
-		var choose_cab = (int(s.age * 0.45) % 2 == 0) if not s.low else true
-		var m2p = s.art.models[2]
-		var target_dir_pt = cab_pt if choose_cab else tree_pt
-		var sh2 = m2p.to_global(Vector3(30.0, 46.0, 24.0))
-		_ik2(s, 2, _paw(m2p, -1), sh2 + (target_dir_pt - sh2).normalized() * 0.23, "smile")
-		_aim(s, "mt_choose_spot", eye_p, Vector3(6.5, 1.02, 4.3), 40.0, 0.045)
+	var ln:int=s.line
+	_base(s,6.4,4.3)
+	var choose:bool=s.hot=="place" or (ln==0 and not _cue_done(s,0,"place"))
+	if choose:
+		# 盒子刚打开时两侧的站位接下来沿用，Banban 不用把整个脑袋埋在相册后面。
+		var eye:=Vector3(6.878,1.451,6.343)
+		var center:=Vector3(6.85,.734,4.42)
+		var root:=_place_album_stage(s,center,eye,1.)
+		root.get_node("UnderPivot").hide()
+		_album_fill(s,root.get_node("Book"),true)
+		_actor_g(s,0,6.21,4.126,.82,"smile",{},.074)
+		_actor_g(s,3,7.45,4.116,-.945,"beam",{},.027,.036)
+		_ik1(s,0,-1,root.to_global(Vector3(-.423,-.057,-.147)))
+		_ik1(s,3,1,root.to_global(Vector3(.431,-.046,-.149)))
+		_aim(s,"mt_choose_spot",eye,Vector3(6.85,1.,4.26),38.,.021)
 		return
 
-	var to = int(s.sim.done.get("tale_album", 0))
-	if to not in [0, 1]:
-		to = 0
-	var dest = _live_album_spot(s, to)
-
-	if ln in [0, 1, 2]:
-		# 玩家已选位置：Nobi 坐软垫看向 dest，Banban 站在视线附近挡一半（0–1 行），第 2 行把头/身挪开
-		var n_xz: Vector2 = Vector2(2.85, 4.85) if to == 0 else Vector2(3.2, 4.55)
-		if not s.sim.nav.allows(1, n_xz):
-			n_xz = s.sim.nav.point(1, n_xz, 1.2)
-		var g_n = s.sim.nav.ground(1, n_xz)
-		var yaw_n = _yaw_to(Vector3(n_xz.x, g_n, n_xz.y), dest)
-		var cushion = _node(s, "mp_seat_cushion")
-		_put(cushion, Vector3(n_xz.x, g_n, n_xz.y), Basis.IDENTITY, 1.0)
-		var m0n = _actor_at(s, 0, n_xz.x, n_xz.y, g_n + 0.06, yaw_n, "smile")
-		var nobi_face = _face_p(m0n, 0)
-
-		var a_aim = dest + (Vector3(0.12, 0.02, 0.0) if ln == 1 else Vector3.ZERO)
-		# 候选 Banban 地面点（离 dest 方向前/侧可行走格）与 eye 距离组合，选满足画面与安全且挡/不挡指标的解
-		var vp_size: Vector2 = s.game.get_viewport().get_visible_rect().size
-		var aspect_m = vp_size.x / maxf(vp_size.y, 1.0)
-		var chosen_eye = Vector3(3.2, 1.6, 6.8)
-		var chosen_b = Vector3(3.6, s.sim.nav.ground(1, Vector2(3.6, 5.4)), 5.4)
-		var found_c = false
-		var best_sc = 1e9
-		var perp_d = Vector3(-(a_aim.z - nobi_face.z), 0.0, a_aim.x - nobi_face.x).normalized()
-
-		# 先摆 Banban 基准拿头高（之后每个候选临时改 m3 位置测头心）
-		var m3_tmp: Node3D = s.art.models[3]
-		for bx_c in [3.1, 3.5, 3.9, 4.3, 4.7, 5.1, 5.6, 6.2, 6.8, 7.4, 8.0]:
-			for bz_c in [3.85, 4.15, 4.45, 4.75, 5.05, 5.45, 5.85, 6.25, 7.2, 7.6]:
-				if not s.sim.nav.allows(1, Vector2(bx_c, bz_c)):
-					continue
-				var gz_b = s.sim.nav.ground(1, Vector2(bx_c, bz_c))
-				# Banban 到相册的视线向量
-				var b_to_a = Vector3(a_aim.x - bx_c, a_aim.y - (gz_b + 0.4), a_aim.z - bz_c)
-				var eye_dir = -b_to_a.normalized() # 从相册看向 Banban 再往相机
-				for d_cam in [0.9, 1.15, 1.4, 1.7]:
-					var hb_est = Vector3(bx_c, gz_b + 0.41, bz_c)
-					var eye_c = hb_est + eye_dir * d_cam
-					if eye_c.y < 1.05 or eye_c.y > 2.3 or not s.sim.nav.allows(1, Vector2(eye_c.x, eye_c.z)):
-						continue
-					# 估算 eye_c 相机（cam_aim 对准 a_aim 附近，bias .04）下三者投影
-					var tgt_aim = a_aim.lerp(eye_c, 0.12) - Vector3.UP * (0.04 * eye_c.distance_to(a_aim.lerp(eye_c, 0.12)))
-					var f_n = _proj_frac(eye_c, tgt_aim, nobi_face, 40.0, aspect_m)
-					var f_b = _proj_frac(eye_c, tgt_aim, hb_est, 40.0, aspect_m)
-					var f_a = _proj_frac(eye_c, tgt_aim, a_aim, 40.0, aspect_m)
-					if f_n.z < 0.3 or f_b.z < 0.3 or f_a.z < 0.5:
-						continue
-					if f_n.x < 0.08 or f_n.x > 0.92 or f_n.y < 0.14 or f_n.y > 0.68 or f_b.x < 0.08 or f_b.x > 0.92 or f_b.y < 0.12 or f_b.y > 0.68:
-						continue
-					if f_a.x < 0.08 or f_a.x > 0.92 or f_a.y < 0.1 or f_a.y > 0.7:
-						continue
-					# 挡/让开评分：Banban 投影与 dest 投影距离 / 相框像素宽
-					var vw_px = 0.28 * f_a.z * tan(deg_to_rad(20.0)) * 0.45
-					var sep_norm = Vector2(f_b.x - f_a.x, f_b.y - f_a.y).length() * 2.2
-					var sc_pen = 0.0
-					if ln == 1:
-						sc_pen = absf(sep_norm - 0.22) * 3.0 # 偏半遮：头部中心偏离框心约四分之一框宽
-					elif ln == 2:
-						sc_pen = maxf(0.0, 0.65 - sep_norm) * 6.0 + maxf(0.0, absf(bx_c - n_xz.x) - 4.0)
-					else:
-						sc_pen = absf(sep_norm - 0.28)
-					sc_pen += d_cam * 0.12
-					if sc_pen < best_sc:
-						best_sc = sc_pen
-						chosen_eye = eye_c
-						chosen_b = Vector3(bx_c, gz_b, bz_c)
-
-		# Banban 落点与第 2 行挪头让开
-		var lean_side = 0.0
-		if ln == 2:
-			lean_side = 1.0 if s.low else smoothstep(0.0, 1.0, clampf(s.age / 0.7, 0.0, 1.0))
-		var b_pos_use = chosen_b
-		if lean_side > 0.0:
-			# 沿垂直视线方向挪开约 .34m（优先可行走方向）
-			for sgn in [1.0, -1.0]:
-				var tx = chosen_b.x + perp_d.x * 0.38 * lean_side * sgn
-				var tz = chosen_b.z + perp_d.z * 0.38 * lean_side * sgn
-				if s.sim.nav.allows(1, Vector2(tx, tz)):
-					b_pos_use = Vector3(tx, s.sim.nav.ground(1, Vector2(tx, tz)), tz)
-					break
-		_actor_g(s, 3, b_pos_use.x, b_pos_use.z, _yaw_to(Vector3(b_pos_use.x, 0.0, b_pos_use.z), chosen_eye), "smile", {}, 0.0, -0.35 * lean_side)
-		# Nobi 看着 Banban 或相册方向（保证热区与头朝向 dest）
-		_aim(s, "mt_sofa_half", chosen_eye, a_aim.lerp(chosen_eye, 0.1), 40.0, 0.04)
+	if ln<=2:
+		# 从 Nobi 的方向看。先露出半幅，再看 Banban 往旁边挪开。两处摆位各取自己的镜头。
+		var spot:int=clampi(int(s.sim.done.get("tale_album",0)),0,1)
+		var desk:=spot==0
+		var dest:=_live_album_spot(s,spot)
+		var u:=0. if ln<2 else (1. if s.low else smoothstep(.036,.743,s.age))
+		var eye:=Vector3(5.042-.823*u,2.171,7.087-.712*u) if desk else Vector3(7.835,1.363,5.149)
+		var look:=dest+Vector3(.295 if desk else -.163,.172 if desk else -.013,0.)
+		# 柜上是推到相册旁的猫，树边是站在小几前的猫。
+		var pos:=Vector3(3.913+.132*u,1.66,8.637+.106*u) if desk else Vector3(8.48-.413*u,.52,3.614)
+		var tilt:=.031 if s.low else .031+.051*sin(PI*u)
+		var pose:={}
+		if ln==2 and not s.low:
+			pose["left_foot"]=Transform3D(Basis.IDENTITY,Vector3(.0,sin(PI*u)*9.,.0))
+		_actor_at(s,3,pos.x,pos.z,pos.y,_yaw_to(pos,eye)+(.117 if desk else -.131),"shy" if ln==1 else ("beam" if u>.72 else "smile"),pose,.082,tilt)
+		s.targets.append(dest)
+		_aim(s,"mt_sofa_half",eye,look,38. if desk else 35.,.014)
 		return
 
-	if ln in [3, 4]:
-		var eye_w = Vector3(6.1, 1.48, 3.65)
-		_actor_g(s, 0, 4.65, 2.2, 0.35, "beam")
-		_actor_g(s, 3, 6.55, 0.68, 2.65, "shy" if ln == 4 else "grin")
-		if ln == 4:
-			_actor_g(s, 2, 5.62, 1.62, 0.85, "wow")
-		var m0n = s.art.models[0]
-		var c_p = m0n.to_global(Vector3(18.0, 50.0, 56.0)) + Vector3(0.0, 0.04, 0.04)
-		_place_card(s, _node(s, "mp_card2"), 0, c_p, eye_w, -0.04, 0.9, "beam")
-		var m3w = s.art.models[3]
-		var base3 = (m3w.get_meta("mp_last_pose") as Dictionary).duplicate()
-		base3["head"] = Transform3D(Basis(Vector3.UP, -1.35) * Basis(Vector3.RIGHT, -0.1), Vector3.ZERO)
-		_apply_pose(s, 3, base3, "shy" if ln == 4 else "grin")
-		m3w.set_meta("mp_nry", Vector3(-0.1, 0.0, 0.0))
-		if ln == 4:
-			_ik2(s, 2, _paw(s.art.models[2], -1), Vector3(6.15, 1.12, 0.85), "wow")
-		_aim(s, "mt_two_banban", eye_w, Vector3(5.75, 1.0, 1.35), 41.0, 0.045)
+	if ln in [3,4]:
+		# 从贴在后院玻璃上的爪子切到倒影，玻璃里显示的是这一刻的小猫与衣服。
+		var peer:=0. if ln==3 else (1. if s.low else smoothstep(.04,.69,s.age))
+		var who:=0 if ln==3 else 2
+		_actor_g(s,who,5.04+.192*peer,1.118,.874,"beam" if ln==3 else "wow",{},.067,.018)
+		var cat:=_actor_g(s,3,6.503,.69,PI+.322*peer,"shy" if ln==4 else "grin",{},-.023,-.05,-.17*peer)
+		_ik1(s,3,-1,cat.to_global(Vector3(-56.,61.,54.)))
+		_aim(s,"mt_two_banban",Vector3(4.993,1.329,2.83),Vector3(5.907,.992,.635),38.,.015)
 		return
 
-	# ln >= 5（含 mantel:10 go）：窗前暖心相聚（错落不罚站，Yesbi 拉住 Banban 的手）
-	var u_gather = 1.0
-	if ln == 5 and not s.low:
-		u_gather = smoothstep(0.0, 1.0, clampf(s.age / 1.2, 0.0, 1.0))
-	var bx3 = lerpf(5.85, 6.42, u_gather)
-	var bz3 = lerpf(1.48, 1.32, u_gather)
-	if ln >= 8:
-		bx3 = 6.42
-		bz3 = 1.32
-	# Banban 与 Yesbi 一前一后错位靠拢（内手自然相牵，不头碰头；参数经实测掌距约 3cm、椭球指标 1.35）
-	_actor_g(s, 3, bx3, bz3, 0.0, "beam" if ln != 7 else "pout")
-	_actor_g(s, 4, bx3 + 0.38, bz3 + 0.24, -0.2, "smile")
-
-	var m3g = s.art.models[3]
-	var m4g = s.art.models[4]
-	var rest_l3 = m3g.to_global(Vector3(-46.0, 40.0, 24.0))
-
-	if ln == 5:
-		_hold_prop(s, 3, "camera", 0.0, 12)
-	elif ln in [6, 7, 8, 9]:
-		# 先把手牵上并钉住牵手手，再用另一只空着的手揉眼/轻摆，互不覆盖
-		_hold_inner_hands(s, 3, 4, "pout" if ln == 7 else "smile", "smile")
-		var hp_meta: Array = s.get_meta("mp_hold_pair", [3, 1, 4, -1])
-		var free_side = -int(hp_meta[1])
-		if ln == 7:
-			# 揉靠近外侧的那只眼睛（头微低凑近手）
-			var eye_local = m3g.parts.head.global_transform * Vector3(22.0 * float(free_side) * s.art.RATIO[3], 10.0 * s.art.RATIO[3], 50.0 * s.art.RATIO[3])
-			_ik1(s, 3, free_side, eye_local + Vector3(0.0, -0.02, 0.015), "pout")
-		elif ln == 9:
-			_ik1(s, 3, free_side, m3g.to_global(Vector3(44.0 * float(free_side), 46.0, 32.0)), "beam")
-
-	if ln == 5:
-		_actor_g(s, 0, lerpf(4.55, 5.25, u_gather), lerpf(2.05, 1.8, u_gather), 0.5, "smile")
-		_actor_g(s, 1, lerpf(3.95, 4.45, u_gather), lerpf(2.85, 2.55, u_gather), 0.65, "smile")
-		_actor_g(s, 2, 7.7, 2.2, -0.5, "smile")
-	elif ln == 6 or ln == 7:
-		_actor_g(s, 0, 5.2, 1.85, 0.5, "smile")
-		_actor_g(s, 1, 4.42, 2.6, 0.65, "smile")
-		_actor_g(s, 2, 7.82, 2.28, -0.5, "smile")
-	elif ln == 8:
-		_actor_g(s, 0, 4.95, 2.15, 0.48, "smile")
-		_actor_g(s, 1, 4.4, 2.95, 0.6, "beam")
-		_actor_g(s, 2, 5.35, 1.44, 1.25, "smile")
+	# Banban 下意识要退回去够相机。Yesbi 把手留下，旁边三只也挪进玻璃里。
+	var gather:=1. if ln>5 or s.low else smoothstep(.019,1.213,s.age)
+	var together:=1. if ln>8 or (ln==8 and s.low) else (smoothstep(.013,.92,s.age) if ln==8 else 0.)
+	var x:=6.01-.338*(1.-gather)
+	var z:=1.146+.133*gather
+	var face:="shy" if ln in [6,7,8] else "beam"
+	var cat:=_actor_g(s,3,x,z,.255,face,{},.062 if ln==7 else .013,.02)
+	_actor_g(s,4,x+.439,z+.171,-.52,"smile" if ln!=9 else "beam",{},-.091,.042)
+	if ln==5:_hold_prop(s,3,"camera",.0,12)
+	if ln in [6,7,8,9,10]:
+		_hold_inner_hands(s,3,4,face,"beam" if ln==9 else "smile")
+		var hands:Array=s.get_meta("mp_hold_pair",[3,1,4,-1])
+		var free_side:=-int(hands[1])
+		if ln==7:
+			var dab:=1. if s.low else smoothstep(.035,.43,s.age)*(1.-.43*smoothstep(.84,1.22,s.age))
+			var corner:Vector3=cat.to_global(Vector3(free_side*34.,87.,59.))
+			_ik1(s,3,free_side,_paw(cat,free_side).lerp(corner,dab),"shy")
+		elif ln==9:_ik1(s,3,free_side,cat.to_global(Vector3(44.*free_side,46.,32.)),"beam")
+	# 等它眨眨眼，留两句近景，再把五只一起带回来。
+	if ln not in [6,7]:
+		var step:=.464*(1.-gather)
+		_actor_g(s,0,5.052-step+.096*together,1.487+.248*step,.427,"smile",{},.052,.035)
+		_actor_g(s,1,4.183-step+.143*together,1.204-.055*together,.70,"beam" if ln>=9 else "smile",{},.041,.035)
+		_actor_g(s,2,7.409+step-.222*together,1.304+.115*together,-.786,"beam" if ln==9 else "smile",{},.074+.053*together,-.044)
+	if ln in [6,7]:
+		_aim(s,"mt_window_warm",Vector3(6.41,1.156,2.717),Vector3(6.182,.872,1.348),37.,.012)
 	else:
-		# 9、10：站位温馨定格，仍保留呼吸与朝向层次
-		_actor_g(s, 0, 4.95, 2.2, 0.48, "smile")
-		_actor_g(s, 1, 4.42, 2.98, 0.6, "beam")
-		_actor_g(s, 2, 5.32, 1.5, 1.0, "smile")
-
-	_aim(s, "mt_window_warm", Vector3(6.05, 1.72, 4.65), Vector3(5.95, 1.02, 1.55), 40.0, 0.045)
+		_aim(s,"mt_window_warm",Vector3(5.788,1.501,4.813),Vector3(5.862,1.018,1.218),41.,.024)
 
 
 # ---------------------------------------------------------------------------
@@ -1979,7 +1697,7 @@ static func _finish_looks(s) -> void:
 		if i == 4:
 			continue
 		var m: Node3D = s.art.models[i]
-		if m.has_meta("mp_look_lock"):
+		if m.has_meta("mp_look_lock") or (s.current=="mantel" and i==3 and s.line in [3,4]):
 			continue
 		var focus: Vector3 = Vector3.ZERO
 		var do_look = false
@@ -1990,10 +1708,11 @@ static func _finish_looks(s) -> void:
 			continue
 		var head_w = _head_c(m, i)
 		var local_dir = (m.global_transform.basis.inverse() * (focus - head_w)).normalized()
-		var yaw_want = clampf(atan2(local_dir.x, maxf(local_dir.z, 0.15)) * 0.55, -0.5, 0.5)
+		var cap := .235 if s.current in ["prints","parcel","album","mantel","stockings"] else .5
+		var yaw_want = clampf(atan2(local_dir.x, maxf(local_dir.z, 0.15)) * 0.55, -cap, cap)
 		var p: Dictionary = (m.get_meta("mp_last_pose") as Dictionary).duplicate()
 		var old_h: Transform3D = p.get("head", Transform3D.IDENTITY)
-		p["head"] = Transform3D(old_h.basis * Basis(Vector3.UP, yaw_want), old_h.origin)
+		p["head"] = _look(s, i, old_h.basis * Basis(Vector3.UP, yaw_want))
 		_apply_pose(s, i, p, str(m.get_meta("mp_last_face")) if m.has_meta("mp_last_face") else "smile")
 
 

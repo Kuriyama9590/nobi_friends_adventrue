@@ -91,7 +91,7 @@ static func theme(shop: String) -> Dictionary:
 			spec = {"kind": "bakery", "paper": "f7ebd3", "ink": "4a311d", "soft": "785b3d", "accent": "8c5727", "seal": "麦", "font": "bold", "row": "card"}
 		"栗香记":
 			spec = {"kind": "chestnut", "paper": "f6ead6", "ink": "472c1c", "soft": "75553e", "accent": "874824", "seal": "栗", "font": "kai", "row": "card"}
-		"糖燕儿":
+		"糖燕子":
 			spec = {"kind": "candy", "paper": "fdf2e4", "ink": "63271c", "soft": "8b5140", "accent": "be3e2a", "seal": "糖", "font": "kai", "row": "card"}
 		"灯下大排档":
 			spec = {"kind": "diner", "paper": "fbf1dd", "ink": "4a2319", "soft": "785040", "accent": "ae3624", "seal": "食", "font": "bold", "row": "market"}
@@ -113,7 +113,7 @@ static func theme(shop: String) -> Dictionary:
 			spec = {"kind": "paper", "paper": "f8f4ec", "ink": "2a314b", "soft": "5c637e", "accent": "304877", "seal": "纸", "font": "kai", "row": "card"}
 		"拾光写真":
 			spec = {"kind": "photo", "paper": "f6f1e7", "ink": "322e2a", "soft": "68615a", "accent": "544336", "seal": "光", "font": "sans", "row": "tag"}
-		"小铁轨":
+		"咔嗒玩具屋":
 			spec = {"kind": "ticket", "paper": "f7f3e5", "ink": "283a4b", "soft": "5c6b7a", "accent": "285575", "seal": "铁", "font": "sans", "row": "tag"}
 		"白鲸洗衣":
 			spec = {"kind": "laundry", "paper": "f1f8fa", "ink": "244452", "soft": "587684", "accent": "35799b", "seal": "净", "font": "sans", "row": "tag"}

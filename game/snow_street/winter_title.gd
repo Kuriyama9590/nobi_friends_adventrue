@@ -1,0 +1,529 @@
+extends CanvasLayer
+## 《五小只过圣诞》独立标题界面（纯视觉 UI）。
+## 由主会话 new() 后 add_child，再调用 present(g, has_save) 创建与呈现界面。
+## start / resume / quit_button 的信号、页面切换与镜头取景全部留给主会话处理。
+
+const PINE := Color("21594e")
+const PINE_HOVER := Color("2b6b5d")
+const PINE_PRESS := Color("173f35")
+const CREAM := Color("fff6df")
+const BERRY := Color("a22e41")
+const INK := Color("4d2c27")
+const NARR_INK := Color("6b4439")
+
+var start: Button
+var resume: Button
+var manual: Button
+var quit_button: Button
+var warning: Label
+
+var game = null
+var regular: SystemFont
+var bold: SystemFont
+const Folio=preload("res://snow_street/journal_folio.gd")
+var motion_off := false
+
+var _built := false
+var _has_save := false
+var _root: Control
+var _art: CoverArt
+var _title: Label
+var _sub: Label
+var _last_vs := Vector2.ZERO
+var _fade_tween: Tween
+
+var _sb_empty: StyleBoxEmpty
+var _sb_p_n: StyleBoxFlat
+var _sb_p_h: StyleBoxFlat
+var _sb_p_p: StyleBoxFlat
+var _sb_s_n: StyleBoxFlat
+var _sb_s_h: StyleBoxFlat
+var _sb_s_p: StyleBoxFlat
+var _sb_q_n: StyleBoxFlat
+var _sb_q_h: StyleBoxFlat
+var _sb_q_p: StyleBoxFlat
+
+
+class CoverArt extends Control:
+	## 绘本封面左侧奶油纸面晕染、手绘冬青、小星星与缝边书签装帧。
+	var patch := Rect2(80, 150, 420, 210)
+	var ui_scale := 1.0
+	var _sb_patch: StyleBoxFlat
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		focus_mode = Control.FOCUS_NONE
+		_sb_patch = StyleBoxFlat.new()
+		_sb_patch.bg_color = Color(1.0, 0.968, 0.898, 0.90)
+		_sb_patch.border_color = Color("d8c19b")
+		_sb_patch.set_border_width_all(1)
+		_sb_patch.set_corner_radius_all(18)
+		_sb_patch.shadow_size = 10
+		_sb_patch.shadow_offset = Vector2(0, 4)
+		_sb_patch.shadow_color = Color(0.24, 0.13, 0.06, 0.11)
+		_sb_patch.anti_aliasing = true
+
+	func _draw() -> void:
+		var w := size.x
+		var h := size.y
+		if w < 64.0 or h < 64.0 or _sb_patch == null:
+			return
+
+		# 左侧绘本奶油纸面渐变，向右自然化开，不压右侧 55% 的合影。
+		var x1 := w * 0.26
+		var x2 := w * 0.49
+		var c0 := Color(0.992, 0.957, 0.878, 0.91)
+		var c1 := Color(0.992, 0.957, 0.878, 0.85)
+		var c2 := Color(0.992, 0.957, 0.878, 0.0)
+		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(x1, 0), Vector2(x1, h), Vector2(0, h)]), PackedColorArray([c0, c1, c1, c0]))
+		draw_polygon(PackedVector2Array([Vector2(x1, 0), Vector2(x2, 0), Vector2(x2, h), Vector2(x1, h)]), PackedColorArray([c1, c2, c2, c1]))
+
+		# 极浅的纸纹细纤维（固定种子，重绘不闪烁）。
+		var seed_v := 241225
+		for i in 64:
+			seed_v = (seed_v * 1103515245 + 12345) & 0x7fffffff
+			var gx := float(seed_v % 1000) / 1000.0
+			seed_v = (seed_v * 1103515245 + 12345) & 0x7fffffff
+			var gy := float(seed_v % 1000) / 1000.0
+			var px := gx * w * 0.38
+			var py := gy * h
+			draw_line(Vector2(px, py), Vector2(px + 4.5, py - 0.7), Color(0.48, 0.30, 0.16, 0.042), 1.0, false)
+
+		# 主标题书签下衬与内圈缝线。
+		draw_style_box(_sb_patch, patch)
+		_stitch_round_rect(patch.grow(-8.0 * ui_scale), 12.0 * ui_scale, Color(0.64, 0.45, 0.27, 0.58))
+
+		# 左上角手绘冬青叶簇与浆果，轻覆书签一角。
+		var s := ui_scale
+		var tl := patch.position + Vector2(14.0 * s, 12.0 * s)
+		_holly_leaf(tl, -2.62, 52.0 * s, 24.0 * s, Color("2a6754"))
+		_holly_leaf(tl, -1.98, 62.0 * s, 27.0 * s, Color("357a64"))
+		_holly_leaf(tl, -0.95, 48.0 * s, 22.0 * s, Color("285f4f"))
+		_berry(tl + Vector2(-2.0, 5.0) * s, 6.6 * s)
+		_berry(tl + Vector2(8.5, 9.5) * s, 6.0 * s)
+		_berry(tl + Vector2(-9.0, 13.0) * s, 5.4 * s)
+
+		# 右下角小叶与浆果呼应，保持轻巧留白。
+		var br := Vector2(patch.end.x - 14.0 * s, patch.end.y - 10.0 * s)
+		_holly_leaf(br, 0.36, 36.0 * s, 16.0 * s, Color("316f5c"))
+		_holly_leaf(br, -0.32, 30.0 * s, 14.0 * s, Color("3d806a"))
+		_berry(br + Vector2(-3.0, -2.0) * s, 4.8 * s)
+		_berry(br + Vector2(4.5, -5.5) * s, 4.2 * s)
+
+		# 小星星点缀书签四周。
+		_sparkle(Vector2(patch.end.x + 18.0 * s, patch.position.y + 24.0 * s), 11.0 * s, Color("d9a84e"), 0.12)
+		_sparkle(Vector2(patch.end.x + 36.0 * s, patch.position.y + 48.0 * s), 5.5 * s, Color(0.85, 0.62, 0.25, 0.72), 0.3)
+		_sparkle(Vector2(patch.position.x - 20.0 * s, patch.position.y + patch.size.y * 0.56), 9.0 * s, Color(0.66, 0.22, 0.26, 0.78), -0.1)
+		_sparkle(Vector2(patch.end.x - 30.0 * s, patch.position.y - 20.0 * s), 7.5 * s, Color("dca94e"), 0.2)
+		_sparkle(Vector2(patch.position.x + patch.size.x * 0.55, patch.end.y + 20.0 * s), 6.0 * s, Color(0.85, 0.63, 0.28, 0.65), 0.0)
+
+		# 书签与按钮之间的细缝线与一颗小星分隔符。
+		var div_y := patch.end.y + 30.0 * s
+		var div_cx := patch.position.x + patch.size.x * 0.5
+		var stitch_col := Color(0.64, 0.45, 0.27, 0.34)
+		draw_dashed_line(Vector2(div_cx - 78.0 * s, div_y), Vector2(div_cx - 18.0 * s, div_y), stitch_col, 1.2, 5.0, true, true)
+		draw_dashed_line(Vector2(div_cx + 18.0 * s, div_y), Vector2(div_cx + 78.0 * s, div_y), stitch_col, 1.2, 5.0, true, true)
+		_sparkle(Vector2(div_cx, div_y), 6.5 * s, Color(0.78, 0.30, 0.31, 0.72), PI * 0.25)
+
+	func _berry(pos: Vector2, r: float) -> void:
+		draw_circle(pos, r, Color("b4353f"), true, -1.0, true)
+		draw_circle(pos + Vector2(-r * 0.28, -r * 0.32), r * 0.30, Color("ffe9d6"), true, -1.0, true)
+
+	func _sparkle(center: Vector2, r: float, col: Color, tilt: float) -> void:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var a := tilt + float(i) * PI * 0.25
+			var rr := r if i % 2 == 0 else r * 0.30
+			pts.append(center + Vector2(cos(a), sin(a)) * rr)
+		draw_colored_polygon(pts, col)
+
+	func _holly_leaf(origin: Vector2, angle: float, leaf_len: float, wid: float, col: Color) -> void:
+		var dir := Vector2(cos(angle), sin(angle))
+		var nrm := Vector2(-dir.y, dir.x)
+		var upper := PackedVector2Array()
+		var lower := PackedVector2Array()
+		var steps := 20
+		for i in range(steps + 1):
+			var t := float(i) / float(steps)
+			var env := pow(sin(PI * clampf(t, 0.02, 0.995)), 0.72)
+			var lobe := 0.70 + 0.30 * cos(t * PI * 2.0 * 4.5)
+			var w := wid * 0.5 * env * lobe
+			var lean := dir * (leaf_len * 0.05 * lobe * t)
+			var spine := origin + dir * (leaf_len * t) + lean
+			upper.append(spine + nrm * w)
+			lower.append(spine - nrm * w)
+		var poly := upper.duplicate()
+		for i in range(lower.size() - 1, -1, -1):
+			poly.append(lower[i])
+		draw_colored_polygon(poly, col)
+		draw_line(origin + dir * (leaf_len * 0.08), origin + dir * (leaf_len * 0.88), Color(0.80, 0.92, 0.82, 0.50), 1.2, true)
+		for tv in [0.28, 0.50, 0.70]:
+			var b: Vector2 = origin + dir * (leaf_len * float(tv))
+			var reach := wid * 0.22
+			draw_line(b, b + (nrm + dir * 0.55).normalized() * reach, Color(0.80, 0.92, 0.82, 0.30), 1.0, true)
+			draw_line(b, b + (-nrm + dir * 0.55).normalized() * reach, Color(0.80, 0.92, 0.82, 0.30), 1.0, true)
+
+	func _stitch_round_rect(r: Rect2, rad: float, col: Color) -> void:
+		if r.size.x < 8.0 or r.size.y < 8.0:
+			return
+		var cr := minf(rad, minf(r.size.x, r.size.y) * 0.45)
+		var straight_x := r.size.x - 2.0 * cr
+		var straight_y := r.size.y - 2.0 * cr
+		var arc_len := PI * 0.5 * cr
+		var total := 2.0 * (straight_x + straight_y) + 4.0 * arc_len
+		var period := 11.0
+		var dash := 6.0
+		var step := 2.0
+		var d := 0.0
+		var prev := _perim_point(r, cr, 0.0, straight_x, straight_y, arc_len)
+		while d < total:
+			var next_d := minf(d + step, total)
+			var p := _perim_point(r, cr, next_d, straight_x, straight_y, arc_len)
+			if fmod(d, period) < dash:
+				draw_line(prev, p, col, 1.25, true)
+			prev = p
+			d = next_d
+
+	func _perim_point(r: Rect2, cr: float, dist: float, sx: float, sy: float, arc_len: float) -> Vector2:
+		var d := fposmod(dist, maxf(0.001, 2.0 * (sx + sy) + 4.0 * arc_len))
+		var x0 := r.position.x
+		var y0 := r.position.y
+		var x1 := r.end.x
+		var y1 := r.end.y
+		if d < sx:
+			return Vector2(x0 + cr + d, y0)
+		d -= sx
+		if d < arc_len:
+			var a := -PI * 0.5 + d / maxf(cr, 0.01)
+			return Vector2(x1 - cr + cos(a) * cr, y0 + cr + sin(a) * cr)
+		d -= arc_len
+		if d < sy:
+			return Vector2(x1, y0 + cr + d)
+		d -= sy
+		if d < arc_len:
+			var a2 := d / maxf(cr, 0.01)
+			return Vector2(x1 - cr + cos(a2) * cr, y1 - cr + sin(a2) * cr)
+		d -= arc_len
+		if d < sx:
+			return Vector2(x1 - cr - d, y1)
+		d -= sx
+		if d < arc_len:
+			var a3 := PI * 0.5 + d / maxf(cr, 0.01)
+			return Vector2(x0 + cr + cos(a3) * cr, y1 - cr + sin(a3) * cr)
+		d -= arc_len
+		if d < sy:
+			return Vector2(x0, y1 - cr - d)
+		d -= sy
+		var a4 := PI + d / maxf(cr, 0.01)
+		return Vector2(x0 + cr + cos(a4) * cr, y0 + cr + sin(a4) * cr)
+
+
+func _ready() -> void:
+	_ensure_built()
+	_layout()
+	var vp := get_viewport()
+	if vp != null and not vp.size_changed.is_connected(_on_viewport_resized):
+		vp.size_changed.connect(_on_viewport_resized)
+
+
+func _notification(what: int) -> void:
+	if _built and what == NOTIFICATION_ENTER_TREE and is_inside_tree():
+		_layout()
+
+
+func _on_viewport_resized() -> void:
+	_layout()
+
+
+func _viewport_size() -> Vector2:
+	if is_inside_tree() and get_viewport() != null:
+		var r := get_viewport().get_visible_rect().size
+		if is_finite(r.x) and is_finite(r.y) and r.x >= 64.0 and r.y >= 64.0:
+			return r
+	return Vector2(1280, 800)
+
+
+func present(g, has_save: bool, has_manual := false) -> void:
+	game = g
+	motion_off = g.ui.motion_off or DisplayServer.get_name() == "headless"
+	_ensure_built()
+	_has_save = has_save
+
+	start.text = "重新开始" if has_save else "开始故事"
+	resume.text = "继续上次"
+	quit_button.text = "退出游戏"
+	resume.visible = has_save
+	manual.visible = has_manual
+	warning.text = ""
+
+	_apply_button_roles()
+	visible = true
+	_root.visible = true
+	_layout()
+
+	if _fade_tween != null and _fade_tween.is_valid():
+		_fade_tween.kill()
+	_root.modulate.a = 1.0
+	if is_inside_tree() and not motion_off:
+		_root.modulate.a = 0.0
+		_fade_tween = _root.create_tween()
+		_fade_tween.tween_property(_root, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	motion_off = DisplayServer.get_name() == "headless" or (game != null and game.ui.motion_off)
+
+	regular = SystemFont.new()
+	regular.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
+	bold = SystemFont.new()
+	bold.font_names = regular.font_names
+	bold.font_weight = 700
+
+	_sb_empty = StyleBoxEmpty.new()
+	_sb_p_n = _box(PINE, Color("e8c883"), 1, 15, 5, Vector2(0, 3), Color(0.16, 0.08, 0.03, 0.22), 0)
+	_sb_p_h = _box(PINE_HOVER, Color("f5d994"), 2, 15, 6, Vector2(0, 3), Color(0.16, 0.08, 0.03, 0.24), 0)
+	_sb_p_p = _box(PINE_PRESS, Color("d8b36a"), 2, 15, 1, Vector2(0, 1), Color(0.16, 0.08, 0.03, 0.20), 0)
+
+	_sb_s_n = _box(Color("fff7e6"), Color("c69c64"), 2, 15, 4, Vector2(0, 2), Color(0.24, 0.12, 0.05, 0.14), 0)
+	_sb_s_h = _box(Color("fffdf5"), Color("a87b42"), 2, 15, 5, Vector2(0, 3), Color(0.24, 0.12, 0.05, 0.18), 0)
+	_sb_s_p = _box(Color("f0dcc0"), Color("9a6c36"), 2, 15, 0, Vector2.ZERO, Color(0, 0, 0, 0), 0)
+
+	_sb_q_n = _box(Color(0.99, 0.955, 0.885, 0.86), Color("cfb38a"), 1, 15, 2, Vector2(0, 2), Color(0.24, 0.12, 0.05, 0.10), 0)
+	_sb_q_h = _box(Color("fff8ea"), Color("b58e5a"), 2, 15, 3, Vector2(0, 2), Color(0.24, 0.12, 0.05, 0.14), 0)
+	_sb_q_p = _box(Color("ecd8b8"), Color("9d7340"), 2, 15, 0, Vector2.ZERO, Color(0, 0, 0, 0), 0)
+
+	_root = Control.new()
+	_root.name = "WinterTitleRoot"
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.focus_mode = Control.FOCUS_NONE
+	add_child(_root)
+
+	_art = CoverArt.new()
+	_art.name = "CoverOrnaments"
+	_root.add_child(_art)
+
+	_title = _make_label("五小只过圣诞", Folio.Marker, 52, PINE)
+	_title.name = "TitleLabel"
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_title.add_theme_color_override("font_shadow_color", Color(1.0, 0.97, 0.90, 0.85))
+	_title.add_theme_constant_override("shadow_offset_x", 0)
+	_title.add_theme_constant_override("shadow_offset_y", 2)
+	_title.add_theme_constant_override("shadow_outline_size", 0)
+
+	_sub = _make_label("12 月 24 日 — 25 日", Folio.RoundFace, 22, Color("87333b"))
+	_sub.name = "SubtitleLabel"
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+
+	resume = _make_button("ResumeButton", "继续上次")
+	manual = _make_button("ManualButton", "读手动存档")
+	manual.hide()
+	start = _make_button("StartButton", "开始故事")
+	quit_button = _make_button("QuitButton", "退出游戏")
+
+	warning = _make_label("", regular, 15, BERRY)
+	warning.name = "WarningLabel"
+	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	warning.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warning.clip_text = true
+	warning.add_theme_constant_override("line_spacing", 1)
+
+	_apply_button_roles()
+	_root.visible = false
+	visible = false
+
+
+func _box(bg: Color, border: Color, bw: int, radius: int, sh: int, sh_off: Vector2, sh_col: Color, mt: int) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.border_color = border
+	s.set_border_width_all(bw)
+	s.set_corner_radius_all(radius)
+	s.shadow_size = sh
+	s.shadow_offset = sh_off
+	s.shadow_color = sh_col
+	s.anti_aliasing = true
+	s.content_margin_top = mt
+	s.content_margin_bottom = mt
+	return s
+
+
+func _make_label(txt: String, fnt: Font, sz: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = txt
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.focus_mode = Control.FOCUS_NONE
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	l.clip_text = false
+	l.add_theme_font_override("font", fnt)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", col)
+	_root.add_child(l)
+	return l
+
+
+func _make_button(nodename: String, txt: String) -> Button:
+	var b := Button.new()
+	b.name = nodename
+	b.text = txt
+	b.focus_mode = Control.FOCUS_ALL
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
+	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.clip_text = false
+	b.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	b.autowrap_mode = TextServer.AUTOWRAP_OFF
+	b.add_theme_font_override("font", bold)
+	b.add_theme_font_size_override("font_size", 21)
+	var ring := StyleBoxFlat.new()
+	ring.draw_center = false
+	ring.border_color = Color("f1b755")
+	ring.set_border_width_all(3)
+	ring.set_corner_radius_all(27)
+	ring.set_expand_margin_all(4)
+	b.add_theme_stylebox_override("focus", ring)
+	b.add_theme_stylebox_override("disabled", _sb_s_n)
+	b.add_theme_color_override("font_disabled_color", Color("9b8673"))
+	_root.add_child(b)
+	b.mouse_entered.connect(func(): _spring(b, 1.018, 0.0, 0.15))
+	b.mouse_exited.connect(func(): _spring(b, 1.0, 0.0, 0.16))
+	b.button_down.connect(func(): _spring(b, 0.975, 0.0, 0.08))
+	b.button_up.connect(func(): _spring(b, 1.0, 0.0, 0.14))
+	return b
+
+
+func _apply_button_roles() -> void:
+	var primary: Button = resume if _has_save else start
+	for b in [resume, manual, start, quit_button]:
+		var is_primary: bool = (b == primary)
+		b.add_theme_font_override("font", bold if is_primary or b == start else regular)
+		b.add_theme_color_override("font_color", CREAM if is_primary else INK)
+		b.add_theme_color_override("font_hover_color", CREAM if is_primary else PINE)
+		b.add_theme_color_override("font_pressed_color", CREAM if is_primary else INK)
+		b.add_theme_color_override("font_hover_pressed_color", CREAM if is_primary else PINE_PRESS)
+		b.add_theme_color_override("font_focus_color", CREAM if is_primary else INK)
+		if is_primary:
+			b.add_theme_stylebox_override("normal", _sb_p_n)
+			b.add_theme_stylebox_override("hover", _sb_p_h)
+			b.add_theme_stylebox_override("pressed", _sb_p_p)
+		elif b == start:
+			b.add_theme_stylebox_override("normal", _sb_s_n)
+			b.add_theme_stylebox_override("hover", _sb_s_h)
+			b.add_theme_stylebox_override("pressed", _sb_s_p)
+		else:
+			b.add_theme_stylebox_override("normal", _sb_q_n)
+			b.add_theme_stylebox_override("hover", _sb_q_h)
+			b.add_theme_stylebox_override("pressed", _sb_q_p)
+
+
+func _spring(node: Control, zoom: float, angle: float, seconds: float) -> void:
+	if motion_off or not is_instance_valid(node) or not node.is_inside_tree():
+		return
+	var old: Tween = node.get_meta("spring_tween") if node.has_meta("spring_tween") else null
+	if old != null and old.is_valid():
+		old.kill()
+	node.pivot_offset = node.size * 0.5
+	var anim := node.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	node.set_meta("spring_tween", anim)
+	anim.tween_property(node, "scale", Vector2.ONE * zoom, seconds)
+	anim.tween_property(node, "rotation", angle, seconds)
+
+
+static func _place(c: Control, r: Rect2) -> void:
+	if c.position != r.position:
+		c.position = r.position
+	if c.size != r.size:
+		c.size = r.size
+
+
+func _measure(fnt: Font, text: String, sz: int) -> float:
+	if text == "" or fnt == null:
+		return 0.0
+	var w := fnt.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	if is_finite(w) and w > 0.0:
+		return w
+	return float(text.length()) * float(sz)
+
+
+func _fit_font(fnt: Font, text: String, want_sz: int, min_sz: int, max_w: float) -> int:
+	var sz := want_sz
+	while sz > min_sz and _measure(fnt, text, sz) > max_w:
+		sz -= 1
+	return sz
+
+
+func _layout() -> void:
+	if not _built:
+		return
+	var vs := _viewport_size()
+	_last_vs = vs
+	_root.position = Vector2.ZERO
+	_root.size = vs
+	_art.position = Vector2.ZERO
+	_art.size = vs
+
+	var s := clampf(vs.y / 800.0, 0.72, 1.15)
+	var margin_x := maxf(26.0, vs.x * 0.062)
+	# 主视觉构图严格控制在左 40% 一带，不进入右侧 55% 的合影区。
+	var patch_w := clampf(minf(vs.x * 0.34, 430.0 * s), 230.0, maxf(220.0, vs.x * 0.40 - margin_x - 24.0))
+	var inner_pad := 28.0 * s
+	var text_w := maxf(160.0, patch_w - inner_pad * 2.0)
+
+	var title_sz := _fit_font(Folio.Marker, "五小只过圣诞", roundi(52.0 * s), 28, text_w)
+	_title.add_theme_font_size_override("font_size", title_sz)
+	var title_h := maxf(38.0, float(title_sz) * 1.42)
+
+	var sub_sz := maxi(15, roundi(22.0 * s))
+	_sub.add_theme_font_size_override("font_size", sub_sz)
+	var sub_h := maxf(24.0, float(sub_sz) * 1.55)
+
+	var patch_y := maxf(34.0 * s, vs.y * 0.195)
+	patch_y = minf(patch_y, maxf(20.0, vs.y * 0.34 - title_h - sub_h))
+	var patch_h := inner_pad * 1.85 + title_h + 4.0 * s + sub_h
+	var patch_rect := Rect2(Vector2(margin_x, patch_y), Vector2(patch_w, patch_h))
+
+	_place(_title, Rect2(margin_x + inner_pad, patch_y + inner_pad * 0.90, text_w, title_h))
+	_place(_sub, Rect2(margin_x + inner_pad, _title.position.y + title_h + 4.0 * s, text_w, sub_h))
+
+	_art.patch = patch_rect
+	_art.ui_scale = s
+	_art.queue_redraw()
+
+	var order: Array[Button] = []
+	if _has_save:
+		order.append(resume)
+		if manual.visible:order.append(manual)
+	order.append(start)
+	order.append(quit_button)
+
+	for b in [resume, start, quit_button]:
+		b.visible = (b == resume and _has_save) or b != resume
+
+	var bh := maxf(42.0, 56.0 * s)
+	var gap := maxf(9.0, 14.0 * s)
+	var bw := clampf(patch_w * 0.84, 210.0, 348.0 * s)
+	bw = minf(bw, maxf(160.0, vs.x * 0.40 - margin_x))
+	var n := order.size()
+	var stack_h := float(n) * bh + float(maxi(0, n - 1)) * gap
+	var bottom_y := vs.y * (0.86 if _has_save else 0.80)
+	var btn_top := bottom_y - stack_h
+	btn_top = minf(vs.y - stack_h - 16.0, maxf(btn_top, patch_rect.end.y + 64.0 * s))
+
+	for i in n:
+		var b: Button = order[i]
+		var by := btn_top + float(i) * (bh + gap)
+		var fsz := maxi(17, roundi(21.0 * s))
+		b.add_theme_font_size_override("font_size", fsz)
+		_place(b, Rect2(margin_x + (patch_w - bw) * 0.5, by, bw, bh))
+		# 重新同步 pivot，保证悬停弹性缩放围绕按钮中心。
+		b.pivot_offset = b.size * 0.5
+
+	warning.add_theme_font_size_override("font_size", maxi(13, roundi(15.0 * s)))
+	var warn_h := maxf(26.0, 36.0 * s)
+	var warn_w := minf(patch_w, maxf(160.0, vs.x * 0.42 - margin_x))
+	_place(warning, Rect2(margin_x, btn_top - warn_h - 8.0 * s, warn_w, warn_h))

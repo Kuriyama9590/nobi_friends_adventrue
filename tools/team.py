@@ -9,6 +9,7 @@ from pathlib import Path
 
 from team_flow import (
     CODEBOOK,
+    CONCURRENCY_LIMITS,
     MODELS,
     OWNERS,
     ROOT,
@@ -393,6 +394,13 @@ def parser():
     return p
 
 
+def enabled_members(client):
+    enabled = {(r["providerID"], r["id"]): {v["id"] for v in r.get("variants", [])}
+               for r in client.get("model")["data"] if r.get("enabled")}
+    return {key: sorted(enabled.get((p, name), set()).intersection(variants))
+            for key, (p, name, variants) in MODELS.items()}
+
+
 def run(a):
     db = Ledger()
     cmd = a.cmd
@@ -503,17 +511,21 @@ def run(a):
         return t["state"]
     c = connect()
     if cmd == "doctor":
-        enabled = {(r["providerID"], r["id"]): {v["id"] for v in r.get("variants", [])}
-                   for r in c.get("model")["data"] if r.get("enabled")}
+        members = enabled_members(c)
         return {
             "directory": c.get("location")["directory"],
             "ready": True,
-            "members": {key: sorted(enabled.get((p, name), set()).intersection(variants))
-                        for key, (p, name, variants) in MODELS.items()},
+            "members": members,
+            "docs_tests_batch": {"primary": route("hy", "high"), "backup": route("glm", "high"),
+                                 "hy_session_limit": CONCURRENCY_LIMITS[OWNERS["hy"]]},
             "agents": [r["id"] for r in c.get("agent")["data"]],
         }
     if cmd == "parent":
-        sid = c.create(a.title, "plan", route("glm", "high"))
+        # 父看板不发送模型请求。子任务始终按显式指定的成员派发。
+        members = enabled_members(c)
+        member = next((key for key in ("hy", "glm") if "high" in members[key]), None)
+        require(member, "父看板缺少 HY4.1 免费入口或 GLM 备用入口的 high 档")
+        sid = c.create(a.title, "plan", route(member, "high"))
         board(c, sid, "open")
         return sid
     if cmd == "close":

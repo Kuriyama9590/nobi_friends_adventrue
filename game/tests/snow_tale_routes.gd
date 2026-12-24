@@ -34,8 +34,9 @@ const Catalog=preload("res://snow_street/shop_catalog.gd")
 const Focus=preload("res://snow_street/north_focus.gd")
 const Stage=preload("res://snow_street/stage.gd")
 
-const DT:=0.08
-const MAX_FRAMES:=2600
+## 可在 -- 后追加 --route-hz=60，按固定帧率重跑全程，限时仍按实际秒数算。
+var step_seconds:=0.08
+var walk_limit:=2600
 const STALL_SPREAD:=.4
 const ARRIVE_SPREAD:=.3
 const FAIL_WORDS:=["去不了这里","这里没有落脚处","待办已满","已停下"]
@@ -63,6 +64,17 @@ func section(title:String)->void:
 	print("== ",title," ==")
 
 func _run()->void:
+	for arg in OS.get_cmdline_user_args():
+		if not arg.begins_with("--route-hz="):continue
+		var speed:=arg.trim_prefix("--route-hz=")
+		var hz:=speed.to_float()
+		if not speed.is_valid_float() or not is_finite(hz) or hz<12.5 or hz>240.:
+			printerr("请指定 12.5 到 240 之间的 --route-hz")
+			quit(2)
+			return
+		step_seconds=1./hz
+		walk_limit=ceili(208.*hz)
+		print("ROUTE_HZ ",hz)
 	expect(DisplayServer.get_name()=="headless","必须无头运行")
 	expect(AudioServer.get_driver_name()=="Dummy","必须使用 Dummy 音频")
 	var district:Node=load("res://snow_street/district.scn").instantiate()
@@ -195,7 +207,7 @@ func real_walk(key:String)->void:
 	var frames:=0
 	if key=="milk":
 		# 途中取消再续走：tale 段清空，故事仍可重新出发。
-		run_walk("步行·milk 前段",sim,key,MAX_FRAMES,90)
+		run_walk("步行·milk 前段",sim,key,walk_limit,90)
 		expect(Routes.travelling(sim),"milk 取消时仍在途中")
 		Routes.cancel(sim)
 		expect(not Routes.travelling(sim),"milk 中途 cancel 后 travelling=false")
@@ -204,7 +216,7 @@ func real_walk(key:String)->void:
 		frames+=run_walk("步行·milk 续走",sim,key)
 	elif key=="octopus":
 		# 途中存档→新 sim 读档→分身走完；本体也走完。
-		run_walk("步行·octopus 前段",sim,key,MAX_FRAMES,60)
+		run_walk("步行·octopus 前段",sim,key,walk_limit,60)
 		expect(Routes.travelling(sim),"octopus 存档时仍在途中")
 		if expect(sim.save_at(SAVE_PATH),"途中 save_at 成功"):
 			var clone=Sim.new(paths)
@@ -245,7 +257,7 @@ func phase_split_and_errand()->void:
 	sim.clear(4)
 	expect(Routes.go(sim,"street",false),"分队状态下 go 接受")
 	expect(Routes.travelling(sim),"street 出发 travelling")
-	run_walk("street·分队前段",sim,"street",MAX_FRAMES,70)
+	run_walk("street·分队前段",sim,"street",walk_limit,70)
 	expect(sim.teams==groups,"street 途中编队未变")
 	Routes.cancel(sim)
 	expect(not Routes.travelling(sim),"street 中途 cancel travelling=false")
@@ -257,7 +269,7 @@ func phase_split_and_errand()->void:
 	# 途中取消不丢其他任务：混合待办 cancel 只删 tale 段，杂务随后自己走完。
 	sim.select(0)
 	expect(Routes.go(sim,"night",false),"night 出发（混合用例）")
-	run_walk("night·混合前段",sim,"night",MAX_FRAMES,60)
+	run_walk("night·混合前段",sim,"night",walk_limit,60)
 	sim.queue(1,0,goal,"再看一眼夜市灯","","",1.0)
 	expect(sim.people[1].tasks.size()==2 and sim.people[1].tasks[0].has("tale_route"),"混入非主线任务成功")
 	var kept:Dictionary=sim.people[1].tasks[1]
@@ -321,7 +333,7 @@ func phase_guards()->void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(broken))
 
 ## —— 逐帧推进：合法位置、逐段可走、无瞬移、楼梯限时、失败提示不静默、停滞检测 ——
-func run_walk(phase:String,target_sim,key:String,max_frames:=MAX_FRAMES,stop_after:=-1)->int:
+func run_walk(phase:String,target_sim,key:String,max_frames:=-1,stop_after:=-1)->int:
 	var prev:=[]
 	for k in 5:prev.append([target_sim.people[k].p,target_sim.people[k].zone])
 	var stair_t:=[0.,0.,0.,0.,0.]
@@ -329,9 +341,10 @@ func run_walk(phase:String,target_sim,key:String,max_frames:=MAX_FRAMES,stop_aft
 	var last_msg:String=target_sim.message
 	var stalled:=0
 	var frames:=0
+	if max_frames<0:max_frames=walk_limit
 	for n in max_frames:
 		frames=n+1
-		target_sim.update(DT,Vector2.ZERO,true)
+		target_sim.update(step_seconds,Vector2.ZERO,true)
 		var active:=false
 		for k in 5:
 			var a:Dictionary=target_sim.people[k]
@@ -345,7 +358,7 @@ func run_walk(phase:String,target_sim,key:String,max_frames:=MAX_FRAMES,stop_aft
 			else:
 				expect(target_sim.nav.allows(b[1],b[0]),"%s 第%d只离区前位置非法 区%d %s"%[phase,k,b[1],str(b[0])])
 			if a.stair>=0.:
-				stair_t[k]+=DT
+				stair_t[k]+=step_seconds
 				active=true
 				expect(stair_t[k]<=6.,"%s 第%d只楼梯单程超时 %.1fs"%[phase,k,stair_t[k]])
 			else:

@@ -11,37 +11,23 @@ float snow_hash(vec2 p){
     return fract((q.x+q.y)*q.z);
 }
 
-// 透过分格窗看到的远近雪松与灯窗。层间视差随眼位变化，霜附着在玻璃上。
+#include "res://snow_street/shop_glass.gdshaderinc"
+
 vec3 winter_pane(vec3 at,vec3 n,vec3 V,float dusk,float clock){
-    vec3 tangent=cross(n,vec3(0.,1.,0.));
-    float seed=merchant.w*3.91;
-    vec2 uv=vec2(dot(at,tangent)+seed,at.y);
-    vec2 slant=clamp(vec2(dot(V,tangent),V.y)/max(.21,abs(dot(n,V))),-1.3,1.3);
-    vec2 faraway=uv-slant*.82;
-    float top=smoothstep(1.1,2.8,faraway.y);
-    vec3 sky=mix(vec3(.92,.892,.798),vec3(.51,.735,.941),top);
-    vec3 back=mix(sky,mix(vec3(.22,.327,.515),vec3(.066,.133,.298),top),dusk);
-    float roof=1.53+.07*sin(faraway.x*4.1)+.08*sin(faraway.x*1.85);
-    back=mix(back,mix(vec3(.675,.794,.88),vec3(.207,.273,.384),dusk),1.-smoothstep(roof-.03,roof+.03,faraway.y));
-    vec2 near_uv=uv-slant*.287;
-    float id=floor(near_uv.x/.83);
-    float tree=snow_hash(vec2(id,.5));
-    float x=abs(fract(near_uv.x/.83)-.5);
-    float h=(near_uv.y-1.22)/(.65+tree*.7);
-    float bough=x+.41*h-.421+.12*fract(h*3.9);
-    float mask=(1.-smoothstep(-.026,.038,bough))*step(0.,h)*step(h,1.)*step(.26,tree);
-    vec3 pine=mix(vec3(.32,.525,.529),vec3(.109,.225,.295),dusk);
-    pine+=vec3(.32,.31,.337)*(1.-.47*dusk)*smoothstep(.49,.78,fract(h*3.9));
-    back=mix(back,pine,.89*mask);
-    vec2 lamp=vec2(fract(near_uv.x*1.92)-.5,(near_uv.y-1.411)*1.97);
-    float bell=snow_hash(vec2(floor(near_uv.x*1.92),3.));
-    back+=vec3(.64,.371,.146)*(.36+.64*dusk)*exp(-dot(lamp,lamp)*29.)*step(.63,bell);
-    vec2 v=near_uv*vec2(6.,4.)+vec2(-.51,1.41)*clock;
+    vec3 art=shop_lane(at,-V,dusk);
+    vec2 pane=vec2(abs(n.x)>.5?at.z:at.x,at.y);
+    float hash=snow_hash(floor(pane*65.));
+    float rim=1.-smoothstep(1.223,1.411,at.y+.076*hash);
+    float glare=.05+.15*pow(1.-clamp(abs(dot(n,V)),0.,1.),4.);
+    vec3 sky=mix(vec3(.75,.874,.997),vec3(.139,.221,.381),dusk);
+    vec3 glass=mix(art,sky,glare);
+    // 风雪在窗外，薄霜贴着下沿，室内灯火在玻璃靠近台面的部分反光。
+    vec2 v=(pane-.42*vec2(abs(n.x)>.5?V.z:V.x,V.y))*vec2(6.,4.)+vec2(-.51,1.41)*clock;
     vec2 p=fract(v)-vec2(.28+.51*snow_hash(floor(v)),.57);
     float flake=1.-smoothstep(.018,.081+fwidth(v.x)*.24,length(p));
-    back+=vec3(.387,.411,.454)*flake*step(.6,snow_hash(floor(v)+.7));
-    float frost=1.-smoothstep(1.224,1.523,at.y+.11*snow_hash(floor(uv*67.)));
-    return mix(back,vec3(.767,.821,.891),frost*(.62-.31*dusk))+.051*vec3(1.,.86,.64)*work_lights;
+    glass+=vec3(.387,.411,.454)*flake*step(.62,snow_hash(floor(v)+.7));
+    vec3 lamps=vec3(.081,.055,.031)*(.48+.52*dusk)*work_lights;
+    return mix(glass,sky+.043,rim*.71)+lamps*(.45+.55*rim);
 }
 
 vec3 room_light(vec3 surface,vec3 pos,vec3 n,vec3 V,float tag,float dusk){
@@ -105,6 +91,14 @@ vec3 room_light(vec3 surface,vec3 pos,vec3 n,vec3 V,float tag,float dusk){
     // 奶白的墙砖与台面比木头反光强，保留明暗和釉色。
     float porcelain=smoothstep(.38,.79,min(surface.r,min(surface.g,surface.b)));
     tone=max(vec3(.008),tone*shade*(1.-.142*porcelain));
+    // 天光从侧窗落到地板和柜面。灯下亮，搁板下沿保留遮挡和反弹的暖色。
+    float aperture=shop_bars(pos)*max(.0,dot(n,normalize(vec3(-1.,.774,.369))));
+    float sunlight=aperture*(1.-dusk);
+    vec3 glass_light=mix(vec3(1.,.87,.67),vec3(.976,.933,.881),white);
+    float corner=exp(-1.78*max(.0,edge));
+    tone*=1.-.108*corner*(.36+.64*floor_mask);
+    tone+=glass_light*(.065+.303*surface)*sunlight;
+    tone+=task*(.015+.042*beam)*opening*lift*(.65+.35*dusk);
     float peak=max(tone.r,max(tone.g,tone.b));
     float rolloff=max(.0,peak-.72);
     return tone*((peak-rolloff+rolloff/(1.+3.75*rolloff))/max(.001,peak));

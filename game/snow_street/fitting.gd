@@ -94,9 +94,12 @@ func setup(app)->void:
 	for node in front.find_children("*","GeometryInstance3D",true,false):
 		front_geometry.append(node)
 	worklight.shader=preload("res://snow_street/tailor_shading.gdshader")
+	worklight.set_shader_parameter("winter_surfaces",preload("res://snow_street/winter_surfaces.res"))
 	pools.resize(5)
 	for mesh in room.find_children("Batch_solid","MeshInstance3D",true,false):
 		mesh.material_override=worklight
+		if mesh.get_parent().name not in [&"Roof",&"Front"]:
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	room.hide()
 	reflection.setup(g,room,rooms.bedroom)
 
@@ -184,7 +187,7 @@ func visit(which:int)->void:
 		return
 	sim.order(z,where,"逛裁缝铺" if which==0 else PLACE[which],append)
 	if not append:g.ui.show_page("")
-	sim.say("去南街，从小铁轨旁边的长椅中间穿过去。" if which==0 else "上二楼，卧室墙边有面穿衣镜。")
+	sim.say("去南街，从咔嗒玩具屋旁边的长椅中间穿过去。" if which==0 else "上二楼，卧室墙边有面穿衣镜。")
 
 func use()->void:
 	var spot:=nearby()

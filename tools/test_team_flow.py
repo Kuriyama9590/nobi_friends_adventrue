@@ -9,6 +9,7 @@ from team_flow import (
     CODEBOOK,
     Ledger,
     advance,
+    capacity_block,
     new_task,
     route,
     scope,
@@ -108,8 +109,9 @@ class Exercise(unittest.TestCase):
                 key = member + str(i)
                 row = new_task(key, route(member, "max"), "plan", [], category, "normal", self.root)
                 row.update(parent="board" + str(i), sid=key, state="sending" if i == 0 else "running")
-                if i == 2 and member != "glm":
-                    with self.assertRaisesRegex(ValueError, "上限 2"):
+                limit = {"kimi": 2, "ds": 3}.get(member)
+                if i == limit:
+                    with self.assertRaisesRegex(ValueError, f"上限 {limit}"):
                         self.db.save(row)
                     rows[0].update(state="delivered")
                     self.db.save(rows[0])
@@ -255,7 +257,7 @@ class Exercise(unittest.TestCase):
         model = route("kimi", "max")
         for category in ["frontend", "ui", "art", "model", "animation", "shader", "vfx", "tech-art"]:
             self.assertEqual(new_task("shop", model, "plan", [], category, "normal")["owner"], "Kimi")
-        forbidden = ["logic", "gameplay", "backend", "walk", "performance", "input",
+        forbidden = ["logic", "gameplay", "backend", "walk", "input",
                      "save", "collision", "navigation", "debug", "tools", "docs", "test"]
         for category in forbidden:
             with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
@@ -265,6 +267,37 @@ class Exercise(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
                     transmit(self.db, self.c, old, "再查一次", **flags)
         self.assertEqual(self.c.sent, 0)
+
+    def test_performance_implementation_stays_with_codex(self):
+        for name, variant in [("kimi", "high"), ("ds", "max"), ("hy", "high"),
+                              ("glm", "high"), ("free", "high"), ("ginka", "high")]:
+            model = route(name, variant)
+            source = new_task("prior", model, "plan", [], "ui" if name == "kimi" else "logic", "normal")
+            for category in ("performance", "GPU_perf", "perf-tuning", "performance_engine",
+                             "性能优化", "lighting-engine", "性能引擎构建", "performance-optimization-test"):
+                with self.assertRaisesRegex(ValueError, "Codex 主会话"):
+                    new_task("blocked", model, "plan", [], category, "normal")
+                old = dict(self.t, owner=source["owner"], model=model, category=category)
+                for flags in ({}, {"repair": True}, {"revise": True}):
+                    with self.assertRaisesRegex(ValueError, "Codex 主会话"):
+                        transmit(self.db, self.c, old, "续单", **flags)
+        self.assertEqual(self.c.sent, 0)
+
+    def test_performance_tests_can_be_delegated(self):
+        for category in ("benchmark", "performance-test", "gpu_profiling", "性能测试", "性能回归", "基准测试"):
+            for name in ("hy", "glm"):
+                new_task("measure", route(name, "high"), "plan", [], category, "normal")
+            with self.assertRaisesRegex(ValueError, "Kimi"):
+                new_task("measure", route("kimi", "high"), "plan", [], category, "normal")
+
+    def test_failed_reply_overrides_successful_session(self):
+        self.send()
+        self.c.complete()
+        self.c.messages[1]["error"] = {"type": "provider.internal", "status": 502}
+        sync(self.db, self.c, self.t)
+        self.assertEqual(self.t["state"], "review")
+        self.assertFalse(self.t["auto"])
+        self.assertNotIn("reply", self.t)
 
     def test_kimi_cannot_review_or_maintain_command_table(self):
         with patch("sys.stderr"), self.assertRaises(SystemExit):
@@ -314,20 +347,41 @@ class Exercise(unittest.TestCase):
                          dict(providerID="workbuddy", id="kimi-k3.2-flash", variant="high"))
         with self.assertRaisesRegex(ValueError, "Kimi 仅负责"):
             new_task("server", route("kimi-wb", "high"), "plan", [], "backend", "normal")
-        for i, member in enumerate(["kimi", "kimi-wb", "kimi-wb"]):
+        for i, member in enumerate(["kimi", "kimi", "kimi-wb", "kimi-wb", "kimi"]):
             task = new_task("cloth" + str(i), route(member, "high"), "plan", [], "model", "normal")
             task.update(parent="p" + str(i), sid="c" + str(i), state="running")
             self.assertEqual(task["owner"], "Kimi")
-            if i < 2:
+            if i < 3:
                 self.db.save(task)
             else:
-                with self.assertRaisesRegex(ValueError, "上限 2"):
+                with self.assertRaisesRegex(ValueError, "上限 3"):
                     self.db.save(task)
+        rows = self.db.all()
+        first = next(row for row in rows if row["task"] == "cloth0")
+        first["state"] = "delivered"
+        self.db.save(first)
+        extra = new_task("extra-wb", route("kimi-wb", "high"), "plan", [], "model", "normal")
+        extra.update(parent="extra", sid="extra", state="running")
+        with self.assertRaisesRegex(ValueError, "workbuddy 通道上限 1"):
+            self.db.save(extra)
         self.assertEqual(route("kimi", "high")["providerID"], "kimi-coding")
+
+    def test_kimi_channel_limits_and_session_deduplication(self):
+        def row(key, member, sid):
+            task = new_task(key, route(member, "high"), "plan", [], "model", "normal")
+            task.update(parent=key, sid=sid, state="running")
+            return task
+
+        first = row("first", "kimi", "s1")
+        second = row("second", "kimi", "s2")
+        self.assertIn("kimi-coding 通道上限 2", capacity_block([first, second], row("third", "kimi", "s3")))
+        credit = row("credit", "kimi-wb", "w1")
+        self.assertEqual("", capacity_block([first, second], credit))
+        self.assertEqual("", capacity_block([first, second, credit], row("same-session", "kimi-wb", "w1")))
 
     def test_channels_owners_and_retired_credit_kimi(self):
         self.assertEqual(route("ds", "max"), dict(providerID="workbuddy", id="deepseek-v4.1-flash", variant="max"))
-        self.assertEqual(route("hy", "high"), dict(providerID="workbuddy", id="hy4flash-free", variant="high"))
+        self.assertEqual(route("hy", "high"), dict(providerID="workbuddy", id="hy4.1-flash", variant="high"))
         self.assertEqual(route("free", "high"), dict(providerID="opencode", id="deepseek-v4.1-flash-free", variant="high"))
         self.assertEqual(route("ginka", "max"), dict(providerID="ginka", id="deepseek-v4.1-flash-1214", variant="max"))
         with self.assertRaises(ValueError):
@@ -343,15 +397,15 @@ class Exercise(unittest.TestCase):
                 transmit(self.db, self.c, retired, "续派", **flag)
         # 用户明确授权的非美术工作按显式成员与档位派给 DeepSeek 和 HY4，不自动转通道。
         variants = {"ds": "max", "hy": "high", "free": "high", "ginka": "high"}
-        for member, category in [("ds", "logic"), ("hy", "debug"), ("free", "backend"), ("ginka", "performance")]:
+        for member, category in [("ds", "logic"), ("hy", "debug"), ("free", "backend"), ("ginka", "collision")]:
             row = new_task("try-" + member, route(member, variants[member]), "plan", [], category, "normal")
             self.assertIn(row["owner"], ("DeepSeek", "HY4"))
-        # DeepSeek 的 ds、free、ginka 三个通道共用 2 个名额。
-        for i, member in enumerate(["ds", "free", "ginka"]):
+        # DeepSeek 的三个入口跨父任务计数，不能借其他入口开第四个会话。
+        for i, member in enumerate(["ds", "free", "ginka", "ds"]):
             row = new_task("dev" + str(i), route(member, "max"), "plan", [], "logic", "normal")
             row.update(parent=str(i), sid=str(i), state="running")
-            if i == 2:
-                with self.assertRaisesRegex(ValueError, "上限 2"):
+            if i == 3:
+                with self.assertRaisesRegex(ValueError, "DeepSeek 同时运行上限 3"):
                     self.db.save(row)
             else:
                 self.db.save(row)

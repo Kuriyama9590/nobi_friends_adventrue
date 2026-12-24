@@ -18,7 +18,7 @@ MODELS = {
     "glm": ("zhipuai-coding-plan", "glm-5.3-flash", ("high", "max")),
     "qwen": ("qwen-local", "qwen4-35b-a3b-ultra", ("max",)),
     "ds": ("workbuddy", "deepseek-v4.1-flash", ("max",)),
-    "hy": ("workbuddy", "hy4flash-free", ("high",)),
+    "hy": ("workbuddy", "hy4.1-flash", ("high",)),
     "free": ("opencode", "deepseek-v4.1-flash-free", ("low", "high", "max")),
     "ginka": ("ginka", "deepseek-v4.1-flash-1214", ("high", "max")),
 }
@@ -26,7 +26,7 @@ OWNERS = {"kimi": "Kimi", "kimi-wb": "Kimi", "glm": "GLM", "ds": "DeepSeek", "hy
           "qwen": "Qwen4"}
 CODEBOOK = "docs/协作命令.md"
 RUNNING_STATES = {"sending", "running", "stopping"}
-CONCURRENCY_LIMITS = {"Kimi": 2, "DeepSeek": 2, "Qwen4": 3}
+CONCURRENCY_LIMITS = {"Kimi": 3, "DeepSeek": 3, "Qwen4": 3, "HY4": 4}
 QWEN_CATEGORIES = {"simple", "batch", "data", "vision", "research", "long-context", "draft", "test-draft", "tools"}
 KIMI_CATEGORIES = {"frontend", "ui", "model", "art", "animation", "shader", "vfx", "tech-art"}
 
@@ -36,9 +36,20 @@ def is_review(brief):
 
 
 def check_role(owner, category, *, independent=False, pilot=False, files=()):
+    # 创建、已排队的旧任务、续派和返修都要经此检查。常规 UI 及着色器美术不在此列。
+    kind = category.casefold().replace("_", "-").replace(".", "-")
+    # 测试人员可以复现、采样、做回归。不要用测试类别掩盖优化或引擎实现。
+    performance = {"perf", "performance"}.intersection(kind.split("-")) or "性能" in kind
+    testing = {"test", "tests", "testing", "bench", "benchmark", "benchmarks", "profile",
+               "profiling", "regression", "capture", "measurement"}.intersection(kind.split("-"))
+    testing = testing or any(tag in kind for tag in ("测试", "回归", "基准", "采样", "测量"))
+    implementation = any(tag in kind for tag in ("optim", "engine", "tuning", "优化", "引擎", "调优"))
+    engine = "光照引擎" in kind or "lighting-engine" in kind or "light-engine" in kind
+    require(not ((performance and (implementation or not testing)) or (engine and not testing)),
+            "性能优化和涉及性能的引擎构建由 Codex 主会话亲自负责，可单独派发基准测试和回归")
     if owner == "Qwen4":
         require(category in QWEN_CATEGORIES, "Qwen4 仅接基础工作，可用类别 " + "、".join(sorted(QWEN_CATEGORIES)))
-        require(not independent, "Qwen4 不承担独立验收，请交 HY4 等未参与实现的成员")
+        require(not independent, "Qwen4 不承担独立验收，请交 HY4.1 等未参与实现的成员")
         require(not pilot and not any(p.casefold() == CODEBOOK.casefold() for p in files),
                 "Qwen4 不承担命令表试点或正式维护")
     if owner == "Kimi":
@@ -73,7 +84,18 @@ def capacity_block(tasks, task):
         return "Qwen4 超长上下文上限 1 已满，请等待空位"
     occupied = {slot_key(other) for other in active}
     occupied.add(slot_key(task))
-    return "" if len(occupied) <= limit else f"{owner} 同时运行上限 {limit} 已满，请等待空位"
+    if len(occupied) > limit:
+        return f"{owner} 同时运行上限 {limit} 已满，请等待空位"
+    if owner == "Kimi":
+        provider = task.get("model", {}).get("providerID")
+        channel_limit = {"kimi-coding": 2, "workbuddy": 1}.get(provider)
+        if channel_limit is not None:
+            channel_slots = {slot_key(other) for other in active
+                             if other.get("model", {}).get("providerID") == provider}
+            channel_slots.add(slot_key(task))
+            if len(channel_slots) > channel_limit:
+                return f"Kimi {provider} 通道上限 {channel_limit} 已满，请等待空位"
+    return ""
 
 
 def has_capacity(tasks, task):
@@ -488,8 +510,10 @@ def sync(db, client, t):
         return
     if client.get(endpoint + "/inbox")["data"]:
         return
-    if session.get("outcome") != "succeeded":
-        t.update(state="review", reason="生成中断或服务异常")
+    # 部分转发通道会在末条回复带有 HTTP 错误时仍将父会话标为 succeeded。
+    # 先核对本单的最后一条回复，避免故障空交付被记为完成并触发下一项。
+    if session.get("outcome") != "succeeded" or replies[0].get("error") or replies[0].get("finish") == "error":
+        t.update(state="review", auto=False, reason="生成中断或服务异常")
         db.save(t, "outage")
         return
     t.update(state="delivered", reply=replies[0]["id"])

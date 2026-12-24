@@ -4,6 +4,7 @@ render_mode unshaded, fog_disabled, cull_disabled, shadows_disabled;
 uniform float clock_s;
 uniform vec3 moon;
 uniform vec4 shooting;
+uniform vec4 curve;
 uniform float height_shift;
 uniform float drift;
 
@@ -61,7 +62,7 @@ void fragment(){
 	// 绕着月亮的两圈淡淡光晕。边缘有浅凹坑，避开纯白的一块。
 	vec2 q=(p-moon.xy)/max(.01,moon.z);
 	float r=length(q);
-	col+=vec3(.24,.208,.123)*exp2(-.38*r*r)+vec3(.28,.186,.042)*exp2(-max(.0,r-.94)*6.);
+	col+=vec3(.13,.119,.088)*exp2(-.42*r*r)+vec3(.17,.121,.056)*exp2(-max(.0,r-.94)*5.);
 	col+=vec3(.018,.021,.03)*exp2(-abs(r-1.32)*36.);
 	vec3 disk=mix(vec3(1.,.981,.841),vec3(.967,.782,.49),smoothstep(-.62,1.,q.y)*.84);
 	float crater=1.-smoothstep(.21,.252,length(q-vec2(-.55,.342)));
@@ -70,33 +71,43 @@ void fragment(){
 	crater+=1.-smoothstep(.084,.11,length(q-vec2(.622,-.102)));
 	disk-=vec3(.036,.051,.079)*(crater*.59+silk(q*3.)*.36);
 	disk+=vec3(.074,.089,.112)*smoothstep(.84,.985,r);
-	col=mix(col,disk,1.-smoothstep(.99,1.009,r));
+	float feather=max(.01,fwidth(r)*.65);
+	col=mix(col,disk,1.-smoothstep(1.-feather,1.+feather,r));
 	float haze=smoothstep(.34,.863,silk((w+vec2(-.017*t,3.3))*vec2(2.3,8.8)));
 	col=mix(col,vec3(.704,.714,.898),.62*haze*smoothstep(.486,.993,w.y));
-	// 流星抵近时，三束光带跟着同一条弧线，星屑脱离尾迹后逐渐下坠。
-	float strength=shooting.w;
-	if(strength>.001){
+	// 余辉沿已走过的轨迹变宽、剥落。过了月亮以后，只剩被风吹弯的一小缕冷光。
+	if(shooting.w>.001){
 		vec2 d=p-shooting.xy;
-		float k=shooting.z;
-		float len=max(.0,-d.x);
-		float v=d.y+k*len-.217*len*len;
-		float width=.019+len*.034;
-		float tail=exp2(-2.6*len)*(1.-smoothstep(.0,.015,d.x));
-		float hot=exp2(-abs(v)*3.8/width);
-		float ribbon=exp2(-abs(v-.06*len*sin(8.1*len-t*4.37))*7.41/width);
-		ribbon+=exp2(-abs(v+.048*len*sin(5.2*len-t*3.35))*11.3/width);
-		col+=strength*vec3(1.,.53,.072)*tail*(.445*ribbon+.49*hot+.26*exp2(-abs(v)*.65/width));
-		col+=strength*vec3(1.,.84,.48)*tail*hot;
-		col+=strength*(vec3(.84,.411,.044)*exp2(-length(d)*17.6)+vec3(1.,.867,.59)*spark(d,.146)*1.75);
-		for(int i=0;i<2;i++){
-			float j=float(i);
-			vec2 bits=vec2(d.x*17.+2.9*t+j*.416,(v-.062*len*len)*19.+j*.529);
-			vec2 cell=floor(bits);
-			float roll=random2(cell+12.*j);
-			vec2 flake=fract(bits)-vec2(.19+.6*roll,.16+.675*random2(cell-1.4));
-			float driftbit=exp2(-abs(v)*10./max(.018,len+.28));
-			col+=vec3(1.,.78,.267)*strength*tail*driftbit*spark(flake,.328)*roll*2.5;
-		}
+		float x=p.x/shooting.z;
+		float life=max(.0,-d.x/shooting.z);
+		float dy=p.y-(curve.x+x*(curve.y+x*(curve.z+x*curve.w)));
+		float slope=curve.y+x*(2.*curve.z+x*3.*curve.w);
+		float base=dy*inversesqrt(1.+slope*slope);
+		float flow=19.*x-3.74*t;
+		float puff=(.38+.62*mist(vec2(flow*.406,life*3.12-.53*t)));
+		float lift=life*life*(.068+.043*sin(6.12*x+t*.819));
+		float fall=base-lift;
+		float gate=shooting.w*(1.-smoothstep(.0,.013,d.x))*smoothstep(-.967,-.744,x);
+		float fade=gate*exp2(-2.62*life)*(1.-smoothstep(.723,1.43,life));
+		float width=.003+life*(.026+.017*puff);
+		float lane=fall+.012*life*sin(flow);
+		float blaze=exp2(-abs(lane)/width);
+		float haze_w=exp2(-abs(fall)/(.024+.11*life));
+		float a1=fall-life*(.042+.019*sin(7.*x+3.1*t));
+		float a2=fall+life*(.077+.036*cos(9.12*x+2.37*t));
+		float thread=exp2(-abs(a1)*2.91/width)+.74*exp2(-abs(a2)*2.72/width);
+		col+=fade*vec3(.96,.54,.128)*(.51*haze_w*puff+.86*blaze+thread);
+		col+=fade*vec3(1.,.893,.592)*(.55*thread+.92*blaze)*exp2(-4.64*life);
+		col+=vec3(.193,.579,.988)*fade*(.21*haze_w+.59*exp2(-abs(a2)/width));
+		// 星核先亮起，掠过弧顶时收窄。主星芒缓缓旋转，十字光和尾巴不会一齐平移。
+		float pulse=.93+.061*sin(t*6.4)+.036*cos(15.3*t);
+		float angle=.416*t+.087*sin(t*3.76);
+		vec2 twist=mat2(vec2(cos(angle),sin(angle)),vec2(-sin(angle),cos(angle)))*d;
+		float dist=length(d);
+		float star=spark(twist*vec2(1.4,.81),.136*pulse);
+		star+=.72*spark(vec2(.71*(twist.x+twist.y),.71*(twist.x-twist.y)),.08*pulse);
+		col+=shooting.w*(vec3(.841,.427,.039)*exp2(-dist*26.7)+vec3(.21,.191,.164)*exp2(-dist*9.7));
+		col+=shooting.w*vec3(1.,.923,.786)*(1.31*star+exp2(-dist*dist*3941.));
 	}
 	ALBEDO=pow(clamp(col,vec3(.004),vec3(1.32)),vec3(2.2));
 }

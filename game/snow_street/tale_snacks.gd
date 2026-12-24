@@ -1,5 +1,13 @@
 extends Node3D
 ## 两天里拿在爪子上的东西。复用同一只道具，动作结束时收起。
+const List=preload("res://snow_street/errand_note.scn")
+const Bottle=preload("res://snow_street/dairy_bottle.gd")
+const Tote=preload("res://snow_street/market_tote.gd")
+const Flyer=preload("res://snow_street/drum_flyer.gd")
+const Yam=preload("res://snow_street/roast_yam.gd")
+const Taiyaki=preload("res://snow_street/taiyaki.gd")
+const Toffee=preload("res://snow_street/toffee_apple.gd")
+const Handmade=preload("res://snow_street/handmade.gd")
 const Gifts=preload("res://snow_street/christmas_gifts.gd")
 var kit
 var cached:={}
@@ -27,9 +35,21 @@ func item(art,key:String,handle:String)->Node3D:
 	return prop
 
 func make(key:String)->Node3D:
-	var root:=Node3D.new()
+	var root:Node3D=List.instantiate() if key=="list" else Node3D.new()
 	add_child(root)
 	match key:
+		"bundle","handle_red","handle_blue","mitt","bear_clip":
+			Handmade.add_prop(kit,root,key)
+		"handkerchief":
+			# 薄棉手绢，布边沿着爪子搭下来。
+			for j in 15:
+				var a:=j/14.
+				var at:=Vector3(0.,.085-.17*a,.032*sin(a*2.6))
+				block(root,at,Vector3(.186,.016,.009),"85b8cd" if j in [1,3,13] else "fff4d7")
+				for side:float in [-1.,1.]:
+					block(root,at+Vector3(side*.079,0.,.005),Vector3(.009,.016,.002),"6e9eba")
+			for side:float in [-1.,1.]:
+				bead(root,Vector3(side*.009,.009,.037),Vector3(.025,.037,.007),"dc5a55",side*.68)
 		"toast_pov":
 			Gifts.add_prop(kit,root,"toast")
 			# 第一人称把吐司托在画面里。两侧的小爪在边缘，保留真的星形孔。
@@ -40,16 +60,11 @@ func make(key:String)->Node3D:
 		"toast","toast_star","parcel","album","stocking","soup":
 			Gifts.add_prop(kit,root,key)
 		"bag":
-			block(root,Vector3(0,-.048,0),Vector3(.386,.311,.173),"bd8146")
-			block(root,Vector3(0,.068,.003),Vector3(.398,.085,.178),"e8b474")
-			block(root,Vector3(0,-.043,.09),Vector3(.174,.142,.006),"fff3c8")
-			bead(root,Vector3(0,-.063,.099),Vector3(.054,.087,.011),"dc742f",-.45)
-			bead(root,Vector3(.015,-.019,.1),Vector3(.062,.035,.012),"4b8a47")
-			for s in [-1.,1.]:
-				var hoop:=TorusMesh.new()
-				hoop.inner_radius=.072
-				hoop.outer_radius=.084
-				kit.mesh_at(root,hoop,Vector3(0,.116,.07*s),Vector3.ONE,"875126").rotation.x=PI*.5
+			Tote.build(self,root)
+		"flyer":
+			Flyer.build(self,root)
+		"bottle":
+			Bottle.build(self,root)
 		"milk":
 			block(root,Vector3(0,-.024,0),Vector3(.175,.31,.175),"fff5d3")
 			block(root,Vector3(.0,-.076,.0),Vector3(.18,.18,.18),"539cb6")
@@ -80,44 +95,24 @@ func make(key:String)->Node3D:
 				block(root,Vector3(0,.021,.122*s),Vector3(.379,.059,.012),"eecc9d").rotation.x=.23*s
 			for j in 2:
 				for k in 3:
+					var cake:=Node3D.new()
+					cake.name="Ball%d"%(j*3+k)
+					root.add_child(cake)
 					var ctr:=Vector3(.11*(k-1),.072,.055*(j-.5)*2)
-					bead(root,ctr,Vector3(.11,.10,.11),"db8734")
-					bead(root,ctr+Vector3.UP*.033,Vector3(.105,.058,.103),"a44724")
+					bead(cake,ctr,Vector3(.11,.10,.11),"db8734")
+					bead(cake,ctr+Vector3.UP*.033,Vector3(.105,.058,.103),"a44724")
 					for s in [-1.,0.,1.]:
-						bead(root,ctr+Vector3(.022*s,.059-.004*absf(s),0),Vector3(.01,.009,.082),"fff0bd",-.18).rotation.y=-.38
-					bead(root,ctr+Vector3(.01,.065,.016),Vector3(.022,.009,.016),"7e983e")
-					bead(root,ctr+Vector3(-.017,.062,-.009),Vector3(.012,.009,.011),"617c31")
+						bead(cake,ctr+Vector3(.022*s,.059-.004*absf(s),0),Vector3(.01,.009,.082),"fff0bd",-.18).rotation.y=-.38
+					bead(cake,ctr+Vector3(.01,.065,.016),Vector3(.022,.009,.016),"7e983e")
+					bead(cake,ctr+Vector3(-.017,.062,-.009),Vector3(.012,.009,.011),"617c31")
 		"sweet","paper":
-			if key=="sweet":
-				bead(root,Vector3(0,.105,0),Vector3(.17,.35,.165),"9b3d42",-.26)
-				bead(root,Vector3(.026,.207,0),Vector3(.153,.031,.158),"ef9f33",-.23).rotation.x=.37
-				bead(root,Vector3(.026,.217,.009),Vector3(.142,.035,.145),"ffdb67",-.26).rotation.x=.37
-				for i in 7:
-					bead(root,Vector3(-.026+.013*i,.199+.013*cos(i),.068),Vector3(.047,.036,.028),"ffc353")
-			for s in [-1.,1.]:
-				block(root,Vector3(0,.005,.102*s),Vector3(.19,.165,.014),"eec488",-.16).rotation.x=.16*s
-				block(root,Vector3(.087*s,.012,.0),Vector3(.023,.166,.205),"d9a26b",-.16-.16*s)
-			block(root,Vector3(0,-.029,.113),Vector3(.195,.024,.012),"c46849",-.16)
-			if key=="paper":root.scale.y=.54
+			Yam.build(self,root)
+			root.get_node("Full").visible=key=="sweet"
+			root.get_node("Empty").visible=key=="paper"
 		"fish":
-			bead(root,Vector3(.044,.081,.0),Vector3(.31,.2,.106),"b76228")
-			bead(root,Vector3(.044,.088,.009),Vector3(.297,.18,.108),"f1ab4b")
-			for side in [-1.,1.]:
-				bead(root,Vector3(-.121,.078+.036*side,0),Vector3(.138,.066,.06),"de8537",-.54*side)
-				bead(root,Vector3(.117,.109,.051*side),Vector3(.025,.026,.016),"703a25")
-				for a in 3:
-					for j in 2:
-						bead(root,Vector3(-.047+a*.042+.012*(j%2),.06+.051*j,.057*side),Vector3(.036,.033,.012),"d08235")
-						bead(root,Vector3(-.042+a*.042+.012*(j%2),.061+.051*j,.062*side),Vector3(.031,.03,.009),"f5bb64")
-			block(root,Vector3(.0,.004,0),Vector3(.25,.055,.139),"f5cc8d")
+			Taiyaki.build(self,root)
 		"candy":
-			block(root,Vector3(0,.052,0),Vector3(.019,.31,.019),"de9a51")
-			bead(root,Vector3(0,.211,0),Vector3(.215,.208,.213),"a31624")
-			bead(root,Vector3(.004,.23,.007),Vector3(.201,.172,.205),"e23735")
-			bead(root,Vector3(-.043,.266,.088),Vector3(.037,.053,.015),"ffcf97",-.54)
-			bead(root,Vector3(-.01,.277,.094),Vector3(.016,.015,.013),"fff1c4")
-			bead(root,Vector3(.029,.233,.103),Vector3(.067,.029,.012),"f07552",.43)
-			bead(root,Vector3(.0,.307,0),Vector3(.056,.021,.048),"af242b")
+			Toffee.build(self,root)
 		"stick":
 			var wood:=CylinderMesh.new()
 			wood.radial_segments=18

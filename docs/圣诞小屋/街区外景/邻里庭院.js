@@ -32,6 +32,7 @@ function hillFir06(g,x,z,h,base){
     if(typeof placeAsset==='function')return placeAsset(g,'cedar',x,0,z,{h:h*.75,distant:true})
   }
   const y0=base===undefined?-.14:base,b=g.box,c=g.cone
+  if(typeof ridgeFir24==='function')return ridgeFir24(g,x,z,h,y0,false)
   b(x,y0+h*.36,z,.2,h*.72,.2,'w#5b3d2d')
   for(let j=0;j<4;j++){
     const r=h*(.32-.058*j),y=y0+h*(.34+j*.155)
@@ -182,6 +183,7 @@ function smallFir(g,x,z,h,base=0){
     return snowCedar(g,x,z,h,distant)
   }
 
+  if(typeof ridgeFir24==='function')return ridgeFir24(g,x,z,h,base,base<.9&&h<8)
   g.box(x,base+h*.38,z,.21,h*.76,.21,timber)
   for(let j=0;j<5;j++){
     const r=h*(.307-.046*j),y=base+h*(.323+j*.138)
@@ -965,18 +967,80 @@ function mountainTunnel06(g){
 function hedgeMeshes06(shapes,ranges,quad,finish){
   for(const cap of [false,true]){
     shapes[cap?'hedgeSnow':'hedgeBush']=ranges.length
-    const profile=cap?[[.797,.423],[.85,.466],[.944,.377],[1.008,.213],[1.035,0]]:
-      [[0,.364],[.22,.478],[.61,.495],[.82,.444],[.922,.314],[.971,.171],[.98,0]]
-    function v(i,j){
-      const a=i*tau/14,[h,r]=profile[j],S=Math.sin(a),C=Math.cos(a)
-      const t=1+.035*Math.cos(a*5)+.036*Math.sin(a*3)
-      const yy=h+.024*Math.sin(3*a)*r+(cap&&j<2?.048*Math.cos(5*a):0)
-      return [S*r*t,yy,C*r*t,S,Math.max(-.21,(h-.52)*3.2),C]
+    // 深浅两层枝叶共享同一条轮廓线，积雪只在树冠上方盖住叶尖。
+    const profile=cap?
+      [[.773,.448],[.797,.472],[.842,.456],[.898,.407],[.933,.337],[.985,.236],[1.011,.133],[1.019,0]]:
+      [[0,.28],[.097,.389],[.288,.466],[.484,.48],[.597,.498],[.738,.477],[.81,.458],[.861,.413],[.92,.341],[.96,.204],[.982,0]]
+    const N=32
+    function p(a,j){
+      const [h,r]=profile[j],S=Math.sin(a),C=Math.cos(a)
+      const bulge=.068*Math.cos(a*5+h*.476)+.042*Math.sin(a*3)+.034*Math.sin(9*a-h*6.)
+      const crown=.047*Math.sin(5*a+.71)+.034*Math.cos(3*a)+.016*Math.sin(11*a-1.4)
+      const lip=cap&&j<3?(.5+.5*Math.cos(a*7+1))**3*(3-j)/3:0
+      const R=r*(1+bulge)+lip*.008
+      return [S*R+h*.045,h+crown*r*2-.052*lip,C*R+h*.029]
     }
-    for(let i=0;i<14;i++)for(let j=0;j<profile.length-1;j++)
+    function v(i,j){
+      const a=i*tau/N,A=p(a-.013,j),B=p(a+.013,j)
+      if(j===profile.length-1)return [...p(a,j),0,1,0]
+      const U=p(a,j+1),D=p(a,Math.max(0,j-1))
+      const [x,y,z]=B.map((b,k)=>b-A[k]),[dx,dy,dz]=U.map((b,k)=>b-D[k])
+      const normal=[y*dz-z*dy,z*dx-x*dz,x*dy-y*dx],len=Math.hypot(...normal)||1
+      return [...p(a,j),...normal.map(n=>n/len)]
+    }
+    for(let i=0;i<N;i++)for(let j=0;j<profile.length-1;j++)
       quad(v(i,j),v(i+1,j),v(i+1,j+1),v(i,j+1))
     finish()
   }
+}
+// 墙头玻璃灯。边框压住纸罩，铆钉固定灯脚，积雪向瓦檐两边斜落。
+function gardenLamp24(f,x,height){
+  const brass='m#b68a58', tin='m#493d39', dark='m#302e34'
+  const y=height+.374
+  f.soft(x,height+.036,0,.377,.084,.363,dark)
+  f.soft(x,height+.091,0,.301,.049,.305,brass)
+  f.soft(x,y,0,.255,.528,.255,'+ffd18c')
+  for(const sign of [-1,1]){
+    f.soft(x,y+.245*sign,0,.329,.062,.333,tin)
+    f.box(x,y+.187*sign,0,.284,.012,.281,brass)
+    for(const facing of [-1,1]){
+      f.box(x+.136*sign,y,.136*facing,.023,.469,.023,dark)
+      f.ball(x+.125*sign,height+.076,.158*facing,.021,.019,.017,brass)
+    }
+    f.box(x,y,.136*sign,.014,.447,.014,tin)
+    f.box(x+.136*sign,y,0,.014,.447,.014,tin)
+  }
+  f.soft(x,y+.287,0,.448,.047,.442,dark)
+  f.soft(x,y+.328,0,.361,.057,.359,tin)
+  f.ball(x,y+.37,.004,.465,.144,.442,frost)
+  f.ball(x-.121,y+.347,.092,.221,.085,.205,snow)
+}
+// 侧光下能读到石板伸出墙身的厚度。接缝和压顶分别错开，迎风面偶有积雪没过墙脚。
+function coping24(f,u,w,y,v,i){
+  const t=u-w*.5
+  const span=w-.377,blocks=Math.max(2,Math.round(span/1.29)),step=span/blocks
+  f.box(u,y-.079,0,span+.121,.044,.381,'#474f5e')
+  for(let j=0;j<blocks;j++){
+    const phase=v+j*1.768,x=t+.188+(j+.5)*step
+    const tilt=.003*Math.cos(phase)
+    f.soft(x,y+tilt,0,step-.009,.103,.438,j%2?'#4f5667':'#555e6e')
+    f.soft(x,y+.057+tilt,0,step-.01,.022,.459,'#78818d')
+    if(Math.cos(phase*1.48)>.09){
+      const near=.112+.034*Math.sin(phase*4.67)
+      f.ball(x+.048,y+.111,near,.732*step,.108,.236,frost)
+    }
+    if(Math.sin(phase*2.34)>-.3){
+      f.ball(x-.147,-.084,.231,step*1.24,.388+.116*Math.cos(phase),.418,frost)
+      f.ball(x+.141,-.096,.276,step*.924,.412,.455,snow)
+    }
+  }
+  f.box(u,.449,0,span+.123,.022,.403,'#67717e')
+  f.box(u,.429,0,span+.11,.019,.407,'#414b57')
+  f.soft(t,.185,0,.439,.366,.531,'#454f63')
+  f.box(t,.352,0,.459,.052,.549,'#6b778a')
+  f.soft(t,y*1.086-.022,0,.436,.081,.498,'#404958')
+  f.box(t,y*1.086-.059,0,.396,.021,.489,'#79828c')
+  if(i%4===1)gardenLamp24(f,t,y*1.086+.078)
 }
 function snowBoundary06(g){
   // 沿道路的端头向外收口，河道、电车桥、车行隧道均留空。
@@ -1002,27 +1066,36 @@ function snowBoundary06(g){
       const y=gate?.66:H
       f.box(u,y*.5-.062,0,w+.012,y+.122,.338,'#767a87')
       f.box(u,.21,0,w+.02,.48,.385,'#505563')
-      f.box(u,y,0,w+.034,.117,.44,'#343f51')
+      f.box(u,y,0,w+.014,.096,.405,'#343f51')
       f.box(u,y+.099,0,w+.024,.088,.457,frost)
       f.box(i*w,y*.526,0,.362,y*1.12,.475,'#606677')
       f.box(i*w,y*1.086+.055,0,.421,.132,.493,snow)
-      if(i%4===1){
-        f.soft(i*w,y+.457,0,.23,.53,.23,'+ffbf68')
-        for(const k of [-1,1])f.box(i*w,y+.451+k*.257,0,.322,.077,.316,iron)
-      }
+      coping24(f,u,w,y,v,i)
       if(bare)continue
-      const deep=gate?2.91:4.72
+      const deep=gate?2.83:4.319
       for(let j=0;j<3;j++){
         const h=deep+.564*Math.cos(v+2*j)+.376*Math.cos(i*.66),a=v+j*2
         const height=j===2?h*.554:h
-        const p=[u+[.24,-.24,0][j]*w,-.16,j===2?-1.95:-2.93,j===2?.682*w:.867*w,height,3.18]
+        // 路口两排树篱相接处把末端退进围墙后，别让横排的树梢长到纵排灯前。
+        const center=u+[.24,-.24,0][j]*w
+        const inset=j===2?1.96:2.926
+        const along=len>inset*2?Math.max(inset,Math.min(len-inset,center)):len*.5
+        const p=[along,-.16,j===2?-2.69:-3.863,j===2?.682*w:.867*w,height,3.08]
         for(const cap of [false,true])f.detail(cap?'hedgeSnow':'hedgeBush',...p,cap?frost:['u#295446','u#23554d','u#346c50'][j],a)
         if(j===2){
           for(let n=0;n<4;n++){
-            const z=-1.007+.158*Math.sin(n+v),t=u+(n-1.5)*.922
-            const H=height*.614+.281*Math.cos(v+n*5.7)
-            f.ball(t,H,z,1.296,.828,.883,'#386054')
-            f.ball(t,H+.275,z,1.168,.448,.823,frost)
+            const z=-.597+.101*Math.sin(n+v),t=u+(n-1.5)*w*.246
+            const H=Math.max(y+.294,height*.662+.286*Math.cos(v+n*5.7))
+            if(typeof hollySpray24==='function'){
+              // 叶束前缘伸出来，短枝后方另有枝叶，不让近处的球状树冠把它们完全包住。
+              const bloom=.694+.126*Math.sin(n*4.81+v)
+              f.detail('hedgeBush',t,-.242,-1.681,1.625,H+.509,1.658,'u#2c5845',a+n*2.6)
+              hollySpray24(f,t,z,H,v*1.309+n*11.73,gate)
+              if((n+2*i)%3===0)hollySpray24(f,t+.316,z-.319,H+bloom*.562,v*5.73+n,gate)
+            }else{
+              f.ball(t,H,z,1.296,.828,.883,'#386054')
+              f.ball(t,H+.275,z,1.168,.448,.823,frost)
+            }
           }
         }
       }

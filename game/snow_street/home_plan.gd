@@ -146,8 +146,9 @@ func step(zone:int,p:Vector2,move:Vector2)->Vector2:
 	for i in count:
 		for part in [Vector2(move.x/count,0),Vector2(0,move.y/count)]:
 			if allows(zone,p+part):p+=part
-	# 分轴滑动可能在一帧内绕过拐角。最终画面只连起止两点，不能切过柜角。
-	if zone>=Shops.FIRST and not clear(zone,start,p):
+	# 分轴滑动可能在一帧内绕过拐角。室内渲染和跟随只连接起止两点，避免穿过柜角。
+	# 商店也保留原有直行段检查，狭窄货架可能短于一次分步。
+	if (zone>=Shops.FIRST or (start.x!=p.x and start.y!=p.y)) and not clear(zone,start,p):
 		for slide in [Vector2(p.x,start.y),Vector2(start.x,p.y)]:
 			if slide!=start and clear(zone,start,slide):return slide
 		return start

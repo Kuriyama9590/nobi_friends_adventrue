@@ -110,6 +110,41 @@ class QueueFlow(unittest.TestCase):
     def dispatches(self):
         return [e["task"] for e in self.db.events() if e["kind"] == "dispatch"]
 
+    def test_hy_free_slots_across_parents(self):
+        a, b = self.parent(), self.parent("另一板")
+        first = self.start("hy0", a, [], "hy", extra=("--topic", "回归"))
+        self.assertEqual(first["model"], dict(providerID="workbuddy", id="hy4.1-flash", variant="high"))
+        self.assertEqual(self.c.sessions[a]["model"], first["model"])
+        for i in range(1, 4):
+            self.start("hy" + str(i), b, [], "hy", extra=("--fresh",))
+        queued = self.start("hyq", a, [], "hy", extra=("--topic", "回归"))
+        self.assertEqual(queued["state"], "queued")
+        with self.assertRaisesRegex(ValueError, "HY4 同时运行上限 4"):
+            self.start("hy5", b, [], "hy", extra=("--independent",))
+        self.assertEqual(len(self.c.sent), 4)
+        self.assertEqual(self.start("dev", b, [], "ds", "max")["state"], "running")
+        self.assertEqual(self.start("backup", b, [], "glm")["state"], "running")
+        self.c.complete(first["sid"])
+        self.cli("watch", "hyq", "--seconds", "1")
+        self.assertEqual(self.db.read("hyq")["sid"], first["sid"])
+        self.assertEqual(self.db.read("hyq")["state"], "running")
+        self.cli("stop", "hy1")
+        self.assertEqual(self.start("hy5", b, [], "hy", extra=("--independent",))["state"], "running")
+
+    def test_hy_unavailable_does_not_redirect_explicit_task(self):
+        models = self.c.get("model")
+        hy = next(row for row in models["data"] if row["id"] == "hy4.1-flash")
+        hy["id"] = "hy4.1-flash-paid"
+        models["data"].append(dict(hy, id="hy4flash-free"))
+        original = self.c.get
+        with patch.object(self.c, "get", side_effect=lambda path: models if path=="model" else original(path)):
+            parent = self.parent()
+            self.assertEqual(self.c.sessions[parent]["model"]["id"], "glm-5.3-flash")
+            with self.assertRaisesRegex(ValueError, "本机未启用"):
+                self.start("nohy", parent, [], "hy")
+            self.assertEqual(self.c.sent, [])
+            self.assertEqual(self.start("backup", parent, [], "glm")["state"], "running")
+
     def test_qwen_project_slots_and_queue(self):
         a, b = self.parent(), self.parent("第二板")
         def submit(key, parent, category):

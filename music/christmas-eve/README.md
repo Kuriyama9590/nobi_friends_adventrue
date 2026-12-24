@@ -4,6 +4,24 @@
 
 > **本地生成命令**：在仓库根目录执行 `python music/christmas-eve/build_christmas_refs.py` 即可重新生成第二、三版的全部 `Lead.wav`、`Preview.wav` 和 `.mid`。
 
+## 12 月 24 日 · 实机采用
+
+玩家提供的《Cozy Keepsake》长约 84 秒，沿用 001-D《晚安，明天见》的旋律。进入标题页先听它，等五只回家翻绘本、缝礼物、等钟响时再出现。下表按[实际切曲位置](../../game/snow_street/winter_music.gd)记录，配乐会给街机演奏让出声音。
+
+| 片段 | 录音 |
+| --- | --- |
+| 翻开手帐、列采购单、分围巾、次晨出门 | Meadow Adventure |
+| 田野集、便利店、看海报 | First Adventure |
+| 标题、绘本、针线和钟声 | Cozy Keepsake |
+| 在壁炉里找礼物 | Winter Music Box |
+| 拆朋友的礼物和早餐 | Christmas Eve Keepsake |
+| 看相册、把合影摆好 | Nostalgic Reprise |
+| 灯下大排档 | Cozy Hearthside |
+
+三首旧变奏的源文件在 `music/test/lyria_works/`，四首圣诞曲在 `music/christmas-eve/lyria/`。[制作脚本](../../tools/prepare_snow_audio.py)给四首圣诞曲各减 9.5 dB，转为双声道 44.1 kHz Ogg Vorbis。保留原录音，不用生成新曲即可试玩。
+
+玩家确认本机 ACE-Step 1.5 已部署，允许项目有新曲需求时使用。入口为本机回环地址 `127.0.0.1:7860`，常用 Turbo 2B 和 LM 1.7B，另备 XL SFT 和 4B 语言模型。本轮未切模型、未用它替换成曲。下面是制作前的几种备选。
+
 ## 方案对照
 
 | 路线 | 上传的参考 WAV | 调性 / 速度 / 时长 | 提示词文件 | 适合用途与说明 |
@@ -24,7 +42,7 @@
 
 1. 在 Flow Music 里先听本地的 `*-Preview.wav` 确认旋律满意，再上传对应的纯净单旋律 `*-Lead.wav`（**不要上传 Preview 版**，避免和声干扰 Lyria 对主旋律的识别）。
 2. 成品选 **WAV（48 kHz 立体声）** 下载，保存到本目录或告诉助手路径；后续接入 Godot 时会统一响度、修剪无缝循环并转 OGG 以控制 Windows / 安卓包体积。
-3. 背景音乐拟接入[五小只过圣诞](../../game/snow_street/life.tscn)，进入电玩城演奏时让出音乐声道，复测切回街道后的音量和续播。
+3. 背景音乐已接入[五小只过圣诞](../../game/snow_street/life.tscn)，进入电玩城演奏时让出音乐声道，复测切回街道后的音量和续播。
 
 ## 原创版 02 v2 段落结构
 

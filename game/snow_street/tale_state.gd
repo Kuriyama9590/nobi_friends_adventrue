@@ -1,7 +1,7 @@
 extends RefCounted
 ## 两天故事的独立进度与买菜账本。不读写文件，不碰时钟、路径或界面。
 
-const ORDER:=["paper","menu","scarf","market","milk","poster","kitchen","cook","pot","meal","bowl","star","coats","night","octopus","sweet","fish","candy","frame","photo","spring","pages","book","sewing","clock","midnight","quilt","morning","parcels","breakfast","stockings","prints","parcel","album","mantel","street","answer","encore","walk","lunch","end"]
+const ORDER:=["paper","menu","scarf","market","milk","poster","kitchen","cook","pot","meal","bowl","star","coats","night","octopus","sweet","fish","candy","frame","photo","spring","pages","book","sewing","clock","midnight","quilt","morning","hearth","parcels","breakfast","stockings","prints","parcel","album","mantel","street","answer","encore","walk","lunch","end"]
 const FIELDS:=["key","line","away","auto_read","bear","puck","bowl"]
 const RECIPE={"胡萝卜":2,"牛奶":1}
 const SHOPS={"胡萝卜":"田野集","牛奶":"雪灯便利店"}

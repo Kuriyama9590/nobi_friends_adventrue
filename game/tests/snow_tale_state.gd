@@ -89,13 +89,15 @@ func _test_interface()->void:
 	check(not t.active(),"空 key 非活动")
 	t.key="end"
 	check(not t.active(),"end 非活动")
-	check(Tale.ORDER.size()==41 and Tale.ORDER[0]=="paper" and Tale.ORDER.back()=="end","节点列表顺序")
+	check(Tale.ORDER.size()==42 and Tale.ORDER[0]=="paper" and Tale.ORDER.back()=="end","节点列表顺序")
 	t.key="paper"
 	t.away=true
 	check(t.active(),"away 不影响 active")
 	t.key="menu"
 	t.away=false
 	check(t.active(),"非 end 节点活动")
+	var dawn:int=Tale.ORDER.find("morning")
+	check(dawn>=0 and Tale.ORDER.slice(dawn,dawn+4)==["morning","hearth","parcels","breakfast"],"先开窗台上的红盒，再下楼取壁炉边的绿盒，最后大家互送礼物")
 	for i in Tale.ORDER.size():
 		t.key=Tale.ORDER[i]
 		t.line=7

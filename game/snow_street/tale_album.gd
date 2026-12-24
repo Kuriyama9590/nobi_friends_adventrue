@@ -3,10 +3,12 @@ extends RefCounted
 const CARDS=preload("res://snow_street/memory_cards.res")
 const FACE=preload("res://snow_street/badges.res")
 const Props=preload("res://snow_street/christmas_gifts.gd")
+const Pose=preload("res://snow_street/tale_presents.gd")
+const Stitch=preload("res://snow_street/album_finish.gd")
 const WHERE:=["餐桌边的矮柜","圣诞树旁边"]
 const TIPS:=["我当时还在挑胡萝卜。","你把这两张挨在一起看看。","我拉它那一下，它倒把快门按着了。","锅里那朵花没拍上，好在我和勺子都在。","还差一只？这回 Banban 也在里头啦。"]
 const POINT:=[Vector2(4.92,8.29),Vector2(8.7,4.27)]
-const CASE:=[Vector3(3.68,1.66,8.76),Vector3(8.85,.45,3.03)]
+const CASE:=[Vector3(3.33,1.66,8.867),Vector3(8.85,.45,3.03)]
 var g
 var cabinet:Node3D
 var book:Node3D
@@ -90,19 +92,46 @@ static func stamp(node:Node3D,dim:Vector2,tex:Texture2D)->MeshInstance3D:
 	n.show()
 	return n
 
-func fill(album:Node3D,inserted:=true)->void:
+# 四张随手拍按递交的次序装进折页。餐桌和树边摆的也是同一册。
+# Nobi 和 Bobo 的两半胡萝卜相邻。Bibi 靠右边，Yesbi 挨着中间的合影。
+func bind_leaves(album:Node3D,holder:Node3D)->void:
+	if album.has_meta("sides"):return
+	Stitch.sew(Pose,g.art,album)
+	var prints:=[]
+	prints.resize(4)
+	for side in [-1.,1.]:
+		var left:bool=side<0.
+		var wing:=Node3D.new()
+		wing.name="WingL" if left else "WingR"
+		holder.add_child(wing)
+		wing.position=Vector3(side*.294,0.,-.158)
+		wing.rotation.y=PI if left else 0.
+		Pose._wing_panel(g.art,wing)
+		Stitch.leaf(Pose,g.art,wing,left)
+		var edge:=Node3D.new()
+		wing.add_child(edge)
+		edge.position=Vector3(.08,0.,side*.0035)
+		edge.rotation.y=PI if left else 0.
+		var inner:=Node3D.new()
+		album.add_child(inner)
+		inner.rotation.y=side*deg_to_rad(52.)
+		inner.position=Vector3(.178*side,.012,0.)+inner.basis*Vector3(.094*side,0.,.014)
+		var first:=0 if left else 2
+		prints[first]=stamp(edge,Vector2(.126,.075),card(first))
+		prints[first+1]=stamp(inner,Vector2(.126,.075),card(first+1))
+	album.set_meta("sides",prints)
+
+func fill(album:Node3D,inserted:=true,count:=4)->void:
+	if not album.has_meta("sides"):bind_leaves(album,album)
+	var prints:Array=album.get_meta("sides")
+	for i in prints.size():prints[i].visible=i<count
 	var surface:Node3D=album.get_node("PrintSurface")
-	if not album.has_meta("framed"):
-		album.set_meta("framed",true)
-		for side in [-1.,1.]:
-			var face:=Node3D.new()
-			album.add_child(face)
-			face.rotation.y=side*deg_to_rad(52.)
-			face.position=Vector3(.178*side,.012,0.)+face.basis*Vector3(.094*side,0.,.014)
-			stamp(face,Vector2(.126,.075),card(2 if side<0 else 3))
 	var exposed:=surface.get_node_or_null("Print")
 	if inserted:
-		if not is_instance_valid(exposed) or not exposed.visible or photo_id()!=remembered:stamp(surface,Vector2(.32,.18),portrait())
+		# 缓存可共用，纸面各自装订。读档时书架和手里的两本可能先后换照片。
+		var print_texture:=portrait()
+		if not is_instance_valid(exposed) or not exposed.visible or exposed.material_override.albedo_texture!=print_texture:
+			stamp(surface,Vector2(.32,.18),print_texture)
 	elif is_instance_valid(exposed):exposed.hide()
 
 func installed()->bool:
@@ -117,7 +146,7 @@ func build()->void:
 	book=Node3D.new()
 	cabinet.add_child(book)
 	Props.add_prop(a,book,"album")
-	book.scale=Vector3.ONE*1.32
+	book.scale=Vector3.ONE*1.075
 	var stand:=Node3D.new()
 	stand.name="TreeStand"
 	cabinet.add_child(stand)
@@ -126,7 +155,9 @@ func build()->void:
 	for dir in [-1.,1.]:
 		a.mesh_at(stand,BoxMesh.new(),Vector3(.34*dir,.498,0),Vector3(.018,.008,.496),"ffdf91")
 		for z in [-.18,.18]:
-			a.mesh_at(stand,BoxMesh.new(),Vector3(.39*dir,.211,z),Vector3(.075,.422,.078),"633723")
+			# 树旁的左前脚落在地毯第二层包边，另外三只脚踩在木地板上。
+			var hem:=.0425 if dir<0. and z>0. else 0.
+			a.mesh_at(stand,BoxMesh.new(),Vector3(.39*dir,.211+.5*hem,z),Vector3(.075,.422-hem,.078),"633723")
 
 func update()->void:
 	var live:bool=installed() and g.sim.actor().zone==1 and not g.eve.active
@@ -139,9 +170,9 @@ func update()->void:
 	if mode!=to:
 		mode=to
 		cabinet.position=CASE[mode]
-		cabinet.rotation.y=PI-.47 if mode==0 else -.31
+		cabinet.rotation.y=PI-.186 if mode==0 else -.31
 		cabinet.get_node("TreeStand").visible=mode==1
-		book.position=Vector3(0,.176+(0. if mode==0 else .497),.053)
+		book.position=Vector3(0,.144+(0. if mode==0 else .497),.053)
 	fill(book)
 	var a:Dictionary=g.sim.actor()
 	hovering=not g.tale.guiding() and a.busy=="" and a.tasks.is_empty() and a.p.distance_to(POINT[mode])<.76

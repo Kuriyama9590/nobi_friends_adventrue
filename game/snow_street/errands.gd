@@ -35,13 +35,30 @@ const TASKS := [
 		{"who": "三花猫", "label": "帮三花猫布置灯笼广场", "place": "灯笼广场", "item": "", "pay": 10},
 	],
 ]
+# 旧存档用物种作索引。委托、回礼、邀请继续用原键，只在面向玩家的地方显示名字。
 const NEIGHBORS := ["栗色小熊", "赤狐", "三花猫", "大熊猫", "垂耳犬", "花栗鼠"]
+const NAMES := {
+	"栗色小熊": "阿栗", "赤狐": "小枫", "三花猫": "花卷",
+	"大熊猫": "阿竹", "垂耳犬": "布丁", "花栗鼠": "松果",
+}
 
 var error: String = ""
 var owned: Array = []
 var total: int = 0
 var history: Dictionary = {}
 var _progress: Array[int] = [0, 0, 0]
+
+
+static func name_of(who: String) -> String:
+	return NAMES.get(who, who)
+
+
+# 仅用于游戏生成的任务、旧日记与旧聚餐记录。不要改写玩家 ID 或图片标签。
+static func caption(line: String) -> String:
+	for who in NEIGHBORS:
+		if who in line:
+			return line.replace(who, NAMES[who])
+	return line
 
 
 func _init() -> void:
@@ -87,7 +104,7 @@ func finish(token: String, who: int, bag) -> bool:
 	var task: Dictionary = TASKS[row][_progress[row] % TASKS[row].size()]
 	var item: String = String(task["item"])
 	if item != "" and not _deliver(bag, who, item):
-		error = "交付失败：%s 的随身包和公共包都没有「%s」" % [task["who"], item]
+		error = "包里找不到%s要的%s了，带一份再来吧。" % [name_of(task["who"]), item]
 		return false
 	bag.set("money", int(bag.get("money")) + int(task["pay"]))
 	var client: String = String(task["who"])

@@ -217,7 +217,7 @@ func accept(sim,token:String)->bool:
 		sim.actor().tasks.back()["delivery"]=token
 	var p:Array=sim.Plan.PLACES[job.place]
 	sim.queue(i,p[0],Vector2(p[1],p[2]),job.label,"街坊委托",token,2.4)
-	sim.say(sim.HEROES[i]+(" 先去便利店，再去" if buy_first else " 去")+job.place+"帮"+job.who)
+	sim.say(sim.HEROES[i]+(" 先去便利店，再去" if buy_first else " 去")+job.place+"找"+Ledger.name_of(job.who))
 	wave+=1
 	return true
 
@@ -238,7 +238,7 @@ func finish(sim,i:int,token:String)->bool:
 	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
 	var again:bool=ledger.history.get(job.who,0)>1
 	var extra:=purse.errand() if purse.unlocked else 0
-	sim.note(job.who+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！  +¥"+str(job.pay)+("   萝卜币 +%d"%extra if extra else ""))
+	sim.note(Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  +¥"+str(job.pay)+("   萝卜币 +%d"%extra if extra else ""))
 	wave+=1
 	return true
 
@@ -253,7 +253,7 @@ func promise(sim)->String:
 	if warm(sim)!="":return "热乎乎的，叫大家回家吧"
 	for i in 5:
 		if sim.bag.items(i).has("热可可"):return sim.HEROES[i]+" 带着热可可"
-	if guest!="":return "等"+guest+"来做客"
+	if guest!="":return "等"+Ledger.name_of(guest)+"来做客"
 	if last_moment!="":return "冬日手帐   ·   再聚一次"
 	return "Bibi 想暖暖爪子"
 
@@ -281,21 +281,25 @@ func serve(sim,i:int)->bool:
 	return true
 
 func reunion(sim)->void:
-	shared=party_food(sim)
-	visiting=guest
-	guest=""
+	# 晚饭的汤和稍后自由活动招待客人的菜分开记。下一次围炉会覆盖 shared。
+	var supper:bool=tale.key=="meal" and tale.line==0 and sim.done.get("tale_served",false) and not sim.done.get("tale_soup_shared",false)
+	var reserve:bool=supper and not tale.away
+	shared="胡萝卜浓汤" if reserve else party_food(sim)
+	visiting="" if reserve else guest
+	if not reserve:guest=""
 	var taste:Dictionary=TASTES.get(visiting,{})
 	var gift:String=taste.gift if visiting!="" and shared==taste.dish else ""
 	if shared!="" and sim.bag.share_meal(shared,gift):
 		sim.dirty_dishes+=1
 	else:shared=""
+	if supper and shared=="胡萝卜浓汤":sim.done.tale_soup_shared=true
 	if visiting=="":
 		last_moment={"热可可":"Bibi 把第一杯热可可递给了 Yesbi","胡萝卜浓汤":"大家分了一锅汤，Banban 舔干净了小碗","":"五小只挤在树旁，暖烘烘的"}[shared]
 	elif shared!="" and gift!="":
 		treats[visiting]=treats.get(visiting,0)+1
-		last_moment=visiting+taste.note+"  公共包 +"+gift
+		last_moment=Ledger.name_of(visiting)+taste.note+"  公共包 +"+gift
 	else:
-		last_moment=visiting+"来做客，"+("大家一起喝了"+shared if shared!="" else "树下又挤进了一位朋友")
+		last_moment=Ledger.name_of(visiting)+"来做客，"+("大家一起喝了"+shared if shared!="" else "树下又挤进了一位朋友")
 	visits+=1
 	sim.note(last_moment)
 	wave+=1
@@ -372,6 +376,7 @@ func restore(data:Dictionary)->bool:
 	for key in example:
 		if key!="ledger":set(key,source[key])
 	ledger=loaded_ledger
+	last_moment=Ledger.caption(last_moment)
 	night=loaded
 	eve=loaded_eve
 	tale=loaded_tale

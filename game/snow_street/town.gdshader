@@ -1,13 +1,18 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, fog_disabled;
+render_mode cull_disabled, fog_disabled, ambient_light_disabled, specular_disabled;
+uniform vec4 sun_ray=vec4(0.);
 // 实例自定义数据保存 sRGB 和原场景的材质编号。
 uniform sampler2D portraits : filter_linear_mipmap, repeat_disable;
 uniform sampler2D market_ink : filter_linear_mipmap, repeat_disable;
 uniform sampler2D shop : filter_linear_mipmap, repeat_disable;
 uniform sampler2D lights : filter_linear_mipmap, repeat_disable, hint_default_black;
 #include "res://snow_street/radiance.gdshaderinc"
+#include "res://snow_street/winter_grain.gdshaderinc"
 uniform bool shop_room=false;
 uniform int visitor_zone=0;
+#include "res://snow_street/winter_finish.gdshaderinc"
+#include "res://snow_street/winter_surface.gdshaderinc"
+#include "res://snow_street/neighbors.gdshaderinc"
 #include "res://snow_street/shop_illumination.gdshaderinc"
 #include "res://snow_street/drum_glass.gdshaderinc"
 uniform float beat=0.0;
@@ -17,8 +22,11 @@ uniform vec4 contact_points[5];
 uniform float tile_glow[46];
 uniform float night = 0.0;
 uniform float seconds = 0.0;
+uniform bool calm_water=false;
+uniform vec2 home_lights=vec2(1.,1.); // 树灯、炉火
 varying vec3 local;
 varying vec3 fiber;
+varying flat vec3 meters;
 varying vec3 world;
 varying vec3 normal_w;
 varying flat vec4 color;
@@ -29,6 +37,7 @@ void vertex(){
     color=INSTANCE_CUSTOM;
     local=VERTEX;
     vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+    meters=size;
     // 荷叶灯罩和铜边的尺寸来自 snow_fittings.hanging23。
     shade_glass=shop_room && abs(size.x-.667)<.002 && abs(size.y-.331)<.002 && abs(size.z-.667)<.002?1.:0.;
     window_pane=abs(size.y-1.432)<.003 && abs(size.z-.058)<.001?1.:0.;
@@ -36,6 +45,7 @@ void vertex(){
         float r=min(.135,min(size.x,min(size.y,size.z))*.31);
         VERTEX=(sign(VERTEX)*(.5*size-r)+NORMAL*r)/size;
         NORMAL=normalize(NORMAL*size);
+        if(color.a==1.)local=VERTEX;
     }
     // 双鼓后的音柱以固定底边伸缩。鼓点的瞬时亮度来自本次按键和应答。
     vec3 anchor=MODEL_MATRIX[3].xyz;
@@ -78,6 +88,14 @@ vec3 bankLampPosW(float z,float side,int k){
     float x=rc.x+side*(rc.y+2.85)-side*.42;
     return vec3(x,2.283,z);
 }
+vec3 water_lamp(vec3 L,vec3 R){
+    float depth=dot(L,R);
+    vec3 gap=L-depth*R;
+    float d=dot(gap,gap);
+    float width=.103+.00134*max(depth,0.)*max(depth,0.);
+    float glow=exp(-d/width)+.28*exp(-d/(width*6.));
+    return vec3(1.,.694,.341)*glow*exp(-max(0.,depth)*.039)*step(0.,depth);
+}
 float riverHouseZ(int i){
     if(i==0)return -64.;
     if(i==1)return -32.;
@@ -100,44 +118,50 @@ void fragment(){
     vec3 base=color.rgb*lit*(shop_room?vec3(1.):vec3(.68,.78,1.));
 
     vec2 p=world.xz;
+    bool winter=dot(sun_ray.xyz,sun_ray.xyz)>.4;
+    float range_m=distance(eye,world);
+    vec3 key_dir=winter?sun_ray.xyz:normalize(vec3(-.55,.82,.44));
     float near_surface=1.-smoothstep(3.2,13.,distance(eye,world));
     if(material==2.||material==10.){
-        float across=fiber.y+.83*fiber.z;
-        float bend=sin(fiber.x*8.+grainSeed)+.58*sin(fiber.x*16.+across*5.);
-        float detail=1.-smoothstep(.007,.035,fwidth(across));
-        float rings=sin(77.*across+2.1*bend+grainSeed);
-        float grain=sin(228.*across+3.4*rings+1.32*sin(8.*fiber.x));
-        float variance=.018*cos(31.*across+bend)+.013*sin(grainSeed);
-        base*=.991+variance*.71+detail*near_surface*(.031*rings+.021*grain);
-        if(material==10.)base+=vec3(.084,.068,.056)*pow(max(0.,dot(n,normalize(V+vec3(-.5,.85,.47)))),17.);
+        float patina=winter_wood(fiber,grainSeed,(.5-abs(local))*meters);
+        base*=vec3(1.)+patina*vec3(.86,1.11,1.24);
+        float varnish=pow(max(0.,dot(n,normalize(V+key_dir))),material==10.?31.:17.);
+        base+=vec3(1.,.867,.736)*varnish*(material==10.?.158:.058)*(.85+1.64*patina);
     }
     if(material==4.||material==5.){
-        vec3 halfway=normalize(V+vec3(-.55,.82,.44));
+        vec3 halfway=normalize(V+key_dir);
         float glint=max(0.,dot(n,halfway));
         float grazing=pow(max(0.,1.-abs(dot(n,V))),3.);
         if(material==5.){
             vec3 metal=mix(vec3(.91,.88,.824),color.rgb,.51);
-            float stroke=sin(257.*fiber.y+3.*sin(44.*fiber.x))*.04*near_surface;
+            float stroke=sin(257.*fiber.y+3.*sin(44.*fiber.x))*.051*near_surface*(1.-smoothstep(.003,.018,fwidth(fiber.y)));
+            vec3 mirror=reflect(-V,n);
+            float band=smoothstep(-.12,.16,mirror.y);
+            float fine_line=exp(-abs(mirror.y-.24)*20.);
+            base*=mix(vec3(.841,.819,.801),vec3(1.147,1.196,1.22),band);
+            base+=metal*fine_line*.167;
             base*=.84+.154*n.y+stroke;
             base+=metal*(.324*pow(glint,41.)+.122*pow(glint,8.)+.18*grazing);
         }else{
             base+=vec3(1.,.976,.945)*(.197*pow(glint,61.)+.045*pow(glint,18.)+.077*grazing);
         }
     }
+    if(material==0. && range_m<22. && (!winter || color.a==.0)){
+        // 墙灰、门柱和台面用低对比颗粒，雪的背光保留浅蓝。
+        vec2 page=abs(n.y)>.66?world.xz:vec2(abs(n.x)>.73?world.z:world.x,world.y);
+        float fleck=(winter_noise(page*72.)-.5)*(1.-smoothstep(.004,.016,length(fwidth(page))));
+        float wash=winter_noise(page*2.85)-.5;
+        base*=1.+(.064*fleck+.041*wash)*(1.-smoothstep(10.,22.,range_m));
+    }
     if(material==3. && world.y>.21){
         float wool=sin(311.*fiber.y+27.*fiber.z)*cos(226.*fiber.x+199.*fiber.z);
         float detail=1.-smoothstep(.003,.016,fwidth(fiber.x+fiber.z));
-        base*=.98+.038*wool*near_surface*detail+.041*cos(13.*local.x);
+        base*=.988+.089*wool*near_surface*detail+.029*cos(13.*local.x)+.06*(winter_noise(fiber.xy*42.)-.5)*near_surface;
         base+=vec3(.036,.03,.025)*pow(max(0.,1.-abs(dot(n,V))),2.);
     }
     if(material==18.)base*=.74+.35*local.z;
-    if(material==6.){
-      float b=fract(p.y*1.8);
-      float a=fract(p.x*.93+.5*mod(floor(p.y*1.8),2.));
-      vec2 line=vec2(min(a,1.-a),min(b,1.-b));
-      base*=.87+.13*smoothstep(.004,.024,min(line.x,line.y)+fwidth(world.x)*.07);
-    }
-    if(material==26.){
+    if(material==6.)base*=winter_paving(p);
+    if(!winter && material==26.){
       // 细小常绿叶沿三维表面分布，远景衰减，避免垂直墙面拉丝。
       vec3 q=world*vec3(6.,8.,6.);
       float leaf=sin(3.3*q.y+sin(q.x*3.)+cos(q.z*3.5));
@@ -147,8 +171,8 @@ void fragment(){
       base+=vec3(.029,.046,.022)*nearMix*smoothstep(.59,.93,leaf)*fleck;
     }
     if(material==12.){
-      float noise=fract(sin(dot(floor(p*49.),vec2(12.98,48.16)))*423.76);
-      base*=.96+.09*noise;
+      float grit=winter_noise(p*47.)-.5;
+      base*=1.+.13*grit*near_surface+.074*(winter_noise(p*4.)-.5);
     }
     // 每根灯杆将自己的灯罩位置写入光照图，院门和斑马线避让后仍能对齐。
     vec3 pool=shop_room?vec3(0.):texture(lights,p/192.+.5).rgb;
@@ -166,60 +190,46 @@ void fragment(){
       vec2 rc=riverCurveW(p.y);
       if(abs(p.x-rc.x)<rc.y+1.4){
         float waterY=-2.81;
-        float flowT=seconds*.85;
-        // 顺河切向与横向坐标，波纹沿蜿蜒河身流动
-        float cxA=riverCurveW(p.y+1.).x,cxB=riverCurveW(p.y-1.).x;
-        vec2 fdir=normalize(vec2(cxA-cxB,2.));
-        vec2 ndir=vec2(fdir.y,-fdir.x);
-        float along=dot(p,fdir);
-        float across=dot(p,ndir)-dot(vec2(rc.x,p.y),ndir);
-        float wave=.5*sin(along*2.1-flowT*2.2+across*1.7)+.3*sin(along*3.9-flowT*3.1-across*2.6)+.2*cos(along*7.3-flowT*4.5+across*4.2);
-        float ripple=.5*sin(across*9.5+along*3.1+wave*1.8-flowT*2.6)+.5*sin(across*17.-along*5.3+flowT*3.4);
-        float fres=pow(1.-clamp(V.y,0.,1.),3.);
-        vec3 R=normalize(vec3(-V.x+ripple*.09,max(V.y,.05),-V.z+wave*.09));
-        vec3 deep=mix(vec3(.075,.19,.29),vec3(.022,.06,.13),night);
-        vec3 shallow=mix(vec3(.12,.29,.38),vec3(.04,.11,.2),night);
+        float water_time=calm_water?0.:seconds;
+        float flowT=water_time*.85;
+        vec3 ripple=river_normal(p,water_time);
+        vec3 R=reflect(-V,ripple);
+        float fres=pow(1.-clamp(dot(V,ripple),0.,1.),3.);
+        float along=p.y;
+        float wave=22.*ripple.x;
         float edgeDist=rc.y-abs(p.x-rc.x);
-        float edgeT=clamp(edgeDist/2.4,0.,1.);
-        vec3 wb=mix(shallow,deep,edgeT);
-        vec3 skyRef=mix(vec3(.34,.45,.6),vec3(.11,.19,.34),night);
-        wb=mix(wb,skyRef,clamp(.16+.56*fres,0.,.85));
-        wb+=vec3(.05,.08,.11)*max(0.,wave+ripple*.4)*(.4+.6*fres);
+        vec3 deep=mix(vec3(.114,.284,.343),vec3(.059,.118,.204),night);
+        vec3 shallow=mix(vec3(.214,.394,.427),vec3(.111,.186,.276),night);
+        vec3 wb=mix(shallow,deep,smoothstep(.1,3.1,edgeDist));
+        float clouds=winter_noise(p*.36+ripple.xz*3.);
+        vec3 skyRef=mix(vec3(.648,.747,.839),vec3(.166,.281,.451),night);
+        skyRef+=vec3(.245,.077,.018)*(1.-abs(night*2.-1.));
+        wb=mix(wb,skyRef,clamp(.107+.69*fres,.07,.89)*(.88+.26*clouds));
+        wb+=vec3(.064,.074,.087)*(.7*wave+7.*ripple.z)*(.74+.26*fres);
         // 雪岸水缘薄冰亮线
-        float iceRim=(1.-smoothstep(.04,.32,edgeDist))*(.65+.35*sin(along*5.+seconds));
+        float iceRim=(1.-smoothstep(.04,.32,edgeDist))*(.65+.35*sin(along*5.+water_time));
         wb+=vec3(.2,.28,.36)*iceRim;
-        // 岸灯倒影：镜像光点与反射光线求最近距离，波纹打散成金色碎光
+        // 反射方向指向水面上方，直接与真灯求距离。灯罩保留亮芯和被水波拉开的柔光。
         vec3 reflAcc=vec3(0.);
         for(int k=0;k<16;k++){
             float zk=-114.+float(k)*16.;
-            for(int s=0;s<2;s++){
-                float side=s==0?-1.:1.;
-                vec3 lp=bankLampPosW(zk,side,k);
+            if(abs(zk-p.y)>43.)continue;
+            for(int side=0;side<2;side++){
+                vec3 lp=bankLampPosW(zk,side==0?-1.:1.,k);
                 if(lp.y< -100.)continue;
-                if(abs(lp.z-p.y)>42.)continue;
-                vec3 Lm=vec3(lp.x,2.*waterY-lp.y,lp.z);
-                vec3 seg=Lm-world;
-                float t=max(0.,dot(seg,R));
-                float d=length(seg-R*t);
-                float core=exp(-d*d*16.)*1.15+exp(-d*d*2.4)*.3;
-                reflAcc+=vec3(1.,.68,.28)*core*exp(-t*.026);
+                reflAcc+=water_lamp(lp-world,R);
             }
         }
-        // 红桥四角灯与拱肋灯倒影
-        for(int bi=0;bi<4;bi++){
-            float bx=bi<2?74.24:92.76;
-            float bz=(bi==0||bi==2)?21.15:32.45;
-            vec3 Lm=vec3(bx,2.*waterY-2.301,bz);
-            vec3 seg=Lm-world;
-            float t=max(0.,dot(seg,R));
-            float d=length(seg-R*t);
-            reflAcc+=vec3(1.,.74,.34)*(exp(-d*d*12.)*1.2+exp(-d*d*1.8)*.35)*exp(-t*.03);
+        for(int i=0;i<4;i++){
+            vec3 lamp=vec3(i<2?74.24:92.76,2.301,i%2==0?21.15:32.45);
+            reflAcc+=water_lamp(lamp-world,R);
         }
-        float bu=(p.y-26.8)/8.;
+        // 桥洞下水色加深，拱肋随水波弯折。
+        float bu=(p.y-26.8)/7.;
         float bridgeBand=exp(-bu*bu);
         float archRipple=.6+.4*cos(p.x*2.6+wave*2.2+flowT*.6);
-        wb+=vec3(.2,.05,.03)*bridgeBand*archRipple*(.4+.6*fres);
-        wb+=vec3(.32,.2,.08)*bridgeBand*pow(max(0.,cos(p.x*3.14159+wave)),8.)*.45;
+        wb*=1.-.35*bridgeBand;
+        wb+=vec3(.157,.064,.053)*bridgeBand*archRipple*(.4+.6*fres);
         // 沿河屋舍窗户倒影：反射光线与各家临河立面求交，按真实窗格位置着色
         vec3 winAcc=vec3(0.);
         for(int i=0;i<10;i++){
@@ -233,6 +243,8 @@ void fragment(){
             if(t<=0.)continue;
             float hy=waterY+R.y*t;
             float dz=(p.y+R.z*t)-hz;
+            // 三扇窗到门框终止，不能把窗灯沿整段河面无限重复。
+            if(abs(dz)>3.3)continue;
             float du=abs(mod(dz+.875,1.75)-.875);
             float win=(1.-smoothstep(.43,.53,du))*(1.-smoothstep(.5,.61,abs(hy-1.62)));
             win*=.8+.2*smoothstep(.014,.04,du);
@@ -240,7 +252,7 @@ void fragment(){
             float wall=(1.-smoothstep(2.7,3.05,abs(dz)))*(1.-smoothstep(3.2,4.2,abs(hy-2.1)));
             winAcc+=(vec3(1.,.62,.23)*win+vec3(1.,.7,.32)*loft*.75+vec3(.55,.34,.16)*wall*.12)*exp(-t*.03);
         }
-        base=wb+(reflAcc+winAcc)*(.5+.5*fres);
+        base=wb+(reflAcc+winAcc)*(.69+.42*fres)*mix(.68,1.26,night);
         // 远景雾色渐隐，河流通向远山峡口而看不到末端硬切
         float haze=max(1.-smoothstep(-134.,-102.,p.y),smoothstep(112.,146.,p.y));
         vec3 hazeCol=mix(vec3(.4,.49,.63),vec3(.14,.22,.36),night);
@@ -386,10 +398,26 @@ void fragment(){
         float pulse=hall*.24*(beat+.091*cos(seconds*10.472+p.x*.7));
         float edge=pow(1.-abs(dot(V,n)),2.4);
         base=color.rgb*(1.+pulse-.13*edge);
-        if(color.r>.95 && color.g<.47 && abs(local.y)<.501 && abs(p.y-26.8)>2.85){
+        bool paper_lantern=!house_grid && !shop_room && color.r>.97 && color.g<.89 && meters.y>.301 && meters.y<.9 && abs(meters.x-meters.z)<.018 && meters.y>1.26*meters.x && meters.y<1.52*meters.x;
+        if(paper_lantern){
+            float h=abs(local.y);
+            float rib=.5+.5*cos(69.115*local.y);
+            float wire=smoothstep(.884,.993,rib)*(1.-smoothstep(.012,.062,fwidth(local.y)));
+            float core=(1.-smoothstep(.071,.476,h))*(1.-.7*edge);
+            float bright=1.-smoothstep(.393,.484,h);
+            base=base*(.684+.292*bright+.048*core)*(1.-.177*wire-.041*rib);
+            base+=vec3(.129,.205,.093)*core*core;
+        }else if(color.r>.95 && color.g<.47 && abs(local.y)<.501 && abs(p.y-26.8)>2.85){
             float rib=.948+.052*cos(69.*local.y);
             float centre=1.-smoothstep(.01,.53,abs(local.y));
             base=base*mix(.73,1.17,centre)*rib+vec3(.047,.107,.018)*centre;
+        }
+        if(winter && !house_grid && !shop_room && meters.y>.84 && meters.y<3.2 && color.g>.56 && color.r>.88 && abs(n.y)<.08 && min(meters.x,meters.z)<.322 && max(meters.x,meters.z)>.74){
+            vec2 face=vec2(meters.x>meters.z?local.x:local.z,local.y);
+            base=winter_glow(base,face,vec2(max(meters.x,meters.z),meters.y),n,V,grainSeed,night);
+        }
+        if(winter && house_grid && abs(world.y-.754)<.043 && abs(p.x-11.095)<.189 && abs(p.y-6.69)<.451){
+            base=mix(vec3(.201,.136,.115),base,home_lights.y);
         }
         if(world.z< -48. && world.y>1.33 && abs(abs(p.x+49.)-11.16)<2.42 && world.z> -50.81){
             base*=1.046+.088*sin(seconds*2.47+grainSeed);
@@ -397,39 +425,27 @@ void fragment(){
     }
     if(p.x< -83.&&abs(p.y-26.8)<4.37&&world.y<6.35)base=mix(vec3(.016,.023,.048),base,smoothstep(-99.,-83.,p.x));
           // 角色色块与笔触绑定到头部坐标，保持背面毛色连续。
-    if((material>=21.&&material<=25.)||(material>=64.&&material<96.)){
+    if((material>=21.&&material<=25.)||(material>=64.&&material<96.)||(material>=28.&&material<=31.)){
       vec3 coat=color.rgb;
       vec3 cream=vec3(1.,.96,.887),walnut=vec3(.35,.199,.161);
+      if(material==22.){
+        float ring=cos((local.z-.45*local.y)*26.75+.47*sin(local.x*14.)-2.69);
+        coat=mix(coat*1.17,vec3(.226,.191,.218),smoothstep(-.19,.124,ring));
+      }
       if(material==23.)coat=mix(coat,cream,smoothstep(.683,.716,local.y+.043*sin(local.x*19.)));
       if(material==24.)coat=mix(coat,walnut,.86*smoothstep(.66,.71,cos(18.*local.y+3.7*local.x)));
       if(material==25.)coat=mix(coat,walnut,.9*smoothstep(.72,.8,cos(39.*local.y+6.*local.x)));
       if(material>=64.){
         // 编号放在自定义数据的小数位，移动和转头不会影响眨眼。
-        float id=round(fract(color.a)*64.);
-        float kind=material-64.;
-        float tile=kind+(mod(seconds+id*1.39,3.77+.14*kind)<.145?6.:0.);
-        vec3 q=local;
-        float front=smoothstep(.03,.25,q.z),x=abs(q.x);
-        if(kind==1.||kind==5.){
-          float chin=-.14+.37*x*x+.065*cos(x*7.);
-          coat=mix(coat,cream,1.-smoothstep(chin-.023,chin+.013,q.y));
-        }
-        if(kind==2.){
-          float band=.16+max(0.,q.y)*.74;
-          float spot=smoothstep(.55,.58,length(vec2(q.x*.69,q.y+q.z*.49-.23)));
-          coat=mix(coat,q.x>0.?vec3(.97,.625,.304):vec3(.322,.269,.291),
-            (1.-spot)*smoothstep(.08,.11,q.y+.34*x)*smoothstep(.02,.05,x+band-.53));
-        }
-        if(kind==5.){
-          float stripe=min(x,abs(x-.23));
-          coat=mix(coat,walnut,.88*smoothstep(.031,.055,.1-stripe)*smoothstep(.11,.26,q.y+.19-abs(q.z+.34)*.42));
-        }
-        vec2 cell=vec2(mod(tile,3.),floor(tile/3.));
-        vec4 ink=texture(portraits,(cell+clamp(vec2(q.x,-q.y)*.5+.5,.005,.995))/vec2(3.,4.));
-        coat=mix(coat,ink.rgb,front*ink.a);
+        coat=neighbor_face(coat,local,round(fract(color.a)*256.),material-64.,seconds);
       }
       float rim=pow(1.-abs(dot(n,V)),3.);
       float soft=.96+.08*n.y+.036*n.x-.102*rim;
+      if(material>=70. || material==22. || (material>=28. && material<32.)){
+        float species=material>=70.?material-64.:round(fract(color.a)*64.);
+        coat=comb_fur(coat,local,fiber,n,V,material,species,range_m,key_dir,grainSeed);
+        soft=1.;
+      }
       base=coat*soft*mix(vec3(1.,.978,.973),vec3(.77,.778,.87),night);
       base+=min(light,.95)*vec3(.128,.072,.014)*coat;
       base+=.027*rim;
@@ -554,11 +570,78 @@ void fragment(){
     }
     if(material==27.){
         float rim=clamp(n.y,0.,1.);
-        float slope=dot(n,normalize(vec3(-.55,.68,.48)));
-        float fine=fract(sin(dot(floor(world.xz*114.),vec2(51.13,33.77)))*3113.);
+        float slope=dot(n,key_dir);
+        float fine=winter_noise(world.xz*29.);
         vec3 snow_tone=mix(vec3(.84,.895,.997),vec3(.35,.465,.73),night);
-        float scatter=.64+.21*rim+.174*slope+.027*(fine-.5);
+        float scatter=.64+.21*rim+.174*slope+.056*(fine-.5)*near_surface;
+        if(winter && meters.x>4. && meters.z>2. && world.y>3.48 && n.y>.52){
+            // 屋面风扫出的浅沟顺着瓦缝，背风面留冷蓝，屋脊有一小块透光的雪。
+            float patch=winter_noise(fiber.xz*vec2(.94,.62))-.5;
+            float fold=cos(15.47*fiber.x+.31*sin(fiber.z*2.26)+patch*.7);
+            float trace=smoothstep(-.27,.36,patch+abs(local.z)*.49-.072);
+            float lip=pow(max(0.,fold),2.3)*trace;
+            float dust=(winter_noise(fiber.xz*2.96)-.5)*.068;
+            scatter=(scatter-.845)*1.47+.773+dust;
+            snow_tone*=1.-vec3(.244,.191,.138)*lip+patch*vec3(.18,.137,.109);
+        }
         base=mix(base,snow_tone*scatter,.72)+color.rgb*.036*rim;
+    }
+    if(winter && material!=1. && material<32.){
+        float layer=round(fract(color.a)*64.);
+        if(layer>=1. && layer<=14. && range_m<31. && (material<21.||material==26.||material==27.)){
+            winter_detail(world,local,fiber,meters,grainSeed,layer,V,key_dir,night,range_m,n,base);
+        }
+        if(house_grid){
+            bool up=world.y>3.99;
+            float above=world.y-(up?4.05:.45);
+            vec2 edge=min(p-vec2(up?2.:0.,up?1.:0.),vec2(20.,14.)-p);
+            float corner=exp(-3.42*max(0.,min(edge.x,edge.y)));
+            // 窗框投影与场景光同向。暖光随距离衰减，木护墙下缘、地板交界处留一道接触阴影。
+            float daylight=1.-sun_ray.w;
+            float shaft=window_light(world,sun_ray.xyz)*daylight*max(0.,dot(n,sun_ray.xyz));
+            float lip=exp(-max(0.,above)*3.38);
+            float hearth=exp(-distance(p,vec2(10.904,6.686))*.813)*(up?0.:home_lights.y);
+            base*=1.-.208*corner*lip;
+            base+=vec3(1.,.743,.414)*shaft*(vec3(.094)+color.rgb*.337);
+            base+=hearth*vec3(.278,.126,.052)*(.55+.45*sun_ray.w);
+            // 住宅的壁灯和台灯照向墙面，顶灯主要照亮地面，楼上沿床头反弹更柔和。
+            float table=exp(-.42*length((p-(up?vec2(6.,2.31):vec2(7.6,8.15)))*vec2(.72,1.17)));
+            base+=vec3(1.,.714,.429)*table*(.033+.094*sun_ray.w)*(.62+.38*n.y);
+            float warm=smoothstep(.24,1.,sun_ray.w);
+            base*=mix(vec3(1.),vec3(1.033,.983,.938),warm);
+            if(!up){
+                vec3 offset=vec3(2.464,2.583,1.08)-world;
+                float floor_lamp=winter_bounce(offset,n,.624);
+                float cone=smoothstep(.28,.9,offset.y)*exp(-dot(offset.xz,offset.xz)*.649);
+                float tree=winter_bounce(vec3(10.38,clamp(world.y,1.09,3.),1.79)-world,n,.34)*home_lights.x;
+                base+=vec3(1.,.661,.279)*(.49+.51*color.rgb)*(.46+.54*warm)*(.541*floor_lamp+.315*cone+.348*tree);
+                if(material==12. && dot(offset,offset)<.397){
+                    float pleat=cos(44.*atan(offset.x,offset.z));
+                    float shade=.93+.041*pleat-.148*(1.-abs(dot(n,V)))-.133*abs(local.y);
+                    base=mix(base,vec3(1.206,1.003,.668)*shade,.423+.495*warm);
+                }
+            }else{
+                vec3 sconces=vec3(9.79,6.375,p.y<2.975?2.45:3.5)-world;
+                if(p.x<10.)base+=vec3(.528,.296,.117)*winter_bounce(sconces,n,3.)*(.46+.54*warm);
+            }
+        }else if(!shop_room && range_m<35.){
+            if(world.z < -13.)base+=northern_stall(world,n,color.rgb,night);
+            if(material==4. && abs(meters.y-.7)<.041 && abs(meters.z-.05)<.004 && color.r>.926 && color.g>.75 && color.b<.61 && world.y<2.374 && world.z< -13.){
+                // 北街半扇窗透出的暖光，留出压窗花纸和玻璃的反射。
+                float view=1.-pow(1.-abs(dot(n,V)),2.);
+                vec3 paper=winter_glow(color.rgb,local.xy,meters.xy,n,V,grainSeed,night);
+                base=mix(base,paper,view*(.723+.171*night));
+            }
+            // 棚内两列摊位各照到自己一侧的石砖，行道中心保留冷色天光。
+            float canopy=smoothstep(-37.,-34.,p.y)*(1.-smoothstep(16.,19.,p.y));
+            if(canopy>.001 && abs(p.x+49.)<4.2 && world.y<3.2){
+                vec2 delta=vec2(abs(p.x+49.)-2.46,mod(p.y+3.5,7.)-3.5);
+                float spot=exp(-dot(delta*vec2(.732,.47),delta*vec2(.732,.47)));
+                float broad=exp(-.49*delta.x*delta.x);
+                float pool_light=canopy*(.073*broad+.163*spot)*(1.-smoothstep(1.11,3.24,world.y));
+                base+=vec3(1.,.65,.342)*pool_light*(.26+.74*color.rgb)*(.72+.78*night);
+            }
+        }
     }
     // 贴地的软阴影跟着队伍移动，限于脚下的平面，楼板与桌面不串色。
     if(n.y>.82 && distance(eye,world)<32. && material!=1.){
@@ -573,9 +656,38 @@ void fragment(){
         }
         base*=1.-contact;
     }
-    float fog=smoothstep(24.,160.,distance(eye,world))*(1.-.74*smoothstep(35.,102.,eye.y));
+    float far_fade=1.-.74*smoothstep(35.,102.,eye.y);
+    float fog=smoothstep(24.,160.,range_m)*far_fade;
+    vec3 mist=mix(vec3(.379,.447,.604),vec3(.126,.174,.303),night);
+    if(winter && !shop_room && !house_grid){
+        float veil=1.-exp(-max(0.,range_m-8.)*.0102);
+        fog=mix(veil*far_fade,fog,.24);
+        mist=mix(vec3(.698,.771,.851),vec3(.208,.261,.435),night);
+        mist+=vec3(.142,.009,.014)*(1.-abs(.5-night)*2.);
+        if(material==1.)fog*=.72;
+    }
+    vec3 rgb=mix(base,mist,fog*(.9-.18*night));
+    // 其他试玩入口不挂定向灯，表面直接输出颜色。
+    vec3 src=pow(max(vec3(0.),rgb),vec3(2.2));
+    if(material==1.)src*=mix(1.23,1.11,smoothstep(.75,1.,color.b));
+    vec3 diffuse=vec3(0.);
+    if(winter && material!=1. && material<32. && !(material==4. && world.y< -2.5)){
+        float direct=max(.0,dot(n,sun_ray.xyz));
+        float facing=smoothstep(.014,.35,direct);
+        bool room=house_grid || shop_room || visitor_zone==4 || visitor_zone==5;
+        float strength=room?mix(.79,.59,sun_ray.w):mix(1.,.46,sun_ray.w);
+        float reach=room?1.-smoothstep(9.,14.,range_m):1.-smoothstep(19.,30.,range_m);
+        float share=strength*reach*(1.-fog);
+        if(material>=28.)share*=.26; // 绒面已有朝光和背光，直射只负责被楼檐或同伴遮住的部分。
+        vec3 tone=room?vec3(.852,.881,.913):vec3(.714,.796,.918);
+        vec3 sun=mix(vec3(1.14,1.079,1.009),vec3(1.006,1.048,1.16),sun_ray.w);
+        diffuse=src*share*facing*(sun*sun-tone*tone)*(.64+.42*direct);
+        src*=mix(vec3(1.),tone*tone,share*(.38+.62*facing));
+    }
+    EMISSION=src;
+    ALBEDO=diffuse;
+}
 
-    vec3 rgb=mix(base,mix(vec3(.379,.447,.604),vec3(.126,.174,.303),night),fog*(.9-.18*night));
-    ALBEDO=pow(max(vec3(0.),rgb),vec3(2.2));
-    if(material==1.) ALBEDO*=mix(1.34,1.16,smoothstep(.75,1.,color.b));
+void light(){
+    DIFFUSE_LIGHT+=vec3(ATTENUATION);
 }

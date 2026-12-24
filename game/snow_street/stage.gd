@@ -1,5 +1,7 @@
 extends Node3D
 ## 静态场景、交通与街坊。所有资源随 Godot 场景打包。
+const NeighborWalk=preload("res://snow_street/neighbor_walk.gd")
+var quiet_neighbors:=false
 const Cycle=preload("res://snow_street/cycle.gd")
 @onready var district:Node3D=$District
 var surface:ShaderMaterial
@@ -47,9 +49,13 @@ func _night_walk()->void:
 			id+=1
 			# 同伴一前一后，停下时并肩。
 			var step:=sin(x*6.3+k*1.73)*absf(pace)
-			body.position=Vector3(x+.94*k,.019+.033*absf(step),z+.58*k)
+			body.position=Vector3(x+.94*k,.019 if body.has_meta(&"winter_kind") else .019+.033*absf(step),z+.58*k)
 			stroller_origins.append(body.position)
 			body.rotation.y=PI-clampf(pace*3.7,-1.57,1.57)
+			if body.has_meta(&"winter_kind"):
+				var face_look:=.13*sin(clock*1.72+j) if not quiet_neighbors else 0.
+				NeighborWalk.apply(body,x*8.51+k*1.73,absf(pace),clock,face_look,quiet_neighbors)
+				continue
 			body.get_node("Head").rotation.y=.174*sin(clock*1.8+j)
 			for side in [-1,1]:
 				var foot:Node3D=body.get_node("Left" if side<0 else "Right")
@@ -70,12 +76,13 @@ func dress_neighbor(body:Node3D,id:int,size_factor:float=1.)->void:
 
 func _steam()->void:
 	var sources:=[Vector3(5.,1.34,-50.983),Vector3(8.2,1.34,-50.983),Vector3(34.54,1.228,-46.86),
-		Vector3(-25,1.91,-46.83),Vector3(-2.05,1.29,-52.75),Vector3(-.35,1.29,-52.75),
+		Vector3(-25.154,1.942,-46.321),Vector3(-2.05,1.29,-52.75),Vector3(-.35,1.29,-52.75),
 		Vector3(-1.69,1.08,-46.02),Vector3(.9,1.08,-46.02),Vector3(47,1.55,-46.77),
 		Vector3(5.94,1.02,-47.16),Vector3(10.45,1.02,-47.16),Vector3(-1,1.04,-43.32)]
 	var pots:=sources.size()
 	sources.append_array([Vector3(-27.24,9.01,-51.26),Vector3(-3.24,11.93,-51.94),
 		Vector3(19.54,6.09,-50.58),Vector3(44.2,9.01,-51.26)])
+	if has_swimmers:sources.append(Vector3(10.904,11.065,6.686))
 	var mesh:=QuadMesh.new()
 	mesh.size=Vector2.ONE
 	exhaust.shader=preload("res://snow_street/north_steam.gdshader")
@@ -90,9 +97,10 @@ func _steam()->void:
 		var p:Vector3=sources[i/6]
 		p.x+=.081*((i%3)-1)
 		vapor.set_instance_transform(i,Transform3D(Basis.IDENTITY,p))
-		vapor.set_instance_custom_data(i,Color(i*.1671,1. if i>=pots*6 else 0.,0))
+		vapor.set_instance_custom_data(i,Color(i*.1671,1. if i>=pots*6 else 0.,1. if i/6==3 else (.5 if i/6==pots+4 else .0)))
 	var steam:=MultiMeshInstance3D.new()
 	steam.multimesh=vapor
+	steam.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	steam.extra_cull_margin=4.
 	outdoors.add_child(steam)
 
@@ -269,6 +277,7 @@ func _make_spring()->void:
 	spray.mesh=bead
 	spray.instance_count=43
 	drops.multimesh=spray
+	drops.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	outdoors.add_child(drops)
 	for i in 43:
 		var c:=Color("a8e5e5") if i<18 else Color("e9fafa")
@@ -429,14 +438,23 @@ func tick(dt:float)->void:
 			person.position=Vector3(.016*sin(t),.024*sip,.027*sip)
 	for i in keepers.size():
 		var clerk:Node3D=keepers[i]
-		clerk.get_node("Head").rotation.y=.33*sin(clock*1.05+i*5.)
-		clerk.get_node("Head").position.y=.023*sin(clock*2.74+i)
+		if not clerk.visible:continue
+		var t:=clock*(.65+.043*(i%6))+i*4.3
+		var calling:=smoothstep(.62,.97,sin(t))
+		var arm:=sin(t*(2.5+.257*(i%4)))
+		var head:Node3D=clerk.get_node("Head")
+		head.rotation.y=.105*sin(t)+.109*sin(2.1*t+i)*calling
+		head.rotation.x=.052*(1.-calling)-.038*calling
+		head.position.y=.006*sin(t*2.4)+.008*calling
 		var paw:Node3D=clerk.get_node_or_null("PawR")
-		if paw:paw.position.y=.15*maxf(.0,sin(clock*2.26+i*3.))
+		if paw:paw.position.y=calling*(.126+.04*arm) if i%3!=1 else .068*(1.+arm)
 	for a in state.walkers:
 		var body:Node3D=folk[a.n]
 		body.position=Vector3(a.x,0,a.z)
 		body.rotation.y=a.a
+		if body.has_meta(&"winter_kind"):
+			NeighborWalk.apply(body,a.step,a.pace,clock,a.get("look",0.),quiet_neighbors)
+			continue
 		var stride:float=sin(a.step)*a.pace
 		var bob:float=.024*absf(stride)+.005*sin(2.7*clock+a.n)
 		body.get_node("Head").rotation.y=a.get("look",0.)+.085*sin(1.39*clock+1.7*a.n)+.055*stride

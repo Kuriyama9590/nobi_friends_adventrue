@@ -1,14 +1,23 @@
 extends RefCounted
 ## 对话只摆镜头里的演员和手持物。生活坐标、身高、服装及碰撞始终用原来那一份。
+const Errands=preload("res://snow_street/tale_errands.gd")
+const Coats=preload("res://snow_street/tale_coats.gd")
+const Homecoming=preload("res://snow_street/tale_homecoming.gd")
+const Spring=preload("res://snow_street/tale_spring.gd")
+const Reading=preload("res://snow_street/tale_reading.gd")
+const Night=preload("res://snow_street/tale_market.gd")
 const Props=preload("res://snow_street/tale_snacks.gd")
+const Handcraft=preload("res://snow_street/tale_handcraft.gd")
 const Feast=preload("res://snow_street/tale_feast.gd")
 const Presents=preload("res://snow_street/tale_presents.gd")
 var game
 var art
 var sim
+var lunch:=preload("res://snow_street/tale_lunch.gd").new()
 var props:=Props.new()
 var marked:=[]
 var targets:=[]
+var color_threads:Array[Vector3]=[]
 var speaker:=-1
 var t:=0.
 var age:=0.
@@ -43,15 +52,34 @@ func clear()->void:
 	props.clear()
 	if is_instance_valid(lid):lid.hide()
 	targets.clear()
+	color_threads.clear()
 	last=""
+	release_visitors()
+
+func release_visitors()->void:
 	for person in visitor_nodes:
 		if is_instance_valid(person):person.show()
 	visitor_nodes.clear()
+
+# 以桌上两条布的实际投影选色，小屏裁切和少动效也复用这个位置。
+func thread_at(at:Vector2)->int:
+	if color_threads.size()!=2:return -1
+	var cam:Camera3D=game.camera
+	var best:float=maxf(38.,game.get_viewport().get_visible_rect().size.y*.131)
+	var choice:=-1
+	for i in 2:
+		if cam.is_position_behind(color_threads[i]):continue
+		var distance:=cam.unproject_position(color_threads[i]).distance_to(at)
+		if distance<best:
+			best=distance
+			choice=i
+	return choice
 
 func hit(at:Vector2,director)->bool:
 	if director.moving or director.wait_for!="":return false
 	var size:Vector2=game.get_viewport().get_visible_rect().size
 	if at.y<78. or at.y>size.y*.78:return false
+	if director.action=="sew":return thread_at(at)>=0
 	var cam:Camera3D=game.camera
 	for p in targets:
 		if cam.is_position_behind(p):continue
@@ -62,6 +90,7 @@ func paint(d,dt:float)->void:
 	props.clear()
 	if is_instance_valid(lid):lid.hide()
 	targets.clear()
+	color_threads.clear()
 	art.ring.hide()
 	for group in [art.icons,art.bags]:
 		for icon in group:icon.hide()
@@ -80,7 +109,7 @@ func paint(d,dt:float)->void:
 	speaker=int(d.current[0]) if not d.current.is_empty() else -1
 	t=sim.time
 	age=d.age
-	if current=="spring" and hot=="" or current=="quilt" and hot!="sleep":
+	if current=="spring" and hot=="" and not Spring.sitting(self) or current=="quilt" and hot!="sleep":
 		if sim.people.any(func(a):return a.busy!="" or a.tasks.size()>0):
 			for i in 5:targets.append(art.models[i].position+Vector3.UP*.4)
 			return
@@ -93,8 +122,11 @@ func paint(d,dt:float)->void:
 	match current:
 		"paper","menu","scarf","market","milk","poster":shopping()
 		"kitchen","cook","pot","meal","bowl","star":supper(d)
+		"coats":Coats.paint(self)
 		"night","octopus","sweet","fish","candy":night_market()
 		"frame","photo","spring","pages","book","clock","midnight","quilt":home()
+		"sewing","parcels":Handcraft.pose(self)
+		"hearth":d.dawn.hearth.pose(self,dt)
 		"morning","breakfast","stockings","prints","parcel","album","mantel":christmas(d)
 		"street","answer","encore","walk","lunch":outside(d)
 	if not perform:return
@@ -102,13 +134,54 @@ func paint(d,dt:float)->void:
 		if i in marked:continue
 		art.models[i].hide()
 		art.shadows[i].hide()
-	if zone==0 and last=="":
-		# 只在近景镜头移开从相机眼前路过的路人，退场时恢复。
-		for v in game.strollers+game.folk.values():
-			if v is Node3D and v.visible and v.global_position.distance_to(base)<5.65:
-				v.hide()
-				visitor_nodes.append(v)
 	camera(current+line_color,dt)
+	if zone==0:clear_sightline()
+	if current in ["market","milk","poster"] and art.stores.visible:art.show_shop_walls(game.camera.position,zone)
+
+# 散步的街坊每一帧都在走，摊前的顾客也会被生活层重新显示。
+# 只隐藏挡在镜头与表演之间的路人，身后那条街仍能看见大家走过。
+func clear_sightline()->void:
+	var a:=Vector2(cam_pos.x,cam_pos.z)
+	var b:=Vector2(cam_aim.x,cam_aim.z)
+	var ray:=b-a
+	var reach:=maxf(ray.length_squared(),.01)
+	for person in game.strollers+game.folk.values():
+		if not is_instance_valid(person) or not person.visible:continue
+		var delta:=Vector2(person.position.x,person.position.z)-a
+		var along:=ray.dot(delta)/reach
+		if along<-.27 or along>1.+.73/sqrt(reach):continue
+		var span:=.69+clampf(along,0.,1.)*minf(2.8,sqrt(reach)*.51)
+		if (delta-ray*along).length_squared()>span*span:continue
+		person.hide()
+		visitor_nodes.append(person)
+
+# 剧情赶路时沿街取侧景，不让灯笼、门楣或温泉前沿落在相机和队伍之间。
+# 不改自由行走的缩放、旋转与俯视设置。玩家主动转向时逐步交还镜头。
+# 从大通铺走向楼梯时五只排成一列。跟着同层队伍中心，转到梯口再交回楼梯镜头。
+func hall_group(focus:Vector3,wanted:Vector3)->Vector3:
+	var horizontal:=Vector2(wanted.x-focus.x,wanted.z-focus.z)
+	var weight:=smoothstep(.55,.97,horizontal.normalized().y)*smoothstep(6.5,8.4,focus.z)*(1.-smoothstep(15.,18.65,focus.x))
+	var dx:=0.
+	for a in sim.people:
+		if a.zone==2 and a.stair<0.:dx+=clampf(a.p.x-focus.x,-5.4,5.4)
+	return Vector3.RIGHT*clampf(dx/5.,-2.4,2.4)*weight
+
+func travel_camera(key:String,zone:int,focus:Vector3,wanted:Vector3)->Vector3:
+	var arm:=wanted-focus
+	var frontal:=smoothstep(.55,.97,Vector2(arm.x,arm.z).normalized().y)
+	if frontal<=.0:return wanted
+	var offset:=arm
+	if zone==0 and key=="milk":
+		offset=Vector3(4.54,3.33,1.07-.82*smoothstep(25.,31.,focus.z))
+	elif zone==0 and key in ["octopus","sweet","fish","candy"]:
+		offset=Vector3(.37,2.82,4.06)
+	elif zone==3 and key in ["spring","pages"]:
+		offset=Vector3(-2.45,3.71,clampf(-focus.z-.87,.49,2.83))
+	elif zone==2 and key=="hearth":
+		var turn:=1.-smoothstep(7.5,9.3,focus.z)
+		var hall_weight:float=smoothstep(7.,8.55,focus.z)*(1.-smoothstep(16.,18.65,focus.x))
+		offset=(arm+Vector3.UP*.85*hall_weight).lerp(Vector3(1.56,3.92,2.51),turn)
+	return focus+arm.lerp(offset,frontal)
 
 func aim_at(a:Vector3,b:Vector3,lens:=38.)->void:
 	eye=a
@@ -139,16 +212,24 @@ func place(x:float,z:float,reach:float,h:=1.25,focus:=.7,side:=0.,back:=false)->
 	base=Vector3(x,sim.nav.ground(sim.actor().zone,Vector2(x,z)),z)
 	aim_at(base+Vector3(side,h,-reach if back else reach),base+Vector3.UP*focus)
 
+# 一句话开头给说话的那只一次轻微的点头，等玩家翻页时就安静下来。
+# 旁听者保留模型自己的呼吸和耳朵动作，不随每句对白一起摇头。
+func reply_motion(i:int)->Vector2:
+	if low or i!=speaker:return Vector2.ZERO
+	var time:=age-.045*float((line+i)%3)
+	if time<=.065 or time>=1.24:return Vector2.ZERO
+	var nod:=smoothstep(.065,.41,time)*(1.-smoothstep(.41,.97,time))
+	var tilt:=smoothstep(.12,.54,time)*(1.-smoothstep(.54,1.24,time))
+	var side:=1. if (line+i)%2==0 else -1.
+	return Vector2(.022*nod,.011*tilt*side)
+
 func actor(i:int,x:float,z:float,angle:float,thing:="",face:="",gesture:=0,raise:=0.)->void:
 	var m:Node3D=art.models[i]
 	var pos:=base+Vector3(x,raise,z)
 	var talks:=speaker==i
-	var human:=1. if talks else .43
-	var lean:float=.062*sin(3.6*age+i*.9)*human
-	var nod:float=-.043+(.13 if thing!="" else 0.)+.049*sin(age*5.23+i)*human
-	if low:
-		nod=0.
-		lean=0.
+	var motion:=reply_motion(i)
+	var lean:=motion.y-.021*gesture
+	var nod:=0. if low else -.031+(.102 if thing!="" else 0.)+motion.x
 	var pose:Dictionary=Props.grasp(i,thing) if thing!="" else {}
 	if gesture!=0 and thing=="":
 		pose["right_hand" if gesture==1 else "left_hand"]=Transform3D(Basis(Vector3.BACK,.44*gesture),Vector3(-13.*gesture,32.+4.*sin(3.1*t),21.))
@@ -156,11 +237,11 @@ func actor(i:int,x:float,z:float,angle:float,thing:="",face:="",gesture:=0,raise
 		pose.right_hand=Transform3D(Basis(Vector3.BACK,.05),Vector3(-16.,22.-24.*(1.-tap),33.))
 	if face=="":face="beam" if talks and line%3==1 else "smile"
 	if talks and age>.65 and sin(age*6.4)>.67 and face=="grin":face="smile"
-	pose.head=Transform3D(Basis(Vector3.RIGHT,nod)*Basis(Vector3.BACK,lean-.041*gesture),Vector3.ZERO)
+	pose.head=Transform3D(Basis(Vector3.RIGHT,nod)*Basis(Vector3.BACK,lean),Vector3.ZERO)
 	m.show()
 	m.position=pos
 	m.rotation=Vector3(0,angle,0)
-	m.animate(pose,face,t+i*.53,false)
+	m.animate(pose,face,0. if low else t+i*.53,false)
 	var shadow:Node3D=art.shadows[i]
 	shadow.position=pos+Vector3.UP*.015
 	shadow.visible=raise<.1
@@ -184,54 +265,11 @@ func circle(facing:=.0,object:="",owner:=-1)->void:
 
 func shopping()->void:
 	match current:
-		"paper":
-			if line==0:
-				place(5.66,5.55,3.86,1.86,.91,-.14)
-				zoom=43.
-				actor(0,-1.79,-.86,.61,"book","smile")
-				actor(2,.69,-.92,-.57,"note","",1)
-				actor(3,1.77,-1.21,-.54,"","beam",-1)
-				actor(1,8.75,-3.42,1.12)
-				actor(4,12.13,-2.46,-.78)
-			elif line in [2,4,6]:
-				place(7.12,4.49,3.18,1.34,.68,-.24)
-				actor(2,-.46,.0,-.2,"note","wink")
-				actor(3,.57,-.01,-.85,"","beam")
-			else:
-				place(3.31,4.54,2.4,1.16,.68,.26)
-				actor(0,0.,0.,.32,"book" if line<5 else "","shy" if line==1 else "smile",1)
-			line_color=str(line)
-		"menu":
-			place(7.61,4.4,3.96,1.66,.73)
-			actor(0,-.53,.19,.41,"note" if line>=5 else "")
-			actor(3,.42,.21,-.43,"note" if line<5 else "","beam")
-			if line>7:
-				actor(4,-.02,.9,.13,"","",1)
-				actor(1,-1.59,-.14,.81)
-			else:actor(2,1.36,-.18,-.81,"","smile")
+		"paper","menu","market","milk","poster":Errands.paint(self)
 		"scarf":
 			place(14.36,11.55,3.5,1.67,.71,-.2)
 			actor(0,-.57,.04,.51,"","shy")
 			actor(1,.57,-.04,-.59,"","beam")
-		"market","milk","poster":
-			var carrot:=current=="market"
-			var milk:=current=="milk"
-			place(8.91,2.83,2.23,1.65,.71,.21)
-			zoom=49.
-			if carrot:
-				eye=base+Vector3(-1.65,1.42,1.6)
-				zoom=51.
-				actor(0,-.22,-.03,-.17,"carrot" if line>1 or hot!="pick" and line==1 else "","grin")
-				actor(1,.86,-.02,-.6,"carrot" if line>5 and hot!="catch" else "")
-				actor(4,-1.05,-.12,.16,"note")
-			elif milk:
-				actor(2,-.71,-.02,.56,"","",1)
-				actor(3,.33,.02,-.43,"camera","shy" if line==5 else "grin")
-				actor(4,1.,.04,-.75)
-			else:
-				actor(1,-.48,.02,.34)
-				actor(4,.17,.13,-.16,"note","beam",0,.48)
-				actor(3,1.01,.0,-.57,"","",1)
 
 func supper(d)->void:
 	Feast.paint(self,d)
@@ -262,53 +300,18 @@ func supper(d)->void:
 				aim_at(Vector3(7.31,3.02,8.25),Vector3(7.51,1.3,6.13),44.)
 
 func night_market()->void:
-	match current:
-		"night":
-			place(-39.4,-40.75,5.68,1.72,.82,.28,true)
-			circle(PI)
-		"octopus":
-			if line<2:
-				place(-16.65,-44.97,2.86,1.15,.68,-.27)
-				actor(0,-.52,.09,.64,"octopus" if line==1 else "","grin",1)
-				actor(1,.52,-.02,-.61,"octopus" if line==0 and hot!="snack" else "","smile")
-			else:
-				place(-15.98,-44.86,2.81,.99,.66,.3)
-				actor(0,-.45,.15,.42,"","laugh",-1)
-				actor(2,.55,.0,-.53,"","wink")
-		"sweet":
-			place(-9.2,-44.93,2.77,1.,.64,-.11)
-			actor(0,.4,.07,-.34,"" if hot=="snack" else "sweet" if line<3 or hot=="paper" else "paper","shy" if line>=3 else "smile")
-			actor(3,-.62,.06,.62,"camera" if line<3 else "","grin",1)
-		"fish":
-			place(-6.55,-44.95,2.75,.98,.64,.09)
-			actor(0,-.44,.06,.43,"fish" if line>=2 and hot!="snack" else "","grin")
-			actor(3,.48,0.,-.61,"","beam",-1)
-			if line>4:actor(1,-1.49,-.17,.53,"","smile")
-		"candy":
-			place(31.9,-44.98,2.9,1.06,.68,-.25)
-			if line<4:
-				actor(3,-.64,-.14,.73,"camera","smile")
-				actor(0,.37,.21,-.35,"candy" if hot!="snack" else "","wink")
-			else:
-				actor(0,.43,.05,-.48,"candy","shy")
-				actor(1,-.57,0.,.63,"","beam",1)
+	Night.paint(self)
 
 func home()->void:
 	match current:
-		"frame","photo":
-			place(6.54,4.39,4.59,1.68,.8)
-			circle(0.,"camera",3)
+		"frame","photo","clock","midnight":Homecoming.paint(self)
 		"spring":
+			if hot=="" and Spring.sitting(self):
+				Spring.paint(self)
+				return
 			place(12.8,-5.03,4.01,2.32,.74,-2.6)
 			circle()
-		"pages","book":
-			place(4.39,4.4,2.69,1.13,.55,-.17)
-			actor(2,-.41,.12,.45,"book")
-			actor(4,.38,.2,-.53,"","beam",1)
-		"clock","midnight":
-			place(5.38,4.17,3.25,1.32,.71,.1)
-			actor(0,-.51,.05,.42,"","shy")
-			actor(1,.51,.08,-.57,"","smile")
+		"pages","book":Reading.paint(self)
 		"quilt":
 			place(6.,4.91,5.16,2.29,.96)
 			circle()
@@ -344,11 +347,7 @@ func through_the_star()->void:
 
 func outside(d)->void:
 	match current:
-		"street":
-			place(-58.7,-40.42,3.23,1.31,.65,.17,true)
-			actor(2,-.67,.0,PI-.45,"book","smile")
-			actor(4,.17,-.32,PI+.42,"","grin",1)
-			actor(0,1.03,.06,PI+.71)
+		"street":Reading.paint(self)
 		"answer","encore":
 			place(-49.,-64.3,5.59,2.58,1.02)
 			actor(3,-1.99,-.86,2.12,"stick","smile")
@@ -361,11 +360,5 @@ func outside(d)->void:
 				var position:Vector3=art.models[i].position
 				aim_at(position+Vector3(2.1 if i==3 else -2.1,1.12,-.49),position+Vector3.UP*.53,38.)
 				line_color="drum"
-		"walk":
-			place(-1.,-45.58,4.76,2.29,.81,.26)
-			circle(0.,"note",3)
-		"lunch":
-			var table:Vector2=sim.Plan.Shops.TERRACE
-			for i in 5:targets.append(art.models[i].position+Vector3.UP*.48)
-			aim_at(Vector3(table.x+2.6,3.38,table.y+3.85),Vector3(table.x,1.21,table.y),41.)
-			camera(current,.05)
+		"walk":lunch.order(self)
+		"lunch":lunch.paint(self)

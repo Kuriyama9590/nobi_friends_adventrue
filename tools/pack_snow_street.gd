@@ -66,6 +66,12 @@ func _initialize() -> void:
 			image.generate_mipmaps()
 			atlas.create_from_image(image,PortableCompressedTexture2D.COMPRESSION_MODE_LOSSLESS)
 			town.set_shader_parameter(ATLAS[title],atlas)
+	# 枝干和叶束用名字关联材质。新增网格时无需跟着调整登记顺序。
+	var kinds:Dictionary=data.get("shapes",{})
+	for shape_name in kinds:
+		var idx:=int(kinds[shape_name])
+		if shape_name in ["c10Limb","c10Twig","holly24Limb","conifer24Trunk"]:branch_shapes[idx]=true
+		if shape_name.begins_with("holly24Leaf"):leaf_shapes[idx]=true
 	for key in data.meshes:
 		var src: Array = data.meshes[key]
 		var v := PackedVector3Array()
@@ -136,6 +142,68 @@ func branch(parent: Node3D, title: String) -> Node3D:
 	item.owner=scene
 	return item
 
+# 普通场景的自定义数据小数位留给可平铺表面，整数部分始终是旧材质号。
+# 居民与广告图另有编号，只在静态建筑和植栽上标注。按源构件而非相机远近分配。
+const LIME:=1
+const WOOD:=2
+const BARK:=3
+const LEAVES:=4
+const STONE:=5
+const WALL:=6
+const GLAZE:=7
+const SNOW:=8
+const WOOL:=9
+const ROAD:=10
+const PINE:=11
+const STRAW:=12
+const SLATE:=13
+const IRON:=14
+const HEDGE:={ "245648":1,"386054":1,"255546":1,"315743":1,"204b39":1,"23554d":1,"265c48":1,"346c50":1,"295446":1 }
+const CAP:={ "f6faff":1,"d6e5fa":1,"cadbf1":1,"e7f1fd":1,"dceafb":1,"b6c6e4":1,"eef4ff":1,"d8e6f8":1,
+	"e9f1fd":1,"d3e0f2":1,"e6f0fe":1,"d4e3f7":1,"b5c9e4":1,"dde9fb":1,"e4efff":1,"e3eefc":1,"c2d2e8":1 }
+const STAIN:={ "593137":1,"a35c39":1,"584340":1,"4c3a3d":1,"997345":1,"86633c":1,"855443":1,"b37752":1,
+	"463238":1,"453438":1,"4a3536":1,"3e3236":1,"3d3237":1,"443135":1,"bb412d":1,"692633":1,"96634d":1 }
+const MASON:={ "767a87":1,"505563":1,"606677":1,"585462":1,"55566b":1,"454f63":1 }
+const ROCK:={ "4f5667":1,"555e6e":1,"78818d":1,"474f5e":1,"67717e":1,"414b57":1,"404958":1,"79828c":1, "939aa0":1,"6b7985":1,"607186":1,"86909b":1,"848896":1,"778c9f":1,"a7b1c0":1,"6f6963":1,
+	"918574":1,"9d8f80":1,"8f8378":1,"5f697c":1,"768195":1,"8b95a7":1,"6b778a":1,"343f51":1 }
+var branch_shapes:={}
+var leaf_shapes:={}
+
+func finish_kind(label:String,shape:int,p:Vector3,span:Vector3,color:Color)->int:
+	var t:=int(color.a)
+	if t==1 or t>=32 or t in [11,20,21,22,23,24,25]:return 0
+	if label.ends_with("/Clerk") or label.ends_with("/Sleeves") or label.contains("Dining/Person"):return 0
+	var big:=span[span.max_axis_index()]
+	var c:=color.to_html(false)
+	match t:
+		2,10:
+			if branch_shapes.has(shape) or c in ["623e29","4d322d"]:return BARK
+			return WOOD
+		3:return WOOL
+		4:
+			if label=="Upper" and p.x>15.82 and p.y>4.01 and p.y<4.39 and span.y<.28:return GLAZE
+			return 0
+		5:return IRON
+		6,12:return STONE
+		14:return ROAD
+		18:return PINE
+		26:return LEAVES if shape in [44,1,0] or leaf_shapes.has(shape) else PINE
+		27:return SNOW
+	if t!=0:return 0
+	# 浴室、鱼铺和洗衣房沿用原有逐块砖缝，柜上瓷器不套地面接缝。
+	if label.begins_with("Shops/") and absf(p.y-.023)<.001 and absf(span.y-.064)<.001 and span.z>.72:return GLAZE
+	if c in CAP and big>.09:return SNOW
+	if c in HEDGE and shape in [1,2,40,42,44]:return LEAVES if shape==1 or shape==44 else PINE
+	if c in MASON and big>.53:return WALL
+	if c in ROCK:return STONE
+	if c in STAIN:return WOOD
+	if c=="27374b":return IRON
+	if c in ["303752","353f4f","3a4556","364458","514659","45425a","30394c"]:return SLATE
+	if label=="Upper" and c in ["dbc48b","d6bf83"]:return STRAW
+	if p.y<.24 and span.y<.29 and big>.33:return STONE
+	if big>.55 and (shape==0 or shape==3 or shape==4):return LIME
+	return 0
+
 func assemble(label: String, items: Array) -> void:
 	var group := scene
 	for part in label.split("/"):
@@ -180,7 +248,9 @@ func assemble(label: String, items: Array) -> void:
 				parent=branch(group,"C%d_%d"%[floori(pos.x/16.0),floori(pos.z/16.0)])
 		var key:=[parent,shape,tag==11 and label in ["LowerFront","UpperFront"]]
 		if not batches.has(key): batches[key]=[]
-		batches[key].append([Transform3D(basis,pos-offset),Color(row[7],row[8],row[9],tag+friend_id/64.0)])
+		var paint:=Color(row[7],row[8],row[9],tag)
+		paint.a+=(friend_id if actor else finish_kind(label,shape,pos,scale3,paint))/64.0
+		batches[key].append([Transform3D(basis,pos-offset),paint])
 		total+=1
 	for key in batches:
 		var items_in_cell:Array=batches[key]

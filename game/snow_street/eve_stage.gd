@@ -3,6 +3,7 @@ extends Node3D
 const Sim=preload("res://snow_street/life_state.gd")
 const Story=preload("res://snow_street/eve_story.gd")
 const Shot=preload("res://snow_street/eve_camera.gd")
+const Guide=preload("res://snow_street/tale_guide.gd")
 const Ribbon=preload("res://snow_street/eve_ribbon.gd")
 const Cast=preload("res://nobi_study/friend_models.gd")
 const ROLES:={
@@ -29,6 +30,7 @@ var invite:=preload("res://snow_street/eve_invite.gd").new()
 var holiday:=preload("res://snow_street/eve_holiday.gd").new()
 var sound:=preload("res://snow_street/eve_sound.gd").new()
 var audio:=true
+var spoken_line:=[]
 var play_all:=false
 var again:=false
 var hot:={}
@@ -62,6 +64,15 @@ func start(key:String)->bool:
 	if game.sim.story>0. or game.sim.days.night.playing():
 		game.ui.notice("这一段演完，就能从手帐重看啦")
 		return false
+	borrow_room()
+	play_all=key=="all"
+	hud=Ribbon.new()
+	add_child(hud)
+	begin("scarf" if play_all else key)
+	return true
+
+# 封面只借用一套布景和演员，不创建演出、不走剧情时钟，也不产生相片。
+func borrow_room(cover:=false)->void:
 	var ui=game.ui
 	var art=game.art
 	var cam:Camera3D=game.camera
@@ -70,8 +81,7 @@ func start(key:String)->bool:
 		"outdoors":game.outdoors.visible,"tracked":game.tracked,"tail":game.tail,"h":cam.h_offset,"v":cam.v_offset,
 		"tr":cam.transform,"proj":cam.projection,"size":cam.size,"fov":cam.fov,"changing":game.changing,
 		"boom":game.boom.length_m,"preview":art.preview,"seat":art.hearth_seat,"plaza":art.plaza_pose}
-	active=true
-	play_all=key=="all"
+	active=not cover
 	paused=false
 	hud_hidden=false
 	capturing=false
@@ -86,8 +96,6 @@ func start(key:String)->bool:
 	game.navigating=false
 	ui.hide()
 	if game.keepsake.cabinet:game.keepsake.cabinet.hide()
-	hud=Ribbon.new()
-	add_child(hud)
 	# 只用替身状态布置一次客厅。没有暂停或清空任何真实队员的任务。
 	var standin:=Sim.new([])
 	var following:bool=game.tale.episode!=""
@@ -116,12 +124,11 @@ func start(key:String)->bool:
 	art.plaza_pose=-1
 	art.meal.hide()
 	art.windows.lighting(shade)
+	art.windows.drapes.set_open(1. if cover else 0.)
 	art.paint(Vector3(5.,2.,7.),1)
 	art.ring.hide()
 	for list in [art.bags,art.icons,art.brooms,art.drops,art.dots]:
 		for prop in list:prop.hide()
-	begin("scarf" if play_all else key)
-	return true
 
 func begin(key:String)->void:
 	if key=="midnight":holiday.watched()
@@ -169,9 +176,19 @@ func leave(done:=false)->void:
 	sound.stop_all()
 	clear_scene()
 	hud.hide()
+	spoken_line=[]
 	hud.queue_free()
 	hud=null
 	hot.clear()
+	return_room()
+	if photo_note!="":game.ui.notice(photo_note)
+	elif done and game.ui.page!="手帐" and game.tale.episode=="":game.ui.notice(Story.NOTES[story.result])
+	play_all=false
+	episode_closed.emit(story.scene,done)
+	if pending_save:game.save_game()
+	pending_save=false
+
+func return_room()->void:
 	var art=game.art
 	var ui=game.ui
 	art.sim=game.sim
@@ -206,12 +223,6 @@ func leave(done:=false)->void:
 	ui.rebuild()
 	if ui.page=="手帐":ui.content.get_parent().set_deferred("scroll_vertical",saved.scroll)
 	ui.render()
-	if photo_note!="":ui.notice(photo_note)
-	elif done and ui.page!="手帐" and game.tale.episode=="":ui.notice(Story.NOTES[story.result])
-	play_all=false
-	episode_closed.emit(story.scene,done)
-	if pending_save:game.save_game()
-	pending_save=false
 
 func freeze(value:bool)->void:
 	if not active:return
@@ -224,6 +235,7 @@ func step(dt:float)->void:
 		if paused:draw_hud()
 		return
 	var span:=minf(dt,.1)
+	hud.tick_subtitle(span)
 	controls.step(self,span)
 	story.step(span)
 	if story.finished:
@@ -270,6 +282,7 @@ func redraw()->void:
 		"photo":scene.ending=story.result if story.result!="" else "sit"
 	var center:Vector3=Shot.CENTERS[story.scene]
 	Shot.compose(game.camera,story,game.ui.motion_off)
+	if story.scene=="star":scene.view=game.camera.global_basis.orthonormalized()
 	scene.paint(models,center,action,u,story.clock)
 	signals_at_pose()
 	Shot.light(game,story,clock_start)
@@ -304,13 +317,18 @@ func draw_hud()->void:
 	var line:=story.line()
 	if story.scene=="photo" and story.phase=="after" and photo_note!="" and not photo_note.begins_with("合影已"):line=["",photo_note]
 	if note!="" and story.clock<note_until:line=["",note]
-	var title:String=Story.TITLES[story.scene]
+	var title:String=Guide.TOUCH.get(story.scene+"/"+story.phase,Guide.NEAR[story.scene])
 	if story.scene=="midnight":title=("23:59" if clock_start<0. else "00:00")+"   "+title
 	var clean:=story.phase=="snap" and story.u()>=.52 and not paused
 	var shown:=not hud_hidden and not capturing and not clean
+	spoken_line=line if shown else []
 	hud.present(shown)
 	if shown:
-		hud.paint({"title":title,"number":Story.ORDER.find(story.scene)+1,"speaker":line[0],"line":line[1],
+		# 快门前的对白和同一动作中途的接话都要在切镜前读得完。
+		var remaining:float=Story.TIMES[story.scene][story.phase]-story.elapsed
+		var span:=clampf(remaining*.53,.16,1.35)
+		if story.phase=="snap":span=minf(span,.42)
+		hud.paint({"subtitle_span":span,"title":title,"number":Story.ORDER.find(story.scene)+1,"speaker":line[0],"line":line[1],
 			"choices":options,"anchors":hot,"phone":game.ui.phone,"paused":paused,"reduced":game.ui.motion_off,
 			"remaining":1.-story.u(),"time":story.clock,"seq":play_all})
 

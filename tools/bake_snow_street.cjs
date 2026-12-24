@@ -8,6 +8,11 @@ process.on('uncaughtException',error=>{
   fs.writeFileSync(path.join(__dirname,'../game/builds/verify/street-bake/bake.log'),String(error.stack))
   process.exitCode=1
 })
+// 只改招牌时单独绘制两张字图，保留原有场景、网格与光照数据。
+function collectSigns(){
+  const png=c=>c.toDataURL().split(',')[1]
+  return {meshes:{},layers:{},images:{north:png(northInk09()),signs:png(lettering07(signs06))}}
+}
 function collect(inside,plan){
   const {mesh,ranges,shapes}=streetMeshes06(),paint=streetPaint06()
   const layers={},used=new Set()
@@ -77,7 +82,7 @@ function collect(inside,plan){
     layers.Wall2S=layers.Wall2S.filter(row=>row[3]<=14.1)
     const meshes={}
     for(const i of used){const [first,len]=ranges[i];meshes[i]=mesh.slice(first*6,(first+len)*6)}
-    return {meshes,layers,walkways:[],images:{}}
+    return {meshes,layers,shapes,walkways:[],images:{}}
   }
   add('Ground',g=>{districtGround(g);infill10(g)});add('Horizon',outskirts06);add('Neighbors',surroundings06)
   add('Garden',snowGarden06);add('House',home06);add('Market',market06);add('Shop',konbini)
@@ -100,11 +105,22 @@ function collect(inside,plan){
       if(!bulbs.length || bulbs.some(r=>(r[2]<2.29)!==(name==='Cross')))throw Error('north signal '+x+' '+name)
     }
   }
-  northShops09.forEach((shop,i)=>add('StoreNorth'+i,g=>shop09(g,i,...shop)))
+  northShops09.forEach((shop,i)=>add('StoreNorth'+i,g=>shop09(g,i,...shop,false)))
+  add('StoreNorth0/ChestnutPan',g=>chestnutPan09(frame(g,northShops09[0][0],northShops09[0][1])))
   for(let i=0;i<10;i++)add('StoreNorth1/Dining/Person'+i,g=>dinerActor10(g,i))
   add('North',north09)
   shopRooms10(add,plan.rooms,plan.washers)
-  add('StreetSupper',g=>placeAsset(g,'supperForFive',plan.terrace[0],.023,plan.terrace[1]))
+  add('StreetSupper',g=>placeAsset(g,'supperForFive',plan.terrace[0],.023,plan.terrace[1],{emptyRunner:true}))
+  add('StreetSupper/Hotpot',g=>{
+    const [x,z]=plan.terrace
+    for(const [i,[dx,dz]] of supperPlaces23.entries())
+      placeAsset(g,'dishes',x+dx*.941,.8,z+Math.sign(dz)*.322,{accent:i%2?'g#47675c':'g#a7493b',dinner:true,yaw:dz<0?Math.PI:0})
+    placeAsset(g,'soupPot',x,.801,z,{scale:.473})
+    for(const q of [-1,1]){
+      tin09(g,x+q*.58,.84,z,.108,.081,'g#5f4941')
+      tin09(g,x+q*.58,.885,z,.106,.018,joinery23.rim)
+    }
+  })
   // 店员的脚和手随它走，脚踏台始终留在柜后。以本地脚底为原点拆关节。
   for(const [id] of plan.rooms){
     if(id===19)continue
@@ -140,13 +156,13 @@ function collect(inside,plan){
   const meshes={}
   for(const i of used){const [first,len]=ranges[i];meshes[i]=mesh.slice(first*6,(first+len)*6)}
   const png=c=>c.toDataURL().split(',')[1]
-  return {meshes,layers,walkways:[...footPaths06,[-63.55,-50.70,-34.45,-42.9],...northPaths09],images:{north:png(northInk09()),signs:png(lettering07(signs06)),faces:png(villagerInk06()),lightmap:png(eveningAtlas08(layers,lampSites)),sky:png(skyBand())}}
+  return {meshes,layers,shapes,walkways:[...footPaths06,[-63.55,-50.70,-34.45,-42.9],...northPaths09],images:{north:png(northInk09()),signs:png(lettering07(signs06)),faces:png(villagerInk06()),lightmap:png(eveningAtlas08(layers,lampSites)),sky:png(skyBand())}}
 }
 const files=[...fs.readFileSync(path.join(dir,'雪灯街坊.html'),'utf8').matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]).filter(f=>f!=='街坊镜头.js')
 const inside=process.argv.includes('--inside')
 const plan={}
 if(!inside){
-  for(const name of ['arcade','market','evening','north','craft','shops','fittings','wares','delicacies','interiors','displays','laundry','linen_station'])
+  for(const name of ['arcade','market','evening','north','craft','shops','fittings','wares','delicacies','interiors','displays','laundry','linen_station','conifer','holly'])
     files.push('../../../tools/snow_'+name+'.js')
   const src=fs.readFileSync(path.join(root,'game/snow_street/shop_plan.gd'),'utf8')
   plan.rooms=JSON.parse(src.match(/const LAYOUT\s*:=\s*(\[[\s\S]*?\n\])/)[1])
@@ -157,9 +173,11 @@ if(!inside){
 }
 if(inside) files.push('../日常进度.js','../小家日常.js','../炉边晚餐.js','../窗边游戏角.js','../客厅电视.js','../../../tools/snow_fittings.js')
 files.push('../../../tools/snow_keepsakes.js')
-const file=path.join(out,inside?'rooms.html':'bake.html')
+const signage=process.argv.includes('--signage')
+if(signage && inside)throw Error('Street signs need the exterior project')
+const file=path.join(out,signage?'signage.html':inside?'rooms.html':'bake.html')
 fs.writeFileSync(file,'<!doctype html><meta charset="utf-8"><body>'+files.map(f=>'<script src="'+pathToFileURL(path.resolve(dir,f)).href+'"></script>').join('')+
-  '<script>try{document.body.textContent=JSON.stringify(('+collect+')('+inside+','+JSON.stringify(plan)+'),(k,v)=>typeof v==="number"?Math.round(v*1e6)/1e6:v)}catch(e){document.body.textContent=e.stack}</script>')
+  '<script>try{document.body.textContent=JSON.stringify(('+(signage?collectSigns:collect)+')('+inside+','+JSON.stringify(plan)+'),(k,v)=>typeof v==="number"?Math.round(v*1e6)/1e6:v)}catch(e){document.body.textContent=e.stack}</script>')
 function installedShell(){
   const dir=path.join(process.env.LOCALAPPDATA,'ms-playwright')
   const versions=fs.existsSync(dir)?fs.readdirSync(dir).filter(n=>/^chromium_headless_shell-\d+$/.test(n)):[]
@@ -177,5 +195,5 @@ if(!raw?.startsWith('{"meshes":'))throw Error((raw||r.stderr).slice(0,900))
 const data=JSON.parse(raw)
 for(const [name,png] of Object.entries(data.images))fs.writeFileSync(path.join(out,name+'.png'),Buffer.from(png,'base64'))
 delete data.images
-fs.writeFileSync(path.join(out,inside?'rooms.json':'scene.json'),JSON.stringify(data))
+if (!signage) fs.writeFileSync(path.join(out,inside?'rooms.json':'scene.json'),JSON.stringify(data))
 console.log(Object.keys(data.meshes).length,'meshes',Object.entries(data.layers).slice(0,16).map(([k,v])=>k+':'+v.length).join(' '))

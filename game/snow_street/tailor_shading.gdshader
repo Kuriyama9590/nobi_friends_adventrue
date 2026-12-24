@@ -1,5 +1,7 @@
 shader_type spatial;
-render_mode unshaded, cull_back, fog_disabled;
+render_mode cull_back, fog_disabled, ambient_light_disabled, specular_disabled;
+#include "res://snow_street/winter_grain.gdshaderinc"
+#include "res://snow_street/winter_surface.gdshaderinc"
 
 // 同一张木作批次在迎光面、墙脚和遮住顶灯的区域用连续的室内坐标取光。
 uniform float after_dark = 0.0;
@@ -67,8 +69,18 @@ void fragment() {
 	float grain=grain_u*89.+sin(grain_v*8.+sin(45.*grain_u))*1.9;
 	float iswood=smoothstep(.075,.22,textile.r-textile.b)*(1.-plaster);
 	float rug=strip(p.x-3.45,2.102,.003)*strip(p.z-2.65,1.302,.003)*floor_mask;
-	textile*=1.+(.014*sin(grain)+.015*sin(grain*.39))*(1.-rug)*iswood;
+	float fleck=winter_noise(vec2(grain_v*2.7,grain_u*49.))-.5;
+	textile*=1.+(.013*sin(grain)+.011*sin(grain*.39)+.038*fleck)*(1.-rug)*iswood;
 	textile*=1.-rug*(.036*weave(p.x,.026,.2)+.029*weave(p.z,.019,.19));
+	// 店内木作、墙纸和织毯共用街区的粗糙度和纹理。整批合并的木板按实际铺设方向分缝。
+	vec3 eye=CAMERA_POSITION_WORLD-p;
+	float kind=rug>.5?9.:(plaster>.5?1.:(iswood>.26?2.:0.));
+	if(kind>.5){
+		vec3 board=abs(n.y)<.53?vec3(p.y,wall_u,0.):(p.y>.3?p.zxy:p.xzy);
+		float seed=kind==2.?floor(board.y*4.75)*6.17:0.;
+		winter_detail(p,vec3(0.),board,vec3(1.),seed,kind,normalize(eye),normalize(vec3(-.21,.72,.79)),
+			after_dark,length(eye),n,textile);
+	}
 	float day=1.-after_dark;
 	vec3 ambient=mix(vec3(.86,.842,.83),vec3(.912,.873,.84),after_dark);
 	float heading=dot(normalize(vec3(-.37,.84,-.30)),n);
@@ -96,7 +108,7 @@ void fragment() {
 	float sun=sunlight(p)*day*max(.0,dot(n,normalize(vec3(-.39,.7,1.))));
 	light+=vec3(.53,.432,.277)*sun;
 	float contact=1.;
-	// 木沿、踢脚、搁板下沿、工作台、衣架和镜座的遮蔽。无实时投影贴图。
+	// 近处的木沿、踢脚和衣架用窄接触带补充方向光的投影。
 	float near_floor=exp2(-7.2*max(.0,p.y-.057));
 	contact*=1.-.205*near_floor*vertical;
 	contact*=1.-.246*ups*exp2(-5.1*max(.0,wall));
@@ -118,7 +130,7 @@ void fragment() {
 			contact*=(1.-actor.w*(.217*shape+.34*foot));
 			if (sun>0.) {
 				float cast=soft_disk(vec2(dot(delta,vec2(.93,.36))*1.02,dot(delta,vec2(-.36,.93))*.35+.44));
-				contact*=1.-.42*cast*actor.w*sun;
+				contact*=1.-.103*cast*actor.w*sun;
 			}
 		}
 	}
@@ -128,5 +140,11 @@ void fragment() {
 	float peak=max(result.r,max(result.g,result.b));
 	float rolloff=max(.0,peak-.832);
 	result*=1.-(rolloff-rolloff/(1.+5.7*rolloff))/max(.001,peak);
-	ALBEDO=pow(clamp(result,vec3(.016),vec3(1.25)),vec3(2.2));
+	vec3 src=pow(clamp(result,vec3(.016),vec3(1.25)),vec3(2.2));
+	float direct=clamp(.16*ups+.409*sun,.0,.49);
+	EMISSION=src*(1.-direct);
+	ALBEDO=src*direct;
+}
+void light(){
+	DIFFUSE_LIGHT+=vec3(ATTENUATION);
 }

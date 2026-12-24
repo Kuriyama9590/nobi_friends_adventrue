@@ -65,6 +65,8 @@ func work()->void:
 	g.tale.begin()
 	st=g.tale.stage
 	sim=g.sim
+	# 购物、取牛奶、煮汤都在拆节日衣袋之前。让定格与这次开局的日常毛衣相符。
+	for a in sim.people:a.look=12
 	g.tick(0.)
 	room("market")
 	st.place(6.17,2.81,2.04,1.28,.59)
@@ -72,20 +74,30 @@ func work()->void:
 	st.actor(0,-.54,0.,.7,"carrot","beam")
 	st.actor(1,.54,0.,-.5,"bag","smile")
 	var c:Node3D=st.props.cached.carrot0_0
-	c.position+=Vector3(.383,.015,.023)
-	c.scale*=2.15
+	c.position+=Vector3(.441,.015,.036)
+	c.scale*=2.48
 	c.rotation=Vector3(-.04,.14,2.63)
 	await shoot("pair")
 	room("milk")
 	st.place(8.96,2.8,1.32,.8,.7)
 	st.zoom=42.
 	st.actor(2,.02,0.,.05,"","wink",1)
+	# 相机让 Banban 抱在怀里，尾巴从取景框右下角扫进来。
+	st.actor(3,.818,.353,1.63,"","wow",0,.144)
+	var cat:Node3D=g.art.models[3]
+	var tail:Node3D=cat.parts.tail
+	var tip:Node3D=tail.duplicate()
+	g.add_child(tip)
+	tip.global_transform=tail.global_transform.translated(Vector3(-.077,0.,.132))
+	cat.hide()
+	g.art.shadows[3].hide()
 	await shoot("tilt",-.28)
+	tip.queue_free()
 	room("pot")
-	st.place(14.,4.66,1.69,1.97,1.83)
-	st.zoom=32.
-	st.actor(4,.18,-.43,-.09,"","grin",1,1.48)
-	g.art.supper.stir(g.art.models[4],.496,st.t)
+	st.place(14.,4.66,1.77,1.569,1.614)
+	st.zoom=22.
+	st.actor(4,.147,-.43,-.09,"","grin",1,1.338)
+	g.art.supper.stir(g.art.models[4],.72,st.t)
 	await shoot("ladle",.063)
 	if count!=4:bad+=1
 	film.save_png(OUT+"sheet.png")

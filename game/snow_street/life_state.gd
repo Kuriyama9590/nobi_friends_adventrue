@@ -37,6 +37,7 @@ var time:=0.
 var message:=""
 var flash_until:=0.
 var manual:=false
+var restore_arrival:=false
 var history:Array=[]
 var done:Dictionary={}
 var story:=0.
@@ -315,6 +316,8 @@ func current(i:int)->String:
 	if a.waiting:return "等绿灯"
 	if a.get("bath_wait",false):return "等浴缸"
 	if a.stair>=0:return "走楼梯"
+	if a.tasks.size() and a.tasks[0].kind=="街坊委托":
+		return Days.Ledger.caption(a.busy if a.busy!="" else a.tasks[0].label)
 	if a.busy!="":return a.busy
 	if a.tasks.size():return a.tasks[0].label
 	if a.moving:return "走路"
@@ -353,7 +356,17 @@ func at(i:int)->Vector3:
 			return STAIRS_ARCADE[aj].lerp(STAIRS_ARCADE[aj+1],arc-aj)
 		var t:float=3.-a.stair if a.zone==2 else a.stair
 		var j:=clampi(floori(t),0,2)
-		return STAIRS[j].lerp(STAIRS[j+1],t-j)
+		var pos:Vector3=STAIRS[j].lerp(STAIRS[j+1],t-j)
+		# 一户建的九级木踏板从 z=9.785 开始，每级深 .285。两端都有平地，
+		# 从门口开始匀速升降会提前悬空，最后又陷入平台。经过踏板中心时贴住表面。
+		var rise:=clampf((pos.z-9.5)/.285,0.,10.)
+		if j==0:
+			# 下段每级的前缘木条比踏板中心早 .19 米出现。迈过木条前抬脚，
+			# 到下一块踏板中心放平，平台和入口保持原高。上段的木条在下坡一侧。
+			var toe:=smoothstep(9.41,9.54,pos.z)*(.017+.023*sin(TAU*rise))
+			pos.y=minf(2.25,.46+rise*.18+toe)
+		if j==2:pos.y=maxf(2.25,4.10-rise*.18-.05*minf(1.,rise))
+		return pos
 	return Vector3(a.p.x,nav.ground(a.zone,a.p),a.p.y)
 
 func open(shop:String)->bool:
@@ -448,13 +461,43 @@ func schedule(i:int)->void:
 		return
 	var place:String=DEST[i] if k%2==0 else ["沙发","圣诞树","卧室","餐桌","游戏室"][i]
 	var loc:Array=Plan.PLACES[place]
-	queue(i,loc[0],Vector2(loc[1],loc[2]),AUTO[i] if k%2==0 else "歇一会儿","日常","",5.+i)
+	queue(i,loc[0],Vector2(loc[1],loc[2]),AUTO[i] if k%2==0 else "休息一下","日常","",5.+i)
 
 var north_light:Variant=null
 func crossing(a:Dictionary,p:Vector2,green:bool)->bool:
 	if a.zone!=0:return false
 	if Plan.Walk.entering_north_road(a.p,p):return not (green if north_light==null else north_light)
 	return not green and p.y>24.53 and p.y<29.07 and (a.p.y<=24.53 or a.p.y>=29.07)
+
+## 按余下路径长短排先后；等长时按编号，避免拐角互相让成死锁。
+func story_path_left(a:Dictionary)->float:
+	if a.path.is_empty():return INF
+	var total:float=a.p.distance_to(a.path[0])
+	for k in range(1,a.path.size()):
+		total+=a.path[k-1].distance_to(a.path[k])
+	return total
+
+## 故事转场里，后方同向经过的实际前一只先走；对向、转角和近终点仍各自通行。
+func story_follow_yield(i:int,a:Dictionary,step:Vector2)->bool:
+	var mv:Vector2=step-a.p
+	if mv.length_squared()<.000001:return false
+	var route:Dictionary=a.tasks[0]
+	if route.z==a.zone and step.distance_to(route.goal)<1.:return false
+	var heading:Vector2=mv.normalized()
+	var mine:float=story_path_left(a)
+	for j in 5:
+		if j==i:continue
+		var other:Dictionary=people[j]
+		if other.zone!=a.zone or other.tasks.is_empty() or other.remaining>0. or other.stair>=0.:continue
+		if not other.tasks[0].has("tale_route") or other.path.is_empty():continue
+		var lead:Vector2=other.path[0]-other.p
+		if lead.length_squared()<.000001 or heading.dot(lead.normalized())<=.5:continue
+		var delta:Vector2=other.p-a.p
+		if delta.dot(heading)<=.0001:continue
+		var theirs:float=story_path_left(other)
+		if theirs>mine+.001 or (absf(theirs-mine)<=.001 and j>i):continue
+		if step.distance_to(other.p)<1.04 and step.distance_to(other.p)<a.p.distance_to(other.p):return true
+	return false
 
 func move(a:Dictionary,p:Vector2)->void:
 	var change:Vector2=p-a.p
@@ -505,14 +548,26 @@ func advance(i:int,dt:float,green:bool)->void:
 	if crossing(a,step,green):
 		a.waiting=true
 		return
-	# 同行者经过相同的拐角时依序让行，接近终点再散开。
-	for j in team(i):
-		if j==i:break
-		var front:Dictionary=people[j]
-		if front.zone!=a.zone or front.tasks.is_empty() or front.remaining>0 or front.stair>=0.:continue
-		if a.tasks[0].z==a.zone and step.distance_to(a.tasks[0].goal)<1.:continue
-		if step.distance_to(front.p)<1.04 and step.distance_to(front.p)<a.p.distance_to(front.p) and not front.path.is_empty():
-			if (front.path[0]-front.p).dot(step-a.p)>=0:return
+	# 平台转角只容得下一只。排队者在梯口前留出一步，不让前后两只在拐角重叠。
+	if a.zone in [1,2] and a.tasks[0].z!=a.zone and (a.zone==2 or a.tasks[0].z==2):
+		var to_stairs:=step.distance_to(Plan.door(2,a.zone))
+		if to_stairs<1.28:
+			for other in people:
+				if other.zone==a.zone and other.stair>=0. and other.stair+to_stairs*(1.35/3.35)<.51:
+					return
+	# 同行者经过相同的拐角时依序让行，接近终点再散开。故事转场改用实际路径进度，
+	# 不与按编号的旧规则叠加，避免两套判断互相顶住。
+	var tale:bool=a.tasks[0].has("tale_route")
+	if not tale:
+		for j in team(i):
+			if j==i:break
+			var front:Dictionary=people[j]
+			if front.zone!=a.zone or front.tasks.is_empty() or front.remaining>0 or front.stair>=0.:continue
+			if a.tasks[0].z==a.zone and step.distance_to(a.tasks[0].goal)<1.:continue
+			if step.distance_to(front.p)<1.04 and step.distance_to(front.p)<a.p.distance_to(front.p) and not front.path.is_empty():
+				if (front.path[0]-front.p).dot(step-a.p)>=0:return
+	# 故事转场按实际前后和行进方向排队，不按队员编号决定谁让路。
+	elif story_follow_yield(i,a,step):return
 	move(a,step)
 	if a.p.distance_to(a.path[0])>.001:return
 	a.path.remove_at(0)
@@ -674,9 +729,8 @@ func _settle_eve_midnight()->void:
 	if days.eve.remember("midnight","hug" if days.night.closer else "cheek"):
 		days.wave+=1
 
-func save_at(path:String)->bool:
-	# 没有文件名时不能先拼接 ".part"，否则会在工作目录留下临时存档。
-	if path.get_file().strip_edges().is_empty():return false
+# 两种存档共用同一份生活进度，不带玩家 ID、分享选项和本机音量。
+func snapshot()->ConfigFile:
 	var cfg:=ConfigFile.new()
 	cfg.set_value("life","version",2)
 	cfg.set_value("life","shop_plan",2)
@@ -687,6 +741,14 @@ func save_at(path:String)->bool:
 		cfg.set_value("life",k,get(k))
 	cfg.set_value("life","bag",bag.dump())
 	cfg.set_value("life","arcade",arcade.duplicate(true))
+	return cfg
+
+func save_at(path:String,stamp:int=0,arriving:=false)->bool:
+	# 没有文件名时不能先拼接 ".part"，否则会在工作目录留下临时存档。
+	if path.get_file().strip_edges().is_empty():return false
+	var cfg:=snapshot()
+	if stamp>0:cfg.set_value("life","saved_ms",stamp)
+	if arriving:cfg.set_value("life","arriving",true)
 	var tmp:=path+".part"
 	if cfg.save(tmp)!=OK:return false
 	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
@@ -831,6 +893,7 @@ func read_at(path:String)->bool:
 	v.erase("bag")
 	for k in v:set(k,v[k])
 	arcade=new_arcade
+	restore_arrival=is_same(cfg.get_value("life","arriving",false),true)
 	manual=false
 	history.clear()
 	midnight_settled=days.night.ending and story<=3.5 and days.eve.seen("midnight","hug" if days.night.closer else "cheek")

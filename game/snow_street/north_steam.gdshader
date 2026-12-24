@@ -2,6 +2,8 @@ shader_type spatial;
 render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, fog_disabled;
 // 每缕蒸汽从锅口上浮，横向只跟镜头右轴，远处和迎面走过时淡出。
 uniform float seconds;
+uniform bool roasting=true;
+uniform bool fireplace=true;
 varying float phase;
 varying float visibility;
 varying float seed;
@@ -13,6 +15,8 @@ void vertex(){
     vec3 start=MODEL_MATRIX[3].xyz;
     float dist=distance(start,CAMERA_POSITION_WORLD);
     visibility=smoothstep(.52,1.2,dist)*(1.-smoothstep(6.+18.*chimney,14.+36.*chimney,dist));
+    if(INSTANCE_CUSTOM.b>.9 && !roasting)visibility=0.;
+    if(INSTANCE_CUSTOM.b>.35 && INSTANCE_CUSTOM.b<.72 && !fireplace)visibility=0.;
     vec3 right=INV_VIEW_MATRIX[0].xyz;
     float wander=.048*sin(phase*5.+seed*36.)+.065*phase;
     vec3 p=start+right*((.097+phase*.23)*VERTEX.x+wander);

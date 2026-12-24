@@ -6,6 +6,7 @@ var wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZER
 var drops:=[]
 const Cast=preload("res://nobi_study/friend_models.gd")
 const Rabbit=Cast.Rabbit
+const SpeakingInk=preload("res://snow_street/speaking_ink.gd")
 const Carrot=Cast.Carrot
 const Wardrobe=preload("res://nobi_study/wardrobe.gd")
 const Sim=preload("res://snow_street/life_state.gd")
@@ -118,6 +119,9 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	unit.rings=8
 	for i in 5:
 		var m:=Cast.make(i)
+		var plain:=m.ink
+		m.ink=SpeakingInk.new()
+		plain.free()
 		add_child(m)
 		m.scale=Vector3.ONE*Cast.HOME_UNIT*RATIO[i]
 		models.append(m)
@@ -213,11 +217,13 @@ func ready_to_share(id:int)->bool:
 	return diners.has(id) and diners.values().all(func(t):return t>=0.) and meal.since<0.
 
 func serve(item:String)->void:
+	sim.done.erase("tale_terrace")
 	meal.set_table(self,item,diners.keys(),sim.time)
 
 
 func leave_table(cancel_steps:=true)->void:
 	if cancel_steps:
+		sim.done.erase("tale_terrace")
 		for i in diners:
 			var steps:Array=sim.people[i].tasks
 			if not steps.is_empty() and steps.back().label in [TO_TABLE,TERRACE_SEAT]:
@@ -245,7 +251,7 @@ func update_table(zone:int)->void:
 		elif diners[i]<0.:
 			diners[i]=sim.time
 			if i==sim.selected:
-				var line:String=["窗边正好能看见飘雪。","这里好暖和呀。","再坐一会儿吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]
+				var line:String=["窗边正好能看见飘雪。","这里好暖和呀。","再坐一下吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]
 				if zone==0:line=["好香！这一锅是咱们的？","往我这边靠，背风。","灯下的雪花是金色的。","锅盖要跳舞啦！","一、二……正好五个碗！"][i]
 				sim.say(line+"    ·    F 一起享用    ·    G 起身")
 	if diners.is_empty():leave_table()
@@ -385,14 +391,18 @@ func animate(i:int,loc:Vector3)->void:
 			var lift:=maxf(0.,s*cos(step))
 			pose[key+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-swing*.22*lift),Vector3(0,7.*lift,swing*15.))
 			pose[key+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,absf(swing)*2.,-swing*14.))
-		var bob:=Vector3(1.25*sin(step),2.8*pow(cos(step),2.),0)
-		for part in ["body","tail","head"]:pose[part]=Transform3D(Basis(Vector3.BACK,.02*sin(step)),bob)
+		# 脚照常迈，靠躯干吸收落脚的起伏。头只稍微跟一下步子。
+		var bob:=Vector3(.92*sin(step),1.94*pow(cos(step),2.),0)
+		for part in ["body","tail"]:pose[part]=Transform3D(Basis(Vector3.BACK,.014*sin(step)),bob)
+		if not get_parent().ui.motion_off:
+			pose.head=Transform3D(Basis(Vector3.BACK,.006*sin(step)),bob*.47)
 	elif task!="" or dancing:
 		cel="beam" if dancing or "合影" in task else "laugh"
 		var both:bool=dancing or task=="合影" or task=="击掌"
 		pose["right_hand"]=Transform3D(Basis.IDENTITY,Vector3(9*wave,20.+12.*cos(t*6.),35.))
 		if both:pose["left_hand"]=Transform3D(Basis.IDENTITY,Vector3(-9*wave,25.-12.*cos(t*6.),35.))
-		pose["head"]=Transform3D(Basis(Vector3.BACK,.08*wave),Vector3.UP*2.)
+		var tilt:=.041*wave if dancing else .012*sin(t*1.8)
+		pose["head"]=Transform3D(Basis(Vector3.BACK,0. if get_parent().ui.motion_off else tilt),Vector3.UP*2.)
 		if task.begins_with("烹饪") or task=="洗碗":angle=PI
 		if task=="合影":angle=0.
 		if dancing:center.y+=.13*absf(wave)
@@ -569,6 +579,14 @@ func clerk_lamp_blocks(center:Vector3,eye:Vector3,face:Vector3,eye_l:Vector3,eye
 	if Geometry3D.get_closest_point_to_segment(center,eye,eye_l).distance_to(center)<shade_r+.18+margin:return true
 	return Geometry3D.get_closest_point_to_segment(center,eye,eye_r).distance_to(center)<shade_r+.18+margin
 
+# 走路和对话用同一组切墙平面。舞台切到门口的反打时再按最终机位校正一次。
+func show_shop_walls(eye:Vector3,zone:int)->void:
+	current_room.get_node("West").visible=eye.x>.28
+	current_room.get_node("East").visible=eye.x<11.72
+	cut_shop_roof(current_room,eye,zone)
+	current_room.get_node("Back").visible=eye.z>.29
+	current_room.get_node("Front").visible=eye.z<7.1
+
 func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	moments.before_paint(get_parent())
 	inside=zone==1 or zone==2
@@ -585,12 +603,8 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 			if current_room:current_room.hide()
 			current_room=room
 			room.show()
-		room.get_node("West").visible=eye.x>.28
-		room.get_node("East").visible=eye.x<11.72
 		shift.paint_room(sim,zone,room)
-		cut_shop_roof(room,eye,zone)
-		room.get_node("Back").visible=eye.z>.29
-		room.get_node("Front").visible=eye.z<7.1
+		show_shop_walls(eye,zone)
 	var gaming:=zone in [4,5]
 	var upper:bool=zone==5 or (gaming and stairs and sim.at(sim.selected).y>3.)
 	district.get_node("MusicLid").visible=not gaming or (upper and eye.y<9.7 and not stairs)
@@ -603,7 +617,11 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	district.get_node("UpperFront").visible=not gaming or (upper and eye.z< -51.4 and not stairs)
 	district.get_node("Stairs").visible=true
 	district.get_node("House").visible=not inside and not gaming
-	for k in ["Lounge","Upper"]:rooms.get_node(k).visible=(zone==1 if k=="Lounge" else zone==2)
+	# 折返梯两段和平台都在一楼的 Lounge 网格里。下楼时人物到终点才换区，
+	# 二楼梯井一直需要露出下面的踏板，不能只根据当前楼层切换。
+	rooms.get_node("Lounge").visible=inside
+	var upper_landing:bool=zone==2 or (zone==1 and (stairs or sim.people.any(func(p):return p.zone in [1,2] and p.stair>=0.)))
+	rooms.get_node("Upper").visible=upper_landing
 	decor.paint(sim,zone)
 	var meal:=sim.days.shared if sim.story>0. else sim.days.party_food(sim)
 	rooms.get_node("Served").visible=zone==1 and (meal=="胡萝卜浓汤" or (meal=="" and not sim.bag.items(7).is_empty()))
@@ -611,6 +629,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	for level in [1,2]:
 		for side in ["N","W","S","E"]:
 			var visible_wall:bool=level==zone and not stairs
+			if inside and stairs and side in ["N","E"]:visible_wall=true
 			if side=="N" and eye.z<(1.2 if level==2 else .22):visible_wall=false
 			if side=="S" and eye.z>(10.74 if level==2 and eye.x<16. else 13.72):visible_wall=false
 			if side=="W" and eye.x<(2.3 if level==2 else .3):visible_wall=false
@@ -621,15 +640,15 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	var together:bool=preload("res://snow_street/bed_frame.gd").joined(sim)
 	var bedding:="Sleeping" if occupied else ("Bundle" if folded else "Together") if together else ("Folded" if folded else "Quilts")
 	for layer in ["Quilts","Folded","Together","Bundle","Sleeping"]:
-		rooms.get_node(layer).visible=zone==2 and layer==bedding
+		rooms.get_node(layer).visible=upper_landing and layer==bedding
 	var progress:=0.
 	for person in sim.people:
 		if person.busy=="玩小火车":progress=maxf(progress,1.-person.remaining/5.)
-	rooms.get_node("Train").visible=zone==2
+	rooms.get_node("Train").visible=upper_landing
 	rooms.get_node("Train").position.x=1.-cos(TAU*progress)
-	water.visible=zone==2
-	if zone==2:water.material_override.set_shader_parameter("seconds",sim.time)
+	water.visible=upper_landing
 	var game=get_parent()
+	if zone==2:water.material_override.set_shader_parameter("seconds",0. if game.ui.motion_off else sim.time)
 	var signal_time:float=game.eve.holiday.pulse if sim==game.sim else -1.
 	if sim.days.night.ending and sim.story>0.:signal_time=16.-sim.story-4.7
 	for b in lights:
@@ -648,6 +667,8 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 		wake[i]=Vector4.ZERO
 		drops[i].hide()
 		var same:bool=sim.people[i].zone==zone or (sim.people[i].stair>=0. and ((inside and sim.people[i].zone in [1,2]) or (gaming and sim.people[i].zone>=4))) or (zone in [0,3] and sim.people[i].zone in [0,3])
+		if inside and stairs and sim.people[i].zone in [1,2]:
+			same=same or sim.people[i].p.x>=15.61
 		if dressing:same=i==sim.selected
 		for node in [models[i],shadows[i],bags[i],brooms[i],icons[i]]:node.visible=same
 		if same:
@@ -704,8 +725,8 @@ func show_client(zone:int,dressing:bool)->void:
 			loc=Vector3(spot.x,sim.nav.ground(0,spot),spot.y)
 	if who=="":return
 	if not visitors.has(who):
-		var k:=Sim.Days.REPLIES.keys().find(who)
-		var visitor:=district.get_node("Friend"+str(6+k)).duplicate(0) as Node3D
+		var k:int=preload("res://snow_street/winter_neighbors.gd").REGULARS[who]
+		var visitor:=district.get_node("Friend"+str(k)).duplicate(0) as Node3D
 		add_child(visitor)
 		visitors[who]=visitor
 	var guest:Node3D=visitors[who]

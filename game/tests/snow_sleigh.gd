@@ -181,6 +181,8 @@ func _run(label:String,cap:int)->void:
 	print("PHASE_DONE ",branch," key=",d.st.key,":",d.st.line," wait=",d.wait_for," money=",sim.bag.money)
 
 func _tick()->void:
+	# 加速演完整晚时关闭拟音，避免无窗测试结束时仍有铃声等待播放。
+	g.eve.audio=false
 	var key:String=d.st.key
 	if key!=slot:
 		slot=key
@@ -209,7 +211,14 @@ func _tick()->void:
 	_counters()
 	if g.eve.capturing:
 		for unused in 4:await process_frame
+	# 完成送礼的同一帧就会转到早晨，分别核对换场前后的时钟。
+	var in_flight:bool=branch=="main" and d.sleigh.active
+	var last_night_tick:bool=in_flight and sim.date==25 and sim.clock_text()=="00:08"
 	g._process(DT)
+	if in_flight and not d.sleigh.active:
+		check(last_night_tick,"送礼最后一帧仍是 25 号 00:08")
+		check(d.st.key=="morning" and done_has("tale_visit"),"送礼后直接进入早晨，不再等一轮睡觉")
+		sleigh_visited=true
 	total+=DT
 	still+=DT
 	ticks+=1
@@ -286,12 +295,6 @@ func _scripted(key:String)->void:
 	if branch=="main":
 		if stamp=="quilt:6" and not sleigh_pressed and d.action!="":
 			_sleigh_start()
-			return
-		if prev_visit and not sleigh_visited:
-			sleigh_visited=true
-			check(sim.date==25 and sim.clock_text()=="00:08","夜里结束时仍是 25 号 00:08")
-		if sleigh_visited and d.st.key=="quilt" and String(d.wait_for)=="" and d.action!="":
-			d.choose()
 			return
 		if sleigh_pressed and not sleigh_visited and d.st.key=="quilt" \
 				and String(d.wait_for)=="sleigh" and sleigh_time>SLEIGH_MAX+10. and not sleigh_unstick_done:

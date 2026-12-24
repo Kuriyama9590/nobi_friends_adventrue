@@ -12,6 +12,7 @@ var root:Control
 var dishes:Node3D
 var panel:PanelContainer
 var tip:Label
+var _subtitle:=preload("res://snow_street/subtitle_flow.gd").new()
 var marks:Label
 var again:Button
 var pads:Array[Button]=[]
@@ -86,9 +87,9 @@ func new_phrase()->void:
 		var hit:=rng.randi_range(0,2)
 		if i==1 or i>1 and hit==pattern[i-2]:hit=(pattern[i-1]+rng.randi_range(1,2))%3
 		pattern.append(hit)
-	replay()
+	replay(true)
 
-func replay()->void:
+func replay(introduce:=false)->void:
 	if not active:return
 	if phase=="done":
 		phase=""
@@ -96,8 +97,12 @@ func replay()->void:
 		return
 	phase="listen"
 	count=0
-	left=.92
-	tip.text="Yesbi　先等一下，我把锅盖挪过来。这样有三种声音。" if turn==0 else "Yesbi　听好啦，这回我多敲了一下。"
+	if introduce:
+		left=2.78 if turn==0 else 2.04
+		tip.text="Yesbi　等一下，锅盖也借我用用。听，这样就有三种声音啦。" if turn==0 else "Yesbi　这回我多敲一下，你可要听好啦。"
+	else:
+		left=.72
+		tip.text="Yesbi　再听一遍哦。"
 	refresh()
 
 func keypress(e:InputEventKey)->void:
@@ -112,8 +117,8 @@ func answer(i:int)->void:
 	play(i)
 	if pattern[count]!=i:
 		phase="retry"
-		tip.text="Yesbi　刚才这一下听着像小碗吧？我再敲一遍。" if i==2 else "Yesbi　等会儿，我把刚才那段再敲慢一点。"
-		left=1.14
+		tip.text="Yesbi　刚才这一下听着像小碗吧？我再敲一遍。" if i==2 else "Yesbi　等一下，我把刚才那段再敲慢一点。"
+		left=2.32
 		count=0
 	elif count+1==pattern.size():
 		count+=1
@@ -129,7 +134,7 @@ func answer(i:int)->void:
 		else:
 			phase="next"
 			tip.text="Nobi　刚才小碗那声我也听出来了！" if 2 in pattern else "Nobi　咦，这回我也会了！"
-			left=1.25
+			left=1.96
 	else:count+=1
 	refresh()
 
@@ -148,6 +153,7 @@ func refresh()->void:
 
 func frame(dt:float)->void:
 	if not active:return
+	_subtitle.tick(dt)
 	elapsed+=dt
 	left-=dt
 	flash=maxf(0.,flash-dt)
@@ -174,6 +180,9 @@ func frame(dt:float)->void:
 			"done":
 				tip.text="Nobi　拿着呗。冰箱里是不是还有昨天剩的星星饼干？"
 				left=INF
+	# 餐具名称和答题提示是节奏信号，必须与敲击同时出现。
+	var chat:bool=phase in ["next","retry","done"] or (phase=="listen" and count==0)
+	_subtitle.show_line(tip,tip.text,tip.text.get_slice("　",0) if chat else "",g.ui.motion_off or not chat,clampf(left*.66,.15,1.65))
 	var view:Vector2=g.get_viewport().get_visible_rect().size
 	var ratio:=minf(view.x/SIZE.x,view.y/SIZE.y)
 	root.scale=Vector2.ONE*ratio

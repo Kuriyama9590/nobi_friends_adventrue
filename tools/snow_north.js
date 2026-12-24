@@ -5,7 +5,7 @@ const northPaths09=[
   [36.7,-67.96,40.3,-56],[28,-68.13,52,-66.83]]
 const booths09=[-19.35,-16.65,-9.2,-6.55,5,8.2,11.4,26.5,29.2,31.9,34.6]
 const titles09=['阿炭串烧','丸吉烧','栗栗薯','金鲷屋','暖冬煮','千里拉面','福记锅贴','小春团子','莓好大福','林檎糖','柚子婆婆',
-  '栗香记','灯下大排档','糖燕儿','松风茶屋','千羽纸铺','琉璃花房','雪灯夜市','北口通','雪灯线','北口公寓','月见酒店','小熊乐团','围炉小坐','去琴键广场','往高架桥','冬季限定','街角花市','街坊电车','慢 火 煮','年末市集','末班车']
+  '栗香记','灯下大排档','糖燕子','松风茶屋','千羽纸铺','琉璃花房','雪灯夜市','北口通','雪灯线','北口公寓','月见酒店','小熊乐团','围炉小坐','去琴键广场','往高架桥','冬季限定','街角花市','街坊电车','慢 火 煮','年末市集','末班车']
 const hues09=['#ac3c29','#274461','#8a3b53','#cf6731','#2d625e','#aa3021','#433455','#397564','#be5063','#ba302c','#b35b16',
  '#883d22','#294457','#af3c38','#296052','#873958','#30756d','#af352c','#274356','#22655f','#76434f','#244b64','#a53633']
 const bean09='w#69382c',wood09='w#b67340',gold09='m#e6ae52',glaze09='g#ffe6ba',coal09='#31273a'
@@ -229,7 +229,7 @@ function cart09(g,i){
   b(-.873,1.155,.973,.274,.259,.014,'#ffe5af',0,-.25)
   for(let j=-1;j<=1;j++)b(-.873,1.16+j*.064,.992-j*.016,.193-j*.033,.021,.013,hues09[i])
 }
-function shop09(g,i,x,z,w,d,a,floors){
+function shop09(g,i,x,z,w,d,a,floors,fixedPan=true){
   const f=frame(g,x,z,a),{box:b,soft:s,ball:o}=f,h=3.85+2.92*(floors-1)
   const c=hues09[11+i],timber=i!==5?bean09:'m#317473',plaster=['#b87754','#f3dcae','#dba691','#e4d8ae','#ffc89d','#578b96'][i]
   // 原通长角柱在循环里每层重复画一遍，提出循环只画一次；一层窗墙改为分段门洞或开敞堂食，楼上窗层原样保留。
@@ -289,7 +289,7 @@ function shop09(g,i,x,z,w,d,a,floors){
   b(0,3.344,.822,3.53,1.096,.163,timber)
   b(0,3.344,.916,3.422,.968,.043,label09(11+i))
   b(0,2.903,-.339,w-.5,.084,.159,'+ffb859')
-  storefront09(f,i,w,d,h)
+  storefront09(f,i,w,d,h,fixedPan)
   // 错层屋顶。花房用玻璃脊和金属肋，町屋用覆雪瓦和铜脊。
   if(i!==2&&i!==4){
     const rise=d*.25*Math.tan(.299)+.42
@@ -356,7 +356,7 @@ function northShopGround09(f,i,w,d,h,c,timber,plaster,du){
     }
   }
   // 台面右侧空格（center 手艺陈列 |u|<1.05 之外）补小份货品，底面落在台面顶 1.0465 上。
-  northWindowGoods09(f,i,1.0465,1.42,w/2-.34)
+  northWindowGoods09(f,i,1.0465,i===0?1.96:1.42,w/2-.34)
   const goods=i===0?'bowl':i===4?'paper':'jar'
   doorFrame10(f,du,sp.z,1.50,2.28,timber,{y0:sp.y0,innerV:sp.innerV,vestD:sp.vestD,glass:'g#ffe1a6',casing:bean09,wood:timber,accent:c,goods,wall:'#f2d7af'})
 }
@@ -774,7 +774,19 @@ function posts09(g){
 }
 
 // 六家店各有一套当面演示的手艺。后墙也供桥下抄近路时近看。
-function storefront09(f,i,w,d,h){
+// 网页预览保留静态栗锅。烘焙时单列在自己的层，生活场景用转动铁桶和当班的摊主替换。
+function chestnutPan09(f){
+  const {box:b,ball:o}=f
+  tin09(f,0,1.322,-.369,1.204,.566,iron)
+  for(const y of [1.162,1.564])tin09(f,0,y,-.369,1.237,.065,gold09)
+  for(let j=-5;j<=5;j++)b(j*.079,1.339,.211,.047,.207,.081,'+ff5913')
+  for(let k=0;k<24;k++){
+    const r=.476*Math.sqrt(k/24),x=r*Math.cos(2.4*k),z=r*Math.sin(2.4*k)-.369
+    o(x,1.763-r*.253,z,.238,.211,.187,'g#964128')
+    o(x,1.85-r*.253,z,.107,.042,.077,'#ffbd61')
+  }
+}
+function storefront09(f,i,w,d,h,fixedPan=true){
   const {box:b,soft:s,ball:o}=f
   const pine='u#36755b',ruby='g#c53832',tea='g#426861'
   for(const j of [-1,1]){
@@ -812,14 +824,7 @@ function storefront09(f,i,w,d,h){
     }
   }
   if(i===0){
-    tin09(f,0,1.322,-.369,1.204,.566,iron)
-    for(const y of [1.162,1.564])tin09(f,0,y,-.369,1.237,.065,gold09)
-    for(let j=-5;j<=5;j++)b(j*.079,1.339,.211,.047,.207,.081,'+ff5913')
-    for(let k=0;k<24;k++){
-      const r=.476*Math.sqrt(k/24),x=r*Math.cos(2.4*k),z=r*Math.sin(2.4*k)-.369
-      o(x,1.763-r*.253,z,.238,.211,.187,'g#964128')
-      o(x,1.85-r*.253,z,.107,.042,.077,'#ffbd61')
-    }
+    if(fixedPan)chestnutPan09(f)
   }else if(i===3){
     for(let j=-1;j<=1;j++){
       const x=j*.665,z=-.259

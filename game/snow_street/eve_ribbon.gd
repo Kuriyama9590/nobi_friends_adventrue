@@ -72,8 +72,7 @@ var _remaining := 1.0
 var _time := 0.0
 var _seq := false
 
-var _prev_text_key := ""
-var _line_alpha := 1.0
+var _subtitle := preload("res://snow_street/subtitle_flow.gd").new()
 var _anim_t := 0.0
 var _last_vs := Vector2.ZERO
 
@@ -141,13 +140,7 @@ func _on_vp_size_changed() -> void:
 
 func _process(delta: float) -> void:
 	if not _built or _paused or _reduced:
-		if _built and _line_alpha != 1.0:
-			_line_alpha = 1.0
-			_line_label.modulate.a = 1.0
 		return
-	if _line_alpha < 1.0:
-		_line_alpha = minf(1.0, _line_alpha + minf(delta, 0.1) / 0.18)
-		_line_label.modulate.a = _line_alpha
 	_anim_t = fmod(_anim_t + minf(delta, 0.1), 600.0)
 	if _anchor_base.size() > 0 and visible:
 		_art.queue_redraw()
@@ -218,16 +211,14 @@ func paint(state: Dictionary) -> void:
 	_time = float(state.get("time", 0.0))
 	_seq = bool(state.get("seq", false))
 
-	var text_key := _speaker + "\n" + _line
-	if text_key != _prev_text_key:
-		_prev_text_key = text_key
-		_line_alpha = 1.0 if _reduced else 0.0
-	if _reduced:
-		_line_alpha = 1.0
-	_line_label.modulate.a = _line_alpha
-
 	_relayout()
+	_subtitle.show_line(_line_label, _line, _speaker, _reduced or _speaker.is_empty(), float(state.get("subtitle_span", 0.0)))
 	_art.queue_redraw()
+
+
+func tick_subtitle(dt: float) -> void:
+	if not _paused and _root.visible:
+		_subtitle.tick(dt)
 
 
 func _viewport_size() -> Vector2:
@@ -644,7 +635,6 @@ func _relayout() -> void:
 	_set_text(_line_label, _line)
 	_set_font_sz(_line_label, line_fs)
 	_set_font_col(_line_label, INK if _has_speaker else NARRATION_INK)
-	_line_label.modulate.a = _line_alpha
 
 	if _paused:
 		var st_h := minf(badge_h, maxf(8.0, slip_h - 4.0))

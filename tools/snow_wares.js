@@ -1225,7 +1225,7 @@
   }
 
 
-  // ---------- 25 小铁轨：木质小火车、拼装轨道、积木套装 ----------
+  // ---------- 25 咔嗒玩具屋：木质小火车、拼装轨道、积木套装 ----------
   function cylZ(g, x, y, z, d, len, c) { g.detail('tin', x, y, z, d, len, d, c, 0, Math.PI / 2) }
   function track23(g, x, y0, z, len, gauge = .17, nSleepers = 7) {
     for (let i = 0; i < nSleepers; i++) {

@@ -17,6 +17,7 @@ param(
     [switch]$Lights,
     [switch]$Tour,
     [switch]$Windows,
+    [switch]$Surfaces,
     [switch]$Camera,
     [switch]$Detail,
     [switch]$Actions,
@@ -78,6 +79,14 @@ function Invoke-PhoneGodot([string]$Mode, [string]$Resolution, [string]$Expected
 
 $previous = $env:APPDATA
 try {
+    if ($Surfaces) {
+        if ($PSBoundParameters.Keys | Where-Object { $_ -notin @('Surfaces','Godot') }) { throw 'Run -Surfaces separately' }
+        python -X utf8 "$PSScriptRoot\snow_surfaces.py"
+        $env:APPDATA = [IO.Directory]::CreateDirectory("$work\surface-user").FullName
+        if ($LASTEXITCODE -ne 0) { throw 'Failed generating winter surfaces' }
+        Invoke-SnowStreetGodot '../tools/pack_snow_surfaces.gd' 'Winter surfaces: 15 layers, status 0'
+        return
+    }
     if ($Geometry) {
         # 只重新生成本机 street-bake/scene.json 供测试复测：复用不可见桌面的 node 烘焙，
         # 成功核对退出状态与生成物后立即返回；不跑 radiance/pack，
@@ -198,6 +207,7 @@ try {
     if ($Windows) {
     Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Window views saved 0' '--isolated'
     Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Tailor window pair 0' '--isolated --tailor'
+    Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Shop window sets 22' '--isolated --stores'
     return
 }
     if ($Lens) { Invoke-SnowStreetGodot 'tests/snow_lens_reel.gd' '^Lens frames '; return }

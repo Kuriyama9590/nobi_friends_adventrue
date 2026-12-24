@@ -224,10 +224,9 @@ static func _cast(s, i: int, pos: Vector3, yaw: float, face: String, pose: Dicti
 		m.position.y += hop
 	var p := pose.duplicate()
 	if not p.has("head"):
-		var talks: bool = s.speaker == i
-		var human := 1.0 if talks else 0.42
-		var nod := 0.0 if s.low else -0.035 + 0.042 * sin(s.age * 5.1 + i * 1.3) * human
-		var lean := 0.0 if s.low else 0.05 * sin(s.age * 3.3 + i * 0.9) * human
+		var motion:Vector2 = s.reply_motion(i)
+		var nod := 0.0 if s.low else -.031 + motion.x
+		var lean := motion.y
 		p["head"] = Transform3D(Basis(Vector3.RIGHT, nod) * Basis(Vector3.BACK, lean), Vector3.ZERO)
 	var anim_t: float = 0.0 if s.low else s.t + i * 0.53
 	m.animate(p, face, anim_t, false)

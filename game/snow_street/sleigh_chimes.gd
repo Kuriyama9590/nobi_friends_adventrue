@@ -1,15 +1,17 @@
 extends Node
 ## 雪橇经过时的五个音。拧发条只响前四个，最后一个音留给 Yesbi。
 const D=preload("res://snow_street/drum_audio.gd")
+const Flight=preload("res://snow_street/sleigh_flight.gd")
 const PITCHES:=[79,83,86,81,79]
 const CUES:=[
-	[2.85,"gust"],[3.94,0],[4.56,1],[5.19,2],[5.75,3],[6.52,4],
+	[2.85,"gust"],[Flight.NOTES[0],0],[Flight.NOTES[1],1],[Flight.NOTES[2],2],[Flight.NOTES[3],3],[Flight.NOTES[4],4],
 	[6.8,"trail"],[7.78,"ice"],[8.2,"chink"],[9.16,"ice"],[9.84,"chink"],
 	[10.66,"breath"],[11.48,"ice"],[12.82,"trail"],[13.22,"chink"],
-	[14.2,"first"],[16.17,"fifth"],[17.68,"gust"],[18.56,"ice"],
-	[19.32,"soft"],[20.86,"hush"],[22.7,"chink"],[23.51,"hush"],
+	[14.2,"first"],[16.17,"fifth"],[17.68,"gust"],[Flight.FEET,"hoof"],[Flight.FEET+Flight.PAIR_DELAY,"hoof"],
+	[18.56,"ice"],[Flight.RUNNERS,"skid"],[19.32,"soft"],[20.86,"hush"],[22.7,"chink"],[23.51,"hush"],
 	[24.59,"soft"],[25.83,"hush"],[27.2,"first"],[28.88,"fifth"],
-	[29.47,"trail"],[30.1,"ice"],[30.65,"chink"]
+	[29.83,"hush"],[30.28,"chink"],[30.69,"soft"],[31.63,"trail"],
+	[32.56,"ice"],[33.13,"chink"]
 ]
 var samples:={}
 var voices:Array[AudioStreamPlayer]=[]
@@ -85,6 +87,17 @@ func _make(key:Variant)->AudioStreamWAV:
 				D._place(mix,.067*i,D._chime(p+[3,8,13][i]),.67-i*.13)
 				D._place(mix,.064*i,D._noise_sample(.076,.024,.64,502+i),.2)
 			level=.053 if key=="ice" else .037
+		"hoof","skid":
+			if key=="hoof":
+				# 每一声部是一只鹿的四蹄，节奏与扬雪共用同一组时间。
+				for j in 4:
+					var foot:=Flight.contact(0,j)-Flight.FEET
+					D._place(mix,foot,D._noise_sample(.113,.042,.087,913,.017,.046),.38)
+					D._place(mix,foot,D._drum_sample(106.,.185,.016,.082,.052,171),.48)
+			else:
+				D._place(mix,0.,D._noise_sample(.682,.112,.056,633,.053,.086),.82)
+				D._place(mix,.019,D._drum_sample(69.,.37,.042,.109,.068,347),.41)
+			level=.043
 		"soft","hush":
 			D._place(mix,0.,D._noise_sample(.424,.18,.044,311,.034,.082),.6)
 			if key=="soft":D._place(mix,.097,D._drum_sample(85.,.58,.052,.15,.078,155),.73)

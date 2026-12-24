@@ -28,9 +28,9 @@ void fragment(){
 		hairline -= (1.0-smoothstep(-28.0,28.0,p.z))*9.0;
 		fur=mix(vec3(1.0),vec3(0.729,0.723,0.751),smoothstep(hairline-0.65,hairline+0.65,p.y));
 		vec3 forward=normalize(mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*vec3(0.,0.,1.));
-		// 正面按画稿投影，转过四分之三后让鼻梁先过轮廓，再收近眼。
-		// 相机绕到后脑时保持线条在脸的正侧，不能从背面看到五官。
-		float turn=forward.x*(.38-.63*(1.-smoothstep(.0,.76,forward.z)));
+		// 诺比的灰色毛尖、耳缝和嘴沿头模的 x=0 对齐，不能再随镜头平移。
+		// 其余角色沿用各自眼斑、口鼻和眼罩对应的画稿投影。
+		float turn=marking==0 ? 0. : forward.x*(.38-.63*(1.-smoothstep(.0,.76,forward.z)));
 		vec2 surface=vec2(p.x/90.,p.z/69.);
 		float ink_x=(surface.x*cos(turn)+surface.y*sin(turn))*90.;
 		float ink_z=surface.y*cos(turn)-surface.x*sin(turn);
@@ -73,7 +73,7 @@ void fragment(){
 			float split=6.-.067*p.y;
 			fur=mix(vec3(.557,.551,.565),vec3(1.),smoothstep(split-.6,split+.6,p.x));
 		}
-		float pink_angle=forward.x*.27*smoothstep(-.52,.54,forward.z);
+		float pink_angle=marking==0 ? 0. : forward.x*.27*smoothstep(-.52,.54,forward.z);
 		float cheek_x=(surface.x*cos(pink_angle)+surface.y*sin(pink_angle))*90.;
 		vec2 cheek=vec2(abs(cheek_x)-72.0,p.y+23.0);
 		float blush=1.0-smoothstep(3.0,19.0,length(cheek*vec2(0.94,1.06)));

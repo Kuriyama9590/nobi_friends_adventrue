@@ -95,6 +95,9 @@ func run()->void:
 	live_checks(roads)
 	print("=== shift-proof23 · life.tscn 全店玩家视角与真存读档 ===")
 	live_full_checks(roads)
+	# 等节点退出和音频线程收回最后一段缓冲，再结束后台测试。
+	await process_frame
+	await create_timer(.16).timeout
 	print("snow_shop_shifts ",count," checks, ",errors," failures, ",pending.size()," 待复测")
 	quit(1 if errors else 0)
 

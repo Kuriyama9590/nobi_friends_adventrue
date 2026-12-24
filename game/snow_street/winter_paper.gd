@@ -21,6 +21,7 @@ const ICONS=[
 static var pictures:Array=[]
 static var fleece:ImageTexture
 var kind:=""
+var title_row:Control
 var slot:=0
 var active:=false
 var title:=""
@@ -98,6 +99,11 @@ func star(x:float,y:float,r:float):
 	pts.append(pts[0])
 	draw_polyline(pts,Color("995439"),1.2,true)
 
+# 与菜单标题行共用版心。触控、桌面以及系统字体的最小行高都可能不同。
+func heading_rect()->Rect2:
+	var row_height:=title_row.size.y if is_instance_valid(title_row) else 39.
+	return Rect2(-27.,-9.,size.x+48.,row_height+18.)
+
 func _draw():
 	var rect:=Rect2(Vector2.ZERO,size)
 	match kind:
@@ -133,11 +139,32 @@ func _draw():
 			icon(8,-12,-7,40)
 			icon(8,size.x-25,-7,40)
 		"diary":
-			var seam:=302 if size.x>980 else 239
-			draw_rect(Rect2(-34,-27,seam+34,size.y+46),Color("d1c29f22"))
-			draw_texture_rect(fleece,rect,true,Color(1,1,1,.42))
-			for i in range(-13,14):
-				draw_line(Vector2(seam+i,-27),Vector2(seam+i,size.y+19),Color(.36,.19,.08,.1*exp(-absf(i)*.22)))
+			# 自绘封面与内页由 JournalBinding 画在面板纸色之上；此处画落在桌面上的暖影、
+			# 面板外沿的封壳底色，以及从页块下缘垂出的两条织带书签（鱼嘴剪口）。
+			var seam:=302.0 if size.x>980 else 254.0
+			var cover:=Rect2(-45,-37,size.x+95,size.y+69)
+			var shade:=StyleBoxFlat.new()
+			shade.bg_color=Color("1f4d40")
+			shade.set_corner_radius_all(18)
+			shade.anti_aliasing=true
+			shade.shadow_size=26
+			shade.shadow_offset=Vector2(5,15)
+			shade.shadow_color=Color("3a251a52")
+			draw_style_box(shade,cover)
+			var compact:=size.x>980
+			for spec in [[seam-22.,34. if compact else 60.,Color("bd4b4b"),Color("f2c66d")],[seam+24.,29. if compact else 50.,Color("dca84f"),Color("fff1cf")]]:
+				var rx:float=spec[0]
+				var top:=size.y+(4.0 if compact else 6.0)
+				var ln:float=spec[1]
+				var wid:=12.0
+				var cut:=4.2 if compact else 7.5
+				var tail:=PackedVector2Array([
+					Vector2(rx-wid*.5,top),Vector2(rx+wid*.5,top),
+					Vector2(rx+wid*.5,top+ln),Vector2(rx,top+ln-cut),Vector2(rx-wid*.5,top+ln)
+				])
+				draw_colored_polygon(tail,spec[2])
+				draw_line(Vector2(rx-wid*.5+2.6,top+2.5),Vector2(rx-wid*.5+2.6,top+ln-cut-.4),Color(spec[3],.52),1.1,true)
+				draw_line(Vector2(rx+wid*.5-2.6,top+2.5),Vector2(rx+wid*.5-2.6,top+ln-cut-.4),Color(spec[3],.52),1.1,true)
 		"letter":
 			draw_texture_rect(fleece,rect,true)
 			draw_line(Vector2(0,95),Vector2(size.x,95),Color("85533478"),1.)
@@ -146,15 +173,16 @@ func _draw():
 			rect=rect.grow_individual(24.,15.,19.,25.)
 			plate(rect,"f0c78a",23,"94513b",2)
 			plate(rect.grow_individual(-4,-3,-4,-8),"fff3d8",19,"fff9e3",2,false)
-			for y in range(73,int(size.y)-26,24):
+			var band:=heading_rect()
+			for y in range(roundi(band.end.y)+24,int(size.y)-26,24):
 				draw_line(Vector2(21,y),Vector2(size.x-23,y),Color("c17b522b"))
 			for i in 5:
-				var y:=86+i*101
+				var y:=lerpf(band.end.y+34.,size.y-36.,i*.25)
 				draw_circle(Vector2(-15,y),5.,Color("ae754d"),true,-1,true)
 				draw_line(Vector2(-28,y),Vector2(-15,y),Color("573425"),6,true)
 				draw_line(Vector2(-28,y-1),Vector2(-15,y-1),Color("efc37a"),3,true)
-			plate(Rect2(-27,-8,size.x+48,53),PLUM,11,"8a3440",1)
-			stitches(Rect2(-16,-2,size.x+26,41),"fadabb")
+			plate(band,PLUM,11,"8a3440",1)
+			stitches(band.grow_individual(-11.,-5.,-11.,-5.),"fadabb")
 			icon(8,-30,-15,44)
 			star(size.x+2,size.y+4,10.)
 		"ribbon":

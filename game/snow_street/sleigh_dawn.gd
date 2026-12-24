@@ -8,6 +8,7 @@ const PILLOW:=Vector3(6.,4.608,3.229)
 const RUG:=Vector2(6.,4.88)
 var g
 var present:Gift
+var hearth:=preload("res://snow_street/sleigh_hearth.gd").new()
 var ledge:Node3D
 var music_time:=-1.
 var again:=false
@@ -38,6 +39,12 @@ func hide()->void:
 	near=false
 
 func sync(game,dt:float)->void:
+	hearth.sync(game,dt)
+	if hearth.near:
+		hide()
+		g=game
+		near=true
+		return
 	near=false
 	var a:Dictionary=game.sim.actor()
 	var st=game.sim.days.tale
@@ -65,6 +72,9 @@ func sync(game,dt:float)->void:
 
 func ring()->void:
 	if not near:return
+	if hearth.near:
+		hearth.shake(g)
+		return
 	again=true
 	music_time=0.
 	if g.eve.audio:g.tale.sleigh.bells.play("first")
@@ -116,7 +126,7 @@ func show_gift(s)->void:
 		s.line_color="取下"
 		s.art.models[2].hide()
 		s.aim_at(focus+Vector3(.14,.68,2.51),focus,38.)
-	elif ln in [10,12,14,17,18]:
+	elif ln in [9,10,12,14,17,18]:
 		s.line_color="猜是谁"
 		s.aim_at(PILLOW+Vector3(-.16,1.86,4.03),PILLOW+Vector3(-.143,.51,-.32),38.)
 	elif ln==11 or ln==13:

@@ -9,15 +9,18 @@ const HELLO:=[
 	["在呢。","我听着呢。","要不要牵着走？"],
 	["怎么啦？","我猜你还会点一下。","果然。"],
 	["咔嚓！","这回换你摆个姿势！","别笑……我先笑了！"],
-	["到！","包包我看着呢。","我在这儿！再低一点！"]
+	["到！","包包我看着呢。","我在这里！再低一点！"]
 ]
 const PET:={
 	"ear":["耳朵也想暖一暖。","嗯……这边也好。","轻点，会垂下来的。","嘿！耳朵比我先动了。","叶子歪啦？"],
 	"belly":["哈哈，等等！","别闹……噗。","笑出声就算我输。","抓不到我……哎呀！","萝卜也怕痒！"],
-	"face":["好舒服呀。","再一会儿。","唔，暖烘烘的。","胡子也跟着动了！","圆乎乎的，对吧？"],
+	"face":["好舒服呀。","还想再待一下。","唔，暖烘烘的。","胡子也跟着动了！","圆乎乎的，对吧？"],
 	"paw":["拉钩！","手给你。","轻轻碰一下。","击掌！","我来带路！"],
 	"leaves":["","","","","三片都要照顾到！"]
 }
+var _subtitle:=preload("res://snow_street/subtitle_flow.gd").new()
+var _words:Label
+var _elapsed:=0.
 var line:=""
 var tint:=Color.WHITE
 var tip:=0.
@@ -31,6 +34,13 @@ func setup(game)->void:
 	game.ui.add_child(self)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	font=game.ui.regular
+	_words=Label.new()
+	add_child(_words)
+	_words.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_words.add_theme_font_override("font",font)
+	_words.add_theme_color_override("font_color",INK)
+	_words.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	_words.position=Vector2(30,0)
 	panel.bg_color=CREAM
 	panel.border_color=Color("78492eca")
 	panel.set_border_width_all(2)
@@ -49,14 +59,13 @@ func _draw()->void:
 	draw_circle(c+Vector2(-2.9,-4.1),2.3,tint,true,-1.,true)
 	draw_circle(c+Vector2(3.1,-4.4),2.3,tint,true,-1.,true)
 	draw_circle(c+Vector2(.1,2.3),4.1,tint,true,-1.,true)
-	var base:=.5*(size.y+font.get_ascent(font_size)-font.get_descent(font_size))
-	draw_string(font,Vector2(30,roundf(base)),line,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,INK)
 	if star>.02:
 		var p:=Vector2(size.x-6,4)
 		for a in [Vector2.DOWN,Vector2.RIGHT]:
 			draw_line(p-6.*a*star,p+6.*a*star,Color("e3a037"),2.4,true)
 
 func update_bubble(game,cue:Array,t:float)->void:
+	var previous:=speaker
 	hide()
 	speaker=-1
 	if cue.is_empty() or not game.ui.visible or game.ui.page!="" or game.snapping:return
@@ -82,6 +91,16 @@ func update_bubble(game,cue:Array,t:float)->void:
 	position=Vector2(x,y)
 	tip=clampf(point.x-x,24.,size.x-24.)
 	modulate.a=light
+	var age:float=t-cue[1]
+	if previous!=who or _words.text!=line or age<_elapsed:
+		_elapsed=0.
+		_subtitle=preload("res://snow_street/subtitle_flow.gd").new()
+	if _words.text!=line:_words.text=line
+	if _words.get_theme_font_size("font_size")!=font_size:_words.add_theme_font_size_override("font_size",font_size)
+	_words.size=Vector2(size.x-37.,size.y)
+	_subtitle.show_line(_words,line,str(who),game.ui.motion_off,(cue[2]-cue[1])*.6)
+	_subtitle.tick(maxf(0.,age-_elapsed))
+	_elapsed=age
 	star=0. if game.ui.motion_off else sin(PI*clampf((t-cue[1])/.6,0.,1.))
 	queue_redraw()
 	show()
@@ -101,20 +120,20 @@ static func at(s:Dictionary,t:float)->Array:
 		"cake","chestnut":
 			cues=[[l,.65,2.64,"数数，一人一块。" if two else "先尝尝边上的奶油。" if s.kind=="cake" else "栗子藏在里面呢。"]]
 			if 4 in ids and l!=4:cues.append([4,3.04,5.53,"你的那块也留好啦！"])
-		"cocoa":cues=[[l,.62,2.88,"捧一会儿，手就暖了。"],[f,3.1,5.2,"鼻尖也暖了！"]]
+		"cocoa":cues=[[l,.62,2.88,"捧在手里，很快就暖啦。"],[f,3.1,5.2,"鼻尖也暖了！"]]
 		"train":cues=[[l,.55,2.68,"下一站，谁家门口？" if two else "呜——出发！"],[f,2.91,4.9,"先绕一圈再回家！"]]
 		"card":cues=[[l,.52,2.6,"寄给明年的我们吧。"],[f,2.86,5.04,"那得把今天的雪画上。"]]
 		"portrait":cues=[[l,.36,2.15,"都别笑哦。"],[f,2.45,4.74,"先笑的那位，重拍。" if f==2 else "你也进来呀！"]]
 		"carrot":cues=[[l,.7,2.69,"不许把叶子也算上！" if l==4 else "这根长得好精神。"],[f,2.85,4.72,"好，你赢了。" if l==4 else "也有小叶子。"]]
 		"flowers":cues=[[l,.69,2.5,"闻闻，有春天的味道。"],[f,2.7,4.81,"阿……嚏！"]]
-		"milk","berry":cues=[[l,.83,2.86,"最后一颗……跑哪儿了？" if s.kind=="milk" else "草莓沉到底下了。"],[f,3.07,5.12,"转一下杯子试试。"]]
+		"milk","berry":cues=[[l,.83,2.86,"最后一颗……跑去哪里了？" if s.kind=="milk" else "草莓沉到底下了。"],[f,3.07,5.12,"转一下杯子试试。"]]
 		"snow":cues=[[l,.63,2.76,"别动，顶着一小堆雪呢。" if two else "落在鼻子上了！"],[f,2.9,4.89,"你也有！"]]
 		"shadow":cues=[[l,.47,2.25,"不许学我。"],[f,2.44,4.68,"不许学我。"]]
 		"wink":cues=[[l,.51,2.29,"谁先眨眼谁就……"],[f,2.5,4.57,"你刚刚就眨了！"]]
 		"yawn":cues=[[l,.71,2.35,"我还不……困……"],[f,3.25,5.31,"哈欠会跑过来。"]]
 		"breath":cues=[[l,.55,2.36,"呼……刚才真快。"],[f,2.63,4.85,"再歇两口气。"]]
 		"waltz":cues=[[l,.8,2.69,"哒哒，哒！"]]
-		"read":cues=[[2,.66,2.84,"等一下，这页有只小猫。" if two else "原来藏在这儿呀。"],[f,3.1,5.42,"尾巴从下一页露出来了！"]]
+		"read":cues=[[2,.66,2.84,"等一下，这页有只小猫。" if two else "原来藏在这里呀。"],[f,3.1,5.42,"尾巴从下一页露出来了！"]]
 		"lean":cues=[[0,.75,2.78,"就靠一下下。"],[1,3.33,5.24,"嗯。慢慢来。"]]
 		"look":cues=[[l,.74,2.94,"听，脚步声停了。" if two else "咦？"]]
 		"signal":cues=[[l,.62,2.21,"看我这边！"],[f,2.45,4.92,"收到，小队长。"]]

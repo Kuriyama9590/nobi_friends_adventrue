@@ -3,7 +3,7 @@ const trades07=['#ad3d55','#175951','#993e50','#254965','#985321','#713f30','#17
 function lettering07(signs){
   const names=['小椿花舍','青岚茶行','月兔堂','七宝杂货','麦穗巷','半刻咖啡','海鸥鲜铺','福满家','石磨小院','松子仓','田野集','红果篮']
   names.forEach((name,i)=>{signs[i+2][0]=name;signs[i+2][1]=trades07[i]})
-  ;['小铁轨','拾光写真','白鲸洗衣','鹿角奶茶'].forEach((name,i)=>signs[i+16][0]=name)
+  ;['咔嗒玩具屋','拾光写真','白鲸洗衣','鹿角奶茶'].forEach((name,i)=>signs[i+16][0]=name)
   const board=document.createElement("canvas")
   board.width=board.height=2048
   const ctx=board.getContext('2d')
@@ -47,7 +47,7 @@ function lettering07(signs){
     ctx.beginPath();ctx.roundRect(7,7,498,114,12);ctx.stroke()
     ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle'
     ctx.font='bold 85px "KaiTi","Microsoft YaHei",sans-serif'
-    ctx.fillText(title.split('').join(' '),256,66,383)
+    ctx.fillText(i===16?title:title.split('').join(' '),256,66,i===16?346:383)
     for(const x of [46,466]){
       ctx.save();ctx.translate(x,64);ctx.fillStyle='#ffda89'
       for(let j=0;j<6;j++){

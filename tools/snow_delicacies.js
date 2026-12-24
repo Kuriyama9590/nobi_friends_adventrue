@@ -2,7 +2,7 @@
 // 接口：delicacies23(g, id, x, y, z, variant = 0) -> boolean（本单 10 家绘制并返回 true，与 wares23 组合时不串货；其它 id 不绘制返回 false）。
 //   g       烘焙原语上下文（box / ball / soft / gable / cone / detail），不增改 g 属性。
 //   id      7 青岚茶行、8 月兔堂、10 麦穗巷（含草莓夹心蛋糕）、11 半刻咖啡、18 栗香记、
-//           20 糖燕儿、21 松风茶屋、24 雪灯便利店、26 拾光写真、28 鹿角奶茶。
+//           20 糖燕子、21 松风茶屋、24 雪灯便利店、26 拾光写真、28 鹿角奶茶。
 //   x,y,z   水平包围中心 (x,z) 与底面高度 y，正面朝 +z。各款外包围宽 ≤.96m、深 ≤.60m、高 ≤.48m，底面接触 y。
 //   variant 省略或 undefined 为 0；有限数按 Math.trunc 后正取模（3 款，负数安全）；非数值/非有限数抛 TypeError。
 // 复用 冬日餐桌.js 的 shortcake（placeAsset）与 boba12（珍珠奶茶），并按各店视觉语言另制茶、和菓子、烘焙切件、咖啡拉花等。
@@ -647,7 +647,7 @@
     for (const dx of [-.058, 0, .058]) chestnutCake(f, c2.x + dx, ky, c2.z + .095, .78)
   }
 
-  // ---------- 20 糖燕儿：糖画、糖葫芦、龙须糖、糖花 ----------
+  // ---------- 20 糖燕子：糖画、糖葫芦、龙须糖、糖花 ----------
   function sugarLollipop(g, kind, x, yBase, z, stickH, col = 'g#e39a2e') {
     bar(g, x, yBase - .008, z, x, yBase + stickH, z, .01, '#d9b878')
     const yc = yBase + stickH + .035

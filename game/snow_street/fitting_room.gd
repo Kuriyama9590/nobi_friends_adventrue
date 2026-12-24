@@ -1365,9 +1365,6 @@ static func _build_shop_interior(root: Node3D) -> void:
 	roof_b.box(Vector3(3.30, 3.45, 2.34), Vector3(6.80, 0.10, 4.88), "f3e4c9") # 天花板底 y=3.40
 	for zz in [0.80, 2.00, 3.20]:
 		roof_b.box(Vector3(3.30, 3.26, zz), Vector3(6.60, 0.28, 0.14), wood) # 梁底 y=3.12
-	roof_b.box(Vector3(3.30, 3.45, 2.34), Vector3(6.80, 0.10, 4.88), "f3e4c9") # 天花板底 y=3.40
-	for zz in [0.80, 2.00, 3.20]:
-		roof_b.box(Vector3(3.30, 3.26, zz), Vector3(6.60, 0.28, 0.14), wood) # 梁底 y=3.12
 	# 吊灯归 Roof（全部构件 y≥2.50 > 2.45），直接合入 Roof 批次减少 draw call
 	for px in [2.1, 3.3, 4.5]:
 		var p := Vector3(px, 0.0, 2.55)

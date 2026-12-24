@@ -1,6 +1,7 @@
 extends RefCounted
 ## 生活场景里的两日故事。原来的队伍、商店、厨房、相册和机台仍然各管自己的状态。
 const Story=preload("res://snow_street/tale_state.gd")
+const Guide=preload("res://snow_street/tale_guide.gd")
 const Book=preload("res://snow_street/tale_script.gd")
 const Routes=preload("res://snow_street/tale_routes.gd")
 const Meals=preload("res://snow_street/tale_meals.gd")
@@ -43,7 +44,7 @@ func setup(app)->void:
 	game.ui.add_child(paper)
 	paper.hide()
 	paper.setup(game.ui)
-	paper.primary.pressed.connect(choose.bind(false))
+	paper.primary.pressed.connect(advance_dialogue)
 	paper.secondary.pressed.connect(choose.bind(true))
 	paper.reading.pressed.connect(toggle)
 	paper.away.pressed.connect(leave)
@@ -79,7 +80,7 @@ func begin()->void:
 	if sim.days.first_christmas:
 		for a in sim.people:a.look=12
 	st.line=0
-	prior_save=FileAccess.file_exists(game.user_save)
+	prior_save=game.autosave.available(game.user_save)
 	sim.story_seen=false
 	sim.days.night.mute_until=0.
 	sim.tree_on=false
@@ -125,7 +126,12 @@ func reset()->void:
 	id=-10
 	paper.hide()
 
+# 淡出前半秒已经换了章节，人物仍在上一处。读回时要完成站位再打开对白。
+func before_cut()->bool:
+	return cutting and cut_left>=.21
+
 func loaded()->void:
+	stage.lunch.loaded(game)
 	# 老档在早餐时还没拆过小包，保留这一趟的原顺序。散场后的老档直接摆好八音盒。
 	if st.ORDER.find(st.key)>st.ORDER.find("morning") and not sim.done.has("tale_melody"):
 		sim.done.tale_visit=true
@@ -133,8 +139,13 @@ func loaded()->void:
 		if st.key in ["breakfast","parcels"]:sim.done.tale_toast_first=true
 	reset()
 	prior_save=false
+	var pending:bool=sim.restore_arrival
+	sim.restore_arrival=false
 	if not guiding():return
 	settle_controls()
+	if pending:
+		arrive()
+		return
 	if flight_pending():
 		sleigh.play()
 		return
@@ -147,10 +158,19 @@ func loaded()->void:
 	if sim.meeting or sim.story>0. or busy():
 		wait_for="loaded"
 		return
-	# 入座是显示层偏移。读回正在吃的午餐只补座位，不重复扣钱。
-	if st.key=="lunch":
-		sit_again()
+	resume_page()
+
+func resume_page()->void:
+	# 等候中的读档和空闲读档走同一路。午餐只补座位，晚餐在分汤成功后才翻到第一句。
+	if st.key=="lunch":sit_again()
+	elif dinner_pending():go_to(true)
 	else:read()
+
+func dinner_pending()->bool:
+	# tale_served 在喊大家集合时就写入了。有人中途离开，不能把集合当成已经喝过汤。
+	if st.key!="meal" or st.line>0:return false
+	# 旧档只有上一顿的菜名，新档单独记这一锅，离开去招待客人也不会丢。
+	return not sim.done.get("tale_served",false) or not sim.done.get("tale_soup_shared",sim.days.shared==Meals.SOUP)
 
 func busy()->bool:
 	return sim.people.any(func(a):return not a.tasks.is_empty() or a.stair>=0. or a.busy!="")
@@ -212,12 +232,14 @@ func go_to(instant:bool)->void:
 		wait_for="lunch"
 		return
 	if game.art.table_zone>=0:game.art.leave_table()
-	if st.key=="meal" and not sim.done.get("tale_served",false):
+	if dinner_pending():
 		if sim.bag.quantity(7,Meals.SOUP)==0:
+			sim.done.erase("tale_served")
 			recover_food()
 			return
 		wait_for="dinner"
 		sim.done.tale_served=true
+		sim.done.tale_soup_shared=false
 		game.celebrate()
 		return
 	if not instant and not game.ui.motion_off:
@@ -225,7 +247,7 @@ func go_to(instant:bool)->void:
 			moving=true
 			return
 		# 同一处的动作和反应连在一起，不做空转场。
-		if st.key not in ["poster","cook","bowl","star","photo","book","sewing","clock","midnight","stockings","prints","parcel","album","mantel","encore"]:
+		if st.key not in ["menu","poster","cook","bowl","star","photo","book","sewing","clock","midnight","stockings","prints","parcel","album","mantel","encore"]:
 			cutting=true
 			cut_left=.42
 			fade.color=Color("fff2d8",0.)
@@ -265,7 +287,7 @@ func recover_food()->void:
 		st.line=Book.Pages[st.key].lines.size()
 		sim.done.tale_refill=true
 	sim.done.erase("tale_cue")
-	game.ui.notice("锅里还差点儿菜，咱们补齐这一份就回家。")
+	game.ui.notice("锅里还缺几样菜，咱们补齐这一份就回家。")
 	go_to(true)
 
 func flight_pending()->bool:
@@ -303,6 +325,7 @@ func next()->void:
 
 func read()->void:
 	if not guiding():return
+	id=-10
 	wait_for=""
 	age=0.
 	if flight_pending():
@@ -337,6 +360,7 @@ func mark()->void:
 	age=0.
 
 func complete()->void:
+	if game.art.table_zone==0 and game.art.diners.size()==5:sim.done.tale_terrace=true
 	st.away=false
 	sim.days.purse.unlock()
 	game.after.reset()
@@ -346,7 +370,20 @@ func complete()->void:
 	game.camera.fov=48.
 	game.tracked=Vector3.INF
 	game.held.clear()
-	game.ui.notice("吃饱啦。想再玩一会儿，就翻翻手帐里的「约好了」。")
+	game.ui.notice("吃饱啦。想接着玩，就翻翻手帐里的「约好了」。")
+
+# 仅玩家翻句先补全字幕。点击道具、选分支及剧情内部推进仍交给 choose。
+func advance_dialogue()->void:
+	if talking and current.size()>1 and visible() and sim.pace>0. and not cutting:
+		# 两次输入可能落在一次渲染之间，先对齐新的一句。
+		if old.is_empty() or old.text!=current[1] or old.speaker!=current[0]:
+			render(game.ui)
+		# 还在播放咬糖的特写，字幕尚未出现。
+		if not paper.is_visible_in_tree():return
+		if paper.finish_subtitle():
+			timer=maxf(timer,.9)
+			return
+	choose()
 
 func choose(other:=false)->void:
 	if sleigh.active:
@@ -379,6 +416,10 @@ func choose(other:=false)->void:
 			sound("wool")
 			mark()
 			sleigh.play()
+		"swirl":
+			if game.eve.audio:sleigh.bells.play("chink")
+			mark()
+			read()
 		"wind":
 			if game.eve.audio:sleigh.bells.play("first")
 			mark()
@@ -408,7 +449,9 @@ func choose(other:=false)->void:
 				game.ui.notice("咱们走到摊子跟前再拿。")
 				arrive()
 				return
-			sound("page" if action=="buy" else "crunch")
+			if action=="snack":
+				sound("wool" if st.key=="sweet" else "page")
+			else:sound("page")
 			var lunch:=action=="order"
 			mark()
 			if lunch:game.shop_sit(true)
@@ -416,7 +459,7 @@ func choose(other:=false)->void:
 		"cook":
 			if not Meals.cook(sim):
 				if Meals.missing(sim)!="":recover_food()
-				else:game.ui.notice("大家手里还有活儿，等会儿再来帮忙。")
+				else:game.ui.notice("大家还在忙，等他们有空了再来吧。")
 				return
 			mark()
 			st.advance()
@@ -459,7 +502,7 @@ func choose(other:=false)->void:
 			if action=="place":
 				sim.done.tale_album=1 if other else 0
 				sim.days.wave+=1
-			sound("wool" if action in ["gift","sock","stocking","toast","mitt","handle","clip","sill","unbox"] else "page")
+			sound("wool" if action in ["gift","sock","stocking","toast","mitt","handle","clip","sill","unbox","retrieve","unwrap"] else "page")
 			mark()
 			read()
 
@@ -488,10 +531,9 @@ func end_of_jobs()->void:
 	match wait_for:
 		"next":next()
 		"dinner":
-			if sim.days.shared!=Meals.SOUP:
-				sim.done.erase("tale_served")
-				recover_food()
-			else:read()
+			# 集合机会用完仍然没人到齐，让玩家重试或离开，别在这里无限召集。
+			if dinner_pending() and sim.bag.quantity(7,Meals.SOUP)>0:wait_for="blocked"
+			else:resume_page()
 		"lunch":
 			if game.art.diners.size()==5 and game.art.ready_to_share(sim.selected):
 				game.art.serve(Book.DISHES[0])
@@ -499,10 +541,7 @@ func end_of_jobs()->void:
 			elif game.art.diners.size()<5:
 				game.art.leave_table()
 				arrive()
-		"loaded":
-			if st.key=="lunch":sit_again()
-			elif st.key=="meal" and not sim.done.get("tale_served",false):go_to(true)
-			else:read()
+		"loaded":resume_page()
 		"bath","sleep":read()
 
 func step(dt:float)->void:
@@ -510,6 +549,7 @@ func step(dt:float)->void:
 		sleigh.step(dt)
 		return
 	if not visible() or sim.pace<=0.:return
+	paper.tick_subtitle(dt)
 	age+=dt
 	pause_for=maxf(0.,pause_for-dt)
 	if cutting:
@@ -533,8 +573,29 @@ func step(dt:float)->void:
 		elif wait_for=="sleep" and sim.people.all(func(a):return a.busy=="睡觉" and a.remaining<16.):read()
 		else:end_of_jobs()
 		return
+	if talking:
+		# 声音跟动作过点。手动翻到下一句不补播，暂停和重画也不重复触发。
+		var tick:=.01 if game.ui.motion_off else .602
+		match st.key:
+			"lunch":
+				if st.line==0 and age-dt<.54 and age>=.54:sound("wool")
+				if st.line==3 and age-dt<.7 and age>=.7:sound("page")
+				if st.line==8 and age-dt<.86 and age>=.86:sound("wool")
+				if st.line==16 and age-dt<.84 and age>=.84:sound("wool")
+			"candy":
+				if st.line==0 and age-dt<tick and age>=tick:sound("crunch")
+				if st.line==2 and age-dt<.48 and age>=.48:sound("snap")
+			"fish":
+				if st.line==2 and age-dt<.34 and age>=.34:sound("crunch")
+			"octopus":
+				if st.line==1 and age-dt<.87 and age>=.87:sound("crunch")
+			"sweet":
+				if st.line==1 and age-dt<1.37 and age>=1.37:sound("snap")
+			"milk":
+				if st.line==5 and age-dt<.18 and age>=.18:sound("snap")
 	if talking and st.auto_read:
 		timer-=dt
+		if paper.revealing_subtitle():timer=maxf(timer,.9)
 		if timer<=0.:line_done()
 
 func keypress(key:int)->bool:
@@ -547,7 +608,7 @@ func keypress(key:int)->bool:
 	match key:
 		KEY_1,KEY_F,KEY_ENTER,KEY_KP_ENTER:
 			if sim.pace==0.:game.pause_game()
-			else:choose(false)
+			else:advance_dialogue()
 		KEY_2:
 			if action in ["beat","bowl","place","clothes","sew"]:choose(true)
 		KEY_SPACE:
@@ -577,8 +638,12 @@ func point(e:InputEvent)->bool:
 		pressed_at=e.position
 	elif id==finger:
 		id=-10
-		if pressed_at.distance_to(e.position)<=(20. if touch else 9.) and stage.hit(e.position,self):
-			choose()
+		if pressed_at.distance_to(e.position)>(20. if touch else 9.) or sim.pace<=0.:return true
+		if paper.subtitle_hit(pressed_at) and paper.subtitle_hit(e.position):
+			if talking:advance_dialogue()
+			else:paper.finish_subtitle()
+		elif stage.hit(e.position,self):
+			choose(action=="sew" and stage.thread_at(e.position)==1)
 	return true
 
 func frame(dt:float)->void:
@@ -590,10 +655,10 @@ func frame(dt:float)->void:
 	stage.paint(self,dt)
 
 func options()->Dictionary:
-	var d:={"chapter":Book.chapter(st),"auto":st.auto_read,"soft":game.ui.motion_off,"phone":game.ui.phone,"has_save":prior_save,"mode":"talk","speaker":-1,"text":"","primary":"","secondary":""}
+	var d:={"chapter":Guide.objective(self),"date":"12 月 %d 日"%sim.date,"badge":Guide.badge(self),"auto":st.auto_read,"soft":game.ui.motion_off,"phone":game.ui.phone,"has_save":prior_save,"mode":"talk","speaker":-1,"text":"","primary":"","secondary":""}
 	if st.away:
 		d.mode="rest"
-		d.primary="接着过圣诞"
+		d.primary="继续 · "+Guide.GOALS.get(st.key,"接着过圣诞")
 		return d
 	if moving or wait_for!="":
 		d.mode="walk"
@@ -608,8 +673,9 @@ func options()->Dictionary:
 				d.primary="先逛逛" if busy() else "再走一次"
 			"":
 				var station:Array=Routes.target(Book.spot(st))
-				d.text="一起去"+str(station[2]) if station.size()>=3 else "跟着大家走"
-				d.primary="直接到那儿"
+				d.text=Guide.GOALS.get(st.key,"跟着大家走") if station.size()>=3 else "跟着大家走"
+				if st.key=="hearth":d.text="下楼看看，壁炉旁好像有东西。"
+				d.primary="直接过去"
 			_:d.text="等大家忙完手上这一点。"
 		return d
 	if current.size()>1:
@@ -623,7 +689,7 @@ func options()->Dictionary:
 		d.secondary=cue[4] if cue.size()>4 else ""
 		if action in ["buy","snack","order"]:d.primary=Meals.payment(sim,action)
 		if action=="insert" and not has_print():
-			d.text="昨晚那张不在这儿。先把 Bibi 画的这一张放进去吧。"
+			d.text="昨晚那张不在这里。先把 Bibi 画的这一张放进去吧。"
 			d.primary="收好五只的画"
 		if action=="beat":
 			var pot:=st.key=="pot"
@@ -650,6 +716,9 @@ func render(ui)->void:
 		if ui.phone:
 			ui.touch.actions.hide()
 			ui.touch.hours_label.hide()
+	if talking and st.key=="candy" and st.line==0 and not ui.motion_off and age<.61:
+		paper.hide()
+		return
 	var d:=options()
 	if d!=old:
 		old=d

@@ -1,5 +1,6 @@
 extends Node3D
 ## 沙发双人组。+Z 为正面，pos 和 book 为相对舞台中心的米，pose 使用角色原单位。
+const Book=preload("res://snow_street/bear_book.gd")
 const Cast=preload("res://nobi_study/friend_models.gd")
 const S:=Cast.HOME_UNIT
 const Y:=S*Cast.RATIO[4]
@@ -8,6 +9,7 @@ const TIP:=Vector3(60.85,-8.94633,80.3) # bibi_turn.res 中 UV.y=1 的最低点
 const Reach=preload("res://nobi_study/paw_reach.gd")
 var book:Node3D
 var page:MeshInstance3D
+var turned:=false
 var points:={}
 var old_press:=[]
 var old_ear:=Transform3D.IDENTITY
@@ -113,8 +115,9 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		blade.transform=Transform3D(Basis(Vector3.BACK,data[1].sway*(.65+i*.27)-data[1].bend*(1.-.35*i)),Vector3.ZERO)*blade.transform
 	book.show()
 	book.global_transform=Transform3D(Basis.IDENTITY,center)*data[0].book
-	page.visible=phase=="turn" and data[0].page>.001 and data[0].page<PI-.001
-	if page.visible:_curl(data[0].page/PI)
+	if phase!="settle":turned=phase=="turn"
+	var turn:float=data[0].page/PI if phase=="turn" else 1. if turned else .0
+	book.get_node("BearBook").display(Book.HONEY,Book.NIGHT,turn)
 	points={"ear":b.parts.head.to_global(b.ear_motion*TIP),"leaf":y.blades[1].to_global(Vector3.UP*27.)}
 
 func release(models:Array)->void:
@@ -131,68 +134,11 @@ func release(models:Array)->void:
 	points.clear()
 	book.hide()
 
-func _shape(parent:Node3D,pos:Vector3,size:Vector3,color:String,round_shape:=false)->MeshInstance3D:
-	var obj:=MeshInstance3D.new()
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color=Color(color)
-	obj.mesh=SphereMesh.new() if round_shape else BoxMesh.new()
-	obj.material_override=mat
-	parent.add_child(obj)
-	obj.position=pos
-	obj.scale=size
-	if round_shape:obj.scale.y*=.5
-	return obj
-
 func _make_book()->void:
 	book=Node3D.new()
 	add_child(book)
-	for q in [-1.,1.]:
-		var half:=Node3D.new()
-		book.add_child(half)
-		half.rotation.z=.11*q
-		_shape(half,Vector3(.105*q,0,0),Vector3(.212,.022,.246),"693330")
-		_shape(half,Vector3(.105*q,-.008,0),Vector3(.202,.011,.236),"ab4641")
-		_shape(half,Vector3(.105*q,.022,0),Vector3(.202,.026,.233),"efc88c")
-		_shape(half,Vector3(.105*q,.036,0),Vector3(.201,.008,.231),"fff2ca")
-		_shape(half,Vector3(.099*q,.041,-.032),Vector3(.115,.003,.078),"93b4bb")
-		for j in 3:
-			_shape(half,Vector3(.106*q,.041,.049+.018*j),Vector3(.133-j*.016,.003,.005),"a25b43")
-		for j in [-1.,1.]:
-			_shape(half,Vector3(.105*q,-.015,.097*j),Vector3(.17,.003,.004),"efb757")
-			_shape(half,Vector3(.105*q+.029*j,-.017,-.031),Vector3(.04,.006,.04),"f2b569",true)
-		_shape(half,Vector3(.105*q,-.018,0),Vector3(.09,.008,.083),"f2b569",true)
-		for j in [-1.,1.]:
-			_shape(half,Vector3(.105*q+.018*j,-.022,-.006),Vector3(.008,.003,.009),"683736",true)
-		_shape(half,Vector3(.105*q,-.023,.012),Vector3(.014,.004,.01),"683736",true)
-	_shape(book,Vector3.ZERO,Vector3(.024,.032,.251),"763638")
-	_shape(book,Vector3(-.019,.022,.103),Vector3(.021,.006,.105),"b9363d")
-	page=MeshInstance3D.new()
-	page.mesh=ImmediateMesh.new()
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo=true
-	page.material_override=mat
-	book.add_child(page)
+	illustrate(book)
+	page=book.get_node("BearBook").leaf
 
-# Yesbi 先挑起外侧书角，近脸的一边沿着书槽缓慢翻过，避免整张硬纸板穿过鼻尖。
-func _curl(t:float)->void:
-	var mesh:=page.mesh as ImmediateMesh
-	mesh.clear_surfaces()
-	for i in 12:
-		mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
-		for j in 13:
-			var f:=j/12.
-			var z:=.228*f-.114
-			for k in 2:
-				var span:=(i+k)/12.
-				var delay:=(1.-f)*.25+(1.-span)*.18
-				var angle:=PI*smoothstep(delay,delay+.57,t)
-				var x:=.198*span*cos(angle)
-				var rise:=sin(angle)*span*(.012+.124*pow(f,4.))
-				var y:=.044+.11*absf(x)+rise
-				var tint:=Color("bb7848") if span==1. else Color("fff1c8").darkened(.13*sin(angle))
-				mesh.surface_set_color(tint)
-				mesh.surface_add_vertex(Vector3(x,y,z))
-		mesh.surface_end()
+static func illustrate(volume:Node3D)->void:
+	Book.new().bind(volume)

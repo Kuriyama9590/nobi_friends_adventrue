@@ -472,12 +472,27 @@ application/trademarks=""
         Write-Host ("[build_winter_demo] 导出完成: {0}（{1:N0} 字节）" -f $outExe, $exeItem.Length)
 
         $zipPath = Join-Path $runDir 'winter-demo.zip'
-        Compress-Archive -LiteralPath $outExe -DestinationPath $zipPath -CompressionLevel Optimal
+        # 手帐字体以未经裁剪的 FontFile 随程序分发。原始版权与许可文本随 ZIP 一并交付。
+        $fontNotices = @('ChillRoundF-OFL.txt', 'MaokenAssortedSans-Lite-OFL.txt')
+        $package = @($outExe)
+        foreach ($notice in $fontNotices) {
+            $src = Join-Path $game ('snow_street\diary\' + $notice)
+            $dest = Join-Path $runOut $notice
+            Copy-Item -LiteralPath $src -Destination $dest -ErrorAction Stop
+            $package += $dest
+        }
+        Compress-Archive -LiteralPath $package -DestinationPath $zipPath -CompressionLevel Optimal
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         $zp = [IO.Compression.ZipFile]::OpenRead($zipPath)
         try {
             $entry = $zp.Entries | Where-Object { $_.Name -eq $exeName } | Select-Object -First 1
             if (!$entry -or $entry.Length -ne $exeItem.Length) { throw 'ZIP 内 exe 大小与导出产物不一致' }
+            foreach ($notice in $fontNotices) {
+                $ofl = $zp.GetEntry($notice)
+                if (!$ofl -or $ofl.Length -ne (Get-Item -LiteralPath (Join-Path $runOut $notice)).Length) {
+                    throw "ZIP 缺少字体许可或内容不完整: $notice"
+                }
+            }
             $zipEntries = $zp.Entries.Count
         } finally { $zp.Dispose() }
         $zipHash = (Get-FileHash -Algorithm SHA256 $zipPath).Hash.ToLowerInvariant()

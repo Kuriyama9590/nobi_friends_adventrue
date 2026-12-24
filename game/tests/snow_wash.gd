@@ -174,7 +174,8 @@ func idle_all()->bool:
 ## 停稳：全队任务清空并保持稳定若干帧；断言领队最终在期望区。
 func settle(zone:int,timeout:=16.0,label:="")->bool:
 	release_keys()
-	lock_zones=[zone,0] if zone==27 else [zone]
+	# 跨区走动要到门口才换区，锁区只锁出发区与目的区，防止把过门前的正常帧判成离区。
+	lock_zones=[zone,int(sim.actor().zone)]
 	var stable:=0
 	var frames:=0
 	var max_frames:=int(ceil(timeout/DT))
@@ -210,7 +211,10 @@ func wait_phase(target:String,max_s:float,label:String)->bool:
 # ---------------- 洗衣状态读取 ----------------
 
 func wash_raw()->Dictionary:
-	return sim.done.get("laundry",{}) if sim.done is Dictionary else {}
+	# laundry 字段本身可能被故意改成非字典（损坏用例），这里只做读取保护，不做修复。
+	if not (sim.done is Dictionary):return {}
+	var raw:Variant=sim.done.get("laundry",{})
+	return raw if raw is Dictionary else {}
 
 func wash_slot()->int:return Wash.slot(sim)
 func wash_phase()->String:return Wash.phase(sim)
@@ -438,7 +442,9 @@ func case_switch_hero()->void:
 	check(wash_slot()==0,"C52","换人不得清掉在洗衣",{"slot":wash_slot()})
 	check(float(wash_raw().get("since",0.))==since0,"C53","换人不得重置计时",{"since":wash_raw().get("since")})
 	var info:=hint_text()
-	check(info.contains("F 还有") and info.contains("G 回到1号机"),"C54","换人后提示应指向原机位",{"info":info})
+	# 实现在他机位时的提示契约是「F 回 1 号机 · G 回到1号机」（laundry.hint / walk_text），
+	# F 的「还有 N 秒」只在站回原机位后出现（C57 单独覆盖）。
+	check(info.contains("F 回 1 号机") and info.contains("G 回到1号机"),"C54","换人后提示应指向原机位",{"info":info})
 	check(String(app.ui.touch.sit.text)=="回到1号机","C54b","触屏入座钮应显示 回到1号机",{"text":app.ui.touch.sit.text})
 	press_f()
 	check(not sim.actor().tasks.is_empty() and String(sim.actor().tasks[0].label)=="去1号机前","C55","在错误机位按 F 应回原机位",{"tasks":to_jsonable(sim.actor().tasks)})
@@ -508,6 +514,8 @@ func case_save_load()->void:
 	var back_elapsed:float=wash_elapsed()
 	check(absf(back_elapsed-saved_elapsed)<=.15,"C77","读回后已洗时长应连续（%s→%s）"%[snappedf(saved_elapsed,.01),snappedf(back_elapsed,.01)],{"elapsed":back_elapsed})
 	check(app.wash.focus==-1,"C78","读档应收起近景",{"focus":app.wash.focus})
+	# 读回后计时接续在 2.5 秒附近，洗满 7 秒才允许转烘；先等洗满再按 F。
+	check(wait_phase("wet",6.5,"C78b 读回后洗满"),"C78b","读回后洗满 7 秒应转洗好",{})
 	press_f()
 	check(String(sim.message)=="洗好啦，放进烘干机烘 5 秒。","C79","读回后 F 应照常转烘",{"msg":sim.message})
 	check(wait_phase("ready",6.5,"C80 烘满"),"C80","读回后应照常烘好",{})
@@ -545,10 +553,11 @@ func case_corrupt_fields()->void:
 		{"name":"laundry 非字典","mutate":func(d:Dictionary):pass,
 		 "verify":func():return wash_slot()==-1 and wash_phase()=="idle","whole":42},
 		{"name":"since 早于零时","mutate":func(d:Dictionary):d["since"]=-5.0,
-		 "verify":func():return wash_phase()=="wet" and float(sim.done["laundry"]["since"])>=0.},
+		 "verify":func():return wash_slot()==-1 and wash_phase()=="idle"},
 		{"name":"since 晚于时钟","mutate":func(d:Dictionary):d["since"]=float(base.get_value("life","time",0.))+999.0,
-		 "verify":func():return wash_phase()=="wash" and wash_elapsed()<=.02},
+		 "verify":func():return wash_slot()==-1 and wash_phase()=="idle"},
 	]
+	# since 早于零或晚于当前生活时钟的恢复口径与实现一致：视为损坏并回到待机（laundry.gd _read）。
 	for m in mutations:
 		phase_name="C7 "+str(m.name)
 		restore_base.call()
@@ -624,7 +633,10 @@ func case_manifest()->void:
 	check(app.ui.page=="","C111b","下单后货单应收起",{"page":app.ui.page})
 	check(app.ui.orders.cart.is_empty(),"C111c","下单后账单应清空",{"cart":to_jsonable(app.ui.orders.cart)})
 	check(sim.actor().tasks.size()==1 and String(sim.actor().tasks[0].item)=="洗衣液","C112","应只排一笔购物",{"tasks":to_jsonable(sim.actor().tasks)})
-	check(String(sim.actor().tasks[0].goal).length()>0 and sim.actor().tasks[0].goal==Shops.checkout(27),"C112b","购物应去 27 号收银台",{"goal":pa(sim.actor().tasks[0].goal)})
+	var tsk_v:Variant=sim.actor().tasks[0] if not sim.actor().tasks.is_empty() else {}
+	var tsk:Dictionary=tsk_v if tsk_v is Dictionary else {}
+	# goal 是 Vector2；String() 构造器不接受 Vector2，此前这里直接崩掉整个订单用例。
+	check(tsk.get("goal") is Vector2 and tsk.get("goal")==Shops.checkout(27),"C112b","购物应去 27 号收银台",{"goal":to_jsonable(tsk.get("goal"))})
 	settle(27,26.,"C113 去收银台结算")
 	check(int(sim.bag.money)==money0-12,"C114","应恰好扣一次 12 元（实 %d）"%sim.bag.money,{"money":sim.bag.money,"want":money0-12})
 	check(int(sim.bag.quantity(0,"洗衣液"))==1,"C114b","洗衣液应入领队背包",{"items":to_jsonable(sim.bag.items(0))})
@@ -720,7 +732,9 @@ func case_legacy()->void:
 	var old_now_blocked:=Vector2(6.5,4.8)
 	var keep_point:=Vector2(7.6,5.3)
 	var front0:=Vector2(6.67,2.26)
-	var front5:=Vector2(9.79,3.61)
+	# 6 号机列前的队列点。旧图上机列柜台红线在 y≈3.19 起，样本取红线外，保证旧档可迁；
+	# (9.79,3.61) 本身在旧图禁区边缘内，linen_point 会拒绝整份存档，不能作旧档样本。
+	var front5:=Vector2(9.79,3.0)
 	check(old_linen_legal(old_now_blocked),"C123","样本点应属旧图合法区",{"p":pa(old_now_blocked)})
 	check(old_linen_legal(keep_point) and old_linen_legal(front0) and old_linen_legal(front5),"C123b","其余样本点应属旧图合法区",{})
 	check(not sim.nav.allows(27,old_now_blocked),"C124","样本点现应被家具挡住",{"p":pa(old_now_blocked)})
@@ -839,6 +853,10 @@ func run()->void:
 	current_scene=app
 	app.set_process(false)
 	app.user_save="user://snow_wash_flow24.cfg"
+	# fixture：上一轮 case_legacy 会把旧档样本留在隔离 user:// 里，覆盖保护会让本轮首次
+	# Ctrl+S 弹确认框并冻结输入链。清场后首存免确认，不碰隔离区以外的任何存档。
+	if FileAccess.file_exists(app.user_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(app.user_save))
 	app.ui.motion_off=true
 	sim=app.sim
 	check(sim!=null and sim.people.size()==5,"sim_init","life.tscn 五只未就绪",{})

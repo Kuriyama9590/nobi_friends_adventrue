@@ -7,7 +7,7 @@ const CLOCK:={
 	"kitchen":1013,"cook":1048,"pot":1086,"meal":1090,"bowl":1103,"star":1121,"coats":1148,
 	"night":1188,"octopus":1195,"sweet":1201,"fish":1206,"candy":1228,
 	"frame":1260,"photo":1264,"spring":1303,"pages":1364,"book":1367,"sewing":1384,
-	"clock":1438,"midnight":1439,"quilt":8,"morning":498,"parcels":506,"breakfast":516,"stockings":548,
+	"clock":1438,"midnight":1439,"quilt":8,"morning":498,"hearth":503,"parcels":506,"breakfast":516,"stockings":548,
 	"prints":554,"parcel":563,"album":568,"mantel":584,"street":631,"answer":690,
 	"encore":694,"walk":718,"lunch":726,"end":751,
 }
@@ -19,6 +19,7 @@ const CHAPTERS:=[
 	["frame","12 月 24 日   ·   五个都得在"],
 	["quilt","12 月 25 日   ·   关灯了"],
 	["morning","12 月 25 日   ·   窗沿上有谁来过"],
+	["hearth","12 月 25 日   ·   烟囱里掉下来的"],
 	["parcels","12 月 25 日   ·   先别告诉我是谁"],
 	["breakfast","12 月 25 日   ·   星星吐司"],
 	["stockings","12 月 25 日   ·   袜子里的礼物"],
@@ -27,11 +28,11 @@ const CHAPTERS:=[
 ]
 # 这些动作在对应行之前发生。到末行后还能停下来，把手头的事做完。
 const CUES:={
-	"paper:0":["hello",2,"Nobi，你还吃不吃晚饭了？","合上书，答应她"],
-	"paper:6":["go",2,"你过来嘛，笔我给你留着呢。","走到餐桌边"],
-	"menu:6":["write",-1,"Banban 把铅笔递过来，菜单底下还空着一行。","写上「再来一碗」"],
+	"paper:0":["hello",2,"Nobi，晚饭你那份也归我啦？","抬头答应一声"],
+	"paper:6":["go",2,"给，你想吃的就写在这里。","凑近看买菜单"],
+	"menu:6":["write",-1,"Bibi 把铅笔递给你，菜单底下还空着一行。","写上「再来一碗」"],
 	"menu:12":["go",1,"来，先把围巾系上，外头风大。","一起去玄关"],
-	"scarf:0":["scene",0,"Bobo，咱们俩围一条好不好？","把围巾分给它"],
+	"scarf:0":["scene",0,"Bobo，过来一点嘛，我的围巾还能分你一圈呢。","把围巾分给它"],
 	"market:1":["pick",4,"你先挑一根，我来撑着袋子。","挑这根胖的"],
 	"market:6":["catch",2,"哎，快帮我扶一下！","接住滚下来的"],
 	"market:8":["buy",4,"来，放到秤上吧。","买好胡萝卜"],
@@ -43,12 +44,12 @@ const CUES:={
 	"star:0":["scene",1,"我就咬一个角，剩下的给你。","分最后一块饼干"],
 	"coats:4":["clothes",2,"我把五套都拿出来啦。要不要穿着去逛夜市？","一起换上","先收进衣橱"],
 	"night:4":["go",0,"我就过去闻一下，你们先走。","跟着香味走"],
-	"octopus:0":["snack",1,"刚出锅的要不要尝一个？","分盒章鱼烧"],
-	"sweet:0":["snack",4,"给我个热乎的，能不能多包一张纸呀？","掰开烤红薯"],
-	"sweet:3":["paper",3,"到卖鱼的地方了，换我拿会儿呗。","把纸包递给它"],
-	"fish:2":["snack",0,"掰的时候慢一点，别把馅儿挤掉了。","分一条鲷鱼烧"],
-	"candy:0":["snack",3,"这颗圆，等我把灯笼也照进去。","举起苹果糖"],
-	"candy:6":["go",4,"钥匙给我吧，我先回去开灯。","回家找相机"],
+	"octopus:0":["snack",1,"刚出锅的，还冒着气呢。谁要尝一个？","分盒章鱼烧"],
+	"sweet:0":["snack",4,"要那个最大的！能多包一层纸吗？","掰开烤红薯"],
+	"sweet:3":["paper",3,"拍好啦！说好一到鱼摊就换我捂手的。","递过去给它捂捂"],
+	"fish:2":["snack",0,"掰的时候慢一点，别把馅挤出来了。","分一条鲷鱼烧"],
+	"candy:0":["snack",3,"举高一点，Nobi。看，糖上头也有盏小灯笼！","举起苹果糖"],
+	"candy:6":["go",4,"谁跟我比比，看谁先到家？","一起回小屋"],
 	"photo:0":["scene",2,"来，看看窗户上还能照见谁。","把五只都拍进去"],
 	"spring:0":["bath",4,"我试过啦，水正好。","一起泡温泉"],
 	"book:0":["scene",4,"Bibi，还能往你那边挤挤吗？","掀个被角"],
@@ -58,37 +59,41 @@ const CUES:={
 	"quilt:0":["sleep",1,"好了，脚都收进去，我来掖被角。","一起钻进被窝"],
 	"quilt:6":["morning",2,"嘘，睡着啦。","关灯，明早见"],
 	"morning:3":["sock",-1,"Banban 提着靴子晃了晃，里面好像有东西。","把靴子倒过来"],
-	"morning:9":["sill",4,"哎，窗帘后头有东西。Bobo，帮我抬一下。","推开一点窗"],
+	"morning:9":["sill",4,"哎，窗帘后头有东西。Bobo，帮我抬一下。","拉开窗帘"],
 	"morning:11":["unbox",3,"我那双靴子才没这么小。咱们拆开看看？","解开金色的结"],
-	"morning:13":["wind",0,"星星好像能转。让我来，轻一点儿就行。","拧半圈星星"],
+	"morning:13":["wind",0,"星星好像能转。让我来，我轻轻转一下。","拧半圈星星"],
 	"morning:16":["little",4,"这扇归我啦，你们先别动。","推开最矮的小窗"],
-	"breakfast:9":["toast",3,"你举高点儿，往窗户那边瞧。","举起星星吐司"],
+	"hearth:0":["retrieve",4,"壁炉里有个绿盒子，谁帮我够一下呀？","取出绿盒子"],
+	"hearth:2":["unwrap",1,"结在底下，你帮我托一下，我来解。","拆开绿盒子"],
+	"hearth:4":["swirl",0,"我轻轻晃一下，看看里头会不会下雪。","摇一摇雪景球"],
+	"breakfast:9":["toast",3,"举高一点，对着窗户看。","举起星星吐司"],
 	"parcels:0":["mitt",0,"这包软绵绵的，还长了两只耳朵。","拆开 Nobi 的小包"],
 	"parcels:4":["handle",1,"Nobi，帮我拿一下，我得腾出手来拆。","抽掉 Bobo 的绳结"],
-	"parcels:6":["clip",2,"这只脚丫我怎么瞧着有点儿眼熟呢？","拉出小熊书签"],
-	"stockings:7":["stocking",4,"这只袜子好沉，谁来帮我拿着底下呀？","抖抖圣诞袜"],
+	"parcels:6":["clip",2,"这只小脚丫怎么看着这么眼熟呀？","拉出小熊书签"],
+	"stockings:7":["stocking",4,"袜子这么沉！谁帮我托一下，别让它掉地上啦。","抖抖圣诞袜"],
 	"prints:0":["print",0,"让我看看背面，别用力拽啊。","翻开第一张照片"],
 	"prints:3":["match",2,"你们俩先别收起来，把你俩的挨在一起试试。","拼一拼这两张"],
 	"parcel:4":["gift",3,"你帮我捏着这边，别把纸撕坏了。","解开蝴蝶结"],
 	"album:0":["unfold",2,"我帮你拿着这头，你慢慢拉。","展开小相册"],
-	"album:7":["insert",4,"这张该搁哪儿？你来放吧。","把合影放在中间"],
-	"mantel:0":["place",3,"你说，搁哪儿咱们五个都能看见？","餐桌边的矮柜","圣诞树旁边"],
+	"album:7":["insert",4,"这张放在哪里好呢？你来放吧。","把合影放在中间"],
+	"mantel:0":["place",3,"放在哪里好呢？我想一抬头就能看见咱们五个。","餐桌边的矮柜","圣诞树旁边"],
 	"mantel:10":["go",1,"书放我包里啦。围巾都系好了没？","一起去北口"],
-	"street:3":["turn",2,"你帮我按着这边，风一吹，书又合上了。","翻到最后一页"],
+	"street:3":["turn",2,"Nobi，爪子借我用一下。风一吹，这页又翻回去啦。","翻到最后一页"],
 	"answer:3":["wait",3,"来，我听着呢。","等它敲完"],
 	"encore:0":["beat",4,"昨天是我叫你们，今天换我在底下等啦。","敲鼓面","让 Banban 敲"],
 	"encore:4":["go",2,"楼下还有没有空桌子呀？","下楼吃大排档"],
 	"walk:11":["order",3,"一份砂锅，一碗面，一盘炒饭。还得多要个小空碗。","入座点菜"],
-	"lunch:4":["note",4,"慢点儿，把碗端稳了再看。","抽出那张买菜单"],
+	"lunch:4":["note",4,"先把碗端稳啦，再慢慢看。","抽出那张买菜单"],
 	"lunch:14":["draw",-1,"海星旁边多了一只嘴上挂着面条的小猫。","在旁边添只碗"],
 	"lunch:17":["end",1,"老板，麻烦再给我们添一碗！","吃好啦"],
 }
-const CAST:={"paper":0,"market":0,"kitchen":4,"cook":4,"pot":4,"meal":0,"coats":1,"sewing":0,"parcels":2,"spring":2,"quilt":1,"morning":3,"breakfast":0,"stockings":2,"prints":0,"parcel":3,"street":4,"answer":3,"walk":2}
+const CAST:={"paper":0,"market":0,"kitchen":4,"cook":4,"pot":4,"meal":0,"coats":1,"sewing":0,"parcels":2,"spring":2,"quilt":1,"morning":3,"hearth":4,"breakfast":0,"stockings":2,"prints":0,"parcel":3,"street":4,"answer":3,"walk":2}
 const STALL:={"octopus":1,"sweet":2,"fish":3,"candy":9}
 const EPISODES:=["scarf","star","photo","book","midnight"]
 const DISHES:=["灯下砂锅","热汤面","大排档炒饭"]
-const STEPS:=["menu","scarf","milk","octopus","sweet","fish","pages","quilt","spring","breakfast","parcels"]
-const LOCATION:={"coats":"frame","sewing":"meal","parcels":"frame","breakfast":"menu","stockings":"frame","prints":"frame","parcel":"frame","album":"frame","mantel":"frame"}
+# 开场已经围桌坐好，拿到纸笔时只切近景。
+const STEPS:=["scarf","milk","octopus","sweet","fish","pages","quilt","spring","hearth","breakfast","parcels"]
+const LOCATION:={"paper":"menu","coats":"frame","sewing":"meal","parcels":"frame","breakfast":"menu","stockings":"frame","prints":"frame","parcel":"frame","album":"frame","mantel":"frame"}
 static func spot(st)->String:
 	return LOCATION.get(st.key,st.key)
 
@@ -122,4 +127,4 @@ static func duration(words:String)->float:
 		else:
 			name_run=false
 			units+=1
-	return maxf(2.1,.95+float(units)/6.0)
+	return maxf(2.15,.84+float(units)/6.85)

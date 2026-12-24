@@ -60,6 +60,10 @@ var _regular: Font = null
 var _bold: Font = null
 
 var _chapter_label: Label
+var _date_label: Label
+var _badge_label: Label
+var _badge_rect := Rect2()
+var _badge_box: StyleBoxFlat
 var _speaker_label: Label
 var _text_label: Label
 var _overlay: KeyOverlay
@@ -121,8 +125,7 @@ var _pine_needles_a := PackedVector2Array()
 var _pine_needles_b := PackedVector2Array()
 var _pine_berries: Array[Vector3] = [Vector3(-5.5, -3.5, 2.7), Vector3(-10.5, -8.0, 2.4), Vector3(-8.0, -11.0, 2.1)]
 
-var _prev_text_key := ""
-var _line_alpha := 1.0
+var _subtitle := preload("res://snow_street/subtitle_flow.gd").new()
 var _last_vs := Vector2.ZERO
 
 
@@ -146,20 +149,34 @@ func _notification(what: int) -> void:
 			_art_redraw()
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	if not _built:
 		return
 	var vs := _viewport_size()
 	if vs != _last_vs:
 		_relayout()
 		_art_redraw()
-	if _line_alpha < 1.0:
-		if _soft or not visible:
-			_line_alpha = 1.0
-		else:
-			_line_alpha = minf(1.0, _line_alpha + minf(delta, 0.1) / 0.16)
-		if _text_label != null:
-			_text_label.modulate.a = _line_alpha
+
+
+# 由剧情本身的时钟驱动。打开设置、相册或暂停时，文字也停在原处。
+func tick_subtitle(dt: float) -> void:
+	if is_visible_in_tree():
+		_subtitle.tick(dt)
+
+
+func revealing_subtitle() -> bool:
+	return is_visible_in_tree() and _subtitle.is_revealing()
+
+
+func finish_subtitle() -> bool:
+	return is_visible_in_tree() and _subtitle.finish()
+
+
+func subtitle_hit(screen_position: Vector2) -> bool:
+	if not is_visible_in_tree() or _mode != "talk" or not _text_label.is_visible_in_tree():
+		return false
+	var local := _text_label.get_global_transform_with_canvas().affine_inverse() * screen_position
+	return Rect2(Vector2.ZERO, _text_label.size).has_point(local)
 
 
 func setup(ui) -> void:
@@ -201,18 +218,14 @@ func paint(d: Dictionary) -> void:
 	_set_text(resume, "继续上次")
 	_set_text(_speaker_label, SPEAKERS[_speaker] if _speaker >= 0 and _speaker < SPEAKERS.size() else "")
 	_set_text(_chapter_label, _chapter)
+	_set_text(_date_label, str(d.get("date", "")))
+	_set_text(_badge_label, str(d.get("badge", "")))
 	_set_text(_text_label, _text)
 	_set_font_col(_text_label, INK if _speaker >= 0 else NARR_INK)
 
-	var tkey := str(_speaker) + "\n" + _text
-	if tkey != _prev_text_key:
-		_prev_text_key = tkey
-		_line_alpha = 1.0 if _soft else 0.0
-	if _soft:
-		_line_alpha = 1.0
-	_text_label.modulate.a = _line_alpha
-	# 不调用也不改写自身 show()/hide()；自身 visible 始终由主会话掌控。
 	_relayout()
+	# 路标、操作提示、无说话人的旁白直接显示。
+	_subtitle.show_line(_text_label, _text, _speaker_label.text, _soft or _mode != "talk" or _speaker < 0)
 	_art_redraw()
 
 
@@ -249,8 +262,7 @@ func _ensure_built() -> void:
 	_sb_card = _box(Color(PAPER.r, PAPER.g, PAPER.b, 0.98), PAPER_EDGE, 1, 16, 10, Vector2(0, 4), Color(0.23, 0.12, 0.05, 0.20))
 	_sb_spk = _box(SPK_COLORS[0], Color("f6dca4"), 1, 8, 3, Vector2(0, 1), Color(0.25, 0.1, 0.08, 0.24))
 	_sb_chapter_box = _box(PINE, Color("e9c886"), 1, 9, 4, Vector2(0, 2), Color(0.2, 0.1, 0.04, 0.20))
-	_sb_chapter_box.corner_radius_top_left = 0
-	_sb_chapter_box.corner_radius_top_right = 0
+	_badge_box = _box(Color("ffe7ad"), Color.TRANSPARENT, 0, 8, 0, Vector2.ZERO, Color.TRANSPARENT)
 	_sb_key_p = _box(CREAM, Color("d3ad6e"), 1, 4, 0, Vector2.ZERO, Color(0, 0, 0, 0))
 	_sb_key_s = _box(Color("efd7ab"), Color("b98e55"), 1, 4, 0, Vector2.ZERO, Color(0, 0, 0, 0))
 
@@ -278,7 +290,9 @@ func _ensure_built() -> void:
 	_sb_rest_h = _box(PINE_HOVER, Color("ffd98a"), 1, 20, 8, Vector2(0, 3), Color(0.2, 0.1, 0.04, 0.30))
 	_sb_rest_p = _box(PINE_PRESS, Color("e5b866"), 1, 20, 3, Vector2(0, 1), Color(0.2, 0.1, 0.04, 0.24))
 
-	_chapter_label = _new_label(_bold, 13, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_chapter_label = _new_label(_bold, 18, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
+	_date_label = _new_label(_bold, 15, Color("ffe1a1"), HORIZONTAL_ALIGNMENT_CENTER)
+	_badge_label = _new_label(_bold, 15, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	_speaker_label = _new_label(_bold, 15, CREAM, HORIZONTAL_ALIGNMENT_CENTER)
 	_text_label = _new_label(_regular, 20, INK, HORIZONTAL_ALIGNMENT_LEFT)
 	_text_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -358,6 +372,8 @@ func _apply_fonts() -> void:
 	if _chapter_label == null:
 		return
 	_chapter_label.add_theme_font_override("font", _bold)
+	_date_label.add_theme_font_override("font", _bold)
+	_badge_label.add_theme_font_override("font", _bold)
 	_speaker_label.add_theme_font_override("font", _bold)
 	_text_label.add_theme_font_override("font", _regular)
 	_set_btn_font(primary, _bold)
@@ -461,7 +477,7 @@ func _space_info() -> Dictionary:
 
 	var touch: Array = []
 	if _phone:
-		# phone 模式同时避让真实 actions 节点（显示时）与按比例换算的右下触控操作带（与 touch_hud 一致）。
+		# 实际亮着的触控按钮始终避开。
 		if _ui != null and is_instance_valid(_ui) and "touch" in _ui and _ui.touch != null and "actions" in _ui.touch:
 			var act = _ui.touch.actions
 			if act != null and is_instance_valid(act) and act is Control and act.visible:
@@ -473,11 +489,13 @@ func _space_info() -> Dictionary:
 				if vis_scr.intersects(r_scr):
 					touch.append(r_local.grow(8.0))
 					touch.append(Rect2(r_local.position + off, r_local.size).grow(8.0))
-		var tw := minf(478.0, vs.x * 0.38)
-		var t_top := vs.y * 0.832
-		var fr := Rect2(Vector2(vs.x - tw, t_top), Vector2(tw, maxf(10.0, vs.y - t_top)))
-		touch.append(fr.grow(6.0))
-		touch.append(Rect2(fr.position - off, fr.size).grow(6.0))
+		# 只有「先逛逛」仍能呼出日常操作键。完整剧情已收起键区，让字幕靠底、把脸留在画面里。
+		if _mode == "rest":
+			var tw := minf(478.0, vs.x * 0.38)
+			var t_top := vs.y * 0.832
+			var fr := Rect2(Vector2(vs.x - tw, t_top), Vector2(tw, maxf(10.0, vs.y - t_top)))
+			touch.append(fr.grow(6.0))
+			touch.append(Rect2(fr.position - off, fr.size).grow(6.0))
 	return {"vs": vs, "off": off, "bounds": bounds, "menus": menus, "touch": touch}
 
 
@@ -557,38 +575,53 @@ func _fit_text_wrap(txt: String, width: float, start_fs: int, min_fs: int, max_l
 
 func _chapter_tag_layout(vs: Vector2, off: Vector2, bounds: Rect2, menus: Array, ch_fs: int) -> void:
 	_chapter_rect = Rect2()
+	_badge_rect = Rect2()
 	_chapter_label.visible = false
+	_date_label.visible = false
+	_badge_label.visible = false
 	if _chapter == "" or _mode == "rest":
 		return
+	var compact := ch_fs < 16
 	var fs := ch_fs
-	var pad_l := 26.0 if ch_fs >= 13 else 22.0
-	var pad_r := 12.0 if ch_fs >= 13 else 10.0
-	var ch_h := 30.0 if ch_fs >= 13 else 25.0
-	var max_right := bounds.end.x - 10.0
-	var menu_right := -INF
+	var sm := 13 if compact else 15
+	var left := bounds.position.x + 8.0
 	for m in menus:
-		menu_right = maxf(menu_right, (m as Rect2).end.x)
-	var min_left := maxf(bounds.position.x + 8.0, menu_right + 4.0)
-	var avail_w := max_right - min_left
-	if avail_w < 64.0:
+		left = maxf(left, (m as Rect2).end.x + 6.0)
+	var right := bounds.end.x - 10.0
+	var available := right - left
+	if available < 64.0:
 		return
-	var tw := _measure(_bold, _chapter, fs)
-	while fs > 10 and pad_l + pad_r + tw > avail_w:
+	var pad := 30.0 if not compact else 25.0
+	var tw := _measure(_bold, _chapter, fs) + 4.0
+	var dw := _measure(_bold, _date_label.text, sm) + 25.0 if _date_label.text != "" else 0.0
+	var bw := _measure(_bold, _badge_label.text, sm) + 22.0 if _badge_label.text != "" else 0.0
+	# 目标优先。空间不足依次收起日期、提示，保留当前能做的事。
+	if pad + dw + tw + bw + 14.0 > available:
+		dw = 0.0
+	if pad + dw + tw + bw + 14.0 > available:
+		bw = 0.0
+	while fs > 11 and pad + tw + 14.0 > available:
 		fs -= 1
-		tw = _measure(_bold, _chapter, fs)
-	var w := minf(avail_w, pad_l + pad_r + tw + 4.0)
-	if w < 48.0:
-		return
-	# 屏幕水平中线映射到本地坐标。
-	var cx_local := vs.x * 0.5 - off.x
-	var x := clampf(cx_local - w * 0.5, min_left, maxf(min_left, max_right - w))
-	x = clampf(x, bounds.position.x, maxf(bounds.position.x, bounds.end.x - w))
-	ch_h = minf(ch_h, maxf(18.0, bounds.size.y * 0.09))
-	_chapter_rect = Rect2(Vector2(x, bounds.position.y), Vector2(w, ch_h))
+		tw = _measure(_bold, _chapter, fs) + 4.0
+	var width := minf(available, pad + dw + tw + bw + 14.0)
+	var height := 33.0 if compact else 43.0
+	var y := bounds.position.y + (8.0 if compact else 14.0)
+	var x := clampf(vs.x * 0.5 - off.x - width * .5, left, maxf(left, right - width))
+	_chapter_rect = Rect2(x, y, width, height)
+	var cursor := x + pad
+	if dw > 0.0:
+		_set_font_sz(_date_label, sm)
+		_place(_date_label, Rect2(cursor, y, dw - 21.0, height))
+		_date_label.show()
+		cursor += dw
 	_set_font_sz(_chapter_label, fs)
-	_set_font_col(_chapter_label, CREAM)
-	_place(_chapter_label, Rect2(Vector2(x + pad_l - 3.0, bounds.position.y + 1.0), Vector2(maxf(8.0, w - pad_l - pad_r + 6.0), ch_h - 2.0)))
-	_chapter_label.visible = true
+	_place(_chapter_label, Rect2(cursor, y, maxf(8., width - dw - bw - pad - 14.), height))
+	_chapter_label.show()
+	if bw > 0.0:
+		_badge_rect = Rect2(x + width - bw - 3.0, y + 6.0, bw - 4.0, height - 12.0)
+		_set_font_sz(_badge_label, sm)
+		_place(_badge_label, _badge_rect)
+		_badge_label.show()
 
 
 func _relayout() -> void:
@@ -604,7 +637,7 @@ func _relayout() -> void:
 	var touch: Array = si["touch"]
 
 	# 只切换子节点可见性；本控件自身 visible 由主会话的 show()/hide() 控制。
-	for b in [primary, secondary, reading, away, resume, _chapter_label, _speaker_label, _text_label]:
+	for b in [primary, secondary, reading, away, resume, _chapter_label, _date_label, _badge_label, _speaker_label, _text_label]:
 		b.visible = false
 	_card_rect = Rect2()
 	_chapter_rect = Rect2()
@@ -621,7 +654,7 @@ func _relayout() -> void:
 	if _mode == "rest":
 		_layout_rest(bounds, menus, touch, compact)
 	else:
-		_chapter_tag_layout(vs, off, bounds, menus, 14 if not compact else (12 if vs.x >= 780.0 else 11))
+		_chapter_tag_layout(vs, off, bounds, menus, 18 if not compact else (15 if vs.x >= 780.0 else 14))
 		if _mode == "walk":
 			_layout_walk(vs, off, bounds, menus, touch, compact)
 		else:
@@ -1201,6 +1234,12 @@ func _draw() -> void:
 
 	if _chapter_rect.size.x > 2.0 and _chapter_label.visible:
 		draw_style_box(_sb_chapter_box, _chapter_rect)
+		if _date_label.visible:
+			var dx := _date_label.get_rect().end.x + 10.0
+			var cy := _chapter_rect.get_center().y
+			draw_line(Vector2(dx, cy - 7.), Vector2(dx, cy + 7.), Color("e1c186ab"), 1.4, true)
+		if _badge_label.visible:
+			draw_style_box(_badge_box, _badge_rect)
 		var bc := Vector2(_chapter_rect.position.x + 13.0, _chapter_rect.get_center().y + 1.0)
 		draw_circle(bc + Vector2(-3.0, 1.0), 3.5, BERRY, true, -1.0, true)
 		draw_circle(bc + Vector2(3.2, 0.0), 3.1, Color("e0554c"), true, -1.0, true)

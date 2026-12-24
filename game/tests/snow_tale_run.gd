@@ -7,6 +7,9 @@ var checks:=0
 var faults:=0
 var fast:=false
 var film:=false
+## --review 保留原帧和按实际游玩顺序排的分镜。常规无头检查不生成图片。
+var review:=false
+var index:FileAccess
 var path:=""
 var triggers:=[]
 var seen:={}
@@ -32,7 +35,20 @@ func _initialize()->void:
 	if film:
 		path="res://builds/verify/evening23/" + ("story-phone/" if "--touch-preview" in flags else "story/")
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(path))
-		tiles=Image.create(1440,256*14,false,Image.FORMAT_RGB8)
+		review="--review" in flags
+		if review:
+			path="res://builds/verify/tale/%d-%d/"%[int(Time.get_unix_time_from_system()),OS.get_process_id()]
+			var folder_path:=ProjectSettings.globalize_path(path)
+			DirAccess.make_dir_recursive_absolute(folder_path)
+			index=FileAccess.open(path+"frames.tsv",FileAccess.WRITE)
+			if index==null:
+				printerr("FAIL 无法创建分镜清单 ",folder_path)
+				quit(3)
+				return
+			print("STORY_FRAMES ",folder_path)
+			index.store_csv_line(["原图","分镜","格号","剧情秒","段落","行号","说话人编号","台词","引导","待核角色"],"\t")
+		else:
+			tiles=Image.create(1440,256*14,false,Image.FORMAT_RGB8)
 	go.call_deferred()
 
 func check(ok:bool,title:String)->void:
@@ -44,16 +60,69 @@ func check(ok:bool,title:String)->void:
 func shoot(id:String)->void:
 	if not film or snaps.has(id):return
 	snaps[id]=true
-	for i in 3:await process_frame
+	for i in (2 if review else 3):await process_frame
 	await RenderingServer.frame_post_draw
 	var frame:Image=root.get_texture().get_image()
-	check(frame.save_png(path+id+".png")==OK,id+" 截图")
+	var name:=("%04d-"%sample if review else "")+id+".png"
+	check(frame.save_png(path+name)==OK,id+" 截图")
 	var h:=roundi(360.*frame.get_height()/frame.get_width())
 	frame.convert(Image.FORMAT_RGB8)
 	frame.resize(360,h,Image.INTERPOLATE_LANCZOS)
+	if review:
+		if sample%16==0:tiles=Image.create(1440,h*4,false,Image.FORMAT_RGB8)
+		tiles.blit_rect(frame,Rect2i(0,0,360,h),Vector2i(sample%4*360,(sample%16)/4*h))
+		note_frame(name)
+		sample+=1
+		if sample%16==0:save_sheet()
+		return
 	if sample<56:tiles.blit_rect(frame,Rect2i(0,0,360,h),Vector2i(sample%4*360,sample/4*h))
 	sample+=1
 	if sample%4==0:tiles.save_png(path+"sheet.png")
+
+func save_sheet()->void:
+	if sample==0:return
+	var name:="sheet-%02d.png"%((sample-1)/16)
+	check(tiles.save_png(path+name)==OK,name)
+	index.flush()
+
+func note_frame(name:String)->void:
+	# 头部落在纸签或画外只作筛选提示，物品与手部特写须回看原图。
+	var where:=[]
+	var actor:=-1
+	var words:=""
+	var goal:=""
+	if not g.eve.active and not d.sleigh.active:
+		if d.current.size()>1:
+			actor=int(d.current[0])
+			words=str(d.current[1])
+		if d.paper.visible:goal=d.paper._chapter
+		for i in 5:
+			var m=g.art.models[i]
+			if not m.is_visible_in_tree():continue
+			var world:Vector3=(m.parts.head if i<4 else m.root_joint).global_position
+			var pos:Vector2=g.camera.unproject_position(world)
+			var under:bool=d.paper.visible and (d.paper._card_rect.has_point(pos) or d.paper._chapter_rect.has_point(pos))
+			if g.camera.is_position_behind(world) or not root.get_visible_rect().has_point(pos) or under:
+				where.append(("*" if actor==i else "")+str(i))
+	index.store_csv_line([name,"sheet-%02d.png"%(sample/16),str(sample%16+1),"%.2f"%total,d.st.key,str(d.st.line),str(actor),words,goal,",".join(where)],"\t")
+
+func sample_story(key:String,still:float)->void:
+	if g.eve.active:
+		if not g.eve.capturing and g.eve.story.phase!="snap":
+			var u:float=g.eve.story.u()
+			if u>.04:await shoot("near-%s-%s-%d"%[key,g.eve.story.phase,2 if u>.86 else 1 if u>.45 else 0])
+	elif d.sleigh.active:
+		await shoot("sleigh-%02d"%int(d.sleigh.elapsed))
+	elif d.moving:
+		if still>.45:await shoot(key+"-walk")
+	elif not d.cutting and d.wait_for=="":
+		var action:String=d.action
+		var id:="%s-%d-%s"%[key,d.st.line,action if action!="" else "talk"]
+		if action!="":
+			if still>.25:await shoot(id)
+		elif key in ["coats","spring","sewing","morning","parcels","stockings","prints","parcel","album","mantel"]:
+			if still>.09:await shoot(id+("-out" if still>1.62 else "-mid" if still>.68 else "-in"))
+		elif still>.66:await shoot(id)
 
 func go()->void:
 	g=load("res://snow_street/life.tscn").instantiate()
@@ -97,11 +166,12 @@ func go()->void:
 		else:
 			minutes[day]+=dt
 			if key in ["answer","encore"]:station+=dt
+		if review:await sample_story(key,still)
 		if not g.eve.active and not transit and d.wait_for=="":
-			if film and not seen.has(key) and d.age>.39:
+			if film and not review and not seen.has(key) and d.age>.39:
 				await shoot(key)
 				seen[key]=true
-			if film and key in ["album","parcel","breakfast","meal","paper","sweet","answer","encore","lunch"] and d.st.line in [3,7] and d.age>.4:
+			if film and not review and key in ["album","parcel","breakfast","meal","paper","sweet","answer","encore","lunch"] and d.st.line in [3,7] and d.age>.4:
 				await shoot(key+str(d.st.line))
 			if d.action!="" and d.age>.56:
 				if d.action=="beat":
@@ -109,7 +179,7 @@ func go()->void:
 				else:
 					if key=="photo":check(sim.date==24 and sim.minutes>1080.,"24日晚拍照")
 					d.choose(false)
-			elif fast and d.talking and d.age>.55:d.choose()
+			elif fast and d.talking and d.age>(1.78 if review else .55):d.choose()
 		elif d.moving and fast and d.age>.7:d.choose()
 		if g.eve.active and g.eve.paused:g.eve.freeze(false)
 		g._process(dt)
@@ -138,7 +208,11 @@ func go()->void:
 	check(sim.days.purse.unlocked and sim.bag.money==73,"读档保留新章")
 	if film:
 		await shoot("end")
-		tiles.save_png(path+"sheet.png")
+		if review:
+			if sample%16!=0:save_sheet()
+			index.close()
+			print("STORY_FRAME_COUNT ",sample)
+		else:tiles.save_png(path+"sheet.png")
 	print("SECONDS story=",minutes," walk=",walked," hall=",station," total=",total)
 	print("TALE_RUN ",checks," checks ",faults," failures")
 	g.queue_free()

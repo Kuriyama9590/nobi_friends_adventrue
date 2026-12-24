@@ -13,12 +13,12 @@ const HINTS:={
 const NOTES:={
 	"shared":"Nobi　我才给你拆下来一圈，你怎么又给我围上啦？",
 	"wrist":"Bobo　你还别说，这么一绕手倒是挺暖和的。",
-	"big":"Nobi　你就咬那么一丁点儿，显得我嘴多大似的。",
-	"push":"Bobo　你叫我多咬点儿，怎么我一张嘴你就往回拿呀？",
+	"big":"Nobi　你只咬了这么小一口，显得我的嘴好大呀。",
+	"push":"Bobo　你让我多咬一口，怎么我一张嘴你就往回拿呀？",
 	"turn":"Bibi　原来小熊睡着了也会帮我翻书呀。",
-	"peek":"Yesbi　我就闭了会儿眼睛，后面那段你再念一遍呗。",
+	"peek":"Yesbi　我才刚闭上眼睛，后面那段你再念一遍呗。",
 	"center":"Banban　我让你们看镜头，怎么一个个都盯着我笑啊？",
-	"catch":"Yesbi　我先接住你的，后来才一块儿摔的嘛。",
+	"catch":"Yesbi　我先接住你的，后来才一起摔下去的嘛。",
 	"sit":"Banban　下回还是定十秒吧，差点把尾巴落在外头了。",
 	"cheek":"Nobi　都过十二点了，怎么也得再抱我一下吧。",
 	"hug":"Nobi　你刚才打了那么大个喷嚏都没松手。",
@@ -200,25 +200,25 @@ func line()->Array:
 		"scarf/wait":
 			if t<.41:return ["Bobo","嗯。"]
 		"scarf/unwrap":return ["Nobi","哎，我多绕了一圈！"]
-		"scarf/tuck":return ["Bobo","这儿还漏风。"]
+		"scarf/tuck":return ["Bobo","这边还漏风。"]
 		"scarf/wrist":return ["Bobo","刚好。"]
 		"star/offer":return ["Nobi","这回一人一口。"]
 		"star/follow":
 			if again:return ["Nobi","等一下！嘴不用张那么大！"]
 		"star/nibble":
 			if t>=.42:return ["Nobi","你咬了吗？"]
-		"star/flip":return ["Bobo","咬了。你看这儿。"]
-		"star/push":return ["Nobi","你别光咬尖儿呀。"] if t<.61 else ["Nobi","哎，太大了！"]
+		"star/flip":return ["Bobo","咬了呀，你看这个角。"]
+		"star/push":return ["Nobi","你多咬一口嘛。"] if t<.61 else ["Nobi","哎，太大了！"]
 		"book/read":return ["Bibi","小熊躲到了……"]
 		"book/lift":return ["Yesbi","我帮你抬着。"]
 		"book/hold":return ["Bibi","……一个谁也找不着它的地方。"]
-		"book/cover":return ["Yesbi","哪儿呀？"]
+		"book/cover":return ["Yesbi","在哪里呀？"]
 		"book/listen":return ["Bibi","找到了。"]
 		"book/turn":
 			if t>.4:return ["Yesbi","接着念。"]
 		"book/peek":return ["Yesbi","嘘。小熊睡着了。"]
 		"photo/invite":return ["Banban","再挤一挤。"]
-		"photo/frame":return ["Bibi","Banban，往左一点。"] if t<.57 else ["Banban","这儿？"]
+		"photo/frame":return ["Bibi","Banban，往左一点。"] if t<.57 else ["Banban","这里吗？"]
 		"photo/turn":return ["Bibi","往前。再往前。"]
 		"photo/pick":return ["Banban","那谁按快门啊？"]
 		"photo/rush":
@@ -237,6 +237,6 @@ func line()->Array:
 			if result=="run":return ["Bobo","……乐。"]
 		"midnight/next":return ["Yesbi","下一位。"]
 		"midnight/group":
-			if joined and t<.5:return ["Banban","我就坐这儿。"]
+			if joined and t<.5:return ["Banban","我就坐这里。"]
 		"midnight/finish":return ["Nobi","咦，这么长啊。"]
 	return ["",""]
