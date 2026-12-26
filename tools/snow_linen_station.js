@@ -171,4 +171,71 @@ function linenStation27(g,kit,stands){
     const w=j%3===2?.133:.179
     mag.box(.034+w/2,.583,-.008+j*.021,w,.003,.005,'#688788')
   }
+
+  // 西窗下两只空坐垫补齐：靠窗落地垫芯加 milk 滚边和提手，位置对齐西墙两窗（shop_handmade
+  // 已把窗台小物错开到 z 2.10/5.80，窗正下方留给了坐垫）。
+  const lace='f#fff6e2'
+  for(const [cz,col] of [[1.82,'l#83c6ca'],[5.45,'l#72b6c5']]){
+    const mat=frame(g,.42,cz,half)
+    mat.soft(0,.105,0,.66,.1,.5,col)
+    mat.soft(0,.175,0,.6,.075,.44,col)
+    for(const q of [-1,1]){
+      mat.soft(0,.213,q*.21,.6,.012,.014,lace)
+      mat.soft(q*.29,.213,0,.014,.012,.438,lace)
+    }
+    mat.ball(0,.219,0,.1,.026,.1,lace)
+    mat.soft(0,.128,.256,.09,.05,.02,'k#c58951')
+  }
+  // 靠窗小边桌：三腿圆面双层，桌上茶盏与插着花枝的小瓶，等位时放茶和号码牌。
+  const side=frame(g,.52,2.36)
+  for(const a of [0,2.094,4.189]){
+    side.soft(.13*Math.sin(a),.28,.13*Math.cos(a),.036,.45,.036,oak)
+    side.soft(.13*Math.sin(a),.058,.13*Math.cos(a),.052,.02,.052,lake)
+  }
+  side.soft(0,.42,0,.3,.03,.3,end)
+  tin09(side,0,.5,0,.34,.026,oak)
+  side.detail('ring',0,.487,0,.3,.012,.3,end)
+  tin09(side,0,.175,0,.26,.016,end)
+  cyl10(side,-.08,.562,.04,.075,.1,milk)
+  cyl10(side,-.08,.617,.04,.06,.01,teal)
+  cyl10(side,.08,.558,-.05,.05,.09,'g#e9f2ee')
+  limb10(side,.08,.605,-.05,.11,.68,-.07,.007,'u#2e6b47')
+  blossom10(side,.115,.695,-.075,.03,'#e86a7c')
+
+  // 成排空洗衣篮：对齐 shop_plan.WASHERS 前排滚筒（z≈1.2 一排）的正前方，整个落在
+  // 洗衣机带碰撞区（z≤1.774）内；第四格再叠两只套好的空篮。
+  function basket27(x,z,yaw,col,lift=0){
+    const f=frame(g,x,z,yaw),rim='p#9cc6cd',slot='m#2f3f4a'
+    f.soft(0,.075+lift,0,.54,.04,.38,col)
+    f.soft(0,.2+lift,.19,.56,.26,.02,col)
+    f.soft(0,.2+lift,-.19,.56,.26,.02,col)
+    f.soft(.27,.2+lift,0,.02,.26,.38,col)
+    f.soft(-.27,.2+lift,0,.02,.26,.38,col)
+    f.soft(0,.345+lift,0,.58,.03,.42,rim)
+    for(const q of [-1,1]){
+      f.box(.14,.24+lift,q*.1975,.09,.07,.008,slot)
+      f.box(-.14,.24+lift,q*.1975,.09,.07,.008,slot)
+      f.soft(0,.165+lift,q*.196,.5,.018,.008,rim)
+    }
+  }
+  basket27(6.72,1.47,0,'p#65afbe')
+  basket27(7.78,1.47,.06,'f#f2e8d4')
+  basket27(8.84,1.47,-.05,'p#478fa4')
+  basket27(9.9,1.47,.04,'p#478fa4')
+  basket27(9.9,1.47,-.07,'p#65afbe',.21)
+  // 顾客待取衣物包：摆在中排侧机空着的顶面（对照 WASHERS[6]=(10.85,4.89)，顶面 y 1.43）。
+  const twine='k#c9a86f'
+  function parcel27(x,z,yaw,col,lid){
+    const f=frame(g,x,z,yaw),y=1.43
+    f.soft(0,y+.08,0,.34,.16,.24,col)
+    f.soft(.015,y+.205,.008,.26,.1,.19,lid)
+    f.box(0,y+.252,0,.27,.008,.018,twine)
+    f.box(0,y+.252,0,.018,.008,.2,twine)
+    f.ball(.01,y+.258,.01,.03,.024,.03,twine)
+    f.box(.2,y+.13,.05,.06,.09,.006,'k#dbc69f',0,-.2)
+    limb10(f,.01,y+.256,.01,.2,y+.17,.05,.006,twine)
+  }
+  parcel27(11.14,4.55,.3,'f#ce4850','f#fff2dc')
+  parcel27(11.3,4.89,-.15,'f#65afbe','f#f2e8d4')
+  parcel27(11.12,5.23,.5,'f#34748d','f#fff4d4')
 }

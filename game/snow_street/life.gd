@@ -11,12 +11,14 @@ var winter_sun:=preload("res://snow_street/winter_sun.gd").new()
 var tale:=preload("res://snow_street/tale.gd").new()
 var fitting:=preload("res://snow_street/fitting.gd").new()
 var outing:=preload("res://snow_street/outing.gd").new()
+var yard:=preload("res://snow_street/snow_yard.gd").new()
 var after:=preload("res://snow_street/afterword.gd").new()
 var stats:=preload("res://snow_street/playtest.gd").new()
 var title:=preload("res://snow_street/winter_opening.gd").new()
 var welcome:=preload("res://snow_street/welcome.gd").new()
 var keepsake:=preload("res://snow_street/tale_album.gd").new()
 const Conversation=preload("res://snow_street/conversation.gd")
+const SaveStore=preload("res://snow_street/save_store.gd")
 var chatter:=preload("res://snow_street/chatter.gd").new()
 var music:=preload("res://snow_street/winter_music.gd").new()
 var eve:=preload("res://snow_street/eve_stage.gd").new()
@@ -65,6 +67,7 @@ var last_hero:=-1
 var previous_time:=1.
 var snapping:=false
 var save_after_photo:=false
+var _manual_expected:Variant=null
 var near_name:=""
 var north:=preload("res://snow_street/north_focus.gd").new()
 var checkpoint:=[]
@@ -73,6 +76,10 @@ var interior:ShaderMaterial
 var previous_page:=""
 var changing:=0.
 var stop_motion:=false
+var closing:=false
+var handles_close:=false
+var accept_close:=true
+var accept_back:=true
 var arcade=preload("res://snow_street/arcade.gd").new()
 var workshop:=preload("res://snow_street/workshop.gd").new()
 
@@ -80,6 +87,7 @@ func _ready()->void:
 	has_swimmers=true
 	super()
 	sim=Sim.new(district.get_meta("paths"))
+	yard.setup(self)
 	add_child(art)
 	art.setup(sim,district,$Rooms)
 	interior=$Rooms.find_children("*","MultiMeshInstance3D")[0].material_override
@@ -98,8 +106,8 @@ func _ready()->void:
 		if values is Array and values.size()==4 and values.all(func(x):return x is float and is_finite(x)):
 			checkpoint=values
 			reset_camera()
-	camera.far=320.
-	camera.near=.035
+	camera.far=260.
+	camera.near=.08
 	camera.fov=48.
 	add_child(camera)
 	var finish:=MeshInstance3D.new()
@@ -125,6 +133,7 @@ func _ready()->void:
 	display_home.setup(self)
 	tale.setup(self)
 	fitting.setup(self)
+	preload("res://snow_street/kitchen_steps.gd").install($Rooms,art.supper.booster)
 	winter_sun.install(self)
 	preload("res://snow_street/winter_neighbors.gd").new().install(self,winter_sun.joinery)
 	chestnuts.setup(self,winter_sun.joinery)
@@ -159,10 +168,33 @@ func _ready()->void:
 
 	welcome.setup(self,false)
 	if regular_start and not fast:
+		handles_close=true
+		accept_close=get_tree().auto_accept_quit
+		accept_back=get_tree().quit_on_go_back
+		get_tree().auto_accept_quit=false
+		get_tree().quit_on_go_back=false
 		autosave.bind(user_save)
 		title.open(self)
 
+# 先落盘，再让混音线程处理最后一次 stop。离开封面、关窗口和安卓返回走同一个出口。
+func request_quit()->void:
+	if closing:return
+	closing=true
+	autosave.flush(self)
+	set_process(false)
+	set_process_input(false)
+	set_process_unhandled_input(false)
+	get_viewport().gui_disable_input=true
+	music.finish()
+	chatter.silence()
+	eve.sound.stop_all()
+	await get_tree().create_timer(.14,true,false,true).timeout
+	if is_inside_tree():get_tree().quit()
+
 func _exit_tree()->void:
+	if handles_close:
+		get_tree().auto_accept_quit=accept_close
+		get_tree().quit_on_go_back=accept_back
 	autosave.flush(self)
 	if stats.enabled():stats.keep(true)
 
@@ -369,6 +401,19 @@ func _update_view(dt:float=0.)->void:
 			angle=lerpf(angle,minf(angle,asin(minf(1.,1.85/reach_m))),arcade_cover)
 			target=center+(offset*cos(angle)+Vector3.UP*sin(angle))*reach_m
 		elif not overhead:
+			if zone==1:
+				# 两排柜子之间把镜头举过台面。退到客厅或转向门口时渐渐放平。
+				var lane:=smoothstep(11.75,13.06,center.x)*(1.-smoothstep(17.58,18.46,center.x))
+				var prep:=lane*(1.-smoothstep(4.08,5.48,center.z))*smoothstep(.1,.73,offset.z)
+				var front:=lane*(1.-smoothstep(6.3,7.9,center.z))*smoothstep(5.,6.,center.z)*smoothstep(.1,.73,-offset.z)
+				var over:=maxf(prep,front)
+				center.y+=.065*over
+				# 靠边时越过砧板，靠墙时保留人物和灶台的围合感。
+				var gap:=maxf(4.16-center.z,center.z-6.10)
+				var room:=smoothstep(.3,1.65,gap)
+				look=lerpf(look,minf(look,lerpf(1.22,3.08,room)),over)
+				camera.fov+=lerpf(15.,6.,room)*over
+				height=lerpf(height,maxf(height,base_height+3.63-center.y-height_m+focus_y),over)
 			target=center+offset*look+Vector3.UP*(height_m-focus_y+height-base_height)
 	else:
 		tracked=Vector3.INF
@@ -413,6 +458,19 @@ func _update_view(dt:float=0.)->void:
 		center=center.lerp(Vector3(cx+.41*aspect,1.34,1.08),zoom)
 		target=target.lerp(Vector3(cx+.15,1.92,3.4),zoom)
 		tilt*=1.-zoom
+	# 从中庭上方看向折返梯。转过平台时抬高机位，避开墙和最小的 Yesbi 头前的扶手。
+	if zone in [4,5] and a.stair>=0. and not bird and not dressing:
+		var step:=sim.at(sim.selected)
+		var rise:=smoothstep(.3,4.8,step.y)
+		var crossing:=smoothstep(-37.5,-35.4,step.x)
+		var turn_in:=smoothstep(0.,1.46,minf(step.y-.06,5.06-step.y))
+		center=step+Vector3.UP*.4
+		center=center.lerp(Vector3(-36.45,2.91,-62.3),.26*turn_in)
+		var walk_eye:=step+Vector3(-5.46,3.9,1.57)
+		var landing_eye:=Vector3(-41.7+crossing*3.3,8.34+rise*2.32,-58.7+(step.z+62.3)*.44)
+		target=walk_eye.lerp(landing_eye,turn_in)
+		camera.fov=48.-turn_in*5.
+		tilt=0.
 	# 折返梯从平台外侧向下拍。先看到上半截，过转角后压低机位，让最小的 Yesbi 也能露出头。
 	if zone in [1,2] and a.stair>=0. and not bird and not dressing:
 		var stair_point:=sim.at(sim.selected)
@@ -489,6 +547,7 @@ func _update_view(dt:float=0.)->void:
 	art.fill_light(Vector3.ONE if dressing else tint)
 	tale.stage.lunch.sync(self)
 	tale.frame(dt)
+	if zone==3:yard.stage.display(self)
 	art.windows.reflect_friends(self,zone==1)
 	chestnuts.update(self,dt,zone)
 	if north.active in north.STALLS or north.active in north.SHOPS or north.active in ["桥北看台","高架电车"]:
@@ -562,6 +621,9 @@ func _process(delta:float)->void:
 		stats.tick(delta,sim.pace>0. and get_window().has_focus() and not (eve.active and eve.paused) and not (arcade.active and arcade.paused) and not (tale.sleigh.active and tale.sleigh.paused))
 		var state=sim.days.tale
 		stats.reach(state.ORDER.find(state.key)+1)
+	if yard.active:
+		yard.frame(minf(delta,.08))
+		return
 	if tale.sleigh.active:
 		tale.sleigh.step(minf(.5,delta))
 		return
@@ -634,6 +696,7 @@ func _process(delta:float)->void:
 	Conversation.paint(self)
 	fitting.arrived()
 	after.step()
+	yard.travel()
 	if workshop.active:workshop.tick(dt)
 
 func pressed(k:int,alt:=0)->int:return 1 if held.has(k) or held.has(alt) else 0
@@ -680,7 +743,8 @@ func remember_view()->void:
 	var prefs:=ConfigFile.new()
 	prefs.load(PREFS)
 	prefs.set_value("camera","view",checkpoint)
-	sim.say("按 R 恢复这个跟随镜头" if prefs.save(PREFS)==OK else "本次游戏中按 R 恢复镜头")
+	var key:="点菜单里的「复位」" if ui.phone else "按 R "
+	sim.say(key+"恢复这个跟随镜头" if prefs.save(PREFS)==OK else "本次游戏中"+key+"恢复镜头")
 
 func toggle_sound(track:bool)->void:
 	if track:
@@ -725,7 +789,12 @@ func save_game()->void:
 	if snapping:
 		save_after_photo=true
 		return
+	_manual_expected=SaveStore.fingerprint(user_save)
 	if save_guard.needs_confirmation(user_save):
+		if save_guard.last_reason=="unreadable":
+			_manual_expected=null
+			ui.notice("原存档暂时读不出，这次没有覆盖。请稍后重试")
+			return
 		interrupt_moment()
 		clear_gesture()
 		held.clear()
@@ -741,16 +810,33 @@ func save_game()->void:
 
 func _confirm_save()->void:
 	# 询问期间可能有另一份试玩进程更新了这个档。
+	var expected:Variant=_manual_expected
+	_manual_expected=null
 	if not save_guard.confirm(user_save):
-		ui.notice("存档已变化，这次没有覆盖。请重新选择")
+		if save_guard.last_reason=="unreadable":
+			ui.notice("原存档暂时读不出，这次没有覆盖。请稍后重试")
+		else:
+			ui.notice("存档已变化，这次没有覆盖。请重新选择")
 		return
-	_write_progress()
+	_write_progress(expected)
 
-func _write_progress()->void:
-	if sim.save_at(user_save,autosave.stamp(),tale.before_cut()):
+func _write_progress(expected:Variant=null)->void:
+	if expected==null and _manual_expected!=null:
+		expected=_manual_expected
+	_manual_expected=null
+	if sim.save_at(user_save,0,tale.before_cut(),expected,350,Callable(autosave,"prepare_save")):
 		save_guard.mark_current(user_save)
-		autosave.manual_saved(user_save)
-		ui.notice("进度已保存到本机")
+		var auto_ready:bool=autosave.manual_saved(user_save)
+		# 在时光页第一次保存后，立即开放旁边的读档键。
+		if ui.page=="时光":ui.rebuild()
+		ui.notice("进度已保存到本机" if auto_ready or autosave.error.is_empty() else autosave.error)
+	elif sim.last_save_result==SaveStore.Result.CONFLICT:
+		if SaveStore.fingerprint(user_save)==SaveStore.UNREADABLE:
+			ui.notice("原存档暂时读不出，这次没有覆盖。请稍后重试")
+		else:
+			ui.notice("存档已变化，这次没有覆盖。请重新选择")
+	elif sim.last_save_result==SaveStore.Result.BUSY:
+		ui.notice("另一份进度正在写入，这次没有覆盖，请稍后再保存")
 	else:ui.notice("保存失败，原存档仍保留")
 
 func load_game(manual_only:=false)->void:
@@ -767,6 +853,7 @@ func load_game(manual_only:=false)->void:
 	resume_loaded()
 
 func resume_loaded()->void:
+	yard.walking=false
 	if autosave.loaded==user_save:save_guard.mark_current(user_save)
 	autosave.begin(self,false)
 	ui.expanded=false
@@ -811,6 +898,9 @@ func clear_gesture()->void:
 	gesture_pos=Vector2.INF
 
 func _notification(what:int)->void:
+	if handles_close and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_WM_GO_BACK_REQUEST]:
+		request_quit()
+		return
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT] and autosave:
 		autosave.flush(self)
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and stats and stats.enabled():
@@ -828,6 +918,11 @@ func _notification(what:int)->void:
 		navigating=false
 
 func _input(e:InputEvent)->void:
+	if yard.active:
+		if e is InputEventKey:
+			get_viewport().set_input_as_handled()
+			yard.keypress(e)
+		return
 	if title.active:
 		title.touch(e)
 		return
@@ -906,7 +1001,7 @@ func ground_enabled()->bool:
 	return ui.page=="" and sim.actor().busy!="睡觉" and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
-	if title.active:
+	if title.active or yard.active:
 		get_viewport().set_input_as_handled()
 		return
 	if tale.sleigh.active:return
@@ -1159,6 +1254,9 @@ func interact()->void:
 	if tale.visible():
 		tale.advance_dialogue()
 		return
+	if yard.nearby():
+		yard.visit()
+		return
 	if fitting.nearby()!=-1:
 		fitting.use()
 		return
@@ -1255,7 +1353,7 @@ func take_photo()->void:
 		return
 	snapping=true
 	var hud:=ui.visible
-	var everyday:bool=ui.page=="" and not arcade.active and not workshop.active and sim.story<=0. and not sim.meeting and not sim.days.night.playing() and art.table_zone<0
+	var everyday:bool=ui.page=="" and not yard.active and not arcade.active and not workshop.active and sim.story<=0. and not sim.meeting and not sim.days.night.playing() and art.table_zone<0
 	var photographer:=sim.selected
 	var place:int=sim.actor().zone
 	ui.hide()
@@ -1268,6 +1366,7 @@ func take_photo()->void:
 	var album:=sim.days
 	var card:=album.earned_card(sim.minutes,snow_subjects())
 	var label:String="%02d/%02d  %s   %s · %s"%[sim.month,sim.date,sim.clock_text(),Sim.HEROES[sim.selected],near_name if near_name!="" else Sim.area_name(sim.actor().zone)]
+	if yard.active:label="后院   ·   "+ui.scene_clock()+"   ·   我们有六个啦"
 	if sim.story>0. and sim.days.night.ending:label="围炉   ·   "+ui.scene_clock()+"   "+Sim.HEROES[sim.selected]+" · 平安夜"
 	await RenderingServer.frame_post_draw
 	var frame:=get_viewport().get_texture().get_image()

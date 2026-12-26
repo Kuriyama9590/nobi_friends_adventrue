@@ -1,0 +1,25 @@
+#!/bin/bash
+# 仅为本次命令创建临时 cpuset，子进程退出后立即释放。
+set -eu
+mask=$1; shift
+/usr/bin/python3 - "$mask" <<'PY'
+import sys
+def expand(s):
+ out=set()
+ for item in s.split(','):
+  r=list(map(int,item.split('-')))
+  if len(r)>2 or min(r)<0 or max(r)>79:raise ValueError(s)
+  out.update(range(r[0],r[-1]+1))
+ return out
+allowed=set(range(80))-{0,1,20,21,41,49,60,61}
+if not (expand(sys.argv[1]) and expand(sys.argv[1])<=allowed):raise ValueError(sys.argv[1])
+PY
+cg="/sys/fs/cgroup/cpuset/winter050-${BASHPID}"
+mkdir "$cg"
+trap 'rmdir "$cg" 2>/dev/null || echo "cpuset cleanup pending $cg" >&2' EXIT
+echo 0-1 >"$cg/cpuset.mems"
+echo "$mask" >"$cg/cpuset.cpus"
+(
+ echo "$BASHPID" >"$cg/cgroup.procs"
+ exec /usr/bin/taskset -c "$mask" /usr/bin/nice -n 10 "$@"
+)

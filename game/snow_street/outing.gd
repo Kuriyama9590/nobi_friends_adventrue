@@ -119,7 +119,7 @@ func invitation(ui)->void:
 		row=ui.bar(ui.content)
 		row.add_theme_constant_override("separation",6)
 		ui.button(row,"去买冬装",g.fitting.visit.bind(0))
-		ui.button(row,"去玩具店",ui.visit_shop.bind(25))
+		ui.button(row,"去咔嗒玩具屋",ui.visit_shop.bind(25))
 
 func _outing_slip(ui,parent:Node,_shop:int,bg:String,border:String,text:String,heroes:Array,done:bool)->VBoxContainer:
 	var card:PanelContainer=Letters.paper_card(
@@ -321,7 +321,7 @@ func _mount()->void:
 	actions.offset_right=-18
 	actions.offset_top=15
 	skip=ui.button(actions,"跳到选择",skip_to_choice)
-	ui.button(actions,"回手帐    Esc",leave,true)
+	ui.button(actions,"回手帐" if ui.phone else "回手帐    Esc",leave,true)
 	card=PanelContainer.new()
 	root.add_child(card)
 	card.add_theme_stylebox_override("panel",ui.style("fff4dffd",21))
@@ -367,9 +367,10 @@ func _refresh()->void:
 	skip.text="跳到选择" if scene<2 and _choice()<0 else "跳到末句"
 	if choosing():
 		for i in 2:
-			buttons.append(g.ui.button(controls,str(1+i)+"    "+Lines.PICKS[scene][i],pick.bind(i),true,18))
+			var prefix:="" if g.ui.phone else str(1+i)+"    "
+			buttons.append(g.ui.button(controls,prefix+Lines.PICKS[scene][i],pick.bind(i),true,18))
 	else:
-		var title:="下一句    F"
+		var title:="下一句" if g.ui.phone else "下一句    F"
 		if line==rows.size()-1:
 			if scene==2:title="回手帐" if replay else "把便条贴进手帐"
 			elif note.outfit>=0 and note.car>=0:title="去看最后一节"

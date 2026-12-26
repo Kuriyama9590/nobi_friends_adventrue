@@ -100,6 +100,8 @@ const ROWS:={
 }
 const STUDIO:=[103,311,331,341,342,343,351,352,353]
 const HEROES:=["Nobi","Bobo","Bibi","Banban","Yesbi"]
+const OutfitSpec=preload("res://art/outfit_spec.gd")
+const AssetLoader=preload("res://art/asset_loader.gd")
 static var loaded:={}
 
 static func title(id:int,who:int)->String:
@@ -126,5 +128,31 @@ static func dress(w,actor:Node3D,slot:int,joint:Node3D,id:int)->void:
 	var who:=HEROES.find(actor.hero)
 	if who not in models(id):return
 	var m:=module(id)
-	if not m:return
-	m.dress(w,actor,slot,joint,id)
+	if m:
+		m.dress(w,actor,slot,joint,id)
+		return
+	# 0.5.0 全衣橱 GLB 兜底：为尚未手写旧 GDScript 模块的 62+ 款接入标准骨骼服装 GLB，
+	# 在首个槽位统一挂入整套服装并缩放到旧角色像素坐标系（211 单位/身高），避免重复叠加。
+	var spec:=OutfitSpec.get_by_legacy(id)
+	if spec.is_empty():return
+	var first_slot:=1
+	var raw_dict:Dictionary=spec.get("raw",{})
+	var slot_ids:Variant=raw_dict.get("slot_ids",{})
+	if slot_ids is Dictionary and not slot_ids.is_empty():
+		var min_s:=99
+		for k in slot_ids.keys():
+			min_s=mini(min_s,int(k))
+		if min_s<99:first_slot=min_s
+	if slot!=first_slot:return
+	var gpath:String=str(spec.get("glb_path",""))
+	var inst:Node3D=AssetLoader.instantiate(gpath)
+	if inst==null:return
+	var cloth:=Node3D.new()
+	cloth.name=w.PLACE[slot]
+	joint.add_child(cloth)
+	var ratio:float=1.0 if who<3 else (0.75 if who==3 else 0.58)
+	var px_scale:float=211.0/maxf(0.5,1.006*ratio)
+	inst.scale=Vector3.ONE*px_scale
+	# 抵消 body/head 关节自身的本地 Y 偏移，使服装按脚底原点对齐旧模型躯干
+	inst.position=-joint.position
+	cloth.add_child(inst)

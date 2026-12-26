@@ -54,6 +54,7 @@ var snow_hint:Label
 var photo_ix:=0
 var album_viewer:CanvasLayer
 var album_scroll_saved:=0
+var album_layout:=0
 var album_return_page:=""
 var album_return_section:=""
 var post:Button
@@ -127,6 +128,9 @@ func spring(node:Control,zoom:float,angle:=0.,seconds:=.17):
 func button(parent:Node,text:String,fn:Callable,active:=false,size:=16)->Button:
 	var b:=Button.new()
 	b.text=text
+	# 让从纸签和整行按钮上开始的滑动也能交给上层滚动框，轻点仍由按钮处理。
+	if phone and (parent==content or content.is_ancestor_of(parent)):
+		b.mouse_filter=Control.MOUSE_FILTER_PASS
 	b.focus_mode=Control.FOCUS_NONE
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font",bold if active else regular)
@@ -168,7 +172,9 @@ func setup(app:Node)->void:
 	sim=app.sim
 	Paper.prepare()
 	regular.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
+	regular.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
 	bold.font_names=regular.font_names
+	bold.fallbacks=regular.fallbacks.duplicate()
 	bold.font_weight=700
 	compact=button(self,"≡   菜单   M",toggle_menu,true,15)
 	compact.position=Vector2(20,17)
@@ -386,7 +392,7 @@ func render()->void:
 	var simple:=page=="" and not expanded
 	invite_button.visible=simple and (n.suggest(sim) or (sim.time<8. and n.show_card and sim.days.wishes and sim.days.visits==0 and a.tasks.is_empty() and sim.story<=0. and not sim.meeting))
 	if invite_button.visible:
-		invite_button.text="Bibi 的小纸条   ·   J" if sim.time<8. else Sim.HEROES[n.card()[0]]+" 想约你去"+n.card()[2]+"  ›"
+		invite_button.text=("Bibi 的小纸条" if phone else "Bibi 的小纸条   ·   J") if sim.time<8. else Sim.HEROES[n.card()[0]]+" 想约你去"+n.card()[2]+"  ›"
 		invite_button.size=Vector2.ZERO
 	prompt.hide()
 	speaker.hide()
@@ -429,7 +435,7 @@ func render()->void:
 			var who:int=n.card()[1 if reply else 0]
 			if simple:
 				speech(who,n.card()[5 if reply else 4])
-				if not n.answer:offer_action("F    "+n.card()[6])
+				if not n.answer:offer_action(("" if phone else "F    ")+n.card()[6])
 			info="按 P 留影    ·    "+n.card()[2]
 		elif a.busy==n.WAIT:info="等另一位伙伴来  ·  J 查看邀约"
 	if sim.story>0 and n.ending:
@@ -462,6 +468,9 @@ func render()->void:
 	if episode!="" and simple and not game.snapping:
 		if not phone:offer_action("F    "+Journal.Eve.TITLES[episode])
 		if not flash_on:info="手帐里可以连着玩五段" if phone else "按 J 打开手帐，连着玩五段"
+	if simple and not game.snapping and game.yard.nearby() and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+game.yard.label())
+		if not flash_on:info="后院长椅   ·   和大家一起玩雪"
 	var hours_hint:=""
 	if phone and shut_shop!="" and not expanded and page=="" and not sim.meeting and n.active<0 and not n.ending and not game.snapping and sim.story<=0. and a.tasks.is_empty() and not sim.days.tracking and Time.get_ticks_msec()*.001>=sim.flash_until:
 		hours_hint=closed_shop_text(shut_shop,true)
@@ -619,6 +628,7 @@ func header(text:String)->void:
 	label(content,text,14,"35665b").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func rebuild()->void:
+	album_layout+=1
 	if page!="手帐" or section_name!="平安夜":showing_eve_notes=false
 	if page!="" or expanded:game.eve.invite.refresh(game,"")
 	if page=="采买" and local_counter()=="":
@@ -735,7 +745,7 @@ func rebuild()->void:
 					if n%3==0:row=bar(content)
 					n+=1
 					button(row,place,travel.bind(place),false,15)
-			header("进店逛逛    ·    进门后按 Enter 返回")
+			header("进店逛逛    ·    进门后点「出店」返回" if phone else "进店逛逛    ·    进门后按 Enter 返回")
 			for room in range(Sim.Plan.Shops.FIRST,Sim.AREAS.size()):
 				if room%3==0:row=bar(content)
 				var name_on_door:String=Sim.AREAS[room]
@@ -830,7 +840,7 @@ func travel(spot:String)->void:
 		sim.order(0,Vector2(-49,-37.5),"北口",true)
 	sim.visit(spot,append or through_market)
 	if not append:show_page("")
-	sim.say("前往 "+spot+("，到达后按 F 互动" if spot in ["电玩城广场","双鼓舞台","抓娃娃","练习鼓","气垫球","合影亭","兑换台","选曲台","观景窗","静雪花园","街角歇脚处"] else ""))
+	sim.say("前往 "+spot+(("，到了点「互动」" if phone else "，到达后按 F 互动") if spot in ["电玩城广场","双鼓舞台","抓娃娃","练习鼓","气垫球","合影亭","兑换台","选曲台","观景窗","静雪花园","街角歇脚处"] else ""))
 
 func confirm_look(key:String)->void:
 	if sim.days.buy(sim,key):
@@ -1054,6 +1064,7 @@ func activities()->void:
 	row=bar(content)
 	button(row,"双人浴缸",bath.bind(false))
 	button(row,"一起泡温泉",bath.bind(true))
+	button(content,"去后院"+game.yard.label(),game.yard.visit)
 	row=bar(content)
 	button(row,"玩小火车",task.bind("游戏室","玩小火车",5.))
 	button(row,"拉铃祈愿",task.bind("听雪亭","拉铃",1.))
@@ -1129,16 +1140,23 @@ func journal()->void:
 		button(row,"%02d:%02d"%[hour,59 if hour==23 else 0],func():sim.minutes=hour*60.+(59. if hour==23 else 0.);rebuild(),false,14)
 	button(content,"平安夜  ·  一起回家",game.celebrate)
 	button(content,"记住跟随镜头",game.remember_view)
-	button(content,"点地走动  ·  "+("已开" if game.allow_ground else "已关")+"    G",game.toggle_ground)
-	button(content,"街景 / 斜俯视    C",game.toggle_view)
-	header("右拖转镜调俯角，左键上拖升高，滚轮拉近")
-	header("Shift 拖画路线    按住右键滚轮升降")
+	if phone:
+		button(content,"街景 / 斜俯视",game.toggle_view)
+		header("在空地上点一下就能走过去，拖动手指可以画出路线。")
+		header("轻点伙伴就能换人。想摸摸它，按住再轻轻揉一揉。")
+		header("打开菜单，点「俯看」看清周围，点「复位」回到跟随镜头。")
+	else:
+		button(content,"点地走动  ·  "+("已开" if game.allow_ground else "已关")+"    G",game.toggle_ground)
+		button(content,"街景 / 斜俯视    C",game.toggle_view)
+		header("右拖转镜调俯角，左键上拖升高，滚轮拉近")
+		header("Shift 拖画路线    按住右键滚轮升降")
 	button(content,"界面动效  ·  "+("精简" if motion_off else "柔和"),func():motion_off=not motion_off;rebuild())
 	header("今天的小事")
 	for entry in sim.book:label(content,Sim.Days.Ledger.caption(entry),14)
-	header("1–5 切人    Q / E 转镜    B 背包    H 隐藏")
-	header("Z / X 升降    V 俯看    Ctrl + S 存档")
-	button(content,"切到自由看景  ·  请先保存",func():get_tree().change_scene_to_file("res://snow_street/street.tscn"))
+	if not phone:
+		header("1–5 切人    Q / E 转镜    B 背包    H 隐藏")
+		header("Z / X 升降    V 俯看    Ctrl + S 存档")
+		button(content,"切到自由看景  ·  请先保存",func():get_tree().change_scene_to_file("res://snow_street/street.tscn"))
 
 func toggle_wishes()->void:
 	sim.days.wishes=not sim.days.wishes
@@ -1167,7 +1185,7 @@ func notebook()->void:
 			header("邀请   /   "+d.postcard(sim)+"   ·   已集星标 "+str(d.stamps))
 			row=bar(content)
 			button(row,"去拍这张",go_photo,true,15)
-			button(row,"拍下此刻 P",game.take_photo,false,15)
+			button(row,"拍下此刻" if phone else "拍下此刻 P",game.take_photo,false,15)
 			if d.tracking:button(row,"收起提示",func():d.tracking=false;rebuild(),false,14)
 			var collected:=d.snow_collection()
 			snow_hint=label(content,"",14)
@@ -1267,7 +1285,7 @@ func play_item(key:String)->void:
 
 func go_photo()->void:
 	game.set_hero(sim.days.stamps%5)
-	sim.days.start_photo(sim)
+	sim.days.start_photo(sim,phone)
 	show_page("")
 
 func photo_next(by:int)->void:
@@ -1288,7 +1306,7 @@ func _attach_thumb_opener(frame:TextureRect,tex:ImageTexture,at:int)->void:
 	# 短点放大，拖动仍交给手帐的 ScrollContainer。
 	open_btn.mouse_filter=Control.MOUSE_FILTER_PASS
 	open_btn.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
-	open_btn.tooltip_text="点开大图  ·  ← → 翻页  ·  Esc 返回手帐"
+	open_btn.tooltip_text="点开大图" if phone else "点开大图  ·  ← → 翻页  ·  Esc 返回手帐"
 	open_btn.add_theme_stylebox_override("normal",StyleBoxEmpty.new())
 	open_btn.add_theme_stylebox_override("pressed",StyleBoxEmpty.new())
 	open_btn.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
@@ -1328,6 +1346,7 @@ func open_album_view(at_index:=-1)->void:
 		return
 	photo_ix=clampi(photo_ix if at_index<0 else at_index,0,photos.size()-1)
 	var sc:=content.get_parent() as ScrollContainer
+	album_layout+=1
 	album_scroll_saved=sc.scroll_vertical if sc!=null else 0
 	album_return_page=page
 	album_return_section=section_name
@@ -1351,16 +1370,26 @@ func close_album_view(sync_selection:=true)->void:
 	var restore_scroll:bool=sync_selection and page=="手帐" and section_name=="留影" and page==album_return_page and section_name==album_return_section and visible
 	if restore_scroll:
 		rebuild()
-		_restore_album_scroll(album_scroll_saved)
-		_restore_album_scroll.call_deferred(album_scroll_saved)
-		get_tree().process_frame.connect(_restore_album_scroll.bind(album_scroll_saved),CONNECT_ONE_SHOT)
+		# 先等缩略图和标题排完，再按新的内容高度恢复滚动位置。
+		if album_scroll_saved>0:_restore_album_scroll(album_scroll_saved,album_layout)
 	_clear_album_input()
 	album_viewer.dismiss()
 
-func _restore_album_scroll(scroll_pos:int)->void:
-	if page!="手帐" or section_name!="留影" or not visible:return
+func _restore_album_scroll(scroll_pos:int,revision:int)->void:
 	var sc:=content.get_parent() as ScrollContainer
-	if is_instance_valid(sc):sc.scroll_vertical=maxi(0,scroll_pos)
+	if not is_instance_valid(sc):return
+	# 滚动条显隐会改变可用宽度，标题可能再次换行。首帧范围有时暂为零。
+	var previous:=-1
+	for attempt in 6:
+		await get_tree().process_frame
+		if revision!=album_layout or page!="手帐" or section_name!="留影" or not visible or album_view_open():return
+		if not is_instance_valid(sc) or not is_inside_tree():return
+		var bar:=sc.get_v_scroll_bar()
+		var limit:=maxi(0,floori(bar.max_value-bar.page))
+		if (limit>0 and limit==previous) or attempt==5:
+			sc.scroll_vertical=mini(scroll_pos,limit)
+			return
+		previous=limit
 
 func _clear_album_input()->void:
 	if game==null:return
@@ -1415,7 +1444,7 @@ func speech(id:int,text:String)->void:
 	speaker.show()
 
 func prep_together()->void:
-	if sim.days.night.prepare(sim):
+	if sim.days.night.prepare(sim,phone):
 		show_page("")
 		game.set_hero(4)
 

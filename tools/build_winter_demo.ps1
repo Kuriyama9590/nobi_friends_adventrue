@@ -21,6 +21,7 @@ param(
     [string]$Template,
     # 仅暂存工程并做无头导入、启动复查。
     [switch]$StageOnly,
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = '0.5.0',
     # 输出根目录。
     [string]$OutRoot = ''
 )
@@ -28,10 +29,12 @@ param(
 $ErrorActionPreference = 'Stop'
 if ($PSVersionTable.PSVersion.Major -lt 5) { throw '需要 PowerShell 7 (pwsh) 或 Windows PowerShell 5.1' }
 if ($env:OS -ne 'Windows_NT') { throw '仅支持 Windows' }
+. (Join-Path $PSScriptRoot 'winter_template.ps1')
 
 $repo = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $game = Join-Path $repo 'game'
 if (!$OutRoot) { $OutRoot = Join-Path $game 'builds\winter-demo' }
+$OutRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutRoot)
 $mainSceneRes = 'res://snow_street/life.tscn'
 $presetName = 'WinterDemo'
 $exeName = 'WinterDemo.exe'
@@ -46,7 +49,7 @@ $denyExact = @(
     'nobi_study/ensemble.gd',
     'nobi_study/friends.gd',
     'nobi_study/friends.tscn',
-    'nobi_study/gestures.gd',
+    # gestures.gd 由 rig_adapter.gd 的动作采样和表情回退直接调用，须随包导出。
     'nobi_study/play_moves.gd',
     'nobi_study/rabbit_lift.gd',
     'nobi_study/relay.gd',
@@ -71,8 +74,11 @@ $denyPrefix = @(
 )
 # 凭据、缓存、文档、非游戏资源的兜底拦截（命中即失败，需人工确认后显式调整）。
 $rejectRegex = '(?i)(^|/)(\.godot|\.git|builds|tests)(/|$)|\.(md|txt|py|ps1|js|cjs|html|json|zip|tpz|log|bat|cmd|sh|pem|key|pfx|p12|env|tmp|bak|orig)$|(^|/)\.env'
-$binaryExt = @('.scn', '.res', '.rex', '.sample', '.esf', '.ogg', '.wav', '.mp3', '.png', '.jpg', '.jpeg', '.webp', '.bin', '.dat', '.ctex', '.mesh', '.so', '.dll')
+$allowJson = @('art/manifest.json', 'art/outfits/catalog.json', 'art/materials/palette.json', 'art/props/plush/index.json')
+$binaryExt = @('.scn', '.res', '.rex', '.sample', '.esf', '.ogg', '.wav', '.mp3', '.png', '.jpg', '.jpeg', '.webp', '.bin', '.dat', '.ctex', '.mesh', '.glb', '.so', '.dll')
 $mainSceneSeed = $mainSceneRes.Substring('res://'.Length)
+# designs.gd 根据款号拼接模块路径，场景静态依赖表不包含它们。
+$winterWardrobe = @('nobi_study/atelier/gala.gd','nobi_study/atelier/knits.gd','nobi_study/atelier/pine.gd')
 
 function Test-Denied([string]$rel) {
     if ($denyExact -contains $rel) { return $true }
@@ -92,6 +98,8 @@ function Get-ResRefs([string]$path, [string]$ext) {
         $text = [IO.File]::ReadAllText($path)
     }
     foreach ($m in $rx.Matches($text)) {
+        # "%s.glb" 等运行时格式串只匹配到了目录或前缀。实际文件由白名单种子覆盖。
+        if ($m.Index + $m.Length -lt $text.Length -and $text[$m.Index + $m.Length] -eq '%') { continue }
         $r = $m.Value.TrimEnd('.', '\', '/')
         # 统一返回仓库相对路径（剥掉 res:// 前缀），供依赖闭包直接使用。
         if ($r.Length -gt 'res://'.Length) { $refs.Add($r.Substring('res://'.Length)) }
@@ -112,13 +120,14 @@ function Get-Closure {
         if (Test-Denied $rel) {
             throw "依赖命中排除清单: $rel (被 $($refBy[$rel]) 引用)。请人工核对后再调整清单。"
         }
-        if ($rel -match $rejectRegex) {
+        if (($rel -match $rejectRegex) -and ($allowJson -notcontains $rel)) {
             throw "依赖命中兜底拦截规则: $rel (被 $($refBy[$rel]) 引用)。确属运行必需时请先人工确认。"
         }
         $full = Join-Path $GameRoot $rel
         if (!(Test-Path -LiteralPath $full -PathType Leaf)) {
-            Write-Warning "引用路径不存在，跳过: $rel (被 $($refBy[$rel]) 引用)"
-            continue
+            if (($rel -eq 'nobi_study/atelier' -and $refBy[$rel] -eq 'nobi_study/atelier/designs.gd') -or
+                ($rel -eq 'art/props/goods' -and $refBy[$rel] -eq 'art/goods_registry.gd')) { continue }
+            throw "暂存缺少文件 $rel，被 $($refBy[$rel]) 引用"
         }
         $set.Add($rel) | Out-Null
         # .uid 侧车文件保持资源 UID 稳定，一并带上。
@@ -169,6 +178,11 @@ function Resolve-TemplateExe([string]$RunDir) {
             $dest = Join-Path $destDir $want
             $zp = [IO.Compression.ZipFile]::OpenRead($item.FullName)
             try {
+                $version = $zp.GetEntry('templates/version.txt')
+                if (!$version) { throw '导出模板缺少版本文件' }
+                $reader = [IO.StreamReader]::new($version.Open())
+                try { if ($reader.ReadToEnd().Trim() -ne '4.8.stable') { throw '需要 4.8.stable 的导出模板' } }
+                finally { $reader.Dispose() }
                 $entry = $zp.Entries | Where-Object { $_.Name -eq $want } | Select-Object -First 1
                 if (!$entry) { throw "tpz 内没有 $want : $($item.FullName)" }
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
@@ -186,11 +200,11 @@ function Resolve-TemplateExe([string]$RunDir) {
         $exact = Join-Path $root "4.8.stable\$want"
         if (Test-Path $exact) { return $exact }
     }
-    $any = $roots | ForEach-Object { if (Test-Path $_) { Get-ChildItem $_ -Recurse -Filter $want } } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
-    if ($any) {
-        Write-Warning "使用非 4.8.stable 目录下的模板: $($any.FullName)（版本需与编辑器一致）"
-        return $any.FullName
+    # 无指定版本时，不能把旧版导出模板混进发行文件。
+    $official = Join-Path $env:LOCALAPPDATA 'Godot\4.8-stable\Godot_v4.8-stable_export_templates.tpz'
+    if (Test-Path -LiteralPath $official) {
+        $Template = $official
+        return Resolve-TemplateExe $RunDir
     }
     throw ("未找到官方 win64 release 导出模板。请下载 Godot_v4.8-stable_export_templates.tpz 后用 -Template 传入绝对路径，" +
         "或安装到 %APPDATA%\Godot\export_templates\4.8.stable\。-StageOnly 不需要模板。")
@@ -234,6 +248,32 @@ function Assert-CleanLog([hashtable]$step, [string[]]$ExtraPatterns = @()) {
         throw "步骤 $($step['Name']) 退出码 $($step['Code'])，日志: $($step['Out'])"
     }
     if ($hits.Count) { throw "步骤 $($step['Name']) 日志发现错误: $(@($hits | ForEach-Object { $_.Line.Trim() }) -join ' | ')" }
+}
+
+function Test-WinterArt([string]$Mode, [string]$Target) {
+    $scriptPath = Join-Path $runLogs 'snow_pack_art.gd'
+    if ($Mode -eq 'stage') {
+        Copy-Item -LiteralPath (Join-Path $game 'tests\snow_pack_art.gd') -Destination $scriptPath
+        $manifest.Add("检查脚本 SHA256: $((Get-FileHash -LiteralPath $scriptPath -Algorithm SHA256).Hash)")
+    }
+    $sourceArg = if ($Mode -eq 'stage') { '--path' } else { '--main-pack' }
+    $step = Invoke-GodotStep -Name "art-$Mode" -WorkDir $runDir -ArgumentString (
+        '--headless --audio-driver Dummy {0} "{1}" --script "{2}" -- --{3} {4}' -f $sourceArg,$Target,$scriptPath,$Mode,$Version)
+    Assert-CleanLog $step
+    $line = Select-String -LiteralPath $step.Out -Pattern "^PACK_ART mode=$Mode glb=226 json=4 errors=0$"
+    if (!$line) { throw "模型复核失败，见 $($step.Out)" }
+    $textureCount = @(Get-ChildItem -LiteralPath (Join-Path $runProj 'art') -File -Recurse -Filter '*.png').Count
+    $textures = Select-String -LiteralPath $step.Out -Pattern "^PACK_TEXTURES png=$textureCount materials=7$"
+    if (!$textures -or $textureCount -lt 21) { throw "导出贴图与暂存不一致，见 $($step.Out)" }
+    $manifest.Add($textures.Line)
+    Write-Host $textures.Line
+    $receipt = @(Select-String -LiteralPath $step.Out -Pattern '^PACK_CONTENT sha256=[0-9a-f]{64} rigs=5 identities=62 actors=74$')
+    if ($receipt.Count -ne 1) { throw "未得到资产校验摘要，见 $($step.Out)" }
+    if ($Mode -eq 'embedded' -and !$manifest.Contains($receipt[0].Line)) { throw '内嵌包中的导入场景、贴图、JSON 或街坊库与暂存不一致' }
+    $manifest.Add($receipt[0].Line)
+    Write-Host $receipt[0].Line
+    $manifest.Add($line.Line)
+    Write-Host $line.Line
 }
 
 # ---------------------------------------------------------------- 依赖探测
@@ -353,7 +393,20 @@ $manifest.Add("Godot: $godotExe")
 try {
     # 1+2) 闭包 + 暂存 + Godot 依赖探测循环：探测发现缺失就补种子重新闭包、重新暂存。
     Write-Host '[build_winter_demo] 分析依赖闭包（含 Godot 依赖探测）…'
-    $extraSeeds = @()
+    $extraSeeds = New-Object System.Collections.Generic.List[string]
+    foreach ($w in $winterWardrobe) { $extraSeeds.Add($w) }
+    # 0.5.0 标准 3D 资产目录：动态按路径加载的骨架、生物、服装、商品与共享贴图全部纳入打包种子。
+    $artRoot = Join-Path $game 'art'
+    if (Test-Path -LiteralPath $artRoot) {
+        Get-ChildItem -LiteralPath $artRoot -Recurse -File | ForEach-Object {
+            $rel = $_.FullName.Substring($game.Length + 1).Replace('\', '/')
+            $ext = $_.Extension.ToLowerInvariant()
+            if ($ext -in @('.glb', '.gd', '.png', '.tres', '.tscn') -or ($allowJson -contains $rel)) {
+                $extraSeeds.Add($rel)
+            }
+        }
+    }
+    $extraSeeds = @($extraSeeds)
     $probeRound = 0
     $closure = @()
     while ($true) {
@@ -389,10 +442,30 @@ try {
     $cfg2 = [regex]::Replace($cfg, 'run/main_scene="[^"]*"', "run/main_scene=`"$mainSceneRes`"", 'IgnoreCase')
     $cfg2 = [regex]::Replace($cfg2, 'config/name="[^"]*"', 'config/name="五小只过圣诞"', 'IgnoreCase')
     if ($cfg2 -notmatch [regex]::Escape("run/main_scene=`"$mainSceneRes`"")) { throw '暂存 project.godot 未设置主场景，工程文件结构可能已变化' }
+    $versionLine = 'config/version="' + $Version + '"'
+    $cfg2 = $cfg2.Replace('config/name="五小只过圣诞"', ('config/name="五小只过圣诞"' + "`n" + $versionLine))
+    [IO.File]::WriteAllText($stagedCfgPath, $cfg2, $utf8)
+
+    $iconScript = Join-Path $PSScriptRoot 'render_winter_icon.gd'
+    $iconSource = Join-Path $PSScriptRoot 'winter_icon.svg'
+    $icoFile = Join-Path $runDir 'WinterDemo.ico'
+    $iconStep = Invoke-GodotStep -Name 'icon' -WorkDir $runProj -TimeoutSec 120 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --log-file "{1}" --script "{2}" -- --winter-icon "{3}"' -f $runProj, (Join-Path $runLogs 'icon.godot.log'), $iconScript, $iconSource)
+    Assert-CleanLog $iconStep
+    $engineNotice = Join-Path $runDir 'Godot-NOTICES.txt'
+    foreach ($f in @($icoFile,$engineNotice,"$runProj\winter_icon.png","$runProj\winter_arrival.png")) {
+        if (!(Test-Path -LiteralPath $f -PathType Leaf)) { throw "缺少启动资源 $f" }
+    }
+    $images = @($versionLine, 'config/icon="res://winter_icon.png"', 'boot_splash/image="res://winter_arrival.png"',
+        'boot_splash/bg_color=Color(0.094118, 0.188235, 0.262745, 1)', 'boot_splash/fullsize=true')
+    $cfg2 = $cfg2.Replace($versionLine, ($images -join "`n"))
     [IO.File]::WriteAllText($stagedCfgPath, $cfg2, $utf8)
 
     $templateExe = ''
-    if (!$StageOnly) { $templateExe = Resolve-TemplateExe $runDir }
+    if (!$StageOnly) {
+        $templateExe = Resolve-TemplateExe $runDir
+        Assert-WinterTemplate -Path $templateExe
+    }
     # export_path 相对暂存工程目录解析；用 ../out 让产物落到本次运行目录的 out\ 下。
     # 模板路径写进 preset 前转成正斜线，避免反斜线被 Godot 配置解析转义导致找不到模板。
     $tplLine = $(if ($templateExe) {
@@ -409,7 +482,7 @@ advanced_options=false
 dedicated_server=false
 custom_features=""
 export_filter="all_resources"
-include_filter=""
+include_filter="$($allowJson -join ',')"
 exclude_filter=""
 export_path="../out/$exeName"
 [preset.0.options]
@@ -421,9 +494,12 @@ binary_format/architecture="x86_64"
 texture_format/s3tc_bptc=true
 texture_format/etc2_astc=false
 codesign/enable=false
-application/modify_resources=false
+application/modify_resources=true
+application/icon="$($icoFile.Replace('\','/'))"
+application/file_version="${Version}.0"
+application/product_version="${Version}.0"
 application/product_name="五小只过圣诞"
-application/file_description=""
+application/file_description="五小只过圣诞"
 application/copyright=""
 application/trademarks=""
 "@
@@ -438,6 +514,28 @@ application/trademarks=""
     Assert-CleanLog $importStep
     Write-Host ("[build_winter_demo] 导入完成（退出码 {0}，{1} 秒）" -f $importStep.Code, $importStep.Seconds)
     $manifest.Add("无头导入: 退出码 $($importStep.Code)，$($importStep.Seconds) 秒")
+    Test-WinterArt 'stage' $runProj
+
+    # 只在闭包副本中做顶点索引复用和远景简化。核对场景的实例矩阵、材质与缓冲区。
+    $meshScript = Join-Path $PSScriptRoot 'prepare_winter_meshes.gd'
+    Write-Host '[build_winter_demo] 准备街区与室内的分级网格…'
+    $meshStep = Invoke-GodotStep -Name 'geometry' -WorkDir $runProj -TimeoutSec 180 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --log-file "{1}" --script "{2}" -- --winter-stage' -f $runProj, (Join-Path $runLogs 'geometry.godot.log'), $meshScript)
+    Assert-CleanLog $meshStep
+    $meshReceipt = Select-String -LiteralPath $meshStep.Out -Pattern '^WINTER_MESHES .* errors=0$' | Select-Object -First 1
+    if (!$meshReceipt) { throw "未通过街区网格复读检查。日志: $($meshStep.Out)" }
+    $manifest.Add($meshReceipt.Line)
+    Write-Host $meshReceipt.Line
+
+    $detailScript = Join-Path $PSScriptRoot 'prepare_winter_cast.gd'
+    Write-Host '[build_winter_demo] 为五小只附加远景索引…'
+    $detailStep = Invoke-GodotStep -Name 'details' -WorkDir $runProj -TimeoutSec 180 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --log-file "{1}" --script "{2}" -- --winter-stage' -f $runProj, (Join-Path $runLogs 'details.godot.log'), $detailScript)
+    Assert-CleanLog $detailStep
+    $detailReceipt = Select-String -LiteralPath $detailStep.Out -Pattern '^WINTER_CAST parts=36 .* errors=0$' | Select-Object -First 1
+    if (!$detailReceipt) { throw "未通过角色远景网格复读检查。日志: $($detailStep.Out)" }
+    $manifest.Add($detailReceipt.Line)
+    Write-Host $detailReceipt.Line
 
     # 从工程外运行校验脚本，读取暂存包实际会加载的角色。测试脚本不进入发行包。
     Write-Host '[build_winter_demo] 核对五小只模型与节日穿搭…'
@@ -450,23 +548,32 @@ application/trademarks=""
     }
     $manifest.Add("角色复核: 五只通过（含 Bibi 头模、基础几何、关节、毛色、比例和节日穿搭）")
 
-    # 4a) StageOnly：无头启动复查主场景后收尾
-    if ($StageOnly) {
-        Write-Host '[build_winter_demo] 无头启动复查（--quit-after 120）…'
-        $startStep = Invoke-GodotStep -Name 'startup' -WorkDir $runProj -TimeoutSec 180 `
-            -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --quit-after 120 --log-file "{1}"' -f $runProj, (Join-Path $runLogs 'startup.godot.log'))
-        Assert-CleanLog $startStep
-        Write-Host ("[build_winter_demo] 启动复查通过（退出码 {0}，{1} 秒）" -f $startStep.Code, $startStep.Seconds)
-        $manifest.Add("无头启动复查: 退出码 $($startStep.Code)，$($startStep.Seconds) 秒（--quit-after 120）")
-        $manifest.Add("独立存档目录: $runAppdata\Godot\app_userdata\（user:// 落在这里）")
-    }
-    # 4b) 完整导出：单文件 exe（pck 内嵌）+ ZIP + SHA256 + 压缩包完整性复查
-    else {
+    # 为两端使用同一份暂存资源做真实穿衣、首次启动与正常退出复查。外置脚本不打进包内。
+    $outfitScript = Join-Path $game 'tests\snow_pack_outfits.gd'
+    $wardrobe = Invoke-GodotStep -Name 'wardrobe' -WorkDir $runProj -TimeoutSec 180 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --quit-after 1800 --script "{1}" --log-file "{2}" -- --free-life --isolated' -f $runProj, $outfitScript, (Join-Path $runLogs 'wardrobe.godot.log'))
+    Assert-CleanLog $wardrobe
+    $wearReceipt = Select-String -LiteralPath $wardrobe.Out -Pattern '^PACK_WARDROBE checks=[1-9][0-9]* errors=0$' | Select-Object -Last 1
+    if (!$wearReceipt) { throw "出包衣橱未通过。日志: $($wardrobe.Out)" }
+    $manifest.Add($wearReceipt.Line)
+    Write-Host "[build_winter_demo] $($wearReceipt.Line)"
+    $startScript = Join-Path $game 'tests\snow_pack_title.gd'
+    $startStep = Invoke-GodotStep -Name 'startup' -WorkDir $runProj -TimeoutSec 180 `
+        -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --quit-after 460 --script "{1}" --log-file "{2}" -- --isolated' -f $runProj, $startScript, (Join-Path $runLogs 'startup.godot.log'))
+    Assert-CleanLog $startStep @('instances were leaked')
+    if (!(Select-String -LiteralPath $startStep.Out -Pattern '^PACK_TITLE_OK$' -Quiet)) { throw "封面未能正常启动退出。日志: $($startStep.Out)" }
+    Write-Host ("[build_winter_demo] 封面实启和退出通过（退出码 {0}，{1} 秒）" -f $startStep.Code, $startStep.Seconds)
+    $manifest.Add("PACK_TITLE_OK")
+    $manifest.Add("独立存档目录: $runAppdata\Godot\app_userdata\（user:// 落在这里）")
+
+    # 完整导出时额外输出 Windows 单文件、ZIP 和 SHA256。
+    if (!$StageOnly) {
         Write-Host '[build_winter_demo] 无头导出 Windows 版…'
         $outExe = Join-Path $runOut $exeName
         $exportStep = Invoke-GodotStep -Name 'export' -WorkDir $runProj -TimeoutSec 900 `
             -ArgumentString ('--headless --audio-driver Dummy --path "{0}" --export-release "{1}" "{2}" --log-file "{3}"' -f $runProj, $presetName, $outExe, (Join-Path $runLogs 'export.godot.log'))
         Assert-CleanLog $exportStep
+        Test-WinterArt 'embedded' $outExe
         $exeItem = Get-Item -LiteralPath $outExe
         if ($exeItem.Length -lt 10MB) { throw "导出产物过小，疑似失败: $outExe ($($exeItem.Length) 字节)" }
         Write-Host ("[build_winter_demo] 导出完成: {0}（{1:N0} 字节）" -f $outExe, $exeItem.Length)
@@ -474,7 +581,9 @@ application/trademarks=""
         $zipPath = Join-Path $runDir 'winter-demo.zip'
         # 手帐字体以未经裁剪的 FontFile 随程序分发。原始版权与许可文本随 ZIP 一并交付。
         $fontNotices = @('ChillRoundF-OFL.txt', 'MaokenAssortedSans-Lite-OFL.txt')
-        $package = @($outExe)
+        $noticeName = Split-Path $engineNotice -Leaf
+        Copy-Item -LiteralPath $engineNotice -Destination $runOut
+        $package = @($outExe,(Join-Path $runOut $noticeName))
         foreach ($notice in $fontNotices) {
             $src = Join-Path $game ('snow_street\diary\' + $notice)
             $dest = Join-Path $runOut $notice
@@ -487,10 +596,10 @@ application/trademarks=""
         try {
             $entry = $zp.Entries | Where-Object { $_.Name -eq $exeName } | Select-Object -First 1
             if (!$entry -or $entry.Length -ne $exeItem.Length) { throw 'ZIP 内 exe 大小与导出产物不一致' }
-            foreach ($notice in $fontNotices) {
+            foreach ($notice in ($fontNotices + $noticeName)) {
                 $ofl = $zp.GetEntry($notice)
                 if (!$ofl -or $ofl.Length -ne (Get-Item -LiteralPath (Join-Path $runOut $notice)).Length) {
-                    throw "ZIP 缺少字体许可或内容不完整: $notice"
+                    throw "ZIP 缺少随附许可或内容不完整: $notice"
                 }
             }
             $zipEntries = $zp.Entries.Count

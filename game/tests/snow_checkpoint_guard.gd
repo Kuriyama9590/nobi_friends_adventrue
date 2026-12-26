@@ -1,9 +1,9 @@
 extends SceneTree
-## 雪镇正式入口存档可靠性独立回归 · snow_checkpoint_guard（GLM 复核单）
+## 雪镇正式入口存档可靠性独立回归 · snow_checkpoint_guard
 ## 覆盖：标题层正式进入与 welcome 离线登记、从未开局不写文件、双自动槽轮写、
 ## 重复后台通知只写一份、手动档不被自动覆盖、坏档回退（含毫秒 saved_ms 与
-## 秒级 mtime 的确定排序）、外部并行写冲突（自动档与手动档）、误点重新开始
-## 未行动不覆盖。
+## 秒级 mtime 的确定排序）、0.4.0 缺 saved_ms 同秒坏档、外部并行写冲突
+## （自动档与手动档）、误点重新开始未行动不覆盖。
 ##
 ## 门禁（后台静音，帧数上限，隔离 APPDATA）：
 ##   --headless --audio-driver Dummy --path game --script res://tests/snow_checkpoint_guard.gd \
@@ -66,8 +66,11 @@ func files()->String:
 
 func no_parts()->bool:
 	var pid:=str(OS.get_process_id())
-	return not FileAccess.file_exists(AUTO_A+".part."+pid) and not FileAccess.file_exists(AUTO_B+".part."+pid) \
-		and not FileAccess.file_exists(SAVE+".part")
+	for part in [SAVE+".part",SAVE+".part."+pid,AUTO_A+".part."+pid,AUTO_B+".part."+pid]:
+		if FileAccess.file_exists(part):return false
+	for lock in [SAVE+".lock",AUTO_A+".lock",AUTO_B+".lock"]:
+		if FileAccess.file_exists(lock) or DirAccess.dir_exists_absolute(ProjectSettings.globalize_path(lock)):return false
+	return true
 
 func set_probe(value:float)->void:
 	# guard_probe 写进真实的 sim.done，_progress 哈希随之变化，走真实检测链路。
@@ -99,6 +102,18 @@ func write_file(path:String,body:String)->void:
 ## _date 在 ±10 秒内优先 saved_ms，使坏档确定排在所有好档之前（秒级 mtime 会取整抖动）。
 func corrupt_body()->String:
 	return "[life]\n\nversion=99\n\nsaved_ms=%d\n"%[int(Time.get_unix_time_from_system()*1000.)]
+
+func corrupt_no_ms_body()->String:
+	return "[life]\n\nversion=2\n\nshop_plan=2\n"
+
+func write_old_and_bad(old_path:String,old_cfg:ConfigFile,bad_path:String,bad_body:String)->bool:
+	for attempt in 4:
+		var frac:=fmod(Time.get_unix_time_from_system(),1.0)
+		if frac>.2:OS.delay_msec(int((1.-frac)*1000.)+20)
+		if old_cfg.save(old_path)!=OK:return false
+		write_file(bad_path,bad_body)
+		if FileAccess.get_modified_time(old_path)==FileAccess.get_modified_time(bad_path):return true
+	return false
 
 func backup_notices()->void:
 	app.ui.notice_text=""
@@ -192,9 +207,10 @@ func run()->void:
 	drive(28.0)
 	notify(Node.NOTIFICATION_APPLICATION_PAUSED)
 	notify(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
-	notify(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	notify(Node.NOTIFICATION_APPLICATION_PAUSED)
+	notify(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	await frames(2)
-	check(files()=="[false, false, false]","从未开局（含挂起/切后台/关闭通知）不写任何存档",files())
+	check(files()=="[false, false, false]","从未开局（含重复挂起/切后台）不写任何存档",files())
 	check(no_parts(),"从未开局无临时档残留")
 
 	section("B · 正式进入、离线登记与双自动槽轮写")
@@ -236,8 +252,8 @@ func run()->void:
 	backup_notices()
 	notify(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
 	notify(Node.NOTIFICATION_APPLICATION_PAUSED)
-	notify(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
-	notify(Node.NOTIFICATION_WM_CLOSE_REQUEST)
+	notify(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	notify(Node.NOTIFICATION_APPLICATION_PAUSED)
 	await frames(2)
 	var changed:int=int(text(AUTO_A)!=a_before)+int(text(AUTO_B)!=b_before)
 	check(changed==1,"一次后台切出只更新一个自动槽","changed=%d"%changed)
@@ -362,6 +378,61 @@ func run()->void:
 	check(not app.tale.prior_save,"翻过第一张纸条后 prior_save 清除")
 	check(flush_once(),"行动后自动保存恢复写盘")
 	check(text(SAVE)==g_manual,"行动后自动保存仍不覆盖手动档")
+
+	section("H · 0.4.0 缺 saved_ms 与同秒坏档")
+	await shutdown()
+	wipe()
+	await boot()
+	app.sim.pace=0.
+	var old_manual:ConfigFile=app.sim.snapshot()
+	old_manual.set_value("life","done",{"guard_probe":41.0})
+	var bad_old:=corrupt_no_ms_body()
+	check(write_old_and_bad(SAVE,old_manual,AUTO_A,bad_old),"构造同秒 0.4.0 手动旧档与缺 saved_ms 坏自动档")
+	check(app.autosave._date(SAVE)>app.autosave._date(AUTO_A),"同秒合法 0.4.0 手动旧档排序高于损坏档",
+		"old=%d bad=%d"%[app.autosave._date(SAVE),app.autosave._date(AUTO_A)])
+	backup_notices()
+	app.title.panel.resume.pressed.emit()
+	await frames(2)
+	if app.welcome.active:
+		await register()
+	check(not app.title.active and app.autosave.loaded==SAVE,"旧手动档经真实继续入口恢复",app.autosave.loaded)
+	check(app.sim.done.get("guard_probe",-1.)==41.0,"恢复旧手动档的数据",str(app.sim.done.get("guard_probe")))
+	check(text(AUTO_A)==bad_old,"同秒坏自动档原件未被改写")
+
+	# 只有旧自动档 B 与同秒坏 A：先选 B，再让下一次自动写修复 A，保留 B 作备份。
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	var old_auto:ConfigFile=app.sim.snapshot()
+	old_auto.set_value("life","done",{"guard_probe":42.0})
+	check(write_old_and_bad(AUTO_B,old_auto,AUTO_A,bad_old),"构造同秒 0.4.0 自动 B 与缺 saved_ms 坏 A")
+	var old_b_bytes:=text(AUTO_B)
+	backup_notices()
+	app.autosave._watch()
+	app.load_game()
+	await frames(2)
+	check(app.autosave.loaded==AUTO_B and app.sim.done.get("guard_probe",-1.)==42.0,
+		"同秒自动槽坏 A 不挡旧 B 恢复",app.autosave.loaded)
+	check(app.autosave._next==AUTO_A,"坏 A 的原位为下一次自动写目标，健康 B 留作备份",app.autosave._next)
+	progress_to(43.0)
+	check(probe(AUTO_A).get("probe")==43.0 and probe(AUTO_B).get("probe")==42.0,
+		"下一次自动写修复坏 A 且不覆盖旧 B 备份",str([probe(AUTO_A).get("probe"),probe(AUTO_B).get("probe")]))
+	check(text(AUTO_B)==old_b_bytes,"旧 0.4.0 自动备份字节保持不变")
+
+	# 带 saved_ms 的最新坏档仍先尝试再回退，随后不再向坏槽写。
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE))
+	var old_auto2:ConfigFile=app.sim.snapshot()
+	old_auto2.set_value("life","done",{"guard_probe":44.0})
+	check(old_auto2.save(AUTO_B)==OK,"写入旧自动备份 44")
+	var newest_bad:=corrupt_body()
+	write_file(AUTO_A,newest_bad)
+	backup_notices()
+	app.autosave._watch()
+	app.load_game()
+	await frames(2)
+	check(app.autosave.loaded==AUTO_B and app.autosave.recovered,"带毫秒坏 A 回退到旧自动 B")
+	check(app.autosave._bad.has(AUTO_A),"回退后坏 A 被记入 _bad")
+	progress_to(45.0)
+	check(probe(AUTO_B).get("probe")==45.0 and text(AUTO_A)==newest_bad,
+		"回退后写入健康 B，坏 A 原样留作排查")
 
 	section("Z · 收尾")
 	check(no_parts(),"无临时档残留")

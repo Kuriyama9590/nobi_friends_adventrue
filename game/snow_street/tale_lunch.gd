@@ -260,6 +260,27 @@ func paint(s)->void:
 	if s.line_color not in ["cat","checks","under"]:
 		M._steam(s,_p(0.,.99,.0),.34,.82)
 
+static func _write_order(s,cat:Node3D,yes:Node3D)->void:
+	# Yesbi 扶住左边，纸背「25 日」朝镜头。两爪之间留出空白，避开胸前的铃铛。
+	P._ik1(s,4,1,yes.to_global(Vector3(40.,77.,48.)))
+	var paper:=E.sheet(s,true,false,false,true)
+	var face:=Basis(Vector3.UP,.34)*Basis(Vector3.RIGHT,-.24)
+	var center:=P._paw(yes,1)+face*Vector3(.135,.009,.0)
+	P._put(paper,center,face*Basis(Vector3.UP,PI),.465)
+	s.targets.append(center)
+
+	# 每句从抬笔位出发，笔尖在纸背下半部运笔，笔杆经过当帧爪心前缘。
+	var writing:bool=s.line in [7,8,10]
+	var down:=M._beat(s,.06,.33,1.29,1.63) if writing and not s.low else float(writing)
+	var stroke:=M._step(s,.33,1.29) if writing else 0.
+	var row:float=.0 if s.line<8 else .042 if s.line<10 else .084
+	var tip:=center+face*Vector3(.063+down*(-.027+.053*stroke),
+		-.023-row+down*(.009*sin(stroke*TAU*3.)-.008),.001+.029*(1.-down))
+	P._ik1(s,3,-1,cat.to_global(Vector3(-48.,41.-row*102.+2.*(1.-down),36.)))
+	var grip:=P._paw(cat,-1)+Vector3(.0,.0,.045)
+	var axis:=(grip-tip).normalized()
+	P._put(E.pencil(s),tip,Basis(Quaternion(Vector3.UP,axis)),.94)
+
 static func order(s)->void:
 	s.set_meta("mp_frame_id",Engine.get_process_frames())
 	s.place(-.96,-45.506,4.936,2.276,.854,.278)
@@ -298,14 +319,12 @@ static func order(s)->void:
 		s.aim_at(_p(.845,1.073,-.486),_p(.718,.556,-2.185),42.)
 		var protest:=M._beat(s,.066,.531,1.092,1.657) if n==5 else .0
 		var draw:=M._step(s,.029,.798) if n==6 else (1. if n>6 else .0)
-		var cat:=M._player(s,3,1.107,.0,-1.031+.51*draw,
-			"wow" if n in [2,9] else "huffy" if n==5 else "grin",.083*draw-.093*protest,-.024+.062*protest,-.031)
-		var yes:=M._player(s,4,.418,.041,.514,"beam" if n not in [5,10] else "wow",-.084,.043)
+		var ready:=M._step(s,1.09,1.72) if n==5 else (1. if n>=6 else .0)
+		var cat:=M._player(s,3,1.107,.0,lerpf(-1.031,-.16,ready),
+			"wow" if n in [2,9] else "huffy" if n==5 else "grin",.083*draw-.093*protest,-.024+.062*protest,
+			lerpf(-.031,-.42,ready)+.25*draw)
+		var yes:=M._player(s,4,.418-.045*ready,.041,.514,"beam" if n not in [5,10] else "wow",-.084,.043)
 		if n<6:
 			for side in [-1,1]:P._ik1(s,3,side,cat.to_global(Vector3(side*73.,53.+24.*protest,19.)))
 			return
-		var note:=E._hold_note(s,3,cat,true,-.052)
-		note.get_node("Back").show()
-		var point:=M._beat(s,.083,.48,.976,1.507) if n in [8,10] else .0
-		P._ik1(s,4,1,yes.to_global(Vector3(49.,49.+19.*point,39.)))
-		E.hold_pen(s,yes,1,-.756-.532*point)
+		_write_order(s,cat,yes)

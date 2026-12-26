@@ -68,6 +68,8 @@ func _hang(wall:Node3D,tile:int,point:Vector3,w:float,h:float)->void:
 	wall.add_child(cloth)
 	var axes:=Basis.looking_at(VIEWS[tile][1]).scaled_local(Vector3(w/6.,(h+.012)/Curtain.CLOTH_H,.82))
 	cloth.transform=Transform3D(axes,point-axes*Vector3(6.,(Curtain.TOP_Y+Curtain.BOTTOM_Y)*.5,.022))
+	# 通铺窗台向屋里伸到 z=1.663。床帘从它前面垂下，拉开前只从中缝透一点红。
+	if cloth==bedroom:cloth.position.z+=.492
 
 func setup(rooms:Node3D,district:Node3D)->void:
 	# 一楼东墙靠冰箱那扇窗整扇移到 z=4.70 实墙段；窗框、玻璃底、窗景与内帘共用同一新中轴。

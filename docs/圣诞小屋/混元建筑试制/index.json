@@ -1,0 +1,40 @@
+{
+  "items": [
+    {
+      "id": "wheat_bakery",
+      "name": "麦穗巷",
+      "zone": 10,
+      "front_m": 7,
+      "door_u_m": -2.295,
+      "entry": [
+        -52.53,
+        -15.205
+      ],
+      "test": "核对三拱橱窗、门偏左、烟囱和相邻铺面净空",
+      "path": "refs/wheat_bakery.png",
+      "sha256": "1f2648d800f80545645debbd4ebe9667e804b3592cb44923e680b09a4cf93382"
+    },
+    {
+      "id": "copper_cafe",
+      "name": "半刻咖啡",
+      "zone": 11,
+      "front_m": 7,
+      "door_u_m": -2.295,
+      "entry": [
+        -45.47,
+        -19.795
+      ],
+      "test": "二层仅外观提案，检查阳台、栏杆、窗格与入口",
+      "path": "refs/copper_cafe.png",
+      "sha256": "60510ebad06ebab23061049d24ff9e9d547cb93665d93863ed8d14838749ce90"
+    },
+    {
+      "id": "plum_ryokan",
+      "name": "温泉旅馆",
+      "zone": null,
+      "test": "独立概念样件，无地图落点。检查门廊、叠檐与各层柱距",
+      "path": "refs/plum_ryokan.png",
+      "sha256": "1b2a197bc9ce71c3a97e474e039035ac5c5cb4e0c9da458adfe3c91c0f3a0cd9"
+    }
+  ]
+}

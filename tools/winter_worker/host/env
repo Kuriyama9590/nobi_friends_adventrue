@@ -1,0 +1,13 @@
+#!/bin/bash
+set -eu
+export PATH="$W/opt/stack/usr/bin:$PATH"
+export LD_LIBRARY_PATH="$W/opt/stack/usr/lib64:$W/opt/stack/usr/lib64/pulseaudio"
+export GODOT_SILENCE_ROOT_WARNING=1
+export G="$W/opt/godot"
+use_run(){
+ R="$W/runs/$1";export R P="$R/project" L="$R/logs"
+ export HOME="$R/home" XDG_DATA_HOME="$R/appdata" APPDATA="$R/appdata" XDG_CONFIG_HOME="$R/config" XDG_CACHE_HOME="$R/cache" TMPDIR="$R/tmp"
+ mkdir -p "$HOME" "$P" "$L" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_DATA_HOME" "$R/out" "$TMPDIR"
+}
+
+export FONTCONFIG_FILE="$W/opt/fontconfig.xml"

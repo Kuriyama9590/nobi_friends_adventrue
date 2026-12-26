@@ -65,6 +65,6 @@ static func missing(sim)->String:
 		if sim.days.tale.needed(sim,item)>0:return item
 	return ""
 
-static func cook(sim)->bool:
+static func cook(sim,phone:=false)->bool:
 	if sim.bag.quantity(7,SOUP)>0:return true
-	return sim.days.tale.gather_food(sim) and sim.days.night.prepare(sim)
+	return sim.days.tale.gather_food(sim) and sim.days.night.prepare(sim,phone)

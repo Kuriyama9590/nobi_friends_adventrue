@@ -89,7 +89,7 @@ func build(ui)->void:
 		var back:Button=ui.button(row,"先放回去",postpone,false)
 		back.size_flags_horizontal=Control.SIZE_SHRINK_END
 	# 手帐来信 / 回信便签：纸纹、阴影、和纸胶带、头像圆贴与内容邮票
-	var margins:=Vector4(15,17,14,12) if not ui.phone else Vector4(16,20,15,14)
+	var margins:=Vector4(15,17,14,12) if not ui.phone else Vector4(16,16,15,10)
 	var card:PanelContainer=Letters.paper_card(
 		ui.content,
 		"fdf2ed" if reply else "fff9ec",
@@ -98,7 +98,7 @@ func build(ui)->void:
 		1 if reply else 0)
 	Letters.add_tape(card,1 if reply else 0)
 	var body_col:=VBoxContainer.new()
-	body_col.add_theme_constant_override("separation",5 if not ui.phone else 7)
+	body_col.add_theme_constant_override("separation",5)
 	card.add_child(body_col)
 	var trow:=HBoxContainer.new()
 	trow.add_theme_constant_override("separation",7)
@@ -112,7 +112,7 @@ func build(ui)->void:
 	var left:=VBoxContainer.new()
 	left.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	left.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	left.add_theme_constant_override("separation",5 if not ui.phone else 7)
+	left.add_theme_constant_override("separation",5 if not ui.phone else 4)
 	body.add_child(left)
 	for text in (END[id] if reply else INVITE[id]):
 		var srow:=HBoxContainer.new()
@@ -121,7 +121,7 @@ func build(ui)->void:
 		var sticker:Control=Letters.face(srow,Letters.speaker_of(text),40.0 if ui.phone else 34.0)
 		sticker.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 		Letters.label(srow,ui,text,16,"4c3a30")
-	var stamp_dim:=Vector2(88,100) if ui.phone else Vector2(78,88)
+	var stamp_dim:=Vector2(86,89) if ui.phone else Vector2(78,88)
 	var stamp:Control=Letters.stamp(body,id,stamp_dim,-0.045+float(id)*0.02)
 	stamp.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	if note!="":
@@ -143,6 +143,7 @@ func build(ui)->void:
 		else:Letters.label(hrow,ui,["再抓到玩偶有 2 枚。","再赢一局有 4 枚。","合奏赢得奖券有 4 枚。"][id],15,"38695d")
 	if id!=HOME:ui.button(ui.content,GO[HOME]+"    ·    每回 4 枚",go.bind(HOME))
 	g.outing.invitation(ui)
+	ui.button(ui.content,"去后院"+g.yard.label()+"    ·    帮朋友完成心愿",g.yard.visit)
 	if g.keepsake.installed():ui.button(ui.content,"翻翻 Banban 的小相册",g.keepsake.open)
 	row=ui.bar(ui.content)
 	row.add_theme_constant_override("separation",6)
@@ -323,4 +324,4 @@ func finished(_place:String,_won:int,_prize:int)->void:
 	sim.days.wave+=1
 	if purse.ready:
 		g.ui.section_name="约好了"
-		sim.say("朋友在便条下面写了回信。按 J 翻翻手帐吧。")
+		sim.say("朋友写了回信，去手帐里看看吧。" if g.ui.phone else "朋友在便条下面写了回信。按 J 翻翻手帐吧。")

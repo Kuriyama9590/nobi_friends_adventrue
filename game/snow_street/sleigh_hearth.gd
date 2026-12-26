@@ -17,6 +17,7 @@ var spin:=-1.
 var stood:=Vector2.ZERO
 var watcher:=-1
 var first_spin:=-1.
+const Snow=preload("res://snow_street/snow_wishes.gd")
 
 func install(g)->void:
 	box=Globe.new()
@@ -56,6 +57,7 @@ func sync(g,dt:float)->void:
 		spin=-1.
 		return
 	if not box:install(g)
+	box.scarf_color(Snow.memory(sim))
 	# 中途去逛逛，礼物留在当时的状态。回到故事仍在原来的那一步。
 	var cue:String=sim.done.get("tale_cue","")
 	var inside:bool=away and st.line==0 and cue!="hearth:0"
@@ -107,6 +109,7 @@ func shake(g)->void:
 func pose(s,dt:float)->void:
 	s.set_meta("mp_frame_id",int(s.get_meta("mp_frame_id",0))+1)
 	if not box:install(s.game)
+	box.scarf_color(Snow.memory(s.game.sim))
 	setting.show()
 	box.show()
 	s.perform=true

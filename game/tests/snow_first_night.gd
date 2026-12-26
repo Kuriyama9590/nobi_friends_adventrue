@@ -41,7 +41,8 @@ func poke(node: Control) -> void:
 	# 排版完成后再取点击位置；按下与抬起是不同对象，都走 viewport.push_input。
 	app.ui.render()
 	await RenderingServer.frame_post_draw
-	var at: Vector2 = shown(node).get_center()
+	# push_input 默认接收窗口坐标，先套上画布缩放和宽屏留边。
+	var at: Vector2 = root.get_final_transform() * shown(node).get_center()
 	var move := InputEventMouseMotion.new()
 	move.position = at
 	move.global_position = at

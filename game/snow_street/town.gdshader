@@ -293,11 +293,6 @@ void fragment(){
       }
       base=mix(base,warm,.78*inside);
       base+=color.rgb*vec3(.27,.14,.033)*hall*(1.-inside);
-      if(material==11.){
-        float glint=fract(p.x*.37-world.y*.23);
-        if(glint>.042 && (glint<.094 || glint>.108))discard;
-        base=mix(vec3(.34,.46,.53),vec3(.18,.32,.4),night);
-      }
     }
     if(material==5. && world.z< -49.4 && world.z> -73.2 && world.x> -64.6 && world.x< -33.4 && color.r>.82 && color.b>.86){
       float brushing=pow(1.-abs(dot(V,n)),2.);
@@ -643,6 +638,18 @@ void fragment(){
             }
         }
     }
+    // 后院的两盏灯照着凳面和新雪。借左右对称的灯位算一次衰减。
+    if(winter && visitor_zone==3 && abs(p.x-8.58)<5.25 && abs(p.y+7.3)<4.35 && world.y<3.3 && material!=1.){
+        vec2 yard=vec2(abs(p.x-8.58)-2.65,p.y+8.32);
+        float lamp=max(0.,1.-.064*dot(yard,yard));
+        float pool=lamp*lamp*max(0.,1.-.14*abs(world.y-2.34));
+        float fall=clamp(1.-.13*abs(p.x-8.58)-.22*abs(p.y+7.2),0.,1.);
+        base+=vec3(1.,.618,.296)*(.04+.28*night)*(.86*pool+.55*fall)*(.45+.55*color.rgb);
+        if(material==27. && world.y<.21){
+            vec2 mound=p-vec2(8.58,-6.08);
+            base*=1.-.22*max(0.,1.-1.47*dot(mound,mound));
+        }
+    }
     // 贴地的软阴影跟着队伍移动，限于脚下的平面，楼板与桌面不串色。
     if(n.y>.82 && distance(eye,world)<32. && material!=1.){
         float contact=.0;
@@ -651,7 +658,7 @@ void fragment(){
             if(foot.w>.0 && abs(foot.y-world.y)<.097){
                 vec2 d=(p-foot.xz)/foot.w;
                 float r2=dot(d,d);
-                contact=max(contact,.24*exp(-3.8*r2)+.22*exp(-14.*r2));
+                contact=max(contact,.17*exp(-5.0*r2)+.16*exp(-16.*r2));
             }
         }
         base*=1.-contact;

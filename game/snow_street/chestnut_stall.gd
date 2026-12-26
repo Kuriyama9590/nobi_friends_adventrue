@@ -3,6 +3,8 @@ extends RefCounted
 const Tumble=preload("res://snow_street/chestnut_tumble.gd")
 const Shift=preload("res://snow_street/shop_shift.gd")
 const Wood=preload("res://snow_street/snow_architecture.gd")
+const Assets=preload("res://art/asset_loader.gd")
+const ROASTER_GLB:="res://art/props/chestnut_roaster.glb"
 const FACE=Wood.FACE
 const AXIS:=Vector3(-.154,.752,-.248)
 const TILT:=-.224
@@ -41,22 +43,39 @@ func setup(g,b)->void:
 	rattle.stream=preload("res://snow_street/chestnut_rattle.res")
 	rattle.volume_db=-72.
 	root.add_child(rattle)
-	var frame:=_branch(root,"Frame")
-	b.begin(frame,g.surface)
-	_foundation(b)
-	b.finish()
-	grate=_branch(root,"Embers")
-	b.begin(grate,g.surface)
-	for i in range(-4,5):
-		b.box(Vector3(AXIS.x+i*.079,.116,.139),Vector3(.051,.085,.019),"+ef5c18")
-		b.ball(Vector3(AXIS.x+i*.079,.102,.15),Vector3(.037,.046,.012),"+ffad32")
-	b.finish()
-	var axle:=_branch(root,"Axle",AXIS)
-	axle.rotation.x=TILT
-	drum=_branch(axle,"IronDrum")
-	b.begin(drum,g.surface)
-	_barrel(b)
-	b.finish()
+	var roaster_inst:Node3D=Assets.instantiate(ROASTER_GLB)
+	var axle:Node3D=null
+	if roaster_inst!=null:
+		roaster_inst.name="RoasterGLB"
+		root.add_child(roaster_inst)
+		var g_axle:=roaster_inst.find_child("Axle",true,false) as Node3D
+		var g_drum:=roaster_inst.find_child("IronDrum",true,false) as Node3D
+		var g_embers:=roaster_inst.find_child("EmberCoalBed",true,false) as Node3D
+		if g_axle!=null and g_drum!=null:
+			axle=g_axle
+			axle.rotation.x=TILT
+			drum=g_drum
+			grate=g_embers if g_embers!=null else _branch(root,"Embers")
+		else:
+			roaster_inst.queue_free()
+			roaster_inst=null
+	if roaster_inst==null:
+		var frame:=_branch(root,"Frame")
+		b.begin(frame,g.surface)
+		_foundation(b)
+		b.finish()
+		grate=_branch(root,"Embers")
+		b.begin(grate,g.surface)
+		for i in range(-4,5):
+			b.box(Vector3(AXIS.x+i*.079,.116,.139),Vector3(.051,.085,.019),"+ef5c18")
+			b.ball(Vector3(AXIS.x+i*.079,.102,.15),Vector3(.037,.046,.012),"+ffad32")
+		b.finish()
+		axle=_branch(root,"Axle",AXIS)
+		axle.rotation.x=TILT
+		drum=_branch(axle,"IronDrum")
+		b.begin(drum,g.surface)
+		_barrel(b)
+		b.finish()
 	tumble.setup(axle,drum)
 	# 橱窗与门内共享同一位当班店员的外观，打烊回家另由 ShopShift 负责。
 	bear=g.art.stores.get_node("Room18/Clerk").duplicate()

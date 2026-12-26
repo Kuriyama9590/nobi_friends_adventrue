@@ -552,17 +552,10 @@ func _build_snowman() -> void:
 		b.torus(p-dir*Vector3.UP*.015,.047,.008,wool,dir)
 		_star3d(b, p+Vector3(0,.003,.019), dir, .0084, GOLD_BRIGHT)
 
-	# 围巾绕两圈，一截围巾从右边落下来，另一头藏在下巴后。
-	var fold := Basis(Vector3.BACK, .064)
-	b.torus(Vector3(0,.093,.003),.145,.025,"ac2638",fold)
-	b.torus(Vector3(0,.102,.005),.148,.024,red,fold)
-	b.torus(Vector3(0,.096,.004),.149,.005,wool,fold)
-	var tail := Basis(Vector3.BACK,.27)*Basis(Vector3.RIGHT,-.14)
-	for j in 14:
-		b.ball(Vector3(.037,.093,.051)+tail*Vector3.DOWN*(.004*j),Vector3(.035,.010,.019),wool if j in [8,9,11] else red,"solid",false,tail)
-	for i in 5:
-		b.ball(Vector3(.051+(i-2)*.006,.035,.060),Vector3(.005,.014,.006),wool,"solid",true,tail)
 	b.finish(root,mats,[])
+	scarf = at(root, "Scarf")
+	scarf_index = -1
+	scarf_color(0)
 
 	var face := at(root, "Smile", Vector3(0,.157,.005))
 	face.rotation = Vector3(-.111,.081,.117)
@@ -614,6 +607,32 @@ func _build_snowman() -> void:
 	_star3d(b,top+Vector3(-.026,.027,.061),Basis(Vector3.BACK,-.36),.012,GOLD_BRIGHT)
 	b.finish(face,mats,[])
 
+
+# 只换围巾。手套和帽子也用红色，共用顶点色时不能把它们一起染掉。
+var scarf_index := -1
+var scarf: Node3D
+func scarf_color(index: int) -> void:
+	var choice := index if index in range(4) else 0
+	if not is_instance_valid(scarf) or scarf_index == choice: return
+	for node in scarf.get_children():
+		scarf.remove_child(node)
+		node.free()
+	scarf_index = choice
+	var b = Shop.Builder.new(cache)
+	var wool := "fff2ce"
+	var yarn: String = preload("res://snow_street/snow_friend.gd").SCARF_COLS[choice]
+	var deep: String = ["ac2638","105247","305997","763575"][choice]
+	# 围巾绕两圈，一截围巾从右边落下来，另一头藏在下巴后。
+	var fold := Basis(Vector3.BACK, .064)
+	b.torus(Vector3(0,.093,.003),.145,.025,deep,fold)
+	b.torus(Vector3(0,.102,.005),.148,.024,yarn,fold)
+	b.torus(Vector3(0,.096,.004),.149,.005,wool,fold)
+	var tail := Basis(Vector3.BACK,.27)*Basis(Vector3.RIGHT,-.14)
+	for j in 14:
+		b.ball(Vector3(.037,.093,.051)+tail*Vector3.DOWN*(.004*j),Vector3(.035,.010,.019),wool if j in [8,9,11] else yarn,"solid",false,tail)
+	for i in 5:
+		b.ball(Vector3(.051+(i-2)*.006,.035,.060),Vector3(.005,.014,.006),wool,"solid",true,tail)
+	b.finish(scarf,mats,[])
 
 func _build_friends() -> void:
 	# 与生活场景同一个实例化入口、身高比和初始毛衣。这里只给合影姿势，不碰玩家队伍。

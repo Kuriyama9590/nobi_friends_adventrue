@@ -10,6 +10,10 @@ var slot:=0
 var last:Dictionary={}
 var layers:=[]
 const Bed=preload("res://snow_street/bed_frame.gd")
+const Assets=preload("res://art/asset_loader.gd")
+const PLUSH_GLB_FMT:="res://art/props/plush/plush_%02d.glb"
+const PLUSH_CABINET_SCALE:=2.35
+const PLUSH_SHELF_SCALE:=2.15
 var shared:Node3D
 var joined:=false
 var block:=BoxMesh.new()
@@ -82,7 +86,24 @@ static func center(r:int)->Vector3:
 static func floor_id(r:int)->int:
 	return 1 if r==5 else 2
 
+func _upgrade_arcade_prizes(app)->void:
+	if app==null or app.district==null or app.arcade==null:return
+	for i in 13:
+		var holder:Node3D=app.district.get_node_or_null("Hall/Prize%d"%i) as Node3D
+		if holder==null or holder.get_node_or_null("PlushGLB")!=null:continue
+		var inst:Node3D=Assets.instantiate(PLUSH_GLB_FMT%(i+1))
+		if inst==null:continue
+		inst.name="PlushGLB"
+		var normal:Vector3=app.arcade.facing(i)
+		var pivot:Vector3=app.arcade.cabinet(i)-.086*normal+.825*Vector3.UP
+		var basis:=Basis(Vector3.UP,atan2(normal.x,normal.z)).scaled(Vector3.ONE*PLUSH_CABINET_SCALE)
+		inst.transform=Transform3D(basis,pivot)
+		for part in holder.find_children("*","MultiMeshInstance3D",true,false):
+			(part as Node3D).visible=false
+		holder.add_child(inst)
+
 func setup(app)->void:
+	_upgrade_arcade_prizes(app)
 	shared=Bed.build(app.art.rooms.get_node("Upper"))
 	for r in 7:
 		var layer:=Node3D.new()
@@ -148,6 +169,14 @@ func decorate(app,r:int)->void:
 				obj.rotation.y=turn
 				obj.scale=Vector3.ONE*(.81 if r==5 else 1.)
 				root.add_child(obj)
+			continue
+		var glb_plush:Node3D=Assets.instantiate(PLUSH_GLB_FMT%(id+1))
+		if glb_plush!=null:
+			glb_plush.name="PlushShelf_%d"%id
+			glb_plush.position=Vector3(x,0.,0.)
+			glb_plush.rotation.y=turn
+			glb_plush.scale=Vector3.ONE*(k*PLUSH_SHELF_SCALE)
+			root.add_child(glb_plush)
 			continue
 		var plush:Node3D=app.district.get_node("Hall/Prize%d"%id).duplicate()
 		var normal:Vector3=app.arcade.facing(id)

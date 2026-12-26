@@ -1,5 +1,6 @@
 extends RefCounted
 ## 生活场景里的两日故事。原来的队伍、商店、厨房、相册和机台仍然各管自己的状态。
+const Snow=preload("res://snow_street/snow_wishes.gd")
 const Story=preload("res://snow_street/tale_state.gd")
 const Guide=preload("res://snow_street/tale_guide.gd")
 const Book=preload("res://snow_street/tale_script.gd")
@@ -337,10 +338,17 @@ func read()->void:
 		action=cue[0]
 		talking=false
 		current=[cue[1],cue[2]]
+		if action=="bath":
+			current=[4,"雪人戴好围巾啦。我的手也凉了，快去泡一泡吧！"] if Snow.memory(sim)>=0 else [4,"还有这么多雪呢！先陪我堆个雪人再去泡汤，好不好？"]
 		if action=="beat":beats.start(sim,3,false)
 		return
 	action=""
 	current=Book.content(st)
+	if st.key=="hearth" and Snow.memory(sim)>=0:
+		match st.line:
+			2:current=[3,"咦，这不是昨天那个雪人吗？连围巾都是"+game.yard.SCARVES[Snow.memory(sim)]+"的！"]
+			3:current=[4,"它真的来找我们了！Nobi，你先别碰它的鼻子。"]
+			6:current=[4,"我昨晚请它帮忙看的。快挨着我蹲下，他还会从松树后面飞过去。"]
 	if st.key=="album" and st.line in [7,8,9] and not has_print():
 		current=[[3,"连我那截尾巴也画进去了呀？"],[2,"我记得它最后才进来，当然得给它留个地方。"],[3,"我还以为我藏好了呢。"]][st.line-7]
 	if current.is_empty():
@@ -457,7 +465,7 @@ func choose(other:=false)->void:
 			if lunch:game.shop_sit(true)
 			read()
 		"cook":
-			if not Meals.cook(sim):
+			if not Meals.cook(sim,game.ui.phone):
 				if Meals.missing(sim)!="":recover_food()
 				else:game.ui.notice("大家还在忙，等他们有空了再来吧。")
 				return
@@ -490,6 +498,9 @@ func choose(other:=false)->void:
 		"bath","sleep":
 			if busy():return
 			var bathing:=action=="bath"
+			if bathing and other and Snow.memory(sim)<0:
+				game.yard.begin(true)
+				return
 			if bathing:game.ui.bath(true,true)
 			else:sim.sleep_together()
 			for a in sim.people:
@@ -610,7 +621,7 @@ func keypress(key:int)->bool:
 			if sim.pace==0.:game.pause_game()
 			else:advance_dialogue()
 		KEY_2:
-			if action in ["beat","bowl","place","clothes","sew"]:choose(true)
+			if action in ["beat","bowl","place","clothes","sew","bath"]:choose(true)
 		KEY_SPACE:
 			if sim.pace==0.:game.pause_game()
 			else:toggle()
@@ -687,6 +698,10 @@ func options()->Dictionary:
 		var cue:Array=Book.CUES[Book.stamp(st)]
 		d.primary=cue[3]
 		d.secondary=cue[4] if cue.size()>4 else ""
+		if action=="bath" and Snow.memory(sim)<0:
+			d.chapter="在后院玩雪，或直接去泡温泉"
+			d.primary="直接泡温泉"
+			d.secondary="先堆个雪人"
 		if action in ["buy","snack","order"]:d.primary=Meals.payment(sim,action)
 		if action=="insert" and not has_print():
 			d.text="昨晚那张不在这里。先把 Bibi 画的这一张放进去吧。"

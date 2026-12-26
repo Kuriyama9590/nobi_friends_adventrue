@@ -5,6 +5,7 @@ var drawer:PanelContainer
 var first:Button
 var door:Button
 var sit:Button
+var shutter:Button
 var shop_button:Button
 var hours_label:Label
 var pad:=38.
@@ -24,6 +25,8 @@ func install(ui)->void:
 	ui.add_child(actions)
 	actions.add_theme_constant_override("separation",14)
 	var game=ui.game
+	shutter=key(ui,actions,"拍照",game.take_photo)
+	shutter.hide()
 	first=key(ui,actions,"互动",game.interact)
 	door=key(ui,actions,"进店",game.shop_door)
 	sit=key(ui,actions,"入座",game.shop_sit)
@@ -159,6 +162,7 @@ func refresh(ui,shut_shop:String,note:String)->void:
 			place_hours(ui,ui.get_viewport().get_visible_rect().size)
 	if inside:ui.invite_button.hide()
 	actions.visible=ui.page=="" and not ui.expanded and ui.sim.story<=0.
+	shutter.visible=closeup or ui.sim.days.tracking or ui.sim.days.night.playing()
 	door.visible=not closeup and (inside or (nearby and not terrace) or cart)
 	door.text="小摊点单" if cart else ("进店" if nearby else "出店")
 	var laundry:bool=a.zone==ui.Sim.Plan.Shops.LAUNDRY

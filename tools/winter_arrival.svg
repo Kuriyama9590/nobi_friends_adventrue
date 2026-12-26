@@ -1,0 +1,351 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <radialGradient id="skyGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#2d6272" stop-opacity="0.46"/>
+      <stop offset="0.6" stop-color="#244e60" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#183043" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warmAir" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffbe55" stop-opacity="0.22"/>
+      <stop offset="0.55" stop-color="#f5a43c" stop-opacity="0.09"/>
+      <stop offset="1" stop-color="#f5a43c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="goldGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffd978" stop-opacity="0.55"/>
+      <stop offset="0.42" stop-color="#ffc14d" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#ffb83e" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="warmSnow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ffe097" stop-opacity="0.5"/>
+      <stop offset="0.55" stop-color="#ffca6a" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#ffca6a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="smokePuff" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#c7dde3" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#c7dde3" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blush" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#ff7f98" stop-opacity="0.72"/>
+      <stop offset="0.6" stop-color="#ff96aa" stop-opacity="0.38"/>
+      <stop offset="1" stop-color="#ff96aa" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="windowGold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff6c4"/>
+      <stop offset="0.48" stop-color="#ffd569"/>
+      <stop offset="1" stop-color="#ee9c2e"/>
+    </linearGradient>
+    <linearGradient id="wallWood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#835338"/>
+      <stop offset="1" stop-color="#5d3828"/>
+    </linearGradient>
+    <linearGradient id="doorWood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7b4930"/>
+      <stop offset="1" stop-color="#55301f"/>
+    </linearGradient>
+    <linearGradient id="roofSnow" x1="0" y1="0" x2="0.25" y2="1">
+      <stop offset="0" stop-color="#fcfefb"/>
+      <stop offset="0.55" stop-color="#e6f2f4"/>
+      <stop offset="1" stop-color="#b9d6df"/>
+    </linearGradient>
+    <linearGradient id="groundSnow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9edf1" stop-opacity="0.96"/>
+      <stop offset="0.5" stop-color="#96bcc9" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#3a6678" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="pathSnow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff2cf" stop-opacity="0.9"/>
+      <stop offset="0.55" stop-color="#d5e7ea" stop-opacity="0.65"/>
+      <stop offset="1" stop-color="#6c98a8" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="snowBody" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#fffef8"/>
+      <stop offset="0.55" stop-color="#f3f1e8"/>
+      <stop offset="1" stop-color="#bfd7df"/>
+    </linearGradient>
+    <linearGradient id="scarfRed" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ee3f4d"/>
+      <stop offset="1" stop-color="#a3142a"/>
+    </linearGradient>
+    <linearGradient id="hatRed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f04452"/>
+      <stop offset="0.55" stop-color="#cf2038"/>
+      <stop offset="1" stop-color="#951024"/>
+    </linearGradient>
+    <linearGradient id="creamBrim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fffae9"/>
+      <stop offset="1" stop-color="#d6c29c"/>
+    </linearGradient>
+    <linearGradient id="carrot" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#ff9e2c"/>
+      <stop offset="1" stop-color="#d94e14"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 全铺夜蓝底：所有其他元素均不触及画布四周边缘 -->
+  <rect width="1600" height="900" fill="#183043"/>
+
+  <!-- 中心柔和夜色与暖光氛围（下缘不超过 y=730，避开文本留净区） -->
+  <ellipse cx="790" cy="450" rx="490" ry="280" fill="url(#skyGlow)"/>
+  <ellipse cx="762" cy="530" rx="330" ry="196" fill="url(#warmAir)"/>
+
+  <!-- 少量星点 -->
+  <g>
+    <path d="M270 153 Q272.2 167.8 287 170 Q272.2 172.2 270 187 Q267.8 172.2 253 170 Q267.8 167.8 270 153 Z" fill="#ffe39c" opacity="0.92"/>
+    <path d="M438 92 Q439.6 102.4 450 104 Q439.6 105.6 438 116 Q436.4 105.6 426 104 Q436.4 102.4 438 92 Z" fill="#fff1c8" opacity="0.85"/>
+    <path d="M1056 76 Q1057.6 86.4 1068 88 Q1057.6 89.6 1056 100 Q1054.4 89.6 1044 88 Q1054.4 86.4 1056 76 Z" fill="#ffe39c" opacity="0.88"/>
+    <path d="M1312 142 Q1313.8 154.2 1326 156 Q1313.8 157.8 1312 170 Q1310.2 157.8 1298 156 Q1310.2 154.2 1312 142 Z" fill="#e6f6f2" opacity="0.85"/>
+    <path d="M594 132 Q595 138 601 139 Q595 140 594 146 Q593 140 587 139 Q593 138 594 132 Z" fill="#dff4f1" opacity="0.75"/>
+    <path d="M1214 112 Q1215 118 1221 119 Q1215 120 1214 126 Q1213 120 1207 119 Q1213 118 1214 112 Z" fill="#dff4f1" opacity="0.75"/>
+  </g>
+  <g fill="#e4f5f3">
+    <circle cx="186" cy="264" r="3" opacity="0.6"/>
+    <circle cx="348" cy="118" r="2.6" opacity="0.7"/>
+    <circle cx="516" cy="196" r="2.8" opacity="0.65"/>
+    <circle cx="682" cy="82" r="2.5" opacity="0.6"/>
+    <circle cx="842" cy="108" r="3" opacity="0.7"/>
+    <circle cx="956" cy="168" r="2.4" opacity="0.55"/>
+    <circle cx="1146" cy="196" r="2.8" opacity="0.65"/>
+    <circle cx="1382" cy="258" r="3" opacity="0.65"/>
+    <circle cx="1430" cy="372" r="2.5" opacity="0.5"/>
+    <circle cx="166" cy="362" r="2.6" opacity="0.5"/>
+  </g>
+
+  <!-- 两侧上方探入的覆雪近枝（与画布边缘保持净距） -->
+  <g opacity="0.88">
+    <path d="M128 122 C166 112 214 126 224 162 C232 190 202 208 176 198 C150 208 124 188 130 164 C118 148 118 130 128 122 Z" fill="#1f4a55"/>
+    <path d="M198 146 C238 132 284 148 292 186 C300 214 270 232 242 220 C216 230 192 210 198 186 C186 170 188 154 198 146 Z" fill="#255761"/>
+    <path d="M264 172 C304 158 348 174 356 208 C362 232 336 248 310 238 C286 246 260 228 266 206 C256 192 256 180 264 172 Z" fill="#1d4652"/>
+    <path d="M116 104 C188 126 276 162 364 206" fill="none" stroke="#43302b" stroke-width="7" stroke-linecap="round"/>
+    <path d="M126 108 C150 98 196 104 218 118 C226 124 220 134 210 132 C186 128 152 124 130 122 C120 120 118 112 126 108 Z" fill="#dcecf0"/>
+    <path d="M198 134 C226 124 268 130 288 144 C296 150 290 160 280 158 C254 152 226 150 202 148 C192 146 190 138 198 134 Z" fill="#e7f3f4"/>
+    <path d="M266 160 C292 150 330 156 350 170 C356 176 350 184 340 182 C318 176 292 174 270 174 C260 172 258 164 266 160 Z" fill="#d6e9ee"/>
+    <circle cx="236" cy="178" r="4.5" fill="#d93b47"/>
+    <circle cx="247" cy="183" r="4" fill="#e54853"/>
+    <circle cx="234.5" cy="176.5" r="1.3" fill="#ffd2d2"/>
+  </g>
+  <g opacity="0.8" transform="translate(1600 36) scale(-1 1)">
+    <path d="M128 122 C166 112 214 126 224 162 C232 190 202 208 176 198 C150 208 124 188 130 164 C118 148 118 130 128 122 Z" fill="#1f4a55"/>
+    <path d="M198 146 C238 132 284 148 292 186 C300 214 270 232 242 220 C216 230 192 210 198 186 C186 170 188 154 198 146 Z" fill="#255761"/>
+    <path d="M264 172 C304 158 348 174 356 208 C362 232 336 248 310 238 C286 246 260 228 266 206 C256 192 256 180 264 172 Z" fill="#1d4652"/>
+    <path d="M116 104 C188 126 276 162 364 206" fill="none" stroke="#43302b" stroke-width="7" stroke-linecap="round"/>
+    <path d="M126 108 C150 98 196 104 218 118 C226 124 220 134 210 132 C186 128 152 124 130 122 C120 120 118 112 126 108 Z" fill="#dcecf0"/>
+    <path d="M198 134 C226 124 268 130 288 144 C296 150 290 160 280 158 C254 152 226 150 202 148 C192 146 190 138 198 134 Z" fill="#e7f3f4"/>
+    <path d="M266 160 C292 150 330 156 350 170 C356 176 350 184 340 182 C318 176 292 174 270 174 C260 172 258 164 266 160 Z" fill="#d6e9ee"/>
+  </g>
+
+  <!-- 远景雾蓝松树林立剪影 -->
+  <g fill="#1f4353">
+    <path d="M374 618 L350 618 L366 574 L356 576 L374 534 L366 536 L384 494 L402 536 L394 534 L412 576 L402 574 L418 618 Z"/>
+    <path d="M432 626 L410 626 L424 588 L416 590 L434 550 L426 552 L444 512 L462 552 L454 550 L472 590 L464 588 L478 626 Z"/>
+    <path d="M1046 624 L1024 624 L1038 586 L1030 588 L1048 548 L1040 550 L1058 510 L1076 550 L1068 548 L1086 588 L1078 586 L1092 624 Z"/>
+    <path d="M1244 626 L1222 626 L1236 588 L1228 590 L1246 550 L1238 552 L1256 512 L1274 552 L1266 550 L1284 590 L1276 588 L1290 626 Z"/>
+  </g>
+  <g fill="#9ec2cc" opacity="0.28">
+    <path d="M384 494 L366 536 L374 534 L360 566 L384 558 L408 566 L394 534 L402 536 Z"/>
+    <path d="M444 512 L426 552 L434 550 L420 580 L444 572 L468 580 L454 550 L462 552 Z"/>
+    <path d="M1058 510 L1040 550 L1048 548 L1034 578 L1058 570 L1082 578 L1068 548 L1076 550 Z"/>
+    <path d="M1256 512 L1238 552 L1246 550 L1232 580 L1256 572 L1280 580 L1266 550 L1274 552 Z"/>
+  </g>
+
+  <!-- 雪地基底（下缘渐变融回夜蓝，保持 y=747 以下纯净） -->
+  <path d="M356 668 C442 606 572 592 706 610 C842 590 1012 596 1132 632 C1210 654 1252 684 1244 710 C1150 730 980 734 800 734 C620 734 446 728 352 708 C336 694 340 680 356 668 Z" fill="url(#groundSnow)"/>
+
+  <!-- 近景左右覆雪松 -->
+  <g>
+    <rect x="475" y="646" width="18" height="30" rx="4" fill="#4b3128"/>
+    <path d="M484 504 C474 550 446 604 406 650 C400 658 410 665 420 659 Q434 668 448 660 Q462 669 476 660 Q490 669 504 660 Q518 668 532 660 Q546 667 558 658 Q566 660 565 652 C530 604 496 550 484 504 Z" fill="#1a414b"/>
+    <path d="M484 506 C475 548 450 596 420 636 C430 643 442 636 452 643 Q465 651 478 643 Q490 650 503 643 Q516 649 530 642 Q542 646 550 636 C522 596 495 548 484 506 Z" fill="#cfe4e9"/>
+    <path d="M484 424 C476 468 450 518 420 564 C415 573 424 579 433 574 Q445 583 458 575 Q472 584 484 575 Q498 584 511 575 Q524 582 536 574 Q546 578 549 568 C522 520 494 470 484 424 Z" fill="#1e4952"/>
+    <path d="M484 426 C476 466 454 510 430 550 C440 557 450 550 460 556 Q472 564 484 556 Q496 563 508 556 Q520 561 534 550 C512 510 492 466 484 426 Z" fill="#d8eaee"/>
+    <path d="M484 344 C478 386 458 436 436 480 C432 489 440 494 448 490 Q458 497 468 491 Q480 499 492 491 Q504 498 514 490 Q524 495 531 486 C512 438 491 386 484 344 Z" fill="#235159"/>
+    <path d="M484 344 C478 384 460 428 442 468 C450 474 458 468 466 473 Q476 481 486 473 Q496 479 506 472 Q514 475 522 468 C506 426 491 384 484 344 Z" fill="#e5f1f3"/>
+  </g>
+  <g transform="translate(712 16)">
+    <rect x="475" y="646" width="18" height="30" rx="4" fill="#4b3128"/>
+    <path d="M484 504 C474 550 446 604 406 650 C400 658 410 665 420 659 Q434 668 448 660 Q462 669 476 660 Q490 669 504 660 Q518 668 532 660 Q546 667 558 658 Q566 660 565 652 C530 604 496 550 484 504 Z" fill="#1a414b"/>
+    <path d="M484 506 C475 548 450 596 420 636 C430 643 442 636 452 643 Q465 651 478 643 Q490 650 503 643 Q516 649 530 642 Q542 646 550 636 C522 596 495 548 484 506 Z" fill="#cfe4e9"/>
+    <path d="M484 424 C476 468 450 518 420 564 C415 573 424 579 433 574 Q445 583 458 575 Q472 584 484 575 Q498 584 511 575 Q524 582 536 574 Q546 578 549 568 C522 520 494 470 484 424 Z" fill="#1e4952"/>
+    <path d="M484 426 C476 466 454 510 430 550 C440 557 450 550 460 556 Q472 564 484 556 Q496 563 508 556 Q520 561 534 550 C512 510 492 466 484 426 Z" fill="#d8eaee"/>
+    <path d="M484 344 C478 386 458 436 436 480 C432 489 440 494 448 490 Q458 497 468 491 Q480 499 492 491 Q504 498 514 490 Q524 495 531 486 C512 438 491 386 484 344 Z" fill="#235159"/>
+    <path d="M484 344 C478 384 460 428 442 468 C450 474 458 468 466 473 Q476 481 486 473 Q496 479 506 472 Q514 475 522 468 C506 426 491 384 484 344 Z" fill="#e5f1f3"/>
+  </g>
+
+  <!-- 烟囱与柔烟 -->
+  <ellipse cx="896" cy="270" rx="30" ry="24" fill="url(#smokePuff)"/>
+  <ellipse cx="916" cy="234" rx="42" ry="32" fill="url(#smokePuff)"/>
+  <ellipse cx="944" cy="192" rx="54" ry="38" fill="url(#smokePuff)"/>
+  <rect x="870" y="292" width="54" height="88" rx="6" fill="#6e3b32"/>
+  <path d="M872 316 L922 316 M872 338 L922 338 M872 360 L922 360" stroke="#4d2822" stroke-width="3" opacity="0.5"/>
+  <path d="M862 288 C874 282 912 282 928 288 C934 292 930 302 920 302 L868 302 C858 302 855 292 862 288 Z" fill="#eef6f6"/>
+
+  <!-- 小木屋墙体与木构架 -->
+  <path d="M570 444 L930 444 L930 642 C930 648 926 652 920 652 L580 652 C574 652 570 648 570 642 Z" fill="url(#wallWood)"/>
+  <path d="M566 448 L750 288 L934 448 Z" fill="#714632"/>
+  <path d="M744 300 L756 300 L756 446 L744 446 Z" fill="#4b2c21"/>
+  <path d="M616 422 L884 422 L884 434 L616 434 Z" fill="#4b2c21"/>
+  <path d="M576 478 L924 478 M576 514 L924 514 M576 550 L924 550 M576 586 L924 586 M576 622 L924 622" stroke="#47291e" stroke-width="3" opacity="0.45"/>
+  <path d="M576 475 L924 475 M576 511 L924 511 M576 547 L924 547 M576 583 L924 583 M576 619 L924 619" stroke="#a26d4b" stroke-width="1.6" opacity="0.28"/>
+
+  <!-- 屋檐暗衬与冰凌 -->
+  <path d="M510 452 L750 266 L990 452 L972 472 L750 292 L528 472 Z" fill="#3a241d"/>
+  <g fill="#d8edf2" opacity="0.88">
+    <path d="M532 460 L530 482 L542 459 Z"/>
+    <path d="M560 452 L559 470 L568 449 Z"/>
+    <path d="M932 450 L934 472 L942 452 Z"/>
+    <path d="M960 458 L962 484 L971 461 Z"/>
+  </g>
+
+  <!-- 厚厚覆雪屋顶 -->
+  <path d="M498 446 C552 402 658 306 742 252 C748 248 756 248 762 252 C846 306 950 400 1004 446 C1012 453 1008 467 997 468 C984 470 978 461 966 463 C954 466 946 459 936 456 L758 298 C753 293 747 293 742 298 L564 456 C554 460 546 466 534 463 C522 461 516 470 503 468 C492 466 490 453 498 446 Z" fill="url(#roofSnow)"/>
+  <path d="M534 459 C545 461 554 455 564 452 L744 295 C749 290 755 290 760 295 L938 452 C948 456 956 461 966 460" fill="none" stroke="#9ec2ce" stroke-width="4" stroke-linecap="round" opacity="0.65"/>
+  <path d="M540 424 C596 374 674 306 738 264" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+
+  <!-- 阁楼圆窗 -->
+  <circle cx="750" cy="384" r="54" fill="url(#goldGlow)"/>
+  <circle cx="750" cy="384" r="28" fill="#462a20"/>
+  <circle cx="750" cy="384" r="21" fill="url(#windowGold)"/>
+  <path d="M750 364 L750 404 M730 384 L770 384" stroke="#4f2e21" stroke-width="4" stroke-linecap="round"/>
+  <path d="M722 404 C738 409 762 409 778 404 C782 410 776 416 768 415 C756 413 744 413 732 415 C724 416 718 410 722 404 Z" fill="#eef6f6"/>
+
+  <!-- 暖黄方窗 -->
+  <g>
+    <circle cx="636" cy="548" r="78" fill="url(#goldGlow)"/>
+    <rect x="600" y="512" width="72" height="76" rx="10" fill="#462a20"/>
+    <rect x="609" y="521" width="54" height="58" rx="5" fill="url(#windowGold)"/>
+    <path d="M636 521 L636 579 M609 550 L663 550" stroke="#593323" stroke-width="5"/>
+    <rect x="596" y="582" width="80" height="13" rx="6.5" fill="#eaf4f5"/>
+    <path d="M604 585 L668 585" stroke="#ffe6ad" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+
+    <circle cx="864" cy="548" r="78" fill="url(#goldGlow)"/>
+    <rect x="828" y="512" width="72" height="76" rx="10" fill="#462a20"/>
+    <rect x="837" y="521" width="54" height="58" rx="5" fill="url(#windowGold)"/>
+    <path d="M864 521 L864 579 M837 550 L891 550" stroke="#593323" stroke-width="5"/>
+    <rect x="824" y="582" width="80" height="13" rx="6.5" fill="#eaf4f5"/>
+    <path d="M832 585 L896 585" stroke="#ffe6ad" stroke-width="2.5" stroke-linecap="round" opacity="0.8"/>
+  </g>
+
+  <!-- 木门与圣诞小花环 -->
+  <path d="M706 650 L706 544 C706 508 794 508 794 544 L794 650 Z" fill="#45281e"/>
+  <path d="M714 650 L714 545 C714 518 786 518 786 545 L786 650 Z" fill="url(#doorWood)"/>
+  <path d="M730 540 L730 646 M750 532 L750 646 M770 540 L770 646" stroke="#4a291c" stroke-width="2.2" opacity="0.45"/>
+  <path d="M728 568 L728 546 C728 530 772 530 772 546 L772 568 Z" fill="url(#windowGold)"/>
+  <path d="M750 534 L750 568" stroke="#593323" stroke-width="3.5"/>
+  <circle cx="750" cy="604" r="14" fill="none" stroke="#2e6a51" stroke-width="7"/>
+  <circle cx="742" cy="597" r="2.8" fill="#e63b47"/>
+  <circle cx="758" cy="598" r="2.8" fill="#e63b47"/>
+  <circle cx="750" cy="615" r="2.8" fill="#e63b47"/>
+  <path d="M745 617 L750 624 L755 617" fill="#d92f40"/>
+  <circle cx="778" cy="622" r="4.5" fill="#ffd36b"/>
+
+  <!-- 墙角木柱与门前积雪 -->
+  <rect x="560" y="442" width="24" height="206" rx="6" fill="#4b2c21"/>
+  <rect x="916" y="442" width="24" height="206" rx="6" fill="#4b2c21"/>
+  <path d="M565 450 L565 640 M921 450 L921 640" stroke="#7d5138" stroke-width="3" opacity="0.5"/>
+
+  <!-- 门前暖光雪径与光池 -->
+  <ellipse cx="750" cy="666" rx="205" ry="34" fill="url(#warmSnow)"/>
+  <path d="M720 648 C704 674 680 700 650 726 C706 732 794 732 850 726 C820 700 796 674 780 648 Z" fill="url(#pathSnow)"/>
+  <rect x="700" y="644" width="100" height="14" rx="7" fill="#e8f2f3"/>
+  <path d="M710 648 L790 648" stroke="#ffe3a3" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+  <path d="M544 654 C568 638 608 640 624 658 C600 666 564 666 544 654 Z" fill="#d9ecf0"/>
+  <path d="M876 658 C894 640 934 638 958 654 C938 666 902 666 876 658 Z" fill="#d9ecf0"/>
+
+  <!-- 暖黄小道灯（四盏，最低点不超过 y=736） -->
+  <g>
+    <ellipse cx="596" cy="684" rx="34" ry="8" fill="url(#warmSnow)"/>
+    <path d="M596 646 L596 684" stroke="#3c2b26" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="596" cy="634" r="46" fill="url(#goldGlow)"/>
+    <rect x="585" y="622" width="22" height="25" rx="5" fill="#3f2c25"/>
+    <rect x="589" y="626" width="14" height="17" rx="3" fill="url(#windowGold)"/>
+    <path d="M582 622 L596 611 L610 622 Z" fill="#3f2c25"/>
+    <path d="M585 615 C591 610 601 610 607 615 C604 618 588 618 585 615 Z" fill="#f3f9f9"/>
+    <path d="M583 647 L609 647" stroke="#3f2c25" stroke-width="4" stroke-linecap="round"/>
+
+    <path d="M922 652 L922 690" stroke="#3c2b26" stroke-width="5" stroke-linecap="round"/>
+    <ellipse cx="922" cy="690" rx="34" ry="8" fill="url(#warmSnow)"/>
+    <circle cx="922" cy="640" r="46" fill="url(#goldGlow)"/>
+    <rect x="911" y="628" width="22" height="25" rx="5" fill="#3f2c25"/>
+    <rect x="915" y="632" width="14" height="17" rx="3" fill="url(#windowGold)"/>
+    <path d="M908 628 L922 617 L936 628 Z" fill="#3f2c25"/>
+    <path d="M911 621 C917 616 927 616 933 621 C930 624 914 624 911 621 Z" fill="#f3f9f9"/>
+    <path d="M909 653 L935 653" stroke="#3f2c25" stroke-width="4" stroke-linecap="round"/>
+
+    <ellipse cx="684" cy="722" rx="32" ry="8" fill="url(#warmSnow)"/>
+    <path d="M684 692 L684 722" stroke="#3c2b26" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="684" cy="680" r="44" fill="url(#goldGlow)"/>
+    <rect x="673" y="668" width="22" height="25" rx="5" fill="#3f2c25"/>
+    <rect x="677" y="672" width="14" height="17" rx="3" fill="url(#windowGold)"/>
+    <path d="M670 668 L684 657 L698 668 Z" fill="#3f2c25"/>
+    <path d="M673 661 C679 656 689 656 695 661 C692 664 676 664 673 661 Z" fill="#f3f9f9"/>
+    <path d="M671 693 L697 693" stroke="#3f2c25" stroke-width="4" stroke-linecap="round"/>
+
+    <ellipse cx="858" cy="726" rx="30" ry="7" fill="url(#warmSnow)"/>
+    <path d="M858 698 L858 726" stroke="#3c2b26" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="858" cy="686" r="42" fill="url(#goldGlow)"/>
+    <rect x="847" y="674" width="22" height="25" rx="5" fill="#3f2c25"/>
+    <rect x="851" y="678" width="14" height="17" rx="3" fill="url(#windowGold)"/>
+    <path d="M844 674 L858 663 L872 674 Z" fill="#3f2c25"/>
+    <path d="M847 667 C853 662 863 662 869 667 C866 670 850 670 847 667 Z" fill="#f3f9f9"/>
+    <path d="M845 699 L871 699" stroke="#3f2c25" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 雪人朋友：沿用红绒帽奶油绒球、红围巾、弯弯眼与朝上胡萝卜鼻 -->
+  <ellipse cx="1054" cy="700" rx="68" ry="10" fill="#284d5c" opacity="0.45"/>
+  <g fill="none" stroke="#5c3729" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M1006 622 C990 612 978 600 968 584 M984 602 L971 604 M979 596 L984 582"/>
+    <path d="M1102 622 C1118 610 1130 598 1140 582 M1124 600 L1138 602 M1129 594 L1124 580"/>
+  </g>
+  <path d="M1054 578 C1090 578 1114 602 1115 638 C1116 676 1092 698 1054 698 C1016 698 992 676 993 638 C994 602 1018 578 1054 578 Z" fill="url(#snowBody)"/>
+  <path d="M1000 632 C1002 606 1018 588 1040 584" fill="none" stroke="#ffe4a8" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+  <g>
+    <circle cx="1054" cy="638" r="6" fill="#3e2d2a"/>
+    <circle cx="1054" cy="656" r="6" fill="#3e2d2a"/>
+  </g>
+  <path d="M1054 504 C1084 504 1103 524 1103 552 C1103 581 1083 600 1054 600 C1025 600 1005 581 1005 552 C1005 524 1024 504 1054 504 Z" fill="url(#snowBody)"/>
+  <ellipse cx="1027" cy="564" rx="13" ry="9" fill="url(#blush)"/>
+  <ellipse cx="1081" cy="564" rx="13" ry="9" fill="url(#blush)"/>
+  <path d="M1018 552 Q1026 543 1034 552 M1074 552 Q1082 543 1090 552" fill="none" stroke="#352329" stroke-width="4.5" stroke-linecap="round"/>
+  <path d="M1068 552 C1065 559 1063 566 1061 572 C1056 575 1050 574 1047 569 C1053 562 1061 556 1068 552 Z" fill="url(#carrot)"/>
+  <path d="M1047 579 Q1054 584 1061 579" fill="none" stroke="#4a2a30" stroke-width="3.2" stroke-linecap="round"/>
+
+  <!-- 雪人红围巾 -->
+  <path d="M1016 602 L1040 606 C1039 622 1036 638 1034 652 C1026 655 1016 654 1010 649 C1010 633 1012 617 1016 602 Z" fill="#bd1a31"/>
+  <g stroke="#d92d42" stroke-width="4" stroke-linecap="round">
+    <path d="M1015 649 L1014 656"/>
+    <path d="M1023 651 L1023 658"/>
+    <path d="M1031 651 L1032 657"/>
+  </g>
+  <path d="M1008 590 C1028 598 1080 598 1100 588 C1105 594 1104 604 1098 609 C1076 617 1030 617 1012 609 C1006 604 1005 595 1008 590 Z" fill="url(#scarfRed)"/>
+  <path d="M1014 594 C1034 601 1074 601 1094 592" fill="none" stroke="#ff737a" stroke-width="2.6" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- 雪人红绒帽（与图标同款微倾） -->
+  <g transform="rotate(-8 1054 524)">
+    <path d="M1008 530 C1007 506 1026 488 1054 486 C1080 484 1097 495 1110 506 C1115 510 1112 517 1106 517 C1098 517 1092 514 1087 512 C1098 520 1106 527 1110 532 Z" fill="url(#hatRed)"/>
+    <path d="M1018 518 C1020 504 1032 494 1048 492 C1036 499 1028 508 1026 520 Z" fill="#ff7a80" opacity="0.35"/>
+    <path d="M1114 493 C1118 492 1123 494 1125 498 C1130 499 1132 504 1130 508 C1133 512 1131 517 1126 518 C1125 523 1119 525 1116 522 C1111 525 1105 522 1104 518 C1098 517 1097 511 1099 508 C1097 503 1100 499 1105 499 C1107 495 1111 493 1114 493 Z" fill="url(#creamBrim)"/>
+    <path d="M1008 517 C1034 512 1084 512 1108 517 C1115 519 1117 527 1113 532 Q1107 539 1099 537 Q1091 541 1083 538 Q1075 541 1067 538 Q1059 541 1051 538 Q1043 541 1035 538 Q1027 540 1019 537 C1012 538 1006 534 1003 529 C1001 523 1003 518 1008 517 Z" fill="url(#creamBrim)"/>
+    <path d="M1012 520 C1038 516 1080 516 1104 520" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.85"/>
+  </g>
+
+  <!-- 少量星雪点（均避开下方文本留净区） -->
+  <g fill="#f2f9fa">
+    <circle cx="392" cy="286" r="3.4" opacity="0.8"/>
+    <circle cx="336" cy="416" r="4" opacity="0.7"/>
+    <circle cx="298" cy="548" r="3.2" opacity="0.6"/>
+    <circle cx="388" cy="716" r="3" opacity="0.45"/>
+    <circle cx="1218" cy="298" r="3.4" opacity="0.75"/>
+    <circle cx="1290" cy="424" r="4" opacity="0.7"/>
+    <circle cx="1322" cy="560" r="3.2" opacity="0.6"/>
+    <circle cx="1196" cy="714" r="3" opacity="0.45"/>
+    <circle cx="592" cy="366" r="3" opacity="0.75"/>
+    <circle cx="1018" cy="356" r="3.2" opacity="0.75"/>
+    <circle cx="1010" cy="464" r="2.6" opacity="0.65"/>
+    <circle cx="546" cy="502" r="2.6" opacity="0.65"/>
+  </g>
+  <g fill="#ffe7a8">
+    <circle cx="576" cy="596" r="2.4" opacity="0.8"/>
+    <circle cx="938" cy="590" r="2.4" opacity="0.8"/>
+    <circle cx="652" cy="640" r="2.2" opacity="0.75"/>
+    <circle cx="876" cy="636" r="2.2" opacity="0.75"/>
+  </g>
+</svg>

@@ -264,15 +264,35 @@ func run()->void:
 
 	section("P3 · 两种摆放、挪动迁移、走过去再看")
 	check(k.cabinet.position.is_equal_approx(k.CASE[0]),"矮柜位于餐桌边点位 %s"%[k.CASE[0]])
-	check(is_equal_approx(k.cabinet.rotation.y,PI-.47),"餐桌边朝向")
+	check(is_equal_approx(k.cabinet.rotation.y,PI-.186),"餐桌边朝向")
 	check(not k.cabinet.get_node("TreeStand").visible,"餐桌边不加树架")
-	check(k.book.position.is_equal_approx(Vector3(0,.176,.053)),"书本位（矮柜层）")
+	check(k.book.position.is_equal_approx(Vector3(0,.144,.053)),"书本位（矮柜层）")
 	check(find_label("5  /  5")!=null,"页码 5/5")
 	check(find_label("相纸找不到了，幸好 Bibi 把我们五个都画了进去。")!=null,"无相纸时页头用兜底语")
 	var frame:TextureRect=frame_rect()
 	check(frame!=null and frame.texture==k.texture,"第 5 张当前用兜底画")
 	check(close(px(k.texture,8,8),Color("f8e2ac")),"兜底画纸底色 f8e2ac")
-	check(k.book.find_children("Print","MeshInstance3D",true,false).size()==3,"柜面共三处印刷（两卡面+一纸面）")
+	var prints:Array=k.book.find_children("Print","MeshInstance3D",true,false)
+	check(prints.size()==5,"柜面共五处印刷（四张卡面+中央纸面）")
+	var surface:Node3D=k.book.get_node_or_null("PrintSurface")
+	var paper_print:MeshInstance3D=null
+	if surface!=null:paper_print=surface.get_node_or_null("Print") as MeshInstance3D
+	check(paper_print!=null,"中央相纸有独立印刷面")
+	var card_regions:={}
+	var cards_ok:=true
+	for p in prints:
+		if p==paper_print:continue
+		var mat=p.material_override as StandardMaterial3D
+		if mat==null or mat.albedo_texture!=k.CARDS or not mat.uv1_scale.is_equal_approx(Vector3(.5,.5,1.)):
+			cards_ok=false
+			continue
+		var col:=roundi(mat.uv1_offset.x*2.)
+		var row:=roundi(mat.uv1_offset.y*2.)
+		if col<0 or col>1 or row<0 or row>1 or not is_equal_approx(mat.uv1_offset.x,float(col)*.5) or not is_equal_approx(mat.uv1_offset.y,float(row)*.5) or not is_equal_approx(mat.uv1_offset.z,0.):
+			cards_ok=false
+			continue
+		card_regions[Vector2i(col,row)]=true
+	check(cards_ok and card_regions.size()==4 and card_regions.has(Vector2i(0,0)) and card_regions.has(Vector2i(1,0)) and card_regions.has(Vector2i(0,1)) and card_regions.has(Vector2i(1,1)),"四张卡面分别覆盖 2×2 图集四区")
 	var wave0:int=s.days.wave
 	if await tap("挪到圣诞树旁边"):
 		check(s.done.get("tale_album",-1)==1,"挪到树旁：done=1")
@@ -280,7 +300,7 @@ func run()->void:
 		check(k.cabinet.position.is_equal_approx(k.CASE[1]),"柜体迁到树旁点位 %s"%[k.CASE[1]])
 		check(is_equal_approx(k.cabinet.rotation.y,-.31),"树旁朝向")
 		check(k.cabinet.get_node("TreeStand").visible,"树旁加树架")
-		check(k.book.position.is_equal_approx(Vector3(0,.673,.053)),"书本位（树架层）")
+		check(k.book.position.is_equal_approx(Vector3(0,.641,.053)),"书本位（树架层）")
 		check(find_button("去圣诞树旁边")!=null and find_button("挪到餐桌边的矮柜")!=null,"页面按钮随摆放翻转")
 		check(not k.nearby(),"人还在原点位，不再邻近新点位")
 	if await tap("去圣诞树旁边"):
@@ -334,6 +354,7 @@ func run()->void:
 	check(close(px(tex,8,8),Color("fff1d3")),"宽图留纸边（左上角米色）")
 	check(close(px(tex,176,216),red),"照片左半进纸面")
 	check(close(px(tex,592,216),blue),"照片右半进纸面")
+	check(k.book.find_children("Print","MeshInstance3D",true,false).size()==5,"绑定合照后仍保留五处印刷")
 	var surf:Node=k.book.get_node("PrintSurface")
 	var mat:StandardMaterial3D=(surf.get_node("Print") as MeshInstance3D).material_override
 	check(mat.albedo_texture==tex,"柜面印刷换成合照相纸")

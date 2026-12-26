@@ -1,5 +1,6 @@
 extends RefCounted
 ## 街坊换班时沿用同一套花色。只拷贝实例缓冲，所有猫、熊等共用原有网格和表情图。
+## 生活入口保留每位街坊的衣帽、脸部花纹和手持物。整身 GLB 仅供独立对照。
 const Walk=preload("res://snow_street/walker_hats.gd")
 const Trade=preload("res://snow_street/vendor_hats.gd")
 const Counter=preload("res://snow_street/counter_mitts.gd")
@@ -56,7 +57,78 @@ const SHOPS:=[
 	"337158fcf4da","a5493b6f959f","394756a36a56","407994f6ddd1","79513fc6905a"]
 var counts:=[0,0,0,0,0,0,0,0,0,0,0,0]
 
+# ---- 标准 GLB 街坊资产（待办 3.1）----
+# 12 种物种编号 → 标准模。测试可单独开启，不根据文件存在与否自动换装。
+const PREVIEW_GLB := "winter/preview_neighbor_glb"
+const LOOKS := "res://art/creatures/winter_looks.res"
+const LOOK_VERSION := 2
+const BAKE_LOOKS := "winter/bake_neighbor_looks"
+var looks:Dictionary={}
+const GLBS:={
+	0:"res://art/creatures/neighbor_bear.glb",
+	1:"res://art/creatures/neighbor_fox.glb",
+	2:"res://art/creatures/neighbor_calico.glb",
+	3:"res://art/creatures/neighbor_panda.glb",
+	4:"res://art/creatures/neighbor_dog.glb",
+	5:"res://art/creatures/neighbor_chipmunk.glb",
+	6:"res://art/creatures/neighbor_hedgehog.glb",
+	7:"res://art/creatures/neighbor_sheep.glb",
+	8:"res://art/creatures/neighbor_raccoon.glb",
+	9:"res://art/creatures/neighbor_penguin.glb",
+	10:"res://art/creatures/neighbor_otter.glb",
+	11:"res://art/creatures/neighbor_deer.glb"}
+static var _glb_cache:={} # species → PackedScene（加载失败缓存 null，避免反复重试）
+static var _glb_bounds_cache:={} # species → {h, min_y}（资产包围盒，脚底贴地与缩放校准用）
+
+static func _glb_pack(species:int)->PackedScene:
+	if _glb_cache.has(species):return _glb_cache[species]
+	var scene:PackedScene=null
+	var path:String=GLBS.get(species,"")
+	if path!="" and ResourceLoader.exists(path):
+		var loaded:=ResourceLoader.load(path)
+		if loaded is PackedScene:scene=loaded
+	_glb_cache[species]=scene
+	return scene
+
+# 资产按规范底面中心归零（min_y=0）、面向 +Z。这里只回读实际包围盒，做精确校准。
+static func _glb_bounds(species:int)->Dictionary:
+	if _glb_bounds_cache.has(species):return _glb_bounds_cache[species]
+	var out:={"h":0.,"min_y":0.}
+	var scene:=_glb_pack(species)
+	if scene!=null:
+		var inst:=scene.instantiate()
+		if inst!=null:
+			var lo:=Vector3.INF
+			var hi:=Vector3(-INF,-INF,-INF)
+			var stack:=[inst]
+			while not stack.is_empty():
+				var cur:Node=stack.pop_back()
+				for child in cur.get_children():stack.append(child)
+				# 只量网格节点；Skeleton3D 也是 VisualInstance3D，会把骨盒算进包围盒。
+				if cur is MeshInstance3D:
+					var box:=(cur as MeshInstance3D).get_aabb()
+					if box.size.length_squared()<=0.:continue
+					var rel:=Transform3D.IDENTITY
+					var walk:Node=cur
+					while walk!=null and walk!=inst:
+						if walk is Node3D:rel=(walk as Node3D).transform*rel
+						walk=walk.get_parent()
+					var wb:=rel*box
+					lo=lo.min(wb.position)
+					hi=hi.max(wb.end)
+			if hi.y>lo.y:out={"h":hi.y-lo.y,"min_y":lo.y}
+			inst.free()
+	_glb_bounds_cache[species]=out
+	return out
+
 func install(g,b)->void:
+	# 一次安装只复用本次场景的选择，避免换到预览或重新烘焙时沿用旧库。
+	looks={}
+	counts.fill(0)
+	if not ProjectSettings.get_setting(PREVIEW_GLB,false) and not ProjectSettings.get_setting(BAKE_LOOKS,false) and ResourceLoader.exists(LOOKS):
+		var library:=load(LOOKS)
+		if library and library.get_meta("format",0)==LOOK_VERSION and library.get_meta("looks",false) is Dictionary:
+			looks=library.get_meta("looks")
 	for key in g.folk:
 		var hat:int=4 if key==22 else (5 if key==23 else (28 if key==18 else key))
 		_street(g,b,g.folk[key],hat)
@@ -65,6 +137,7 @@ func install(g,b)->void:
 		var clerk:Node3D=g.keepers[12+i]
 		var head:Node3D=clerk.get_node("Head")
 		var data:=_outfit(clerk,29+i,CART[i])
+		if _dressed(clerk,data,g.surface):continue
 		b.begin(head,g.surface)
 		if data.kind>=6:_wild(b,clerk,data,true)
 		b.parent=head
@@ -94,6 +167,7 @@ func install(g,b)->void:
 func _street(g,b,body:Node3D,index:int)->void:
 	var data:=_outfit(body,index,COATS[index])
 	preload("res://snow_street/neighbor_walk.gd").contact(body,data.pose.basis.x.x)
+	if _dressed(body,data,g.surface):return
 	b.begin(body.get_node("Head"),g.surface)
 	b.frame=data.pose
 	if data.kind>=6:
@@ -110,6 +184,7 @@ func _street(g,b,body:Node3D,index:int)->void:
 	b.finish()
 
 func _crown(g,b,body:Node3D,data:Dictionary,zone:int)->void:
+	if _dressed(body,data,g.surface):return
 	b.begin(body,g.surface)
 	if data.kind>=6:_wild(b,body,data,false)
 	b.parent=body
@@ -123,23 +198,80 @@ func _crown(g,b,body:Node3D,data:Dictionary,zone:int)->void:
 		Trade.shop(b,zone)
 	b.finish()
 
+# 离线生成的衣帽、手持物和冬季动物部件只挂到已有的关节上。
+# 身份、肤色或关节有变动就整套回退，避免上一版的帽子套在新头型上。
+func _dressed(body:Node3D,data:Dictionary,surface:ShaderMaterial)->bool:
+	if data.kind>=6:
+		if not body.has_node("Tail"):
+			var tail:=Node3D.new()
+			tail.name="Tail"
+			body.add_child(tail)
+		if data.uid==61:body.set_meta("laundry_tail","Tail")
+	if body.has_meta(&"winter_glb"):return true
+	if ProjectSettings.get_setting(BAKE_LOOKS,false):
+		body.set_meta(&"winter_pattern",data)
+		return false
+	var look:Variant=looks.get(data.uid)
+	if not look is Dictionary or look.get("pattern")!=data:return false
+	var parts:Variant=look.get("parts")
+	if not parts is Array or parts.is_empty() or parts.size()!=look.get("count"):return false
+	# 先验完整套，再一次挂上。批次缓冲由离线烘焙和进包测试核对，不在绘制时读回。
+	var anchors:={}
+	for part in parts:
+		if not part is Array or part.size()!=3 or not part[0] is NodePath or not part[1] is StringName or not part[2] is MultiMesh:return false
+		var path:NodePath=part[0]
+		var label:=String(part[1])
+		if path.is_empty() or path.is_absolute() or path.get_subname_count()>0 or label.is_empty() or label.validate_node_name()!=label:return false
+		var joint:=body.get_node_or_null(path)
+		if not joint is Node3D or (joint!=body and not body.is_ancestor_of(joint)):return false
+		var key:=str(body.get_path_to(joint))+"/"+label
+		if anchors.has(key) or joint.has_node(NodePath(label)):return false
+		anchors[key]=joint
+		var mm:=part[2] as MultiMesh
+		if not mm or not mm.mesh or mm.instance_count<=0 or mm.visible_instance_count==0 or mm.transform_format!=MultiMesh.TRANSFORM_3D or not mm.use_custom_data:return false
+	for part in parts:
+		var model:=MultiMeshInstance3D.new()
+		model.name=part[1]
+		model.multimesh=part[2]
+		model.material_override=surface
+		body.get_node(part[0]).add_child(model)
+	body.set_meta(&"winter_look",data.uid)
+	return true
+
 # 头部网格自身的尺寸、偏移和朝向来自烘焙数据。相同物种也有大小不同的个体。
 func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 	var parts:=root.find_children("Batch*","MultiMeshInstance3D",true,false)
 	var anchor:=Transform3D.IDENTITY
 	var kind:=-1
 	for item:MultiMeshInstance3D in parts:
-		var buf:=item.multimesh.get_buffer()
-		for n in item.multimesh.instance_count:
-			var i:=16*n
-			var tag:=roundi(buf[i+15])
-			if tag<64 or tag>=70:continue
-			kind=tag-64
-			var size:=Vector3(buf[i],buf[i+4],buf[i+8]).length()
-			anchor=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*size),Vector3(buf[i+3],buf[i+7],buf[i+11]))
+		var mm:MultiMesh=item.multimesh
+		if mm==null or mm.instance_count<=0:continue
+		# 旧烘焙的实例数据在 resource 侧 buffer，新烘焙只写实例接口；两处按序兜底读取。
+		var buf:=mm.get_buffer()
+		var buffered:=buf.size()>=mm.instance_count*16
+		for n in mm.instance_count:
+			var xf:Transform3D
+			var tag:float
+			if buffered:
+				var i:=16*n
+				xf=Transform3D(
+					Vector3(buf[i],buf[i+1],buf[i+2]),Vector3(buf[i+4],buf[i+5],buf[i+6]),
+					Vector3(buf[i+8],buf[i+9],buf[i+10]),Vector3(buf[i+3],buf[i+7],buf[i+11]))
+				tag=buf[i+15]
+			else:
+				xf=mm.get_instance_transform(n)
+				tag=mm.get_instance_custom_data(n).a
+			var t:=roundi(tag)
+			if t<64 or t>=70:continue
+			kind=t-64
+			anchor=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*xf.basis.x.length()),xf.origin)
 			break
 		if kind>=0:break
-	assert(kind>=0)
+	if kind<0:
+		# 批次既无本地缓冲也无实例数据（烘焙缺失/并行重烘焙半成品）时降级：
+		# 保持程序化模型原样，跳过冬装与标准模接入，不中断场景装载。
+		push_warning("winter_neighbors: %s 批次缺实例数据，跳过换装" % str(root.name))
+		return {"uid":uid,"dye":dye,"pose":Transform3D(),"which":which,"kind":0,"color":"","shade":""}
 	var species:int=TYPES.get(uid,kind)
 	# 不继承旧模型的体型。固定身量跟着角色走，摊主和窗内外店员共用自己的比例。
 	var k0:=anchor.basis.x.x
@@ -152,6 +284,7 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 		root.set_meta(&"winter_kind",species)
 		root.set_meta(&"winter_unit",k0)
 	var little:=species==9 and uid>=40
+	var glb:bool=ProjectSettings.get_setting(PREVIEW_GLB,false) and _glb_pack(species)!=null
 	if which<0:
 		which=counts[species]
 		counts[species]+=1
@@ -167,10 +300,19 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 		for ink in ["ee9d50","e4a355","e49c51"]:pairs[ink]=foot if species>=6 else spot
 	for item:MultiMeshInstance3D in parts:
 		var old:=item.multimesh
+		if old==null:continue
+		if glb:
+			# 标准模接手躯干后，原程序化身体批次整体退场。骨骼锚点、Shade 节点
+			# 与换班/洗衣店元数据都在外层节点上，照旧保留。
+			item.hide()
+			continue
 		var buf:=old.get_buffer()
 		var changed:=false
+		# 新烘焙的实例数据在渲染服务端，resource 侧 buffer 可能为空：没有可改写的
+		# 本地缓冲时整件跳过，保持原批次可见，绝不越界或误隐藏。
+		if buf.is_empty():continue
 		if item.get_parent().name==&"Shade":
-			for row in old.instance_count:buf[row*16+15]=0.
+			for row in buf.size()/16:buf[row*16+15]=0.
 			changed=true
 		# 原模型把购物袋与左爪合在了同一批次。只保留爪，摊主手上不再提一袋菜。
 		if species>=6:
@@ -181,7 +323,7 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 			# 仅保留脸部椭球。新手脚跟原来的关节，摊主的围裙和店员的柜台动作继续沿用。
 			var base:PackedFloat32Array=[]
 			var k:=anchor.basis.x.x
-			for j in old.instance_count:
+			for j in mini(old.instance_count,buf.size()/16):
 				var start:=j*16
 				var tag:=roundi(buf[start+15])
 				var y:=(buf[start+7]-anchor.origin.y)/k
@@ -241,26 +383,79 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 	if little:
 		anchor.basis=anchor.basis.scaled(Vector3.ONE*.875)
 		anchor.origin.y-=.048*k0
+	if glb:
+		# 身高沿用原锚点口径：脸椭球顶（原体型可见最高处）＝标准模头顶。
+		# 脚底贴地 min_y=0，资产面向 +Z 与原模型一致。
+		_mount_glb(root,species,uid,anchor,coat)
 	return {"uid":uid,"dye":dye,"pose":anchor,"which":which,"kind":species,"color":coat,"shade":ear}
+
+# 标准模挂到既有 body 下：外层 holder 只管缩放与贴地，内容与骨架由镜像驱动跟进。
+# 不动外层 body 的任何锚点、碰撞、排班引用；挂载失败自动保持原程序化批次可见。
+func _mount_glb(body:Node3D,species:int,uid:int,anchor:Transform3D,coat:String)->void:
+	var packed:=_glb_pack(species)
+	var bounds:=_glb_bounds(species)
+	var height:float=bounds.h
+	if packed==null or height<=0.:return
+	var holder:=Node3D.new()
+	holder.name="Glb"
+	var s:float=(anchor.origin.y+.5*anchor.basis.x.x)/height
+	holder.scale=Vector3.ONE*s
+	holder.position=Vector3(0.,-bounds.min_y*s,0.)
+	body.add_child(holder)
+	var inst:=packed.instantiate()
+	if inst==null:
+		holder.queue_free()
+		return
+	inst.name="Standard"
+	holder.add_child(inst)
+	inst.set_meta(&"art_asset_source",GLBS[species])
+	_tint_glb(inst,coat)
+	# GLB 体需要尾根锚点供随步微摆与经典摆尾引用；缺节点时补一个空 Tail。
+	if body.get_node_or_null("Tail")==null:
+		var joint:=Node3D.new()
+		joint.name="Tail"
+		body.add_child(joint)
+	var bones:=GlbBones.new()
+	bones.name="GlbBones"
+	body.add_child(bones)
+	body.set_meta(&"winter_glb",species)
+
+# 按个体毛色轻微调色，并补足与圣诞街景一致的暖冬绘本漫射亮度，防止 PBR 在屋檐与室内发黑。
+func _tint_glb(inst:Node3D,coat:String)->void:
+	var tint:=Color(coat).lerp(Color(1.,1.,1.),.65)
+	for mi:MeshInstance3D in inst.find_children("*","MeshInstance3D",true,false):
+		var mesh:Mesh=mi.mesh
+		if mesh==null:continue
+		for s in mesh.get_surface_count():
+			var mat:=mi.get_active_material(s)
+			# 纯色眼鼻靠原材质保留深色和高光，不能被毛色覆盖或自行发光。
+			if not mat is BaseMaterial3D or mat.albedo_texture==null:continue
+			var dup:=mat.duplicate()
+			if dup is BaseMaterial3D:
+				var bm:=dup as BaseMaterial3D
+				bm.albedo_color*=tint
+				bm.roughness=maxf(bm.roughness,.86)
+				bm.metallic=0.
+				bm.emission_enabled=true
+				bm.emission_texture=bm.albedo_texture
+				# 默认相加会给每个像素叠一层亮色，暗纹和衣服都会被冲淡。
+				bm.emission_operator=BaseMaterial3D.EMISSION_OP_MULTIPLY
+				bm.emission=bm.albedo_color
+				bm.emission_energy_multiplier=.34
+				mi.set_surface_override_material(s,bm)
 
 func _wild(b,body:Node3D,data:Dictionary,moving:bool)->void:
 	var species:int=data.kind
 	b.family=species
 	var detail=Orchard if species<9 else River
 	var frame:Transform3D=data.pose
+	var dye:String=data.dye
 	b.frame=frame
 	detail.head(b,species,data.which%5,data.color,data.shade)
-	if not body.has_node("Tail"):
-		var joint:=Node3D.new()
-		joint.name="Tail"
-		body.add_child(joint)
 	b.parent=body.get_node("Tail")
-	# 洗衣店前的踏步很窄，尾巴压低、收起的旋转也跟新尾根一起走。
-	if data.uid==61:body.set_meta("laundry_tail","Tail")
 	b.frame=Transform3D(frame.basis,Vector3.UP*(.032 if moving else .002))
 	detail.tail(b,species,data.which%5,data.color,data.shade)
 	var limb=Hoof if species in [7,11] else (Paddle if species in [9,10] else Knits)
-	var dye:String=data.dye
 	for side:int in [-1,1]:
 		b.parent=body.get_node("Left" if side<0 else "Right")
 		limb.foot(b,species,side,data.color,data.shade)
@@ -363,3 +558,57 @@ func _tool(b,i:int)->void:
 		else:
 			for j in 3:
 				b.ball(end-tip*(j*.33),Vector3.ONE*.1,["eb9e93","fff0ce","93af67"][j] if i==7 else "ga66239")
+
+# 轻量骨架/根部随步微摆：把烘焙骨骼锚点（Head/Torso/PawL/…）每帧的旋转与位移
+# 增量镜像到标准模骨架。行走步频、呼吸与打烊动作全部沿用现有系统，本类只做
+# 只读跟随，不改排班位置，也不写任何外部节点。
+class GlbBones:
+	extends Node3D
+
+	const TRACK:=[&"Head",&"Torso",&"PawL",&"PawR",&"Left",&"Right",&"Tail",&"Sleeves"]
+	# 标准模骨架把双脚命名为 FootL/FootR，对应烘焙骨架的 Left/Right。
+	const ALIAS:={&"FootL":&"Left",&"FootR":&"Right"}
+	var _skel:Skeleton3D
+	var _map:={} # 骨名 → {idx,g0,gp,b0,node}
+	var _k:=1. # holder 缩放（body 本地 → 骨架本地），位移增量按它折算
+	var beats:=0 # 只增计数，供无头测试确认镜像在跑
+
+	func _ready()->void:
+		var body:=get_parent() as Node3D
+		if body==null:return
+		var found:=body.find_children("*","Skeleton3D",true,false)
+		if found.is_empty():
+			# 标准模缺失或加载失败时静默自撤，不留空转驱动。
+			queue_free()
+			return
+		_skel=found[0]
+		var holder:=body.get_node_or_null("Glb") as Node3D
+		if holder!=null and absf(holder.scale.x)>.0001:_k=absf(holder.scale.x)
+		for bone in _skel.get_bone_count():
+			var nm:=String(_skel.get_bone_name(bone))
+			var target:String=nm
+			if ALIAS.has(nm):target=String(ALIAS[nm])
+			if target in TRACK and not _map.has(nm):
+				var node:=body.get_node_or_null(target) as Node3D
+				if node!=null:
+					var parent:=_skel.get_bone_parent(bone)
+					_map[nm]={"idx":bone,"g0":_skel.get_bone_global_rest(bone),
+						"gp":_skel.get_bone_global_rest(parent) if parent>=0 else Transform3D.IDENTITY,
+						"b0":node.transform,"node":node}
+
+	func _process(_delta:float)->void:
+		beats+=1
+		if _skel==null or not is_inside_tree():return
+		for nm in _map:
+			var rec:Dictionary=_map[nm]
+			var node:Node3D=rec.node
+			if node==null:continue
+			var cur:=node.transform
+			var rest:Transform3D=rec.b0
+			var d:Basis=cur.basis.orthonormalized()*rest.basis.orthonormalized().inverse()
+			var g0:Transform3D=rec.g0
+			var g:=Transform3D(d*g0.basis,g0.origin+(cur.origin-rest.origin)/_k)
+			var local:Transform3D=(rec.gp as Transform3D).affine_inverse()*g
+			_skel.set_bone_pose_position(rec.idx,local.origin)
+			_skel.set_bone_pose_rotation(rec.idx,local.basis.get_rotation_quaternion())
+			_skel.set_bone_pose_scale(rec.idx,local.basis.get_scale())

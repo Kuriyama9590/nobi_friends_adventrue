@@ -98,13 +98,13 @@ void fragment(){
     float d=view_z(uv,INV_PROJECTION_MATRIX);
     vec3 c=textureLod(scene,uv,0.).rgb;
     if(d<110.){
-        // 成对取样抵消斜面的线性深度变化。近景只看数厘米内的遮挡，
-        // 耳朵、花瓣与身后的街面之间的深度断层不参与接触阴影。
+        // 成对取样抵消斜面的线性深度变化。近景收紧搜索半径与断层阈值，
+        // 避免细栏杆、灯杆、相邻队友和球台台沿出现大面积灰黑硬界（SNOW-001）。
         vec2 v=vec2(.81,.59);
         float ao=0.;
         float footprint=(PROJECTION_MATRIX[3][3]>.5?1.:d)*2./(abs(PROJECTION_MATRIX[1][1])*VIEWPORT_SIZE.y);
-        float span=winter_time<0.?.118:.214;
-        float reach=clamp(span/max(footprint,.00001),2.,winter_time<0.?13.:26.);
+        float span=winter_time<0.?.112:.126;
+        float reach=clamp(span/max(footprint,.0001),2.,winter_time<0.?10.:12.);
         for(int i=0;i<8;i++){
             float u=float(i)/7.;
             float r=1.+(winter_time<0.?u:u*u)*(reach-1.);
@@ -113,13 +113,14 @@ void fragment(){
             float b=d-view_z(uv-offset,INV_PROJECTION_MATRIX);
             float scale=max(.0025,footprint*r);
             float gap=max(abs(a),abs(b));
-            float valid=1.-smoothstep(.009+scale*1.3,.026+scale*3.2,gap);
-            ao+=smoothstep(.11,1.42,(a+b)/scale)*valid;
+            float valid=1.-smoothstep(.007+scale*.85,.018+scale*1.9,gap);
+            ao+=smoothstep(.14,1.45,(a+b)/scale)*valid;
             v=mat2(vec2(-.737,.676),vec2(-.676,-.737))*v;
         }
-        vec3 hue=winter_time<0.?vec3(.043,.047,.049):vec3(.064,.071,.076);
-        vec3 contact=hue*ao*(1.-smoothstep(11.,37.,d));
-        c*=1.-min(vec3(.31),contact);
+        vec3 hue=winter_time<0.?vec3(.040,.043,.046):vec3(.048,.050,.056);
+        float near_fade=smoothstep(.65,2.2,d);
+        vec3 contact=hue*ao*near_fade*(1.-smoothstep(11.,37.,d));
+        c*=1.-min(vec3(.18),contact);
     }
     if(d<38.){
         vec4 pos=INV_PROJECTION_MATRIX*vec4(uv*2.-1.,textureLod(depth_map,uv,0.).r,1.);
@@ -136,7 +137,7 @@ void fragment(){
         aura+=soft_light(uv,level+5.35,.235)*.14;
         c+=aura*halo_strength*max(vec3(.0),1.-c);
     }
-    c*=1.04-.38*dot(uv-.5,uv-.5);
+    c*=1.02-.22*dot(uv-.5,uv-.5);
     if(winter_time>=0.){
         // 保住毛色、雪顶和灯芯的层次。按最亮通道压高光，同一像素的三个通道一起缩放。
         float peak=max(c.r,max(c.g,c.b));

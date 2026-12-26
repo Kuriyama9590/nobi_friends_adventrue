@@ -280,18 +280,21 @@ func run():
 		root.push_input(up,true)
 		for k in 2:await wait_ui()
 		print("SWIPE ",start,"->",sc.scroll_vertical," open=",ui.album_view_open()," max=",sc.get_v_scroll_bar().max_value)
-		# 无头下照片起手同样 0→122（640×360 实渲染缺陷是 0→0），无头测不出该缺陷，滚动只在真实视口核对。
+		# 无头视口不能证明实际窗口内的触控拖动与渲染路径，滚动手感只在真实视口核对。
 		if windowed:
 			check(not ui.album_view_open(),"照片上滑不开大图")
 			check(sc.scroll_vertical>start,"照片上滑能卷页 %d→%d"%[start,sc.scroll_vertical])
 		if ui.album_view_open():  # 修复前上滑可能误开大图，恢复已知状态再做轻点分支
 			await tap(view_btn("AlbumBack"))
 			await wait_ui()
-		var mx:int=int(sc.get_v_scroll_bar().max_value)
-		var keep:int=mini(60,mx)
+		var sb:VScrollBar=sc.get_v_scroll_bar()
+		# ScrollContainer 的可滚动上限是 max_value-page，不是 max_value；旧断言把内容高度误当成上限。
+		var limit:int=maxi(0,int(floor(sb.max_value-sb.page)))
+		check(limit>0,"留影应保留可卷动范围（max %.1f - page %.1f）"%[sb.max_value,sb.page])
+		var keep:int=mini(60,limit)
 		sc.scroll_vertical=keep
 		await wait_ui()
-		check(sc.scroll_vertical==keep,"预设卷动 %d/%d"%[keep,mx])
+		check(sc.scroll_vertical==keep,"预设卷动 %d/%d（max %.1f - page %.1f）"%[keep,limit,sb.max_value,sb.page])
 		await tap(thumb)
 		check(ui.album_view_open(),"轻点开大图")
 		if ui.album_view_open():

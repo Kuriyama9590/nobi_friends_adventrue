@@ -1,0 +1,124 @@
+{
+  "items": [
+    {
+      "id": "snow_radio",
+      "name": "松林日出收音机",
+      "scene": "家中客厅",
+      "height_m": 0.32,
+      "review": "屋檐三层包边、前格栅与调谐双钮分层，后盖做木质检修板，侧面散热槽保留凹深。",
+      "path": "refs/snow_radio.png",
+      "sha256": "fd89d8c6d3dac7a834ce066b3f0609e5fca366d17a7398e69411b58ca0ddcb02",
+      "gaps": []
+    },
+    {
+      "id": "snow_till",
+      "name": "栗花机械收银机",
+      "scene": "栗香记",
+      "height_m": 0.43,
+      "review": "按键从上往下为 7、6、5 枚，按帽与斜台分开。背壳延续烤漆弧面，保留钱箱整圈接缝。",
+      "path": "refs/snow_till.png",
+      "sha256": "9ceaf26acbe3180888ec4e3fa051a08c4c60cc9e433dcce949e15d38f4497f04",
+      "gaps": []
+    },
+    {
+      "id": "snow_post",
+      "name": "飞信雪顶邮筒",
+      "scene": "千羽纸铺外",
+      "height_m": 1.25,
+      "review": "投信口压入筒身，背面延续立筋和底座，积雪与铜檐分材质。",
+      "path": "refs/snow_post.png",
+      "sha256": "ac16f240cdd68826ef6ad54e3c45cadba0d30d89f4124efa770cb962b974adeb",
+      "gaps": []
+    },
+    {
+      "id": "snow_player",
+      "name": "月夜手提唱机",
+      "scene": "电玩城二楼听歌角",
+      "height_m": 0.42,
+      "review": "上盖有厚度，补后侧铰链。黑胶、唱臂与盘面分层，唱臂不黏盘。",
+      "path": "refs/snow_player.png",
+      "sha256": "91db70d6c40046d9b176a981a9099be051184988d4427f69a9b567022ee4348f",
+      "gaps": []
+    },
+    {
+      "id": "snow_mill",
+      "name": "铜斗飞轮磨豆机",
+      "scene": "半刻咖啡",
+      "height_m": 0.46,
+      "review": "侧轮镂空，轮轴接入机身，豆斗口有厚度，背面补接缝，底抽屉拉手独立。",
+      "path": "refs/snow_mill.png",
+      "sha256": "a5bd3a9a7ea8a7a6ba9e6ec6fa33c8393233cc7faae5f3cd503beb7e95bba9f2",
+      "gaps": [
+        [
+          896,
+          335
+        ],
+        [
+          968,
+          413
+        ],
+        [
+          973,
+          583
+        ],
+        [
+          878,
+          696
+        ]
+      ]
+    },
+    {
+      "id": "snow_sewing",
+      "name": "冬青双层针线匣",
+      "scene": "口袋裁缝铺",
+      "height_m": 0.29,
+      "review": "提梁与线轴之间留空，连杆落在铆钉上，背面补合页，木纹顺箱板。",
+      "path": "refs/snow_sewing.png",
+      "sha256": "d9448bd5d224e7c8bfab586be1679c5680c38a584a2ded68994c2a832f34b1d2",
+      "gaps": [
+        [
+          610,
+          245
+        ]
+      ]
+    },
+    {
+      "id": "snow_lamp",
+      "name": "梅花雪檐石灯",
+      "scene": "温泉庭院",
+      "height_m": 0.86,
+      "review": "灯格包住内胆，石脚拱洞通透，背面延续灯格。雪、石、铜和灯芯分材质。",
+      "path": "refs/snow_lamp.png",
+      "sha256": "5a537da7965312c7932361410b3cd87cd6a150c7cedbf772660a60f7ac6b6b29",
+      "gaps": [
+        [
+          489,
+          995
+        ],
+        [
+          634,
+          970
+        ]
+      ]
+    },
+    {
+      "id": "snow_musicbox",
+      "name": "雪山小火车八音盒",
+      "scene": "咔嗒玩具屋",
+      "height_m": 0.26,
+      "review": "隧道口与车头分层，发条接入底座。背面延续山坡和树列，不复制车头。",
+      "path": "refs/snow_musicbox.png",
+      "sha256": "5d2d4d64468e9c3732f9d869bf4e37458562ab50662535d2048d72e5afb6b41a",
+      "gaps": [
+        [
+          1185,
+          906
+        ],
+        [
+          1185,
+          1014
+        ]
+      ]
+    }
+  ]
+}

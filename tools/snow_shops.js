@@ -251,6 +251,8 @@ function workCounters10(g,accent,wood,style,id=16){
   }
   if(cup)g.soft(xm,.776,1.986,w-.059,.022,.062,'+ffda96')
   g.box(xm,.09,2.002,w-.1,.07,.012,bean09)
+  const trade=shopTrade10(id)
+  if(trade)counterFrontTrim10(g,trade,wood)
 }
 
 // 通用小机身（家电/机器外壳，底面 y0 落地，顶板平接）
@@ -456,11 +458,34 @@ function workEquip10(g,kind,accent,wood){
     cyl10(g,8.05,CT+.34,1.76,.11,.08,iron)
     for(let k=0;k<3;k++)b(10.40+k*.34,CT+.03,1.74,.28,.06,.36,['#4a3d3c','#6e4438','#d8cfc0'][k])
   }else if(kind==='laundry'){
-    // 熨烫蒸汽台、折叠毛巾叠与洗衣篮
-    b(8.12,CT+.03,1.774,.76,.06,.351,'f#b9dce6')
-    for(let k=0;k<3;k++)b(10.12+k*.281,CT+.078,1.762,.27,.156,.312,'f#'+['e8f4f8','f2c9d2','d6e6c8'][k])
-    crate10(g,11.116,CT,1.758,.446,.312,.305,'k#c9a26f')
-    s(8.72,CT+.08,1.8,.24,.16,.22,'m#c8d0d5')
+    // 27 号专属洗涤背柜：下层洗涤剂、中层柔顺剂、上层香氛瓶，替代通用背台器物。
+    // 柜体立在柜台后的墙前（x∈[8.415,10.745]，z≤.695），躲开店员站位 z≥.72 与营业动线。
+    const rack='m#98b9bf',shelf='m#cbdede',dark='m#435567',lake='p#478fa4'
+    b(9.58,.117,.42,2.32,.124,.5,dark)
+    b(9.58,.95,.2,2.32,1.5,.05,rack)
+    for(const q of [-1,1])b(9.58+q*1.135,.95,.42,.06,1.5,.5,rack)
+    for(const y of [.62,1.06,1.5])b(9.58,y,.42,2.24,.035,.46,shelf)
+    b(9.58,1.805,.42,2.36,.05,.5,dark)
+    b(9.58,.2,.695,2.32,.07,.024,lake)
+    // 下层：大桶洗涤剂四瓶（瓶嘴压盖+白标）与一叠备用毛巾。
+    for(const [x,col] of [[8.72,'p#39728a'],[9.04,'p#65afbe'],[9.36,'p#34748d'],[9.68,'f#fff1d5']]){
+      bottle10(g,x,.6375,.4,.17,.36,col)
+      b(x+.1,.86,.48,.045,.05,.09,dark)
+      b(x,.75,.489,.1,.16,.006,'#fff6e2')
+    }
+    for(let j=0;j<3;j++)s(10.35,.6375+.026+j*.045,.4,.4,.046,.3,['f#fff2dc','f#e8f4f8','p#d6e6e9'][j])
+    // 中层：柔顺剂三瓶（黄铜顶盖）与皂粉盒两叠。
+    for(const [x,col] of [[8.8,'f#e8b4c8'],[9.14,'f#ce4850'],[9.48,'p#9a8fc4']]){
+      bottle10(g,x,1.0775,.4,.14,.3,col)
+      b(x,1.22,.4,.05,.06,.055,dark)
+    }
+    for(const [x,col] of [[10.2,'p#e7f1ee'],[10.5,'f#f4c19a']]){
+      b(x,1.1875,.4,.24,.22,.2,col)
+      b(x,1.2375,.5,.16,.1,.008,lake)
+    }
+    // 上层：香氛小瓶五支与手工皂两块。
+    for(let k=0;k<5;k++)bottle10(g,8.72+k*.19,1.5175,.4,.09,.18,['g#d9a43c','f#fff4dc','p#34748d','f#e8a2a2','g#7fb0a8'][k])
+    for(const [x,col] of [[10.2,'f#fff2dc'],[10.36,'p#d6b28a']])b(x,1.5375,.4,.15,.04,.1,col)
   }else if(kind==='konbini'){
     // 关东煮六格机与饭团篮、收银扫码枪
     b(8.05,CT+.11,1.74,.80,.22,.44,'m#b8c2c8')
@@ -648,6 +673,107 @@ function counterKit23(id){
   return {accent,kind,style,wood:palette23(id).cabinet}
 }
 
+// 三大业态：餐饮现吃、茶饮花艺、杂货工坊。其余生鲜糖果铺保持原样，不上这套识别色。
+function shopTrade10(id){
+  if([8,10,11,18].includes(id))return 'dining'
+  if([6,7,21,23,28].includes(id))return 'teafleur'
+  if([9,14,15,22,24,25,26].includes(id))return 'craft'
+  return ''
+}
+const TRADE_DECK10={
+  dining:{cloth:'#b4452f',lace:'#ecd9ae',stitch:'#f2dcb0',wood:'w#ad7249'},
+  teafleur:{cloth:'#4d7c62',lace:'#f4e6c6',stitch:'#e7b23c',wood:'w#c49a64'},
+  craft:{cloth:'#44577d',lace:'#c9973f',stitch:'#dbc69f',wood:'w#c9a86f'}
+}
+// 柜台前端挂饰：餐饮挂三块小菜牌，茶饮花艺挂花枝与藤环，杂货工坊挂牛皮纸牌与麻线团。
+// 只贴在柜台正面外 1~2cm（z≥2.099），不进碰撞带外的结账位，也不动柜台柜身。
+function counterFrontTrim10(g,trade,wood){
+  const s=TRADE_DECK10[trade],xm=9.575,string='k#c9a86f',mark='m#8a6a48'
+  if(trade==='dining'){
+    for(const [off,h] of [[-1.25,.62],[0,.58],[1.25,.64]]){
+      const x=xm+off
+      for(const q of [-1,1])g.box(x+q*.06,(.82+h)/2,2.104,.009,.82-h,.009,string)
+      g.soft(x,h-.08,2.106,.2,.16,.014,s.wood)
+      g.box(x,h-.03,2.114,.14,.016,.004,'#f7ecd7')
+      g.box(x,h-.062,2.114,.1,.01,.004,'#f7ecd7')
+      g.box(x,h+.005,2.106,.06,.02,.016,'m#e6ae52')
+    }
+  }else if(trade==='teafleur'){
+    for(const off of [-1.25,1.25]){
+      const x=xm+off
+      g.box(x,.74,2.104,.01,.17,.01,string)
+      limb10(g,x,.66,2.103,x+.05,.8,2.103,.014,'u#2e6b47')
+      blossom10(g,x+.055,.82,2.106,.045,'#e86a7c')
+      blossom10(g,x-.02,.7,2.106,.035,'#f2c14e')
+    }
+    g.detail('ring',xm,.62,2.104,.2,.018,.2,'u#7a8f52',0,Math.PI/2)
+    for(let k=0;k<3;k++)blossom10(g,xm+(k-1)*.07,.62+(k%2)*.05,2.112,.03,['#e86a7c','#fff0d0','#f2c14e'][k])
+  }else{
+    for(const [off,h] of [[-1.25,.6],[1.25,.68]]){
+      const x=xm+off
+      g.box(x,(.82+h)/2,2.104,.009,.82-h,.009,string)
+      g.soft(x,h-.055,2.106,.17,.11,.012,'k#dbc69f')
+      g.ball(x,h-.005,2.106,.014,.014,.014,mark)
+      g.box(x,h-.07,2.113,.1,.012,.004,mark)
+    }
+    g.box(xm,.72,2.104,.01,.2,.01,string)
+    g.ball(xm,.6,2.108,.08,.08,.06,'k#d8b482')
+    for(let k=0;k<4;k++)g.box(xm+.02*Math.sin(k*2.1),.6,2.14,.012,.02,.05,k%2?'k#e3ce9e':'k#c9a86f',0,.4*k)
+  }
+}
+// 桌布/桌面器物与凳垫：紧跟 streetTable 之后追加，桌心器物、凳位与碰撞坐标一律不动。
+// 垂布贴桌板内侧下挂，凳垫完全沿用 shop_plan.STOOLS 的固定偏移，只换三大业态的垫色与缉线。
+function tradeTableTrim10(g,desk,id,trade){
+  const s=TRADE_DECK10[trade]
+  for(const q of [-1,1]){
+    g.soft(desk,.768,4.62+q*.499,2.916,.088,.014,s.cloth)
+    g.box(desk,.729,4.62+q*.5035,2.916,.01,.008,s.lace)
+  }
+  if(trade==='dining'){
+    // 格纹垂帘 + 餐桌两端调味瓶与折好的餐巾。
+    for(let k=-6;k<=6;k++)for(const q of [-1,1])
+      g.box(desk+k*.21,.768,4.62+q*.5055,.016,.08,.006,s.lace)
+    cyl10(g,desk-1.415,.8765,4.585,.05,.09,'g#f2eee8')
+    cyl10(g,desk-1.415,.9255,4.585,.036,.014,'w#ad7249')
+    cyl10(g,desk-1.415,.8765,4.665,.05,.09,'w#ad7249')
+    cyl10(g,desk-1.415,.9255,4.665,.036,.014,'g#f2eee8')
+    g.soft(desk+1.415,.8425,4.62,.19,.022,.15,s.lace)
+    g.box(desk+1.415,.8435,4.62,.15,.006,.11,'#e2cba0')
+  }else if(trade==='teafleur'){
+    // 蕾丝垂帘缀小花 + 一端细颈瓶插花、一端叠好的亚麻巾。
+    for(let k=-4;k<=4;k++)for(const q of [-1,1])
+      blossom10(g,desk+k*.32,.735,4.62+q*.5075,.026,k%2?'#f2e3c2':'#e7b23c')
+    cyl10(g,desk-1.415,.8965,4.62,.055,.13,'g#e9f2ee')
+    limb10(g,desk-1.415,.965,4.62,desk-1.375,1.03,4.6,.008,'u#2e6b47')
+    blossom10(g,desk-1.37,1.04,4.6,.032,'#e86a7c')
+    g.soft(desk+1.415,.8425,4.62,.19,.022,.15,'#f4e6c6')
+    g.box(desk+1.415,.8355,4.62,.19,.006,.15,'#d9b98a')
+  }else{
+    // 靛蓝垂帘压芥末色带与缝线 + 一端木牌卡、一端麻线团。
+    for(const q of [-1,1])g.box(desk,.752,4.62+q*.5075,2.916,.02,.005,s.lace)
+    for(let k=-7;k<=7;k++)for(const q of [-1,1])
+      g.box(desk+k*.2,.752,4.62+q*.5115,.05,.008,.004,'#f2e3c2')
+    g.soft(desk-1.415,.8865,4.62,.11,.11,.012,s.wood,0,-.12)
+    g.box(desk-1.412,.89,4.627,.07,.05,.004,'#8a6a48')
+    g.ball(desk+1.415,.865,4.62,.07,.07,.05,'k#d8b482')
+    g.box(desk+1.415,.862,4.645,.02,.016,.09,'k#e3ce9e',0,.5)
+  }
+  const pads=[[.63,-1.03],[-.63,-1.03],[-1.2,1.03],[1.2,1.03],[0,1.03]]
+  const square=[8,14,21].includes(id)
+  for(const [dx,dz] of pads){
+    const x=desk+dx,z=4.62+dz
+    if(square){
+      g.soft(x,.4795,z,.46,.016,.42,s.cloth)
+      g.box(x,.4885,z,.34,.006,.01,s.lace)
+      g.ball(x,.4925,z,.05,.012,.05,s.stitch)
+    }else{
+      tin09(g,x,.4835,z,.44,.014,s.cloth)
+      g.detail('ring',x,.49,z,.42,.008,.42,s.lace)
+      g.ball(x,.4945,z,.06,.012,.06,s.stitch)
+    }
+  }
+}
+
 function shopRooms10(add,rooms,washers){
   for(const [id,cx,desk,...stands] of rooms){
     if(id===19)continue
@@ -674,6 +800,8 @@ function shopRooms10(add,rooms,washers){
         g.soft(cx+q*(.445+.30*k),ROOM10_YF+h/2,ROOM10_CZ,.30,h,.81,'w#945c3a')
       }
       if(desk)placeAsset(g,'streetTable',desk,ROOM10_YF,4.62,kit)
+      const trade=shopTrade10(id)
+      if(desk&&trade)tradeTableTrim10(g,desk,id,trade)
       if(id===27)linenStation27(g,kit,stands)
       else stands.forEach((stand,i)=>shopIsland23(g,kit,stand,i))
     })

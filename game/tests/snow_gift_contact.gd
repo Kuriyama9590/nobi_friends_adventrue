@@ -71,9 +71,63 @@ func _paw(i:int,side:int)->Node3D:
 	return m.parts["left_hand" if side<0 else "right_hand"]
 
 func run()->void:
+	await _dawn()
 	await _pass(false)
 	await _pass(true)
 	quit(1 if failures else 0)
+
+func _dawn()->void:
+	g=load("res://snow_street/life.tscn").instantiate()
+	root.add_child(g)
+	g.set_process(false)
+	d=g.tale
+	sim=g.sim
+	d.begin()
+	g.eve.audio=false
+	g.tick(0.)
+	await process_frame
+	d.reset()
+	d.st.auto_read=false
+	d.st.away=false
+	d.st.key="morning"
+	d.st.line=9
+	sim.done.erase("tale_cue")
+	for i in 5:sim.clear(i)
+	sim.story=0.
+	sim.meeting=false
+	g.ui.motion_off=false
+	d.go_to(true)
+	paint()
+	var box:Node3D=d.dawn.present
+	var sill:Vector3=box.global_position
+	check(d.action=="sill" and box.visible and sill.is_equal_approx(d.dawn.SILL),"开帘前礼盒在窗台")
+	check(g.art.windows.bedroom.global_position.z>sill.z+.18,"卧室内帘挡在盒前")
+	d.choose()
+	var worst:=0.
+	for slow in [false,true]:
+		g.ui.motion_off=slow
+		var previous:=INF
+		for stamp in [.0,.52,.91,.92,1.02,1.21,1.37,1.56,1.84]:
+			d.age=stamp
+			g._update_view()
+			if not slow and stamp<.92:
+				check(box.global_position.is_equal_approx(sill),"开帘时盒子不在空中移动")
+				continue
+			var rest:Vector3=d.dawn.QUILT_TOP
+			check(is_equal_approx(box.position.x,rest.x) and is_equal_approx(box.position.z,rest.z)
+				and box.position.y<=previous and box.position.y>=rest.y,"接住后在被面上方落稳")
+			previous=box.position.y
+			# 用盒身几何外沿作基准，测试不读取 IK 目标。
+			for i in [1,4]:
+				var edge:=Vector3(-.299,.184,.143) if i==1 else Vector3(.299,.136,.132)
+				var paw:=_paw(i,1 if i==1 else -1)
+				var dist:=paw.global_position.distance_to(box.to_global(edge))
+				worst=maxf(worst,dist)
+				check(paw.is_visible_in_tree() and dist<=GRIP_MAX,"礼盒两侧落爪 i=%d t=%.2f d=%.4f"%[i,stamp,dist])
+		check(box.position.is_equal_approx(d.dawn.QUILT_TOP),"被面落点一致")
+	print("DAWN_CONTACT checks=%d failures=%d max_grip=%.4f"%[checks,failures,worst])
+	g.queue_free()
+	await process_frame
 
 func _pass(red:bool)->void:
 	pass_red=red

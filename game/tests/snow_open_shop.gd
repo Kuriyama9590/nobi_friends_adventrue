@@ -11,6 +11,8 @@ extends SceneTree
 ##   席间分享只认 shop_catalog.gd 的 SERVED（非本店现成品与随身食材严格反例）；
 ## - 无座店严格反例：键（G）与采买页签（鼠标/触控可达 UI）都不得出现入座/堂食入口，
 ##   只能买走不摆桌；
+## - 白鲸洗衣（27）机位 F 处理洗衣、不误开货单；本工具把 G 机位行程收回落客区后核对货单，
+##   机位 F 与洗衣/烘衣/收篮链由 snow_wash.gd 专项覆盖；
 ## - 19 灯下大排档：街上 F 点单（即时外带，无行程）、Enter 不得进店（严格反例）、
 ##   G 露天五席（art.table_zone==0）、席间 F 点单与 SERVED 分享、G 离席、打烊拦截；
 ## - 摊车与自动贩卖机即时购买；远程点单/旧单失效；街上 G 点地基线；
@@ -1023,6 +1025,10 @@ func visit_cashier_room(z: int, leader: int, do_storage: bool, seat_flow: String
 			probe_shop_sit(z, label, res)
 		else:
 			probe_no_table(z, label, res)
+			if z == Shops.LAUNDRY:
+				# 27 的 G 是去机位洗围巾的捷径，会离开落客区；F 看货单是空机位的另一条交互。
+				# 先按夹具回原点，逐项保留闭店/余额拦截与货架检查，机位 F 由 snow_wash.gd 专测。
+				place_team(Shops.landing(z), leader, z)
 	# F 采买页 + 货架
 	if open_page_f(z, label):
 		res.goods = goods_audit(label, cash, Shops.has_table(z))

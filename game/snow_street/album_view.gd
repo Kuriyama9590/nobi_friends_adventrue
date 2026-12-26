@@ -236,6 +236,7 @@ func setup(owner_menu)->void:
 		if menu.get("bold") is Font:font_bold=menu.bold
 	var fallback:=SystemFont.new()
 	fallback.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
+	fallback.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
 	if font_regular==null:font_regular=fallback
 	if font_bold==null:font_bold=fallback
 	# 构建时字体可能尚未注入，统一补一次字体并应用。
@@ -388,6 +389,9 @@ func _refresh_photo(force_refresh:bool)->void:
 	counter_label.tooltip_text="当前第 %d 张，共 %d 张"%[index+1,n] if n>0 else "相册为空"
 	var caption:String=str(pic.get("label",""))
 	caption_label.text=caption if caption!="" else "冬日手帐 · 相册"
+	var phone:=is_instance_valid(menu) and bool(menu.get("phone"))
+	back_btn.text="返回手帐" if phone else "返回手帐  Esc"
+	back_btn.tooltip_text="回到刚才那张照片" if phone else "关闭大图，回到手帐刚才的位置（Esc）"
 	caption_label.tooltip_text=caption
 	back_btn.disabled=false
 	prev_btn.disabled=n<=1
@@ -397,16 +401,19 @@ func _refresh_photo(force_refresh:bool)->void:
 		var sc:int=int(pic.get("snow",-1))
 		if menu.sim!=null and menu.sim.days!=null and sc>=0 and sc<menu.sim.days.SNOW_CARDS.size():snow_txt="雪景 · "+str(menu.sim.days.SNOW_CARDS[sc])+"    ·    "
 	var hint:String="左右方向键 / 两侧按钮翻页" if n>1 else ("仅此一张，不翻页" if n==1 else "相册里还没有照片")
-	footer_label.text=snow_txt+hint+"   ·   Esc 返回"
+	if phone:
+		footer_label.text=snow_txt+("点两侧按钮翻页" if n>1 else "点左上角返回手帐")
+	else:footer_label.text=snow_txt+hint+"   ·   Esc 返回"
 	if tex!=null:return
 	if n<=0:
 		missing_title.text="相册里还没有照片"
-		missing_body.text="先按 P 拍下一张，再回来慢慢看。"
+		missing_body.text="回到手帐，点「拍下此刻」留一张照片吧。" if phone else "先按 P 拍下一张，再回来慢慢看。"
 	else:
 		var file_there:bool=path!="" and FileAccess.file_exists(path)
 		missing_title.text="原图不可用"
 		var reason:String="图片文件损坏或格式不是有效的 PNG，无法读取。" if file_there else "这张照片的原图文件已不在相册文件夹中。"
 		var tail:String="可点两侧按钮或按 ← → 翻看其他照片。" if n>1 else "可点左上角「返回手帐」或按 Esc 退出大图。"
+		if phone:tail="点两侧按钮翻看其他照片。" if n>1 else "点左上角「返回手帐」。"
 		missing_body.text=reason+"\n"+tail
 
 func _relayout()->void:

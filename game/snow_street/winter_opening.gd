@@ -35,7 +35,7 @@ func open(g)->void:
 	panel.start.pressed.connect(_enter.bind(false))
 	panel.resume.pressed.connect(_enter.bind(true))
 	panel.manual.pressed.connect(_enter.bind(true,true))
-	panel.quit_button.pressed.connect(game.get_tree().quit)
+	panel.quit_button.pressed.connect(game.request_quit)
 	var first:=panel.resume if has_save else panel.start
 	first.grab_focus()
 	Shot.light(game,null,-1.)

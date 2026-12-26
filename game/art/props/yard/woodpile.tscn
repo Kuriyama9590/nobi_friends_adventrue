@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://art/props/yard/woodrack.tscn" id="1_rack"]
+[ext_resource type="PackedScene" path="res://art/props/yard/shovel.tscn" id="2_shovel"]
+
+[node name="Woodpile" type="Node3D"]
+
+[node name="YardWoodrackGLB" parent="." instance=ExtResource("1_rack")]
+
+[node name="YardShovelGLB" parent="." instance=ExtResource("2_shovel")]
+transform = Transform3D(0.9371111, 0.15123048, -0.31456655, -0.15931821, 0.98722726, 0, 0.31054866, 0.05011618, 0.94923544, 0.92, 0, 0.05)

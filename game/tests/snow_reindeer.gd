@@ -122,6 +122,8 @@ func go()->void:
 		_finish()
 		return
 	_tack_structure()
+	_visible_rig()
+	_window_sleeve()
 	# —— 正常模式全程网格采样 ——
 	var rel:=_series()
 	var knee:=_series()
@@ -221,6 +223,77 @@ func go()->void:
 	check(dup<=1e-9,"同刻连采两次不漂移（偏差 %s）"%dup)
 	_flight_save()
 	_finish()
+
+# 同名空节点也能通过姿态测试。另取关节实际带动的实体网格，检查鼻尖和八处踝部。
+func _solid(joint:Node3D)->MeshInstance3D:
+	var part:=joint.get_node_or_null("Batch_solid") as MeshInstance3D
+	var ok:=part!=null and part.mesh!=null and part.mesh.get_surface_count()>0 and part.is_visible_in_tree()
+	check(ok,"%s 直接带动可见网格"%joint.get_path())
+	return part if ok else null
+
+func _visible_rig()->void:
+	sv.pose(11.04,false)
+	var joints:=[]
+	for i in 2:
+		var nose:Node3D=nodes[i].nose
+		var face:=_solid(nose.get_parent_node_3d())
+		if face:
+			var tip:=face.to_local(nose.global_position)
+			var nearest:=INF
+			for v:Vector3 in face.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				nearest=minf(nearest,v.distance_to(tip))
+			check(nearest<.002,"鹿%d 鼻端在头部网格上，偏差 %.5f"%[i,nearest])
+		for j in 4:
+			var shin:Node3D=nodes[i].legs[j][1]
+			var calf:=_solid(shin)
+			var foot:=_solid(_gp(shin,"Hoof"))
+			if not calf or not foot:continue
+			# 后腿从膝到踝向前弯，取最下端截面，不能用整段小腿的中心线。
+			var bottom:=calf.get_aabb().position.y
+			var ring:=AABB()
+			var found:=false
+			for v:Vector3 in calf.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+				if v.y>bottom+.004:continue
+				ring=ring.expand(v) if found else AABB(v,Vector3.ZERO)
+				found=true
+			if not found:continue
+			var ankle:=ring.get_center()
+			var sole:Node3D=nodes[i].legs[j][2]
+			var shape:=foot.get_aabb()
+			check(absf(foot.to_local(sole.global_position).y-shape.position.y)<.002,"鹿%d 第%d蹄网格底面与蹄印锚点等高"%[i,j])
+			joints.append([calf,ankle,foot,shape.grow(-.004)])
+	var misses:=0
+	for t in [11.04,12.,19.04,32.4]+_grid(17.8,19.1,.02):
+		sv.pose(t,false)
+		for pair in joints:
+			var at:Vector3=pair[2].to_local(pair[0].to_global(pair[1]))
+			if not pair[3].has_point(at):
+				if misses==0:printerr("首个脱离 ",pair[2].get_path()," t=",t," 踝=",at," 蹄=",pair[3])
+				misses+=1
+	print("INFO 踝部网格 ",joints.size()," 处，腿末中心脱出蹄包围盒 ",misses," 次")
+	check(joints.size()==8 and misses==0,"屈伸、落地和起飞时小腿末端与蹄部保持重叠")
+
+func _window_sleeve()->void:
+	sv.pose(24.08,false)
+	var sleeve:=_solid(sv.sleeps.mitten)
+	if not sleeve:return
+	var cap:=PackedVector3Array()
+	for v:Vector3 in sleeve.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+		if v.distance_to(sv.sleeps.SLEEVE_ROOT)<.15:cap.append(v)
+	check(cap.size()>=3,"窗台袖根有实际端面")
+	if cap.size()<3:return
+	for soft in [false,true]:
+		var lowest:=-INF
+		var count:=0
+		for t in _grid(22.35,26.97,.02)+[24.08]:
+			sv.pose(t,soft)
+			if not sleeve.is_visible_in_tree():continue
+			count+=1
+			for v in cap:
+				var point:Vector2=sv.cam.unproject_position(sleeve.to_global(v))
+				lowest=maxf(lowest,point.y)
+		print("INFO 窗台少动效=",soft," 可见采样 ",count," 袖根最低投影 y=",lowest)
+		check(count>0 and lowest<0.,"提盒、放下、抽手全段袖根在画顶外")
 
 func _flight_save()->void:
 	# 按真正的故事时钟推进，存下绿盒刚从手中松开的瞬间。读回走演出入口。

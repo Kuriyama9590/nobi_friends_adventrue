@@ -121,7 +121,7 @@ func _initialize() -> void:
 	scene.set_meta("radiance",volume)
 	scene.set_meta("occluders",camera_shapes)
 	var probe: MultiMeshInstance3D=scene.find_children("*","MultiMeshInstance3D")[0]
-	if probe.multimesh.get_instance_transform(0).basis.determinant()==0.:
+	if probe.multimesh.buffer.is_empty() or probe.multimesh.get_instance_transform(0).basis.determinant()==0.:
 		push_error("需要在隔离桌面使用真实渲染驱动烘焙 MultiMesh")
 		scene.free()
 		quit(3)

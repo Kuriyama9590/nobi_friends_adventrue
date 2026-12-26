@@ -11,6 +11,16 @@ const APPROVED:={
 	"Banban":"f504e3ed507e74e9555a5500b18fba89ba0b032e8a3550a0d31d10e3a29a04a7",
 	"Yesbi":"bfaac9d1d78aa3845d3755d28f8936d6066d34f24282e5e7c32206890d0d59b9"
 }
+# 官方 Linux x86_64 4.8 和 Windows 的 15 份表面逐槽比对过。仅近零顶点有
+# 浮点尾差，最大 4.45e-19。法线、UV、索引、关节及配色均相同。保留两端的
+# 精确摘要，不能用放宽所有网格精度或在运行时重写基准的方式通过复核。
+const LINUX_48:={
+	"Nobi":"8d83885781e3217a7e5370546aea549407cd46e3f9d9711b586ab8304f56c1f0",
+	"Bobo":"718cd7ecb5b76331e9b721ebd4febfcda11f58f1acb8fc05e14b6da93c932810",
+	"Bibi":"6bd8925ca4e7c8673cd63c8b8b1594cdd69250871e708ba6c9db72910f5de050",
+	"Banban":"c71040f2987ef4d88edfaa7aecfa518c0a0eff21dfed08d0ea7061e4df0857b1",
+	"Yesbi":"9955c7ca72b3c4f5ca6de3df1a65d8ac1facfc3c81dd9c15089969e3e18fc31a"
+}
 var failed:=0
 
 # 对比载入的表面，重新保存时 .res 容器压缩和元数据不会影响判断。
@@ -62,6 +72,7 @@ func run()->void:
 	root.add_child(life)
 	life.set_process(false)
 	var actors:Array=life.art.models
+	var linux48:=OS.get_name()=="Linux" and OS.has_feature("x86_64") and str(Engine.get_version_info().hash).begins_with("6b1d9928d")
 	verify(actors.size()==ORDER.size(),"小屋角色人数不符")
 	for i in mini(actors.size(),ORDER.size()):
 		var actor=actors[i]
@@ -74,7 +85,7 @@ func run()->void:
 		actor.animate({},"smile",0.,false)
 		var actual:=signature(actor)
 		print("Cast ",hero," ",actual)
-		verify(actual==APPROVED[hero],hero+" 的基础几何、关节或毛色偏离定稿")
+		verify(actual==APPROVED[hero] or (linux48 and actual==LINUX_48[hero]),hero+" 的基础几何、关节或毛色偏离定稿")
 	life.free()
 	print("Approved cast ",actors.size()," actors, ",failed," errors")
 	quit(1 if failed else 0)

@@ -1,4 +1,5 @@
 extends SceneTree
+const Rig = preload("res://nobi_study/rig_adapter.gd")
 ## 在隔离档完整走两日。计入对白和动作，转场和走路单独计；不等机器的实际帧率。
 var g
 var d
@@ -113,6 +114,8 @@ func sample_story(key:String,still:float)->void:
 			if u>.04:await shoot("near-%s-%s-%d"%[key,g.eve.story.phase,2 if u>.86 else 1 if u>.45 else 0])
 	elif d.sleigh.active:
 		await shoot("sleigh-%02d"%int(d.sleigh.elapsed))
+	elif d.wait_for=="rhythm":
+		if still>.08:await shoot("%s-%d-rhythm-%d"%[key,d.st.line,mini(2,int(still/.8))])
 	elif d.moving:
 		if still>.45:await shoot(key+"-walk")
 	elif not d.cutting and d.wait_for=="":
@@ -128,6 +131,15 @@ func go()->void:
 	g=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(g)
 	g.set_process(false)
+	var legacy:=0
+	var skeleton:=0
+	for rig in g.art.rigs:
+		if not rig.is_inside_tree():continue
+		match rig.backend():
+			Rig.Backend.LEGACY_CODE:legacy+=1
+			Rig.Backend.SKELETON_GLB:skeleton+=1
+	print("STORY_CAST legacy=",legacy," skeleton=",skeleton)
+	check(legacy+skeleton==5,"五只角色均有已入树的驱动")
 	g.user_save="user://tale_%s.cfg"%Time.get_ticks_usec()
 	sim=g.sim
 	d=g.tale

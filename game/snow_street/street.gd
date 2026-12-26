@@ -74,8 +74,8 @@ var high_range:=false
 func _ready()->void:
 	super()
 	nav=Walk.new(district.get_meta("paths"))
-	camera.far=310.
-	camera.near=.03
+	camera.far=260.
+	camera.near=.08
 	add_child(camera)
 	var quad:=MeshInstance3D.new()
 	quad.mesh=QuadMesh.new()

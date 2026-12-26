@@ -227,6 +227,8 @@ func _ensure_built() -> void:
 	bold = SystemFont.new()
 	bold.font_names = regular.font_names
 	bold.font_weight = 700
+	regular.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
+	bold.fallbacks = regular.fallbacks
 
 	_sb_empty = StyleBoxEmpty.new()
 	_sb_card = _box(PAPER, PAPER_EDGE, 2, 20, 16, Vector2(0, 6), Color(0.22, 0.11, 0.04, 0.22), 0)

@@ -281,6 +281,8 @@ func _ensure_built() -> void:
 	bold = SystemFont.new()
 	bold.font_names = regular.font_names
 	bold.font_weight = 700
+	regular.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
+	bold.fallbacks = regular.fallbacks
 
 	_sb_empty = StyleBoxEmpty.new()
 	_sb_p_n = _box(PINE, Color("e8c883"), 1, 15, 5, Vector2(0, 3), Color(0.16, 0.08, 0.03, 0.22), 0)

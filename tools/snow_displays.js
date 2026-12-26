@@ -141,6 +141,71 @@ function workWall23(f,{id,wood,accent,front},span){
   return true
 }
 
+// 24 号雪灯便利店后墙：两台敞门饮品冷藏陈列柜 + 关东煮/热包暖柜，替换通用三层板墙。
+// 只占后墙展陈带（z .45..1.08），不进柜台工作区；碰撞块、柜台中心与桌凳坐标均取自 shop_plan，不在此改动。
+function konbiniWall24(f,{accent},span){
+  const zinc='m#3d4a52',steel='m#cfd6da',glow='+dff2f4',lamp='+eafcff'
+  const pop=['#e8833c','#2e8ba3','#f2dfae','#c9503e','#3f7d5a','#f7f4ea']
+  // 左：两台冷藏陈列柜，层灯加价签条，四层分别摆瓶装、利乐、高瓶与礼盒。
+  for(let c=0;c<2;c++){
+    const u=-1.8+c*2.04,w=1.84,d=.56,zb=.46,zf=zb+d,mid=zb+d*.5
+    f.soft(u,.125,mid,w-.02,.14,d-.02,zinc)
+    f.soft(u,1.1,zb+.03,w-.1,1.81,.03,glow)
+    for(const q of [-1,1])f.soft(u+q*(w/2-.03),1.1,mid,.06,1.81,d,zinc)
+    f.soft(u,2.04,mid,w,.07,d,zinc)
+    f.soft(u,1.99,mid,w-.24,.016,.05,lamp)
+    for(let s=0;s<4;s++){
+      const stop=.62+s*.4
+      f.detail('tin',u+(s%2?.012:0),stop,mid,w-.16,.03,d-.1,steel)
+      for(let k=0;k<3;k++)f.box(u+(k-1)*.52,stop+.026,zf+.006,.12,.034,.006,'+fdfdf2')
+      for(let k=0;k<6;k++){
+        const x=u+(k-2.5)*.27,col=pop[(k+c*2+s)%6]
+        if(s===1){
+          f.gable(x,stop+.135,mid-.02,.15,.26,.12,col)
+          f.box(x,stop+.16,mid+.045,.09,.14,.004,'#fff6e2')
+        }else if(s===2){
+          cyl10(f,x,stop+.16,mid,.11,.3,col)
+          cyl10(f,x,stop+.33,mid,.075,.045,'m#e6ae52')
+          f.box(x,stop+.2,mid+.056,.075,.12,.004,'#fff6e2')
+        }else if(s===3){
+          f.soft(x,stop+.115,mid-.01,.2,.21,.13,col)
+          f.box(x,stop+.12,mid+.058,.13,.12,.005,'#fff6e2')
+        }else{
+          cyl10(f,x,stop+.115,mid,.105,.21,col)
+          cyl10(f,x,stop+.24,mid,.07,.03,'#efeadf')
+          f.box(x,stop+.14,mid+.053,.066,.09,.004,'#fff6e2')
+        }
+      }
+    }
+  }
+  // 右：关东煮/热包暖柜——薄荷柜身、两层玻璃展架，左蒸包右汤锅串签，顶上暖灯。
+  const wu=1.99,w=1.46,zb=.46,zf=zb+.5,mid=zb+.25
+  f.soft(wu,.3075,mid,w,.505,.46,'w#9c6a43')
+  f.soft(wu,.3,zf-.018,w-.12,.4,.018,'f'+accent)
+  f.soft(wu+.5,.47,zf+.008,.04,.1,.02,'m#e6ae52')
+  for(const q of [-1,1])for(const p of [-1,1])
+    f.soft(wu+q*(w/2-.035),.93,zb+.05+p*(zf-zb-.1),.05,.74,.05,'m#a47744')
+  f.soft(wu,1.3,mid,w,.05,.5,'w#8b583b')
+  f.ball(wu,1.255,mid,.1,.06,.1,'+ffca7a')
+  f.soft(wu,1.277,mid,w-.3,.014,.2,'+ffd9a0')
+  for(const [y,section] of [[.78,'buns'],[1.04,'oden']]){
+    f.soft(wu,y,mid,w-.16,.024,.42,'g#e8f0ea')
+    if(section==='buns'){
+      f.detail('tin',wu-.4,y+.012,mid-.02,.4,.02,.3,steel)
+      for(let k=0;k<2;k++)for(let j=0;j<2;j++)
+        f.ball(wu-.46+k*.13,y+.055+j*.07,mid-.02+(k%2)*.02,.125,.075,.125,j?'#fff2dc':'#f7e8cb')
+    }else{
+      cyl10(f,wu+.33,y+.065,mid+.02,.38,.13,'m#a87543')
+      cyl10(f,wu+.33,y+.135,mid+.02,.32,.014,'g#c98f52')
+      for(let k=0;k<4;k++){
+        const x=wu+.2+k*.09
+        limb10(f,x-.02,y+.1,mid+.08,x+.03,y+.3,mid-.04,.012,'w#d9b06a')
+        f.ball(x+.005,y+.19,mid+.028,.05,.05,.05,k%2?'#fff2dc':'#f2dfae')
+      }
+    }
+  }
+}
+
 function shopWall23(g,kit){
   const {cx,id,wood,board,accent,kind}=kit
   // 工作区一端要留出踏台落脚和离柜转弯用的净空。
@@ -180,6 +245,9 @@ function shopWall23(g,kit){
     }
     f.box(0,1.987,.638,span-.257,.12,.827,iron)
 
+  }else if(id===24){
+    // 24 号便利店专属后墙：饮品冷藏陈列柜与关东煮/热包暖柜，摆脱通用三层板墙。
+    konbiniWall24(f,kit,span)
   }else if([7,11,28].includes(id)){
     const length=span-.36
     curatedShelf10(frame(g,mid-(length+.31)*.5,0),length,wood,kind)

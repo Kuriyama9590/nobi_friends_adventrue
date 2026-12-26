@@ -119,7 +119,7 @@ func _add(kind:int,p:Vector3,size:Vector3,paint:String,rot:Basis)->void:
 	assert(size[size.min_axis_index()]>0. and (p+size).is_finite())
 	var pos:=frame*p
 	var axes:=frame.basis*rot.scaled_local(size)
-	var cell:=Vector2i(floori(pos.x/16.),floori(pos.z/16.)) if street else Vector2i.ZERO
+	var cell:=Vector2i(floori(pos.x/32.),floori(pos.z/32.)) if street else Vector2i.ZERO
 	var k:=[parent,kind,cell]
 	if not groups.has(k):groups[k]=PackedFloat32Array()
 	var c:=paint_of(paint)

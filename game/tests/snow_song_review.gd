@@ -329,8 +329,11 @@ func _audit_chart(song, mode: int, easy: bool) -> void:
 	check(dur >= 20.0 and dur <= 90.0, tag + " 曲长 %.1fs 在 20..90 内" % dur)
 	diff(dur >= 30.0 and dur <= 55.0, tag + " 曲长 %.1fs 偏离建议的 40s 左右（30..55）" % dur)
 	if mode == 0:
-		diff(stats.player_lane1 == 0, tag + " 单人应只有 lane0（玩家 lane1=%d）" % stats.player_lane1)
-		diff(stats.cpu == 0, tag + " 单人不应有 CPU 音符（%d 个）" % stats.cpu)
+		# 单人由玩家领奏，第二轨是同伴的轻量回应，不能占用玩家按键或得分。
+		check(stats.player_lane1 == 0 and stats.player_lane0 == stats.lane0,
+			tag + " 单人玩家只操作第一轨")
+		check(stats.cpu > 0 and stats.cpu == stats.lane1 and stats.cpu < stats.lane0,
+			tag + " 轻量回应只在第二轨且少于主声部（%d 个）" % stats.cpu)
 	elif mode == 1:
 		diff(stats.cpu > 0, tag + " 同伴轮奏应有 CPU 声部（CPU 音符=%d）" % stats.cpu)
 		diff(stats.player_lane1 == 0, tag + " 1P 键位无 lane1 映射（玩家 lane1=%d）" % stats.player_lane1)
@@ -425,9 +428,9 @@ func _run_idle(mode: int) -> void:
 			elif int(n.state) == 0:
 				open_player += 1
 	check(open_player == 0 and missed == player, tag + " 挂机所有玩家音符判漏（%d/%d 漏，%d 未标）" % [missed, player, open_player])
-	if mode == 0 and int(mode_cpu.get(0, 0)) == 0:
-		diff(song.combo == 0 and song.best == 0, tag + " 挂机 combo/best 应为 0（实际 %d/%d）" % [song.combo, song.best])
-	diff(mode != 1 or cpu_open == 0, tag + " CPU 声部应全部自动演奏（%d 未结算，%d 已打）" % [cpu_open, cpu_hit])
+	if mode == 0:
+		check(song.combo == 0 and song.best == 0 and song.score == 0, tag + " 单人轻量回应不代玩家得分或累计连击")
+	check(mode == 2 or (cpu_open == 0 and cpu_hit > 0 and cpu_hit + player == notes.size()), tag + " CPU 声部应全部自动演奏（%d 未结算，%d 已打）" % [cpu_open, cpu_hit])
 	var s0: int = song.score
 	var tk0: int = song.tickets
 	song.advance(dur + END_GRACE + 1.0)

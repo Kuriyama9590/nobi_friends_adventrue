@@ -103,20 +103,20 @@ void fragment() {
 	spot+=key_light(p,n,vec3(2.,2.92,2.58),3.04)*.33;
 	spot+=key_light(p,n,vec3(5.32,2.92,2.74),2.78)*.31;
 	spot=spot/(1.+.65*spot);
-	light+=honey*spot*(.51+.224*after_dark);
-	light+=key_light(p,n,vec3(3.15,1.2,4.55),2.81)*mix(vec3(.245,.224,.194),vec3(.089,.121,.175),after_dark);
+	light+=honey*spot*(.52+.30*after_dark);
+	light+=key_light(p,n,vec3(3.15,1.2,4.55),2.81)*mix(vec3(.245,.224,.194),vec3(.115,.142,.190),after_dark);
 	float sun=sunlight(p)*day*max(.0,dot(n,normalize(vec3(-.39,.7,1.))));
 	light+=vec3(.53,.432,.277)*sun;
 	float contact=1.;
 	// 近处的木沿、踢脚和衣架用窄接触带补充方向光的投影。
 	float near_floor=exp2(-7.2*max(.0,p.y-.057));
-	contact*=1.-.205*near_floor*vertical;
-	contact*=1.-.246*ups*exp2(-5.1*max(.0,wall));
-	contact*=1.-.265*behind*vertical*exp2(-abs(p.y-.989)*19.)*(1.-hem);
+	contact*=1.-.165*near_floor*vertical;
+	contact*=1.-.195*ups*exp2(-5.1*max(.0,wall));
+	contact*=1.-.205*behind*vertical*exp2(-abs(p.y-.989)*19.)*(1.-hem);
 	float west=strip(p.z-2.7,1.026,.091)*strip(p.y-2.29,.214,.11)*exp2(-max(.0,p.x)*7.2);
 	float east=strip(p.z-2.39,1.62,.11)*strip(p.y-2.182,.142,.093)*exp2(-max(.0,6.6-p.x)*8.4);
 	float back=strip(p.x-1.54,1.31,.12)*strip(p.y-2.126,.192,.092)*exp2(-max(.0,p.z)*7.5);
-	contact*=1.-.32*(west+east+back)*vertical;
+	contact*=1.-.22*(west+east+back)*vertical;
 	if(p.y<.12) {
 		float desk=strip(p.x-.36,.539,.234)*strip(p.z-2.716,1.125,.265);
 		float rack=strip(p.x-1.46,1.38,.29)*strip(p.z-.40,.55,.22);

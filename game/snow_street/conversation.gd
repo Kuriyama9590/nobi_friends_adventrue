@@ -28,12 +28,16 @@ static func paint(g)->void:
 	var sound=g.chatter
 	var line=sound.phrase
 	var tale=g.tale
-	var stage:bool=tale.guiding() and not g.eve.active
+	var stage:bool=tale.guiding() and not g.eve.active and not g.yard.active
 	if line==null or g.ui.motion_off or g.snapping or g.fitting.active or g.arcade.active:
 		quiet(g)
 		return
 	var who:int=line.role
-	if g.eve.active:
+	if g.yard.active:
+		if g.yard.voice!=[who,line.who_text]:
+			quiet(g)
+			return
+	elif g.eve.active:
 		var words:Array=g.eve.spoken_line
 		if words.size()!=2 or words[0]!=g.sim.HEROES[who] or words[1]!=line.who_text:
 			quiet(g)

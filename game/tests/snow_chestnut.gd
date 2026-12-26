@@ -384,8 +384,10 @@ func case_tumble()->void:
 	var worst_pen:=-INF
 	var ymin:={}
 	var ymax:={}
-	var ang0:=[]
-	for v in t.angles:ang0.append(v)
+	# 逐帧记录最大离开初始角度的幅度。栗子会反向翻滚，末帧可恰好回到起点。
+	var ang0=t.angles.duplicate()
+	var excursion:=PackedFloat64Array()
+	excursion.resize(t.COUNT)
 	var unwrapped:float=t.angle
 	var prev_angle:float=t.angle
 	var vel_bad:=0
@@ -395,6 +397,7 @@ func case_tumble()->void:
 		var rise:=0
 		var fall:=0
 		for i in t.COUNT:
+			excursion[i]=maxf(excursion[i],absf(t.angles[i]-ang0[i]))
 			var y:float=t.pos[i].y
 			ymin[i]=minf(ymin.get(i,INF),y)
 			ymax[i]=maxf(ymax.get(i,-INF),y)
@@ -430,7 +433,7 @@ func case_tumble()->void:
 		"median_range":ranges[30]})
 	var rotated:=0
 	for i in t.COUNT:
-		if absf(t.angles[i]-ang0[i])>.01:rotated+=1
+		if excursion[i]>.01:rotated+=1
 	check(rotated==t.COUNT,"tumble_rotate","位移应带动自转",{"rotated":rotated})
 	check(unwrapped>3.,"drum_advanced","4.2s 滚筒应转过约 5.5rad",{"rad":snappedf(unwrapped,.01)})
 	obs("tumble_stats",{"max_pen_m":snappedf(worst_pen,1e-6),"max_rise":max_rise,"max_fall":max_fall,
@@ -610,7 +613,13 @@ func run()->void:
 	print("== snow_chestnut elapsed_s=",snappedf(float(Time.get_ticks_msec()-start_ms)/1000.,.01)," ==")
 	write_report()
 	print("RESULT: ","PASS" if errors==0 else "FAIL")
+	# 叫卖声和场景都在本帧末回收，等播放队列和场景释放后再退出。
+	st=null
+	sim=null
 	app.queue_free()
+	app=null
+	await process_frame
+	await process_frame
 	quit(1 if errors>0 else 0)
 
 const UNTESTED:=["真实声音输出（--audio-driver Dummy 静音，仅验 playing/volume_db/gain 状态层）",

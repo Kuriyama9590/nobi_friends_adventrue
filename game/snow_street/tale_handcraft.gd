@@ -772,7 +772,8 @@ static func _parcels(s) -> void:
 			if ln >= 2:
 				var down := 0. if ln == 2 else (1. if s.low else smoothstep(.12,.91,s.age))
 				var toast := _item(s,"toast","toast")
-				var pos := here + frame * Vector3(-.086*(1.-down),lerpf(.127,.092,down),.148*(1.-down))
+				# 先在两张脸前举给 Nobi 看，星形窗和持物爪一起朝兜口落下。
+				var pos := here + frame * Vector3(-.065*(1.-down),lerpf(.084,.092,down),.186*(1.-down))
 				_put(toast,pos,frame*Basis(Vector3.BACK,.19*(1.-down)),.58)
 				left = toast.to_global(Vector3(-.144,-.096,-.04)).lerp(here+Vector3(-.153,-.02,.058),smoothstep(.22,.91,down))
 		else:
@@ -804,10 +805,14 @@ static func _parcels(s) -> void:
 		eye = Vector3(8.398,1.452,6.517)
 		aim = Vector3(8.406,.978,4.633)
 	elif ln == 7:
-		# 小熊的鞋只涂好了一只。靠近一点看 Yesbi 在哪儿指。
-		aim = Vector3(8.496,.919,4.602)
-		eye = Vector3(8.51,1.127,6.147)
+		# 小熊的鞋只涂好了一只。靠近一点看 Yesbi 指的位置。
+		aim = Vector3(8.496,.984,4.602)
+		eye = Vector3(8.49,1.22,6.41)
 	elif ln == 3 or ln == 5:
 		aim = Vector3(8.506,1.009,4.562)
 		eye = Vector3(8.662 if ln==3 else 8.307,1.407 if ln==3 else 1.495,6.365)
-	s.aim_at(eye,aim,38.)
+	# 高帽子的帽尖要避开上沿的章节条，别让收礼的爪子掉到对白框背后。
+	if clip:
+		eye.z += .146
+		aim.y += .038
+	s.aim_at(eye, aim + Vector3.UP * .09, 45.5)

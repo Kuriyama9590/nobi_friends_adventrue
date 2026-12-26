@@ -3,6 +3,7 @@ const Spacing=preload("res://snow_street/party_spacing.gd")
 const Plan=preload("res://snow_street/home_plan.gd")
 const Pantry=preload("res://snow_street/pantry.gd")
 const Days=preload("res://snow_street/winter_days.gd")
+const SaveStore=preload("res://snow_street/save_store.gd")
 var days:=Days.new()
 var month:=12
 var year:=2026
@@ -18,6 +19,9 @@ const PARTY=[Vector2(5.61,5.06),Vector2(4.32,4.78),Vector2(6.93,4.6),Vector2(5.4
 const STAIRS=[Vector3(17,.46,8.85),Vector3(17,2.25,12.7),Vector3(19,2.25,12.7),Vector3(18.8,4.10,8.85)]
 ## 电玩城楼梯：一层 (26.5,14.1) 上到 (26.5,7.1) 平台高 2.56，横穿到 (28.6,7.1)，再上到 (28.6,14.1) 高 5.06。
 const STAIRS_ARCADE=[Vector3(-37.5,.06,-58.9),Vector3(-37.5,2.56,-65.9),Vector3(-35.4,2.56,-65.9),Vector3(-35.4,5.06,-58.9)]
+## 走过最后一级再停下来，让后面的朋友也能落脚。
+const ARCADE_STAIR_GAP:=1.65
+const ARCADE_CLEAR:=Vector2(0.,1.45)
 ## 旧地名与旧委托名迁移到 07 街区，保持原轮次和 token。
 const OLD_JOBS={"帮大熊猫把信分进邮筒":["兑换台","帮大熊猫整理兑换台的奖券"],
 	"帮三花猫把绘本摆回书架":["静雪花园","帮三花猫摆好静雪花园的陈列品"],
@@ -51,6 +55,9 @@ var dirt:=true
 var dirty_dishes:=0
 var greetings:=0
 var date:=24
+var last_save_result:=SaveStore.Result.OK
+## 同一份生活对象复用锁服务，使 350ms 手动重试能累计单调宽限；不跨对象共享。
+var _save_store:=SaveStore.new()
 
 func _init(rects:Array)->void:
 	nav=Plan.new(rects)
@@ -240,12 +247,12 @@ func visit(place:String,append:=false,kind:="",item:="",duration:=0.,solo:=false
 	if kind=="烹饪" and item=="胡萝卜浓汤":
 		loc=[1,14.21,3.12]
 	var text:=place if kind=="" else kind+(" · "+item if item!="" else "")
-	# 上楼、下楼是楼梯动作本身；去到四点就把人带到对面楼层。
+	# 上楼、下楼走到另一层平台内侧，正常寻路仍以梯口为交接点。
 	if not append and place=="上楼":
-		order(5,Plan.DOORS[5][0],text,append,kind,item,duration,solo)
+		order(5,Plan.DOORS[5][0]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
 		return
 	if not append and place=="下楼":
-		order(4,Plan.DOORS[5][1],text,append,kind,item,duration,solo)
+		order(4,Plan.DOORS[5][1]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
 		return
 	if lift(place,append,kind,item,duration,solo):return
 	order(loc[0],Vector2(loc[1],loc[2]),text,append,kind,item,duration,solo)
@@ -368,6 +375,39 @@ func at(i:int)->Vector3:
 		if j==2:pos.y=maxf(2.25,4.10-rise*.18-.05*minf(1.,rise))
 		return pos
 	return Vector3(a.p.x,nav.ground(a.zone,a.p),a.p.y)
+
+## 保留旧档的三段进度值。每段按实际距离走，折返平台比两侧坡段短。
+static func arcade_step(progress:float,distance:float)->float:
+	for leg in range(floori(progress),3):
+		var length:float=STAIRS_ARCADE[leg].distance_to(STAIRS_ARCADE[leg+1])
+		var left:float=(leg+1.-progress)*length
+		if distance<left:return progress+distance/length
+		distance-=left
+		progress=leg+1.
+	return 3.
+
+static func going_up_or_down(a:Dictionary)->bool:
+	if a.tasks.is_empty() or a.remaining>0.:return false
+	# 音乐厅通往其它区域必经游乐厅，游乐厅去街上则走正门。
+	return (a.zone==4 and a.tasks[0].z==5) or (a.zone==5 and a.tasks[0].z!=5)
+
+## 最后一段按到入口的距离排队，已上梯的人要先走出一个身位。
+func arcade_hold(i:int,a:Dictionary,door:Vector2,step:Vector2)->bool:
+	var here:float=a.p.distance_to(door)
+	var left:=step.distance_to(door)
+	if left>here+.001:return false
+	for j in 5:
+		if j==i:continue
+		var other:Dictionary=people[j]
+		if other.zone!=a.zone:continue
+		if other.stair>=0.:
+			var lead:float=other.stair*STAIRS_ARCADE[0].distance_to(STAIRS_ARCADE[1])
+			if lead+left<ARCADE_STAIR_GAP:return true
+		elif going_up_or_down(other):
+			var gap:float=other.p.distance_to(door)
+			if gap<here-.001 or (absf(gap-here)<=.001 and j<i):
+				if left<gap+ARCADE_STAIR_GAP:return true
+	return false
 
 func open(shop:String)->bool:
 	var hours:=Pantry.Catalog.hours(shop)
@@ -512,7 +552,7 @@ func advance(i:int,dt:float,green:bool)->void:
 	a.moving=false
 	a.waiting=false
 	if a.stair>=0.:
-		a.stair+=dt*1.35
+		a.stair=arcade_step(a.stair,dt*3.35) if a.zone==4 or a.zone==5 else a.stair+dt*1.35
 		a.moving=true
 		a.stride+=dt*3.
 		if a.stair>=3.:
@@ -558,7 +598,10 @@ func advance(i:int,dt:float,green:bool)->void:
 	# 同行者经过相同的拐角时依序让行，接近终点再散开。故事转场改用实际路径进度，
 	# 不与按编号的旧规则叠加，避免两套判断互相顶住。
 	var tale:bool=a.tasks[0].has("tale_route")
-	if not tale:
+	var near_arcade_stairs:=going_up_or_down(a) and step.distance_to(Plan.door(5,a.zone))<2.*ARCADE_STAIR_GAP
+	if near_arcade_stairs:
+		if arcade_hold(i,a,Plan.door(5,a.zone),step):return
+	elif not tale:
 		for j in team(i):
 			if j==i:break
 			var front:Dictionary=people[j]
@@ -743,15 +786,16 @@ func snapshot()->ConfigFile:
 	cfg.set_value("life","arcade",arcade.duplicate(true))
 	return cfg
 
-func save_at(path:String,stamp:int=0,arriving:=false)->bool:
+func save_at(path:String,stamp:int=0,arriving:=false,expect:Variant=null,wait_ms:=350,prepare:Callable=Callable())->bool:
 	# 没有文件名时不能先拼接 ".part"，否则会在工作目录留下临时存档。
-	if path.get_file().strip_edges().is_empty():return false
+	if path.get_file().strip_edges().is_empty():
+		last_save_result=SaveStore.Result.INVALID_PATH
+		return false
 	var cfg:=snapshot()
 	if stamp>0:cfg.set_value("life","saved_ms",stamp)
 	if arriving:cfg.set_value("life","arriving",true)
-	var tmp:=path+".part"
-	if cfg.save(tmp)!=OK:return false
-	return DirAccess.rename_absolute(ProjectSettings.globalize_path(tmp),ProjectSettings.globalize_path(path))==OK
+	last_save_result=_save_store.write_config(path,cfg,expect,wait_ms,Callable(),"",prepare)
+	return last_save_result==SaveStore.Result.OK
 
 func valid_groups(groups:Variant)->bool:
 	if not groups is Array:return false
@@ -771,6 +815,8 @@ func migrate(list:Array,jobs:Days)->void:
 			a.p=nav.street.restore_point(a.p)
 		elif a.get("zone")==2 and a.get("p") is Vector2:
 			a.p=Plan.before_mirror(a.p)
+		elif a.get("zone")==3 and a.get("p") is Vector2:
+			a.p=Plan.before_bench(a.p)
 		var tasks:Variant=a.get("tasks",[])
 		if not tasks is Array:continue
 		for task in tasks:
@@ -779,6 +825,8 @@ func migrate(list:Array,jobs:Days)->void:
 				task.goal=nav.street.restore_point(task.goal)
 			elif task.get("z") is int and task.z==2 and task.get("goal") is Vector2:
 				task.goal=Plan.before_mirror(task.goal)
+			elif task.get("z") is int and task.z==3 and task.get("goal") is Vector2:
+				task.goal=Plan.before_bench(task.goal)
 			if task.get("kind","")=="街坊委托":
 				var token:Variant=task.get("item","")
 				var old:Variant=task.get("label","")

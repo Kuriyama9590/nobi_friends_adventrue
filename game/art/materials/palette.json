@@ -1,0 +1,308 @@
+{
+  "version": "0.5.0",
+  "generator": "tools/build_shared_materials.py",
+  "style": "Christmas Town stylized hand-painted PBR",
+  "texture_size": [
+    512,
+    512
+  ],
+  "channels": {
+    "albedo": "RGB sRGB（Godot 导入默认开启 sRGB）",
+    "normal": "RGB Linear，OpenGL 切线空间（+Y 向上），Godot 导入 normal_map",
+    "roughness": "RGB Linear，取 R 通道（G/B 同值）"
+  },
+  "godot_material_hint": {
+    "normal_enabled": true,
+    "roughness_texture_channel": "roughness",
+    "texture_filter": "线性 mipmap（像素风像素颗粒材质另议，本套为平滑手绘风格）",
+    "uv1_triplanar_suggestion": "建筑与石路非统一 UV 模型可开启 triplanar，uv_tile_size_meters 给出建议世界尺寸"
+  },
+  "shared_swatches": {
+    "christmas_red": "#D52C43",
+    "wine_red": "#9A1D38",
+    "pine_green": "#176C53",
+    "cream_white": "#FFF3D9",
+    "star_gold": "#FFC353",
+    "night_navy": "#203559",
+    "warm_wood": "#B97843",
+    "snow_white": "#F3F7FC",
+    "window_glow": "#F5C87E"
+  },
+  "materials": {
+    "warm_wood": {
+      "display_name": "暖木板",
+      "textures": {
+        "albedo": "res://art/textures/warm_wood_albedo.png",
+        "normal": "res://art/textures/warm_wood_normal.png",
+        "roughness": "res://art/textures/warm_wood_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/warm_wood_albedo.png",
+        "normal": "game/art/textures/warm_wood_normal.png",
+        "roughness": "game/art/textures/warm_wood_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#B97843",
+      "palette": [
+        "#8C552F",
+        "#B97843",
+        "#D69B60",
+        "#5A331C",
+        "#4B2B17"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.68,
+      "roughness_range": [
+        0.55,
+        0.88
+      ],
+      "normal_scale": 0.85,
+      "uv_tile_size_meters": [
+        1.6,
+        1.6
+      ],
+      "tintable": false,
+      "notes": "外墙木柱、门廊护墙板、木屋外立面与柴架；竖板 8 拼，沟缝已做倒角与暗部。"
+    },
+    "plaster_wall": {
+      "display_name": "手绘抹灰墙",
+      "textures": {
+        "albedo": "res://art/textures/plaster_wall_albedo.png",
+        "normal": "res://art/textures/plaster_wall_normal.png",
+        "roughness": "res://art/textures/plaster_wall_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/plaster_wall_albedo.png",
+        "normal": "game/art/textures/plaster_wall_normal.png",
+        "roughness": "game/art/textures/plaster_wall_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#EFE3CC",
+      "palette": [
+        "#DFCBA7",
+        "#EFE3CC",
+        "#FAF3E5"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.88,
+      "roughness_range": [
+        0.8,
+        0.96
+      ],
+      "normal_scale": 0.65,
+      "uv_tile_size_meters": [
+        1.8,
+        1.8
+      ],
+      "tintable": true,
+      "notes": "小镇外立面与室内抹灰墙；低对比暖奶油底，可直接乘环境染色。"
+    },
+    "cobble_stone": {
+      "display_name": "冬日石砖路",
+      "textures": {
+        "albedo": "res://art/textures/cobble_stone_albedo.png",
+        "normal": "res://art/textures/cobble_stone_normal.png",
+        "roughness": "res://art/textures/cobble_stone_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/cobble_stone_albedo.png",
+        "normal": "game/art/textures/cobble_stone_normal.png",
+        "roughness": "game/art/textures/cobble_stone_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#8F97A3",
+      "palette": [
+        "#8F97A3",
+        "#A2A8B0",
+        "#7C8592",
+        "#5B626E",
+        "#EAF2FA"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.72,
+      "roughness_range": [
+        0.45,
+        0.98
+      ],
+      "normal_scale": 1.05,
+      "uv_tile_size_meters": [
+        2.4,
+        2.4
+      ],
+      "tintable": false,
+      "notes": "8x8 错缝圆角石砖，沟缝与石边带自然积聚薄霜雪；适合街面与广场。"
+    },
+    "interior_tile": {
+      "display_name": "室内木地砖",
+      "textures": {
+        "albedo": "res://art/textures/interior_tile_albedo.png",
+        "normal": "res://art/textures/interior_tile_normal.png",
+        "roughness": "res://art/textures/interior_tile_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/interior_tile_albedo.png",
+        "normal": "game/art/textures/interior_tile_normal.png",
+        "roughness": "game/art/textures/interior_tile_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#BE8752",
+      "palette": [
+        "#9A6438",
+        "#BE8752",
+        "#D7A56E",
+        "#5E3B22"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.45,
+      "roughness_range": [
+        0.3,
+        0.9
+      ],
+      "normal_scale": 0.8,
+      "uv_tile_size_meters": [
+        2.0,
+        2.0
+      ],
+      "tintable": false,
+      "notes": "4x4 拼花木地砖（田字交替纹理方向），木蜡油半光泽；用于住宅、商店与室内地面。"
+    },
+    "soft_snow": {
+      "display_name": "细腻积雪",
+      "textures": {
+        "albedo": "res://art/textures/soft_snow_albedo.png",
+        "normal": "res://art/textures/soft_snow_normal.png",
+        "roughness": "res://art/textures/soft_snow_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/soft_snow_albedo.png",
+        "normal": "game/art/textures/soft_snow_normal.png",
+        "roughness": "game/art/textures/soft_snow_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#EFF5FC",
+      "palette": [
+        "#DCE8F6",
+        "#EFF5FC",
+        "#FFFFFF"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.64,
+      "roughness_range": [
+        0.4,
+        0.88
+      ],
+      "normal_scale": 0.75,
+      "uv_tile_size_meters": [
+        1.6,
+        1.6
+      ],
+      "tintable": false,
+      "notes": "屋顶积雪、地面雪被、窗台雪檐；冷蓝凹部与柔和雪粒高光，避免死白过曝。"
+    },
+    "knit_fabric": {
+      "display_name": "针织毛衣织物",
+      "textures": {
+        "albedo": "res://art/textures/knit_fabric_albedo.png",
+        "normal": "res://art/textures/knit_fabric_normal.png",
+        "roughness": "res://art/textures/knit_fabric_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/knit_fabric_albedo.png",
+        "normal": "game/art/textures/knit_fabric_normal.png",
+        "roughness": "game/art/textures/knit_fabric_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#F1E8DA",
+      "palette": [
+        "#B7A58E",
+        "#F1E8DA",
+        "#FBF6EE"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.9,
+      "roughness_range": [
+        0.8,
+        0.98
+      ],
+      "normal_scale": 1.15,
+      "uv_tile_size_meters": [
+        0.45,
+        0.45
+      ],
+      "tintable": true,
+      "notes": "32x16 粗针平针 V 字针脚；Albedo 为中性象牙白，可在材质层乘 dye 色复用为红/粉/蓝毛衣。",
+      "default_dye_examples": {
+        "christmas_red": "#D52C43",
+        "strawberry_pink": "#F6B6A9",
+        "blueberry_blue": "#7FA2C7",
+        "lilac": "#C09FE4",
+        "sage_green": "#92B083"
+      }
+    },
+    "frosted_glass": {
+      "display_name": "磨砂暖窗玻璃",
+      "textures": {
+        "albedo": "res://art/textures/frosted_glass_albedo.png",
+        "normal": "res://art/textures/frosted_glass_normal.png",
+        "roughness": "res://art/textures/frosted_glass_roughness.png"
+      },
+      "repo_files": {
+        "albedo": "game/art/textures/frosted_glass_albedo.png",
+        "normal": "game/art/textures/frosted_glass_normal.png",
+        "roughness": "game/art/textures/frosted_glass_roughness.png"
+      },
+      "resolution": [
+        512,
+        512
+      ],
+      "seamless": true,
+      "base_color": "#F5C87E",
+      "palette": [
+        "#E3A756",
+        "#F5C87E",
+        "#FCE7B8",
+        "#F3EFE6"
+      ],
+      "metallic": 0.0,
+      "roughness": 0.4,
+      "roughness_range": [
+        0.18,
+        0.85
+      ],
+      "normal_scale": 0.45,
+      "uv_tile_size_meters": [
+        1.0,
+        1.0
+      ],
+      "tintable": false,
+      "notes": "暖色发光磨砂窗面；建议配合 emission（#F5C676）与适度透明混合，粗糙度随霜花分布。",
+      "emission_color": "#F5C676",
+      "emission_energy_hint": 0.35,
+      "alpha_hint": 0.9
+    }
+  }
+}

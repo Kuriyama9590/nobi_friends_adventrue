@@ -148,8 +148,14 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		pose.head.origin.y-=11.*bump
 		pose.body.origin.y-=7.*bump
 		pose.head.basis*=Basis(Vector3.BACK,-.135*bump)
+		# 头朝镜头回正后脸颊占宽增加。相拥时身体跟着给对方留出半只爪子的宽度。
+		if not cheek:pos.x+=s*.074*(smoothstep(.33,1.23,tick)-smoothstep(3.55,4.65,tick))
 		pos=pos.lerp(Vector3(.519*s-.221,0,0),gather)
 		yaw=lerpf(yaw,-.06*s,gather)
+		# 拥抱贴近时只绕颈关节把头部向观众侧回正到适度角度，保留贴颊且让两张嘴在屏幕上分开。
+		var head_fwd:Vector3=(Basis(Vector3.UP,yaw)*pose.head.basis)*Vector3(0,0,1)
+		var face_yaw:float=atan2(head_fwd.x,head_fwd.z)
+		pose.head.basis=Basis(Vector3.UP,clampf(face_yaw,-.29,.29)-face_yaw)*pose.head.basis
 		for key in ["left_foot","right_foot"]:
 			pose[key].origin.z+=25.*gather
 			pose[key].basis*=Basis(Vector3.RIGHT,-.56*gather)

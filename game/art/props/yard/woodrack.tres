@@ -1,0 +1,19 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://art/props/yard/prop_spec.gd" id="1_spec"]
+
+[resource]
+resource_name = "后院 · 雪帽柴架"
+script = ExtResource("1_spec")
+source_glb = "res://art/props/yard_woodrack.glb"
+generator = "Blender 5.2 · tools/build_yard_props_blender.py"
+size_m = Vector3(1.584, 1.109885, 0.637711)
+material_tints = Dictionary[String, Color]({
+"YardWood": Color(1, 1, 1, 1),
+"LogBark": Color(1, 1, 1, 1),
+"LogEnd": Color(1, 1, 1, 1),
+"Twine": Color(1, 1, 1, 1),
+"SnowPBR": Color(1, 1, 1, 1)
+})
+hotspot_label = "取柴 · 正面圆木端头"
+hotspot_m = Vector3(-0.02, 0.517, 0.178)

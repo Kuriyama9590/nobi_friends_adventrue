@@ -13,7 +13,7 @@ const GOALS:={
 	"morning":"帮 Banban 找袜子","hearth":"去壁炉旁看看","parcels":"拆开朋友们送的礼物",
 	"breakfast":"一起做星星吐司","stockings":"看看圣诞袜里装了什么","prints":"拼一拼昨天的照片",
 	"parcel":"陪 Banban 拆最后一包","album":"把平安夜收进相册","mantel":"给相册挑个位置",
-	"street":"去北口的路上读完绘本","answer":"听 Banban 敲鼓","encore":"把开饭的节奏敲给大家听",
+	"street":"去北口的路上读完绘本","answer":"听 Yesbi 敲鼓","encore":"把开饭的节奏敲给大家听",
 	"walk":"到大排档找张五人桌","lunch":"围着一张桌子吃午饭",
 }
 const STEPS:={
@@ -21,13 +21,14 @@ const STEPS:={
 	"market:6":"接住滚下来的胡萝卜","market:8":"买两根胡萝卜","milk:7":"买一瓶牛奶",
 	"poster:10":"提着菜回家煮汤","kitchen:6":"帮 Yesbi 摆好碗","meal:8":"这碗汤怎么分",
 	"coats:4":"要穿圣诞装去夜市吗","night:4":"跟着 Nobi 去小吃街","sweet:3":"把红薯递给朋友捂手",
-	"candy:6":"从夜市回小屋","sewing:1":"替 Nobi 挑块布","sewing:6":"帮 Bibi 按住相纸",
+	"candy:6":"从夜市回小屋","sewing:1":"替 Nobi 挑块布","sewing:6":"帮 Bibi 折好最后一页",
 	"quilt:6":"关灯，和大家说晚安","morning:3":"看看靴子里面","morning:9":"掀开窗帘看看",
 	"morning:11":"拆开窗台上的礼物","morning:13":"试着转动小星星","morning:16":"打开最矮的小窗",
 	"hearth:0":"帮 Yesbi 取出绿盒子","hearth:2":"拆开烟囱里掉下的礼物","hearth:4":"让雪景球下场雪",
 	"parcels:0":"陪 Nobi 拆礼物","parcels:4":"帮 Bobo 解绳结","parcels:6":"拆开 Bibi 的礼物",
 	"stockings:7":"托住沉甸甸的圣诞袜","prints:0":"看看照片背面","prints:3":"把两张照片拼在一起",
 	"album:7":"把合影放进小相册","mantel:10":"出门去北口电玩节","encore:4":"下楼找大家吃午饭",
+	"walk:11":"和大家入座点菜",
 	"lunch:4":"看看碗底压着什么","lunch:14":"在买菜单上添一笔","lunch:17":"和大家一起把午饭吃完",
 }
 const NEAR:={
@@ -44,7 +45,8 @@ const TOUCH:={
 static func objective(d)->String:
 	var st=d.st
 	if d.wait_for=="blocked":return "等大家到齐再出发"
-	if d.wait_for=="rhythm":return "听 Banban 敲完这一段"
+	if d.wait_for=="rhythm":return "听 Yesbi 敲完这一段"
+	if d.wait_for=="lunch":return "等大家坐好"
 	if d.moving:
 		var destination:Array=d.Routes.target(d.Book.spot(st))
 		if destination.size()>2:return "一起去"+str(destination[2])
@@ -71,6 +73,11 @@ static func objective(d)->String:
 		"mantel":
 			if st.line>=3:return "到玻璃前看看大家的倒影"
 			if st.line>0 or d.sim.done.get("tale_cue","")=="mantel:0":return "看看摆好的小相册"
+		"answer":
+			if st.line>=3 and d.action=="":return "和大家一起应声"
+		"walk":
+			if st.line>=6:return "帮 Banban 记下要点的菜"
+			if not d.moving:return "商量一下谁坐灶台边"
 		"lunch":
 			if st.line>=4:return "和大家画完买菜单"
 	return GOALS.get(st.key,"")

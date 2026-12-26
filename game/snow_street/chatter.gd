@@ -129,6 +129,11 @@ func mix(g,delta:float)->void:
 	var tale=g.tale
 	quiet=(tale.guiding() and tale.st.key in ["pages","book","sewing","clock","quilt"]) or (g.eve.active and g.eve.story.scene=="book")
 	if not enabled and player.playing:player.stop()
+	if g.yard.active:
+		var words:Array=g.yard.voice
+		if not g.music.focused or words.size()!=2 or g.snapping:silence()
+		else:_say(dt,words[0],words[1])
+		return
 	if g.outing.active:
 		var line:Array=g.outing.voice
 		if not g.music.focused or line.size()!=3:silence()

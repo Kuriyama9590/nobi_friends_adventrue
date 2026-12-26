@@ -251,10 +251,12 @@ func _ensure_built() -> void:
 	if _regular == null:
 		var f := SystemFont.new()
 		f.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
+		f.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
 		_regular = f
 	if _bold == null:
 		var fb := SystemFont.new()
 		fb.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
+		fb.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
 		fb.font_weight = 700
 		_bold = fb
 

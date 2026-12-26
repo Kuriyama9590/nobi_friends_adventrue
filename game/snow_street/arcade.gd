@@ -13,45 +13,45 @@ const ICE=Color("71e2db")
 ## tickets / lamp / dark / stub / delay 等旧键保持原义。
 const CHEER={
 	0:{
-		"start":["加油，我陪着你！","别紧张，慢慢来就好。"],
-		"hit":["好准！","太漂亮了！"],
-		"miss":["没关系，下一爪再来。","差一点点，稳住。"],
-		"goal":["进啦！保持这个节奏。","好球！我替你开心。"],
-		"concede":["别急，守住下一球。","没关系，追回来就好。"],
-		"win":["太棒了，我就知道你能行！","赢啦！要不要再来一局？"],
-		"lose":["差一点，再来一次吧。","我陪你再来！"]},
+		"start":["快按呀，爪子都要晃走啦！","看准一点哦，我帮你盯着呢！"],
+		"hit":["抓着啦！快抱出来给我看看！","哇，真夹起来啦！你比我还厉害！"],
+		"miss":["哎呀歪啦！它刚才肯定偷偷躲了一下！","夹子怎么滑溜溜的，坏夹子！"],
+		"goal":["进啦进啦！球飞得好快呀！","好球！对面都没抓着它！"],
+		"concede":["哎呀漏过去了！快追回来！","不算不算，这颗球跑太歪啦！"],
+		"win":["赢啦！奖券分我摸一下嘛！","我就说能赢吧！太棒啦！"],
+		"lose":["哼，就差一点点嘛！再来一次！","不服气！再跟它比一局嘛！"]},
 	1:{
-		"start":["稳住呼吸，看准了再动。","有我在，放心玩吧。"],
-		"hit":["漂亮，时机刚刚好。","这一下真稳。"],
-		"miss":["不急，下一爪找回来。","只差一点，别灰心。"],
-		"goal":["好球，角度很漂亮。","进了，节奏不错。"],
-		"concede":["守好下一球，别慌。","没关系，我们慢慢追。"],
-		"win":["打得真好，恭喜你。","漂亮收尾，要不要再来？"],
-		"lose":["这局有点可惜，再来一次吧。","状态不错，下一局会更好。"]},
+		"start":["别着急，等爪子停稳再按。","我在旁边看着，慢慢来。"],
+		"hit":["抓住了，耳朵都没压扁。","稳稳抱出来啦。"],
+		"miss":["差一点点，它滚到边上去啦。","这只太圆了，换只耳朵长的试试？"],
+		"goal":["进啦，这一下推得真准。","球乖乖钻进去了呢。"],
+		"concede":["球弹得好快，我都看花眼了。","没事呀，咱们还有好几球呢。"],
+		"win":["赢啦。爪子累不累？","好厉害，奖券掉出来好多呢。"],
+		"lose":["就差这一球，歇一下再玩？","刚才那球太调皮了，咱们再来一局。"]},
 	2:{
-		"start":["哇，要开始啦！加油加油！","我准备好给你鼓掌了！"],
-		"hit":["哇！好厉害！","抓到啦，太棒了！"],
-		"miss":["哎呀，就差一点点！","没关系没关系，再来！"],
-		"goal":["耶！球进啦！","太帅了，再来一球！"],
-		"concede":["别怕别怕，下一球守住！","加油，把比分追回来！"],
-		"win":["赢啦赢啦！太厉害了！","我就知道你会赢！"],
-		"lose":["没关系，下次一定行！","再来一局，我继续给你加油！"]},
+		"start":["影子落到它头顶上啦。","别慌，我帮你看着后面。"],
+		"hit":["抓到了，刚刚好夹住中间。","嗯，掉进洞里啦。"],
+		"miss":["刚才晃了一下，等它不动再松手吧。","差半步，它蹭着爪子滚下去啦。"],
+		"goal":["进去啦，擦着边溜进去的。","嗯，这一下对面没接住。"],
+		"concede":["刚才弹得太快了，往中间站一点吧。","没关系，慢慢追上来就好。"],
+		"win":["赢了呢。奖券掉出来了，我帮你接。","我就猜这局你能赢。"],
+		"lose":["可惜了最后一球，还要再试一次吗？","刚才那球拐得真巧，再玩一局吧。"]},
 	3:{
-		"start":["稳住，节奏在手心里。","别急，一爪一爪来。"],
-		"hit":["稳！","好手感，继续保持。"],
-		"miss":["沉住气，下一爪调整好。","没事，重新找节奏。"],
-		"goal":["漂亮，压住节奏。","好球，看准了再出手。"],
-		"concede":["别乱，慢慢找机会。","守住，比分还能追。"],
-		"win":["稳扎稳打，赢得漂亮。","好样的，再来一局？"],
-		"lose":["差一点，下局稳住。","别泄气，我们再来。"]},
+		"start":["快开始呀！抓歪了我可要拍下来哦！","摆好姿势，我要准备按快门啦！"],
+		"hit":["哇，真夹起来啦！先别动，拍一张！","嘿，爪子今天居然没松手！"],
+		"miss":["哈哈哈，它翻个身又躺回去睡觉啦！","哎呀，爪子刚刚明明摸到它耳朵了！"],
+		"goal":["进啦！对面拍子都挥空啦！","哇，飞太快了，我都没拍清！"],
+		"concede":["哎哟溜过去啦！快拦住它！","这球是不是长脚了，怎么到处乱拐呀！"],
+		"win":["赢啦赢啦！快举起奖券笑一个！","哇，洞口哗啦啦吐出好多奖券！"],
+		"lose":["差一点点嘛！再来一局，我继续给你拍！","不算不算，刚才肯定是我挡着光啦！"]},
 	4:{
-		"start":["我帮你数着，别紧张。","准备好了吗？开始吧！"],
-		"hit":["命中！我记下了。","好准，一分到手。"],
-		"miss":["这一下没中，下一爪加油。","我记着呢，别急。"],
-		"goal":["进球！比分我帮你记着。","好球，又得一分！"],
-		"concede":["没事，下一球守回来。","别慌，我陪你数着。"],
-		"win":["赢啦！成绩我记在手帐里了。","太棒了，要再来一局吗？"],
-		"lose":["这局记下了，下次再来。","只差一点，我陪你练。"]}
+		"start":["我踮着脚帮你看呢，对准啦！","加油！这回把奖券都拿走！"],
+		"hit":["抓到啦！快掉进洞口里来！","好耶！我就说这只最听话！"],
+		"miss":["哎呀滑掉了！下回夹它圆肚子！","没事没事，再往旁边挪一小步！"],
+		"goal":["进啦！这一下拍得真响！","好耶！离赢又近一步啦！"],
+		"concede":["快挡住，别让它从墙边钻过去！","不怕，咱们马上再打一个回去！"],
+		"win":["赢啦！奖券够换小夜灯了吗？","太好了！快去下面把奖券抱出来！"],
+		"lose":["就差一点点嘛，我搬凳子陪你再玩！","再来一局嘛，这回肯定能赢！"]}
 }
 var app
 var sim:Sim
@@ -566,6 +566,7 @@ func cheer_bar(y:float)->void:
 
 func challenge_info()->String:
 	if station=="抓娃娃":
+		if app.ui.phone:return "三次机会，先定左右再定前后。连抓加分，漏抓断连，每星一张奖券。"
 		return "三星连抓　限 3 爪，空格先定左右再定前后；命中乘当前连数，漏抓断连，每星 1 张奖券。"
 	if station=="气垫球":
 		return "雪夜快攻　先得 5 分获胜，每进一球球速加快；结算最快获胜与最大分差，胜 5 张券，负最多 2 张。"
@@ -1185,6 +1186,42 @@ func machine_ticket()->void:
 		if challenge:ink(640,65,best_line(),21,PAPER,true)
 	machine_button(893,727,326,hint if app.ui.phone else "空格   "+hint,KEY_SPACE,true)
 
+# 手机版复用键位分发。先从按钮上读懂怎么敲，再拿两个拇指玩。
+func touch_ticket()->void:
+	machine_button(1176,61,154,"离开",KEY_ESCAPE)
+	if is_music() and phase!="end":
+		box(114,542,1052,235,INK,20.)
+		machine_button(245,597,180,"独奏",KEY_1,mode==0)
+		if partner:
+			machine_button(459,597,204,"同伴轮奏",KEY_2,mode==1)
+			machine_button(681,597,198,"同屏双人",KEY_3,mode==2)
+			machine_button(973,597,332,"换搭档   ·   "+Sim.HEROES[cast[partner]],KEY_TAB)
+		else:ink(735,597,"带上伙伴来，就能一起敲啦。",23,GOLD)
+		ink(640,655,"雪花落进圆圈时，点鼓心。" if easy else "等音符落进圆圈。雪花点鼓心，蓝环点鼓边。",22,PAPER)
+		machine_button(292,720,272,"只敲鼓心" if easy else "鼓心和鼓边",KEY_E,easy)
+		machine_button(508,720,82,"−",KEY_LEFT)
+		ink(663,720,"校准  %+d ms"%offset,22,GOLD)
+		machine_button(818,720,82,"+",KEY_RIGHT)
+		machine_button(1014,720,236,"开始演奏",KEY_SPACE,true)
+		return
+	box(153,551,974,220,INK,20.)
+	if phase=="end":
+		ink(640,587,grade,27,GOLD,true)
+		ink(640,625,"本局 +%d 张    ·    共 %d 张奖券"%[reward,balance("tickets")]+coin_text(),22)
+		if finish_cheer!="":ink(640,655,finish_cheer,20,ICE)
+		machine_button(374,718,226,"再来一次",KEY_SPACE,true)
+		machine_button(640,718,226,"拍照",KEY_P)
+		machine_button(906,718,226,"回到机台",KEY_ESCAPE)
+		return
+	var cocoa:=station=="街角歇脚处"
+	ink(640,598,station,29,GOLD,true)
+	var desc:="热可可    ¥ 5    ·    余钱 ¥ %d"%sim.bag.money if cocoa else "和伙伴一起拍一张，放进冬日手帐吧。"
+	ink(640,647,grade if grade!="" else desc,23)
+	if cocoa:
+		machine_button(488,717,258,"买热可可",KEY_SPACE,true)
+		machine_button(792,717,258,"合影",KEY_P)
+	else:machine_button(640,717,288,"拍照",KEY_SPACE,true)
+
 func ticket()->void:
 	if station=="气垫球":
 		hockey_ticket()
@@ -1194,6 +1231,9 @@ func ticket()->void:
 		return
 	if station=="抓娃娃":
 		machine_ticket()
+		return
+	if app.ui.phone:
+		touch_ticket()
 		return
 	box(130,559,1020,201,Color("1324348c"),14.)
 	box(130,552,1020,201,INK,14.)
@@ -1256,7 +1296,10 @@ func lanes()->void:
 		else:
 			for j in (1 if easy else 2):
 				var key:int=[KEY_D,KEY_F,KEY_J,KEY_K][lane*2+j]
-				tag(x+(0 if easy else j*72-36),697,62,OS.get_keycode_string(key),key,j==0)
+				if app.ui.phone:
+					var center:=x+(0. if easy else j*106.-53.)
+					machine_button(center,708,164 if easy else 94,"鼓心" if j==0 else "鼓边",key,j==0)
+				else:tag(x+(0 if easy else j*72-36),697,62,OS.get_keycode_string(key),key,j==0)
 	for note in song.notes:
 		if (mode==0 and note.cpu) or note.state!=0 or note.t-t>1.78 or note.t-t<-.16:continue
 		var p:=Vector2(1131 if note.lane else 149,589-(note.t-t)*260.)
@@ -1269,8 +1312,12 @@ func lanes()->void:
 		ink(640,673,"听回声   ·   "+str(ceili((24.-t)/.6))+" 拍后加入",19,GOLD,true)
 	elif t<4.8:
 		box(411,648,458,55,INK)
-		ink(640,674,"雪花  D     ·     蓝环  F" if not easy else "雪花到圈时，按 D",21,GOLD,true)
-	ink(640,770,"空格  暂停      /      Esc  离开",16,PAPER)
+		if app.ui.phone:ink(640,674,"雪花点鼓心    ·    蓝环点鼓边" if not easy else "雪花到圈时，点鼓心",22,GOLD,true)
+		else:ink(640,674,"雪花  D     ·     蓝环  F" if not easy else "雪花到圈时，按 D",21,GOLD,true)
+	if app.ui.phone:
+		machine_button(340,81,140,"暂停",KEY_SPACE)
+		machine_button(940,81,140,"离开",KEY_ESCAPE)
+	else:ink(640,770,"空格  暂停      /      Esc  离开",16,PAPER)
 
 func _draw()->void:
 	buttons.clear()
@@ -1278,6 +1325,7 @@ func _draw()->void:
 	if phase=="loading":
 		box(425,668,430,68,INK)
 		ink(640,702,"调鼓中"+" ·".repeat(1+int(elapsed*5.)%3),22,GOLD,true)
+		if app.ui.phone:machine_button(1176,61,154,"离开",KEY_ESCAPE)
 	elif phase!="play":ticket()
 	elif is_music():lanes()
 	elif station=="抓娃娃":
@@ -1310,5 +1358,11 @@ func _draw()->void:
 			machine_button(640,505,180,"重赛",KEY_R)
 			machine_button(835,505,180,"离开",KEY_ESCAPE)
 			ink(640,590,"重赛会清零比分，重新开局" if app.ui.phone else "Esc 直接离开机台 · 重赛将清零比分重新开局",22 if app.ui.phone else 18,PAPER)
+		elif app.ui.phone:
+			buttons.clear()
+			box(335,275,610,250,INK,18.)
+			ink(640,346,"已暂停",31,GOLD,true)
+			machine_button(514,449,208,"接着玩",KEY_SPACE,true)
+			machine_button(766,449,208,"离开",KEY_ESCAPE)
 		else:
 			ink(640,394,"空格    继续这一局",30,PAPER,true)

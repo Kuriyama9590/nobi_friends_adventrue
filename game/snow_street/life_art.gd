@@ -5,6 +5,7 @@ const Bath=preload("res://snow_street/bath_motion.gd")
 var wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
 var drops:=[]
 const Cast=preload("res://nobi_study/friend_models.gd")
+const RigAdapter=preload("res://nobi_study/rig_adapter.gd")
 const Rabbit=Cast.Rabbit
 const SpeakingInk=preload("res://snow_street/speaking_ink.gd")
 const Carrot=Cast.Carrot
@@ -18,6 +19,7 @@ var supper:=preload("res://snow_street/supper_motion.gd").new()
 var decor:=preload("res://snow_street/winter_decor.gd").new()
 var wardrobe:=Wardrobe.new()
 var models:Array=[]
+var rigs:Array=[]
 var clothes:=[-1,-1,-1,-1,-1]
 var marks:Array=[]
 var shadows:Array=[]
@@ -117,6 +119,9 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	bridge.setup(decor)
 	unit.radial_segments=16
 	unit.rings=8
+	# 出包时会给同一份顶点附加远景索引。开发工程保留原始网格。
+	var cast_path:String=get_script().resource_path.get_base_dir().path_join("winter_cast.res")
+	var cast_meshes:Dictionary=load(cast_path).get_meta("meshes") if ResourceLoader.exists(cast_path) else {}
 	for i in 5:
 		var m:=Cast.make(i)
 		var plain:=m.ink
@@ -125,7 +130,13 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 		add_child(m)
 		m.scale=Vector3.ONE*Cast.HOME_UNIT*RATIO[i]
 		models.append(m)
+		var rig:=RigAdapter.wrap(m)
+		add_child(rig)
+		rigs.append(rig)
 		for part in m.find_children("*","MeshInstance3D",true,false):
+			if not cast_meshes.is_empty():
+				var id:="%s/%s/%d"%[m.name,part.get_parent().name,part.get_index()]
+				if cast_meshes.has(id):part.mesh=cast_meshes[id]
 			var mat:Material=part.material_override
 			if mat is ShaderMaterial and mat.shader==Rabbit.Fur:fur_materials.append(mat)
 		shadows.append(mesh_at(self,unit,Vector3.ZERO,Vector3(.82,.017,.56)*RATIO[i],"39233a66"))
@@ -251,8 +262,8 @@ func update_table(zone:int)->void:
 		elif diners[i]<0.:
 			diners[i]=sim.time
 			if i==sim.selected:
-				var line:String=["窗边正好能看见飘雪。","这里好暖和呀。","再坐一下吧！","这张桌子刚好坐得下。","大家都靠过来一点。"][i]
-				if zone==0:line=["好香！这一锅是咱们的？","往我这边靠，背风。","灯下的雪花是金色的。","锅盖要跳舞啦！","一、二……正好五个碗！"][i]
+				var line:String=["快看看菜单，我都饿啦！","坐下来歇歇爪子吧，外面好冷。","窗边亮亮的，坐这里吧。","哇，这椅子还能转半圈呢！","板凳够高，我都够着桌子啦！"][i]
+				if zone==0:line=["好香！这一锅是咱们的？","坐我旁边吧，我帮你挡着风。","火炉烤着爪子，一点也不冷呢。","哇，锅盖咕嘟咕嘟直响！","一、二……正好五个碗！"][i]
 				sim.say(line+"    ·    F 一起享用    ·    G 起身")
 	if diners.is_empty():leave_table()
 
@@ -606,13 +617,17 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 		shift.paint_room(sim,zone,room)
 		show_shop_walls(eye,zone)
 	var gaming:=zone in [4,5]
-	var upper:bool=zone==5 or (gaming and stairs and sim.at(sim.selected).y>3.)
-	district.get_node("MusicLid").visible=not gaming or (upper and eye.y<9.7 and not stairs)
-	district.get_node("HallLid").visible=not gaming or (not upper and eye.y<4.7 and not stairs)
+	# 楼层编号只在整段走完后切换。上下楼都按脚下高度揭开楼板，楼梯井下保留一楼。
+	var upper:bool=sim.at(sim.selected).y>3.5 if gaming and stairs else zone==5
+	var stairwell:bool=gaming and (stairs or (zone==5 and sim.at(sim.selected).x> -43.))
+	# 沿窗的吊灯与顶板在同一组。镜头从灯圈上方经过梯口时，先揭开这一层吊顶。
+	var lid_height:=3.04 if eye.z> -60. and eye.x> -62. and eye.x< -38. else 4.7
+	district.get_node("MusicLid").visible=not gaming or (upper and eye.y<5.+lid_height and not stairs)
+	district.get_node("HallLid").visible=not gaming or (not upper and eye.y<lid_height and not stairs)
 	district.get_node("Roof").visible=not gaming
 	district.get_node("Shell").visible=not gaming
 	district.get_node("Music").visible=not gaming or upper
-	district.get_node("Hall").visible=not gaming or not upper
+	district.get_node("Hall").visible=not gaming or not upper or stairwell
 	district.get_node("LowerFront").visible=not gaming or (not upper and eye.z< -51.4 and not stairs)
 	district.get_node("UpperFront").visible=not gaming or (upper and eye.z< -51.4 and not stairs)
 	district.get_node("Stairs").visible=true
@@ -667,6 +682,9 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 		wake[i]=Vector4.ZERO
 		drops[i].hide()
 		var same:bool=sim.people[i].zone==zone or (sim.people[i].stair>=0. and ((inside and sim.people[i].zone in [1,2]) or (gaming and sim.people[i].zone>=4))) or (zone in [0,3] and sim.people[i].zone in [0,3])
+		# 镜头还在折返梯上时，先到的人仍应站在可见的落脚平台上。
+		if gaming and stairs and sim.people[i].zone in [4,5] and sim.people[i].stair<0.:
+			same=sim.people[i].zone==4 or upper
 		if inside and stairs and sim.people[i].zone in [1,2]:
 			same=same or sim.people[i].p.x>=15.61
 		if dressing:same=i==sim.selected
@@ -737,3 +755,6 @@ func show_client(zone:int,dressing:bool)->void:
 	guest.get_node("Head").rotation.y=sin(t*3.)*.15
 	guest.get_node("Head").position.y=.027*sin(t*5.)
 	guest.get_node("PawR").position.y=(.11+.051*cos(t*8.)) if greeting else .0
+
+func _exit_tree()->void:
+	rigs.clear()

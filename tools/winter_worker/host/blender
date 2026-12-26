@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eu
+b="$W/opt/blender-5.2.3-linux-x64"
+export LD_LIBRARY_PATH="$b/lib:$W/opt/stack/usr/lib64:$W/opt/stack/usr/lib64/pulseaudio"
+exec "$b/blender" --background --factory-startup -noaudio -t "${BTHREADS:-3}" "$@"

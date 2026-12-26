@@ -1,6 +1,8 @@
 extends RefCounted
 ## 月光里的雪橇。坐标均以静止姿态标注，关节只在合批时减去轴心。
 const Shop = preload("res://snow_street/fitting_room.gd")
+const Assets = preload("res://art/asset_loader.gd")
+const REINDEER_GLB := "res://art/creatures/reindeer_rig.glb"
 const GOLD := "f7b54e"
 const LIT := "ffe797"
 const BRONZE := "b96333"
@@ -954,8 +956,44 @@ static func _deer_collar(k:Winter,neck:Dictionary)->Vector3:
 			k.dot(p+(p-center).normalized()*.006,.015,"dfab54")
 	return edge[n/2]
 
-static func deer(root:Node3D,mats:Dictionary)->void:
-	# 两只鹿各自保留稳定的毛色。
+static func deer(root:Node3D,mats:Dictionary,compare_glb:=false)->void:
+	# 22 骨样件仅供显式对照。它的 gallop 独立播放，下面的同名空锚点无法驱动蒙皮落蹄。
+	var glb_deer:Node3D=Assets.instantiate(REINDEER_GLB) if compare_glb else null
+	if glb_deer!=null:
+		glb_deer.name="ReindeerGLB"
+		# glTF 驯鹿正面朝 +Z，雪橇坐标系鹿首朝 +X，绕 Y 轴旋转 +90° 对齐
+		glb_deer.rotation.y=PI*.5
+		var shift_s:float=1.0 if root.name=="Deer0" else 0.96
+		glb_deer.scale=Vector3.ONE*shift_s
+		root.add_child(glb_deer)
+		var ap:=glb_deer.find_child("AnimationPlayer",true,false) as AnimationPlayer
+		if ap!=null:
+			if ap.has_animation("gallop"):
+				ap.get_animation("gallop").loop_mode=Animation.LOOP_LINEAR
+				ap.play("gallop")
+			elif ap.get_animation_list().size()>0:
+				ap.play(ap.get_animation_list()[0])
+		var rz_abs:=.19
+		_joint(root,"TackL",Vector3(.16,.875,rz_abs))
+		_joint(root,"TackR",Vector3(.16,.875,-rz_abs))
+		_joint(root,"Bell",Vector3(.48,1.02,0.))
+		var head_pivot:=Vector3(.50,1.24,0.)
+		var head:=_joint(root,"Head",head_pivot)
+		_joint(head,"Nose",Vector3(.967,1.315,0.)-head_pivot)
+		for s:float in SIDES:
+			_joint(head,"EarL" if s>0. else "EarR",Vector3(.533,1.465,s*.076)-head_pivot)
+		for j in 4:
+			var fore:=j<2
+			var side:=1. if j%2==0 else -1.
+			var lpos:=Vector3(.32 if fore else -.33,.86,(.112 if fore else .119)*side)
+			var joint_c:=Vector3(.35,.48,lpos.z) if fore else Vector3(-.385,.47,lpos.z)
+			var sole_c:=Vector3(.35,0.,lpos.z) if fore else Vector3(-.345,0.,lpos.z)
+			var leg:=_joint(root,"L%d"%j,lpos)
+			var shin:=_joint(leg,"Shin",joint_c-lpos)
+			_joint(shin,"Hoof",sole_c-joint_c)
+			_joint(shin,"Sole",sole_c-joint_c)
+		return
+	# 正片让头、腿、蹄和肩扣随放映时间一起运动。两只鹿各自保留稳定的毛色。
 	var shift:=-.023 if root.name=="Deer0" else .046
 	var coat_top := _deer_tintc("88422d",shift)
 	var coat_mid := _deer_tintc("bf7144",shift)
@@ -1080,16 +1118,18 @@ static func deer(root:Node3D,mats:Dictionary)->void:
 		var d1 := _deer_tintc("734133",shift*.5)
 		var d2 := _deer_tintc("572f2a",shift*.5)
 		var d3 := _deer_tintc("462527",shift*.5)
+		# 落地时蹄底保持水平，小腿末端埋入两趾之间，给踝部转动留出重叠。
+		var ankle:=sole_c+UP*.036
 		if fore:
-			_deer_loft(ks,[joint_c+UP*.005,Vector3(.35,.39,lpos.z),Vector3(.35,.28,lpos.z),Vector3(.35,.15,lpos.z),Vector3(.35,.062,lpos.z)],
+			_deer_loft(ks,[joint_c+UP*.005,Vector3(.35,.39,lpos.z),Vector3(.35,.28,lpos.z),Vector3(.35,.15,lpos.z),ankle],
 				[.04,.032,.026,.027,.031],[.037,.03,.025,.026,.029],[.04,.032,.026,.027,.031],
 				[knee_c,d1,d2,d2,d3],[knee_c,d1,d2,d2,d3],[knee_c,d1,d2,d2,d3],4,16,true,true)
 		else:
-			_deer_loft(ks,[joint_c+UP*.005,Vector3(-.372,.38,lpos.z),Vector3(-.358,.27,lpos.z),Vector3(-.348,.15,lpos.z),Vector3(-.345,.062,lpos.z)],
+			_deer_loft(ks,[joint_c+UP*.005,Vector3(-.372,.38,lpos.z),Vector3(-.358,.27,lpos.z),Vector3(-.348,.15,lpos.z),ankle],
 				[.039,.031,.025,.027,.03],[.036,.029,.024,.026,.028],[.039,.031,.025,.027,.03],
 				[knee_c,d1,d2,d2,d3],[knee_c,d1,d2,d2,d3],[knee_c,d1,d2,d2,d3],4,16,true,true)
 		for s:float in SIDES:
-			_deer_bead(ks,Vector3(sole_c.x-.033,.088,lpos.z+s*.023),Vector3(.018,.024,.016),"39212a")
+			_deer_bead(ks,Vector3(sole_c.x-.024,.088,lpos.z+s*.014),Vector3(.018,.024,.016),"39212a")
 		ks.b.finish(shin,mats,[])
 		var hoof := _joint(shin,"Hoof",sole_c-joint_c)
 		var kh := Winter.new()

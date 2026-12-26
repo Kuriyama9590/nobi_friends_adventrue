@@ -247,9 +247,11 @@ static func tote(s,at:Vector3,yaw:float,size:float,full:int,roll:=.0)->Node3D:
 	P._put(bag,at,b,size)
 	for i in full:
 		var edge:=1. if i==0 else -1.
-		var q:=b*Basis(Vector3.BACK,-edge*.203)
+		# 叶梢可以向两侧散开，最粗一圈仍需收在提袋内沿。
+		var q:=b*Basis(Vector3.BACK,-edge*.064)
 		var h:=.644 if i==0 else .534
-		_carrot(s,"root%d"%i,bag.to_global(Vector3(edge*.077,-.179,.0))+q.y*(h*.294),q,h)
+		var root:=_carrot(s,"root%d"%i,bag.to_global(Vector3(edge*.073,-.179,.0))+q.y*(h*.294),q,h)
+		root.scale*=Vector3(.91,1.,.84)
 	s.targets.append(at)
 	return bag
 

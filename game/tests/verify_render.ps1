@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_tale_run')]
+    [ValidateSet('friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_tale_run','snow_companions')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
@@ -28,11 +28,17 @@ $exe = (Get-Item -LiteralPath $Godot).FullName
 if ($exe -like '*_console.exe') { throw '请指定 Godot 本体 .exe，避免通过控制台启动器派生窗口。' }
 $game = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
+if ($Test -eq 'snow_companions') {
+    $work = [IO.Directory]::CreateDirectory("$work\friend-proof23\$([Guid]::NewGuid().ToString('N'))").FullName
+}
 $log = Join-Path $work "$Test.log"
 $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
 if ($Pose) { $arguments += " -- --$Pose" }
 if ($Test -eq 'snow_tale_run') {
     $arguments += ' --windowed --resolution 1280x800 -- --free-life --isolated --fast --review'
+}
+if ($Test -eq 'snow_companions') {
+    $arguments += ' --windowed --resolution 1280x800 -- --isolated'
 }
 if ($Test -in 'friends_lineup','snow_reindeer') { $arguments += ' -- --isolated' }
 # 室内/户外昼夜实拍：独立存档，批次名必须是标识符，--Outdoors 换拍全队户外机位。
@@ -123,6 +129,9 @@ try {
     $result
     if ($status -ne 0 -or -not $result -or $result -match '(?m)^(SCRIPT ERROR|SHADER ERROR|ERROR):') {
         throw "隔离渲染检查未通过，退出码 $status。详见 $log"
+    }
+    if ($Test -eq 'snow_companions' -and $result -notmatch '(?m)^Snow companions: [1-9]\d* checks, 0 failures, 0 skipped\s*$') {
+        throw "找伴玩必须覆盖 GUI 松手。详见 $log"
     }
 } finally {
     $env:APPDATA = $previous

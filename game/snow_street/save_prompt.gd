@@ -97,7 +97,8 @@ func _metrics()->void:
 
 func _build()->void:
 	_font=SystemFont.new();_font.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
-	var fb:=SystemFont.new();fb.font_names=_font.font_names;fb.font_weight=700;_bold=fb
+	_font.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
+	var fb:=SystemFont.new();fb.font_names=_font.font_names;fb.fallbacks=_font.fallbacks.duplicate();fb.font_weight=700;_bold=fb
 	root_box=Control.new();root_box.mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(root_box);root_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim:=ColorRect.new();dim.color=Color("172522b0");dim.mouse_filter=Control.MOUSE_FILTER_STOP

@@ -333,6 +333,17 @@ static func _base(s, wx: float, wz: float) -> void:
 static func _aim(s, tag: String, eye: Vector3, look: Vector3, lens: float, bias: float = 0.05) -> void:
 	s.perform = true
 	s.eye = eye
+	# 这几组镜头里，缝在毛线帽上的绒球和礼帽的帽檐比素体要高。
+	var hats: bool = s.current in ["parcel","album"] or tag in [
+		"pr_two_cards","pr_flip_back","pr_match_join","pr_fifth_sock","st_mug",
+		"bf_burnt","bf_door","bf_collar","bf_hat_find","bf_toast_ready","bf_stars_plate","bf_discover","bf_stool","pr_card2_selfie","bf_stars_three"]
+	if hats:
+		lens += 6.0
+		bias -= .043
+		if tag in ["bf_burnt","bf_stool","bf_toast_ready","bf_hat_find","bf_door","bf_stars_plate"]:
+			lens += 5.5
+		if tag == "bf_discover":
+			lens += 7.0
 	var target_aim = look - Vector3.UP * (eye.distance_to(look) * bias)
 	var c = target_aim
 	for k in 4:
@@ -883,7 +894,7 @@ static func _breakfast(s) -> void:
 		_actor_g(s, 4, 7.14, 3.46, 1.15, "beam", {}, 0.0, -0.06)
 		_hold_prop(s, 4, "book", -0.25)
 		_actor_g(s, 0, 5.35, 3.95, 0.62, "smile", {}, 0.02, 0.05)
-		_aim(s, "bf_door", Vector3(6.25, 1.68, 6.05), Vector3(6.35, 1.0, 3.6), 40.0, 0.05)
+		_aim(s, "bf_door", Vector3(6.25, 1.68, 6.18), Vector3(6.18, 1.0, 3.6), 40.0, 0.05)
 		return
 
 	if ln in [3, 4, 5, 6]:
@@ -912,14 +923,14 @@ static func _breakfast(s) -> void:
 			var tip_dir = (scrape_target - hp).normalized()
 			_put(kn, hp + tip_dir * 0.05, _basis_from_z(tip_dir), 1.0)
 			s.targets.append(kn.global_position)
-		_aim(s, "bf_burnt", Vector3(6.15, 1.56, 5.65), Vector3(6.22, 1.0, 3.66), 39.0, 0.05)
+		_aim(s, "bf_burnt", Vector3(6.16, 1.61, 6.11), Vector3(6.19, 1.0, 3.66), 39.0, 0.05)
 		return
 
 	if ln in [7, 8]:
 		_actor_g(s, 0, 6.12, 3.58, 0.1, "wow", Snacks.grasp(0, "toast"), 0.1)
 		_hold_prop(s, 0, "toast", -0.12)
 		_actor_g(s, 3, 7.12, 3.72, -0.52, "smile", {}, -0.06)
-		_aim(s, "bf_discover", Vector3(6.22, 1.34, 5.05), Vector3(6.24, 0.98, 3.75), 37.0, 0.035)
+		_aim(s, "bf_discover", Vector3(6.46, 1.38, 5.50), Vector3(6.52, 1.024, 3.68), 37.0, 0.035)
 		return
 
 	var toast_done = _cue_done(s, 9, "toast")
@@ -928,7 +939,7 @@ static func _breakfast(s) -> void:
 		_hold_prop(s, 0, "toast", -0.18)
 		_actor_g(s, 1, 7.05, 3.05, -0.2, "smile", {}, 0.0)
 		_actor_g(s, 4, 7.75, 3.78, -0.45, "beam", {}, 0.05)
-		_aim(s, "bf_toast_ready", Vector3(5.75, 1.45, 5.55), Vector3(6.5, 0.98, 3.45), 39.0, 0.05)
+		_aim(s, "bf_toast_ready", Vector3(5.75, 1.47, 5.886), Vector3(6.5, 1.025, 3.45), 39.0, 0.05)
 		return
 
 	if ln in [9, 10]:
@@ -1008,7 +1019,7 @@ static func _breakfast(s) -> void:
 		_actor_g(s, 0, 5.45, 3.95, 0.35, "smile", Snacks.grasp(0, "toast"), 0.06)
 		_hold_prop(s, 0, "toast", -0.22)
 		_actor_g(s, 1, 6.62, 4.25, -0.15, "smile", {}, 0.04)
-		var m4 = _actor_g(s, 4, 6.6, 3.1, 0.15, "wow", {}, 0.0, s.reply_motion(4).y)
+		var m4 = _actor_g(s, 4, 6.018, 3.055, 0.15, "wow", {}, 0.0, s.reply_motion(4).y)
 		_ik2(s, 4, m4.to_global(Vector3(-64.0, 96.0, 32.0)), m4.to_global(Vector3(64.0, 96.0, 32.0)), "wow")
 		_aim(s, "bf_hat_find", Vector3(6.1, 1.56, 5.85), Vector3(6.2, 1.0, 3.6), 40.0, 0.05)
 		return
@@ -1073,14 +1084,14 @@ static func _breakfast(s) -> void:
 		_actor_g(s, 2, 5.72, 3.68, 0.52, "smile", Snacks.grasp(2, "toast"), -0.08)
 		_hold_prop(s, 2, "toast", -0.25)
 		_actor_g(s, 0, 7.68, 3.78, -0.55, "smile", {}, 0.06)
-		_aim(s, "bf_stool", Vector3(6.3, 1.56, 5.75), Vector3(6.6, 1.02, 3.2), 40.0, 0.05)
+		_aim(s, "bf_stool", Vector3(6.42, 1.63, 5.99), Vector3(6.69, 1.02, 3.2), 40.0, 0.05)
 		return
 
 	var tray = _node(s, "mp_tray")
-	var tray_basis = Basis(Vector3.RIGHT, 0.42)
+	var tray_basis = Basis(Vector3.RIGHT, 0.24)
 	if ln == 14:
 		_actor_g(s, 3, 6.55, 3.55, 0.08, "smile", {}, 0.04)
-		var tray_pos = Vector3(6.55, 0.86, 4.02)
+		var tray_pos = Vector3(6.55, 0.735, 3.864)
 		_put(tray, tray_pos, tray_basis, 1.0)
 		for k in 5:
 			var a = TAU * float(k) / 5.0 - PI * 0.5
@@ -1090,26 +1101,26 @@ static func _breakfast(s) -> void:
 		_actor_g(s, 0, 5.42, 3.88, 0.55, "beam", {}, -0.05)
 		_actor_g(s, 1, 7.68, 3.88, -0.45, "smile", {}, 0.0)
 		s.targets.append(tray_pos)
-		_aim(s, "bf_stars_plate", Vector3(6.45, 1.62, 6.05), Vector3(6.52, 0.98, 3.8), 38.0, 0.04)
+		_aim(s, "bf_stars_plate", Vector3(6.45, 1.896, 6.55), Vector3(6.52, 1.03, 3.78), 38.0, 0.04)
 		return
 
 	if ln == 15:
-		_actor_g(s, 3, 6.65, 3.62, 0.1, "smile", {}, 0.04)
-		var tray_pos = Vector3(6.62, 0.88, 4.05)
+		_actor_g(s, 3, 7.12, 3.66, -0.05, "smile", {}, 0.04)
+		var tray_pos = Vector3(7.10, 0.735, 3.985)
 		_put(tray, tray_pos, tray_basis, 1.0)
 		for k in 3:
 			var a = TAU * float(k) / 3.0 - PI * 0.5
 			var p = tray_pos + tray_basis * Vector3(cos(a) * 0.11, 0.022, sin(a) * 0.11)
 			_put(s.props.hold(s.art, k, "toast_star", 0.0, 40 + k), p, _lay_flat_basis(a), 0.44)
 		_ik2(s, 3, tray_pos + tray_basis * Vector3(-0.21, -0.015, 0.0), tray_pos + tray_basis * Vector3(0.21, -0.015, 0.0), "smile")
-		_actor_g(s, 2, 5.05, 4.15, 0.55, "smile")
+		_actor_g(s, 2, 4.97, 3.94, 0.55, "smile")
 		_hold_prop(s, 2, "toast_star", -0.2)
-		_actor_g(s, 4, 7.82, 4.0, -0.5, "beam")
+		_actor_g(s, 4, 7.96, 4.0, -0.5, "beam")
 		_hold_prop(s, 4, "toast_star", -0.2)
-		var m0 = _actor_g(s, 0, 6.08, 4.58, 0.35, "wow")
+		var m0 = _actor_g(s, 0, 6.12, 4.09, 0.35, "wow")
 		_ik2(s, 0, m0.to_global(Vector3(-36.0, 45.0, 46.0)), m0.to_global(Vector3(40.0, 52.0, 54.0)), "wow")
 		s.targets.append(tray_pos)
-		_aim(s, "bf_stars_three", Vector3(6.55, 1.78, 6.35), Vector3(6.55, 1.0, 3.95), 41.0, 0.05)
+		_aim(s, "bf_stars_three", Vector3(6.50, 1.85, 7.13), Vector3(6.39, 1.01, 3.95), 43.0, 0.05)
 		return
 
 	_actor_g(s, 0, 6.0, 3.85, 0.48, "wow" if ln == 16 else "smile")
@@ -1135,7 +1146,7 @@ static func _breakfast(s) -> void:
 		_put(kn, right_hold + jam_dir * 0.03, _basis_from_z(jam_dir), 1.0)
 		_ik2(s, 1, _paw(s.art.models[1], -1), right_hold - jam_dir * 0.04, "beam")
 		s.targets.append(kn.global_position)
-	_aim(s, "bf_collar", Vector3(6.45, 1.42, 5.75), Vector3(6.52, 0.98, 3.8), 37.0, 0.035)
+	_aim(s, "bf_collar", Vector3(6.45, 1.43, 6.03), Vector3(6.52, 1.02, 3.8), 39.0, 0.035)
 
 
 static func n_target_for(hole_c: Vector3, dir: Vector3, target_y: float) -> Vector3:

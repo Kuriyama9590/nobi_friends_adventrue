@@ -12,6 +12,7 @@ extends SceneTree
 ##     --log-file "$work\snow_companions.log" --script res://tests/snow_companions.gd
 ##
 ## 无需图形与声音；输入经 _input/_unhandled_input 与 viewport 投递驱动；随机全部固定种子。
+## GUI 悬停与界面松手另用 game/tests/verify_render.ps1 -Test snow_companions，在独立桌面确认无跳过。
 
 const Sim=preload("res://snow_street/life_state.gd")
 const Choices=preload("res://snow_street/companion_choices.gd")
@@ -1040,7 +1041,8 @@ func report()->void:
 	print(line)
 	for item in skipped:print("未测项: ",item)
 	# 目录已在 run() 开头创建，这里不再重复 mkdir；日志路径由启动命令 --log-file 决定，脚本不猜测。
-	var result_path:=OUT_DIR.path_join("snow_companions_result.txt")
+	var folder:="user://" if "--isolated" in OS.get_cmdline_user_args() else OUT_DIR
+	var result_path:=folder.path_join("snow_companions_result.txt")
 	var f:=FileAccess.open(result_path,FileAccess.WRITE)
 	if f:
 		f.store_line(line)

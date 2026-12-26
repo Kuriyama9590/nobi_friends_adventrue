@@ -38,12 +38,12 @@ const RIM_HIT_2 = Vector3(14.08, POT_RIM_Y, 4.63)
 const LID_HIT = Vector3(14.04, 2.062, 4.71)
 
 # 与 supper 一致的机位参数
-const EYE_OUTSIDE = Vector3(12.45, 1.52, 5.8)
-const AIM_OUTSIDE = Vector3(12.465, 1.083, 3.72)
-const LENS_OUTSIDE = 44.0
-const EYE_WHOLE = Vector3(13.88, 3.53, 6.57)
-const AIM_WHOLE = Vector3(13.21, 1.58, 4.13)
-const LENS_WHOLE = 52.0
+const EYE_OUTSIDE = Vector3(12.47, 1.51, 5.08)
+const AIM_OUTSIDE = Vector3(12.54, 1.125, 3.35)
+const LENS_OUTSIDE = 54.0
+const EYE_WHOLE = Vector3(12.62, 3.31, 5.81)
+const AIM_WHOLE = Vector3(13.29, 1.355, 4.00)
+const LENS_WHOLE = 60.0
 const EYE_CHEF = Vector3(14.95, 2.78, 6.58)
 const AIM_CHEF = Vector3(14.12, 2.065, 4.6)
 const LENS_CHEF = 37.0
@@ -338,16 +338,16 @@ static func _kitchen_divide(s, d, pot) -> void:
 	s.targets.append(POT_C + Vector3.UP * 0.31)
 
 	# 去摆碗组：Bibi 捧碗、Banban 拿小勺去餐桌方向
-	var bibi_p := Vector3(10.6, s.sim.nav.ground(1, Vector2(10.6, 5.2)), 5.2)
-	var ban_p := Vector3(12.4, s.sim.nav.ground(1, Vector2(12.4, 5.0)), 5.0)
+	var bibi_p := Vector3(9.87, 0.46, 5.53)
+	var ban_p := Vector3(9.73, 0.46, 4.54)
 	_cast(s, 2, bibi_p, -1.25, "smile", Props.grasp(2, "soup"), true)
 	_bowl(s, pot, 2, _mid_hands(s.art.models[2]), -1.25, 0.0, false, 0.92)
 	_cast(s, 3, ban_p, -1.25, "beam", {"right_hand": Transform3D(Basis.IDENTITY, Vector3(-10.0, 24.0, 38.0))}, true)
 	_teaspoon_paw(s, s.art.models[3], "right", Vector3(0.1, 0.6, 0.8), 1.1)
 
-	# 去挂星组：Bobo 与 Nobi 牵手（内爪距约 .04m）
-	var bobo_p := Vector3(10.95, s.sim.nav.ground(1, Vector2(10.95, 3.58)), 3.58)
-	var nobi_p := Vector3(10.95, s.sim.nav.ground(1, Vector2(10.95, 4.22)), 4.22)
+	# 去挂星组离开树下的礼盒，从壁炉前往厨房看。
+	var bobo_p := Vector3(11.41, 0.46, 3.49)
+	var nobi_p := Vector3(11.35, 0.46, 4.54)
 	_cast(s, 1, bobo_p, -PI * 0.5, "smile", {
 		"right_hand": Transform3D(Basis.IDENTITY, Vector3(8.0, 2.0, 14.0)),
 		"head": Transform3D(Basis(Vector3.UP, 0.22), Vector3.ZERO),
@@ -357,7 +357,7 @@ static func _kitchen_divide(s, d, pot) -> void:
 		"right_hand": Transform3D(Basis.IDENTITY, Vector3(-10.0, 26.0, 42.0)),
 		"head": Transform3D(Basis(Vector3.UP, -0.25), Vector3.ZERO),
 	}, true)
-	_shot(s, "divide", Vector3(7.8, 2.25, 4.5), Vector3(11.7, 1.35, 4.3), 60.0, Vector3(11.7, 1.35, 4.3), 0.0)
+	_shot(s, "divide", Vector3(7.12, 2.46, 4.66), Vector3(10.86, 1.22, 4.61), 58.0, Vector3(11.7, 1.35, 4.3), 0.0)
 
 # outside_spoon 门口反打：只摆门口这一对（不摆 booster 上的 Yesbi，避免近景反打出画）
 # kitchen 行 1/2/4：Nobi 与 Bibi（Nobi 拿木勺），cook 行 2/4：Nobi 与 Banban 端空碗。
@@ -366,14 +366,14 @@ static func _kitchen_outside(s, d, pot) -> void:
 	_show_cooker(s, pot, true, false)
 	_lid_at(s, pot, LID_REST, 1.0)
 
-	# 实测 outside_spoon 机位两人 px≈(491,359) 与 (764,425)（Nobi+Banban）/ (511,359) 与 (814,418)（Nobi+Bibi），均不被墙/岛台挡
-	var a_xz := Vector2(12.15, 3.4)
-	var b_xz := Vector2(12.8, 3.95) if s.current == "cook" else Vector2(12.75, 3.95)
+	# 站在同一排，给中间的木勺留出空间。
+	var a_xz := Vector2(11.99, 3.38)
+	var b_xz := Vector2(13.05, 3.45) if s.current == "cook" else Vector2(13.16, 3.33)
 	var pa := Vector3(a_xz.x, s.sim.nav.ground(1, a_xz), a_xz.y)
 	var pb := Vector3(b_xz.x, s.sim.nav.ground(1, b_xz), b_xz.y)
 	# 镜头在南（z≈5.8），让两人大体面向镜头偏室内
-	var yaw_a := 0.28
-	var yaw_b := -0.35
+	var yaw_a := 0.33
+	var yaw_b := -0.365
 
 	if s.current == "kitchen":
 		# kitchen 1/2/4：Nobi(左) 拿木勺，Bibi(右)
@@ -392,13 +392,13 @@ static func _kitchen_outside(s, d, pot) -> void:
 		_hand_offset(bp, "left_hand", Vector3(14.0, 8.0, 24.0))
 		var bface := "beam" if s.line == 2 else "smile"
 		if s.line == 2:
-			_hand_offset(bp, "right_hand", Vector3(-24.0, 20.0, 36.0)) # Bibi 解释手势
+			_hand_offset(bp, "left_hand", Vector3(11.0, 18.0, 42.0)) # Bibi 举起小勺
 		else:
 			_hand_offset(bp, "right_hand", Vector3(-10.0, 8.0, 22.0))
 		_cast(s, 2, pb, yaw_b, bface, bp, true)
 		# Bibi 爪前小木勺/空手比划：line 2 拿小木勺强调“只有四把勺”
 		if s.line == 2:
-			_teaspoon_paw(s, s.art.models[2], "left", Vector3(0.3, 0.5, 0.8), 1.0)
+			_teaspoon_paw(s, s.art.models[2], "left", Vector3(-0.17, 0.87, 0.42), 1.12)
 		s.targets.append(pa + Vector3.UP * 0.5)
 		s.targets.append(pb + Vector3.UP * 0.5)
 	else:
@@ -409,7 +409,7 @@ static func _kitchen_outside(s, d, pot) -> void:
 		var bface := "beam"
 		var pb_use := pb
 		if s.line == 4:
-			# Banban 说话：往前/旁挤一点“留了个缝儿”，Nobi 斜眼
+			# Banban 说话时往旁边挤，Nobi 斜眼
 			pb_use += Vector3(0.05, 0.0, -0.04)
 			_hand_offset(bp, "right_hand", Vector3(-40.0, 18.0, 24.0))
 			bface = "beam"
@@ -440,14 +440,14 @@ static func _kitchen_whole(s, d, pot) -> void:
 		# Nobi 藏勺在身后（木勺在她右爪背后）
 		_hand_offset(np, "left_hand", Vector3(14.0, -6.0, -28.0))
 		_hand_offset(np, "right_hand", Vector3(-14.0, -4.0, -28.0))
-		var m_n := _cast(s, 0, Vector3(12.05, 0.46, 3.95), 0.55, "wink", np, true)
+		var m_n := _cast(s, 0, Vector3(12.02, 0.46, 3.42), 0.55, "wink", np, true)
 		_ladle_hold(s, pot, _hand_w(m_n, "right_hand"), (m_n.global_basis.orthonormalized() * Vector3(-0.45, 0.45, -0.55)).normalized())
 
-		_cast(s, 2, Vector3(13.0, 0.46, 3.5), -0.2, "smile", Props.grasp(2, "soup"), true)
+		_cast(s, 2, Vector3(13.04, 0.46, 2.57), -0.2, "smile", Props.grasp(2, "soup"), true)
 		_bowl(s, pot, 2, _mid_hands(s.art.models[2]), -0.2, 0.0, false, 0.96)
 		s.targets.append(POT_C + Vector3.UP * 0.31)
 	else:
-		# cook line 3（实测 whole_stove：Yesbi、Nobi(11.95,4.0)、Banban(12.95,3.55) 头距 ~228px）
+		# 从操作台西侧露出端碗的两只。
 		var yp := {}
 		var tap_wave := 0.3 if s.low else maxf(0.0, sin(s.age * 8.0)) * Motion.band(s.age, 0.0, 0.2, 1.8, 2.4)
 		_hand_offset(yp, "left_hand", LHAND_RIM1.lerp(LHAND_READY, clampf(tap_wave * 1.4, 0.0, 1.0)))
@@ -455,9 +455,9 @@ static func _kitchen_whole(s, d, pot) -> void:
 		var m_y := _cast(s, 4, yesbi_p, -0.25, "smile", yp, false)
 		_ladle_strike(s, pot, _hand_w(m_y, "left_hand"), RIM_HIT_1.lerp(RIM_HIT_1 + Vector3(0, 0.11, -0.02), tap_wave))
 
-		_cast(s, 0, Vector3(11.95, 0.46, 4.0), 0.62, "wink", Props.grasp(0, "soup"), true)
+		_cast(s, 0, Vector3(12.09, 0.46, 3.50), 0.62, "wink", Props.grasp(0, "soup"), true)
 		_bowl(s, pot, 0, _mid_hands(s.art.models[0]), 0.62, 0.0, false, 0.94)
-		_cast(s, 3, Vector3(12.95, 0.46, 3.55), -0.1, "smile", Props.grasp(3, "soup"), true)
+		_cast(s, 3, Vector3(13.03, 0.46, 2.51), -0.1, "smile", Props.grasp(3, "soup"), true)
 		_bowl(s, pot, 3, _mid_hands(s.art.models[3]), -0.1, 0.0, false, 0.94)
 		s.targets.append(POT_C + Vector3.UP * 0.31)
 
@@ -508,56 +508,56 @@ static func _kitchen_chef(s, d, pot) -> void:
 	_shot_host(s, "chef", EYE_CHEF, AIM_CHEF, LENS_CHEF)
 
 static func _tree_lines(s, d, pot) -> void:
-	# 圣诞树西北无礼盒空位 (9.06,1.40)：Nobi 踩矮脚凳（凳面离地约 .29m），右爪够进真树枝外圈（距树心 r≈1.20m）。
-	s.place(9.45, 1.5, 3.2, 1.5, 1.05, 0.0)
+	# 从客厅这一侧拍树的西缘，窗帘和树冠都在演员身后。
+	s.place(8.85, 2.35, 3.2, 1.5, 1.05, 0.0)
 	pot.booster.show()
-	pot.booster.position = Vector3(9.06, 0.46, 1.40)
+	pot.booster.position = Vector3(8.83, 0.52, 2.33)
 	pot.booster.scale = Vector3(0.72, 0.62, 0.68)
 	pot.booster.rotation = Vector3.ZERO
 	pot.cooker.hide()
 	pot.ladle.hide()
 
-	var nobi_p := Vector3(9.06, 0.46 + 0.47 * 0.62 + 0.003, 1.40)
-	var bobo_p := Vector3(8.58, s.sim.nav.ground(1, Vector2(8.58, 0.92)), 0.92)
-	var n_yaw := atan2(10.38 - nobi_p.x, 1.79 - nobi_p.z)
+	var nobi_p: Vector3 = pot.booster.position + Vector3.UP * (0.47 * 0.62 + 0.003)
+	var bobo_p := Vector3(7.85, 0.52, 2.59)
+	var n_yaw := 1.11 if s.line == 0 else .89
 
 	var bp := {}
 	_hand_offset(bp, "right_hand", Vector3(18.0, 22.0, 48.0))
 	_hand_offset(bp, "left_hand", Vector3(8.0, 10.0, 28.0))
 	var bface := "smile"
-	var b_yaw := 1.5
+	var b_yaw := 1.14
 	if s.line == 1:
 		bface = "worry"
 		_hand_offset(bp, "right_hand", Vector3(24.0, 26.0, 50.0))
-		b_yaw = 1.38
+		b_yaw = 1.21
 	_cast(s, 1, bobo_p, b_yaw, bface, bp, true)
 
 	var np := {}
 	var m_n: Node3D
 	if s.line == 0:
 		_hand_offset(np, "right_hand", Vector3(-4.0, 34.0, 54.0))
-		_hand_offset(np, "left_hand", Vector3(10.0, 10.0, 28.0))
+		_hand_offset(np, "left_hand", Vector3(15.0, 29.0, 65.0))
 		m_n = _cast(s, 0, nobi_p, n_yaw, "beam", np, false)
 	else:
 		_hand_offset(np, "right_hand", Vector3(-2.0, 30.0, 52.0))
-		_hand_offset(np, "left_hand", Vector3(46.0, 20.0, 44.0))
+		_hand_offset(np, "left_hand", Vector3(12.0, 26.0, 61.0))
 		var tug_hop := 0.0 if s.low else -0.018 * absf(sin(s.age * 8.0))
 		m_n = _cast(s, 0, nobi_p, n_yaw, "huffy", np, false, tug_hop)
 
 	var star_n := _own(s, "star_or")
 	var twig_n := _own(s, "twig")
-	var paw_r := _hand_w(m_n, "right_hand")
-	var branch_pt := Vector3(9.31, 1.06, 1.28)
+	var paw_r := _hand_w(m_n, "left_hand")
+	var branch_pt := Vector3(9.29, 1.115, 2.65)
 	var inward := Vector3(10.38 - branch_pt.x, 0.0, 1.79 - branch_pt.z).normalized()
 	var twig_yaw := atan2(-inward.x, -inward.z)
-	_place(twig_n, branch_pt + Vector3(0, 0.07, 0) - inward * 0.02, twig_yaw, Vector3.ONE, -0.12)
+	_place(twig_n, branch_pt + Vector3(0, 0.07, 0) - inward * 0.02, twig_yaw, Vector3(1.33, 1.33, 2.76), -0.12)
 	if s.line == 0:
-		_place(star_n, paw_r + Vector3(0.0, 0.035, 0.0), n_yaw + 0.4, Vector3.ONE * 1.05, -0.1)
+		_place(star_n, paw_r + Vector3(.103, .046, .05), .47, Vector3.ONE * 1.30, -0.1)
 	else:
-		_place(star_n, branch_pt + Vector3(0, 0.02, 0.02), 0.4, Vector3.ONE * 1.05, 0.06)
+		_place(star_n, branch_pt + Vector3(0, 0.02, 0.02), 0.4, Vector3.ONE * 1.30, 0.06)
 		s.targets.append(branch_pt)
 	s.targets.append(paw_r)
-	_shot(s, "cook_tree", Vector3(11.2, 1.9, 0.28), Vector3(9.45, 1.05, 1.5), 50.0, Vector3(9.45, 1.05, 1.5), 0.0)
+	_shot(s, "cook_tree", Vector3(10.37, 1.92, 4.93), Vector3(8.78, 1.27, 2.35), 39.0)
 
 # ---------------------------------------------------------------------------
 # pot：得等最后一下（宿主 pot 机位 EYE_POT/AIM_POT/LENS_POT）
@@ -721,12 +721,29 @@ static func _table_shot_cam(s, group: String) -> void:
 		_:
 			_shot_host(s, "give", EYE_GIVE, AIM_GIVE, LENS_GIVE)
 
+# Bibi 靠着凳沿向画面右侧让开。捧碗的两爪随上身一起倾斜，脚仍落在凳面上。
+static func _lean_bibi(m, pose: Dictionary, right: Vector3) -> void:
+	var lean := Basis(Vector3.UP.cross(right), 0.31)
+	for part in ["body", "head", "tail", "left_hand", "right_hand"]:
+		var joint: Transform3D = pose.get(part, Transform3D.IDENTITY)
+		var pivot: Vector3 = m.BASE[part]
+		pose[part] = Transform3D(lean * joint.basis, lean * (pivot + joint.origin) - pivot)
+	for foot in ["left_foot", "right_foot"]:
+		pose[foot].origin += right * 9.0
+
 # 只把当帧镜头里出现的角色摆上桌（未摆的角色由 stage.paint 尾部自动 hide，不会卡在画面下沿）
 static func _meal_common_place(s, pot, show_ids: Array, faces: Dictionary, poses: Dictionary, eye: Vector3, yaw_map: Dictionary) -> Dictionary:
 	var models := {}
 	for i in show_ids:
 		var yaw_i: float = float(yaw_map.get(i, _seat_yaw(i, eye)))
-		models[i] = _cast(s, i, _seat_pos(i), yaw_i, str(faces.get(i, "smile")), poses.get(i, _sit_pose(i, false)), false)
+		var seat := _seat_pos(i)
+		var pose: Dictionary = poses.get(i, _sit_pose(i, false))
+		if eye == EYE_5STOOL and i in [2, 3]:
+			var right := Vector3.UP.cross(eye - AIM_5STOOL).normalized()
+			seat += right * (0.16 if i == 2 else -0.07)
+			if i == 2:
+				_lean_bibi(s.art.models[i], pose, Basis(Vector3.UP, -yaw_i) * right)
+		models[i] = _cast(s, i, seat, yaw_i, str(faces.get(i, "smile")), pose, false)
 	return models
 
 # ---------------------------------------------------------------------------
@@ -777,7 +794,8 @@ static func _meal(s, d, pot) -> void:
 		1:
 			place_table = false
 			holder_a = 1
-			_hand_offset(poses[3], "right_hand", Vector3(-22.0, 24.0, 46.0))
+			var offer := 1.0 if s.low else smoothstep(0.12, 0.84, s.age)
+			_mix_hand(poses[3], "left_hand", Vector3(6, 0, 15), Vector3(17, 3, 47), offer)
 			faces[3] = "beam"
 		2:
 			place_table = false
@@ -816,7 +834,11 @@ static func _meal(s, d, pot) -> void:
 			continue
 		if group == "give":
 			continue # give 镜头紧凑，桌面只放共享碗与手中碗（meal:8 空碗上面已单独摆）
-		_bowl(s, pot, i, _seat_bowl_spot(i), 0.0, 0.0, not (i == 0 and is_choice), 1.0)
+		var spot := _seat_bowl_spot(i)
+		if i == 3:
+			# 碗放到另一只爪前，露出木勺的轮廓。
+			spot += Vector3(-.055, 0, .23)
+		_bowl(s, pot, i, spot, 0.0, 0.0, not (i == 0 and is_choice), 1.0)
 
 	var yaw_map := {}
 	for i in show_ids:
@@ -842,7 +864,7 @@ static func _meal(s, d, pot) -> void:
 		_bowl(s, pot, 2, _mid_hands(models[2]), models[2].rotation.y, -0.06, true, 0.95)
 	if 3 in models:
 		if line_n == 1:
-			_teaspoon_paw(s, models[3], "right", Vector3(-0.2, 0.6, 0.8), 1.1)
+			_teaspoon_paw(s, models[3], "left", Vector3(-.79, .44, .63), 1.92)
 		elif line_n in [2, 3] and not is_choice:
 			_bowl(s, pot, 3, _mid_hands(models[3]) + Vector3(0, 0.05, 0), models[3].rotation.y, -0.32, false, 0.92)
 

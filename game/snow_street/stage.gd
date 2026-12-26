@@ -8,6 +8,7 @@ var surface:ShaderMaterial
 var ambience:=ShaderMaterial.new()
 var sky_shader:=ShaderMaterial.new()
 var pool_shader:=ShaderMaterial.new()
+var prize_glass:=ShaderMaterial.new()
 var spray:=MultiMesh.new()
 var citrus:=preload("res://snow_street/citrus.gd").new()
 var has_swimmers:=false
@@ -200,10 +201,47 @@ func texture_for(key:String)->ImageTexture:
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
+# 十三台抓娃娃机共 26 块侧窗。只拆一楼的玻璃，保留原网格、实例矩阵和分区，
+# 让其余实体（含阴影通道）能够在着色前剔除已被遮挡的像素。
+func _prize_windows()->void:
+	prize_glass.shader=preload("res://snow_street/prize_glass.gdshader")
+	for part:MultiMeshInstance3D in district.get_node("Hall").find_children("Batch0","MultiMeshInstance3D",true,false):
+		var mm:=part.multimesh
+		if not mm.use_custom_data or mm.use_colors or mm.transform_format!=MultiMesh.TRANSFORM_3D:continue
+		var source:=mm.buffer
+		var panes:=PackedFloat32Array()
+		var solids:=PackedFloat32Array()
+		var first:=0
+		# 每条实例由三行变换和一个 RGBA 自定义值构成，末位是材质号。
+		for start in range(0,source.size(),16):
+			if roundi(source[start+15])!=11:continue
+			solids.append_array(source.slice(first,start))
+			panes.append_array(source.slice(start,start+16))
+			first=start+16
+		if panes.is_empty():continue
+		solids.append_array(source.slice(first))
+		part.multimesh=_window_batch(mm.mesh,solids)
+		var glass:=MultiMeshInstance3D.new()
+		glass.name="PrizeWindows"
+		glass.multimesh=_window_batch(mm.mesh,panes)
+		glass.material_override=prize_glass
+		glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		part.add_child(glass)
+
+func _window_batch(mesh:Mesh,items:PackedFloat32Array)->MultiMesh:
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_custom_data=true
+	batch.mesh=mesh
+	batch.instance_count=items.size()>>4
+	if not items.is_empty():batch.buffer=items
+	return batch
+
 func _ready()->void:
-	# 除透明幕墙外，街景共用这一份场景内材质，图集也能在编辑器直接显示。
+	# 除幕墙和娃娃机玻璃外，街景共用一份材质。
 	var first:MultiMeshInstance3D=district.find_children("*","MultiMeshInstance3D")[0]
 	surface=first.material_override
+	_prize_windows()
 	add_child(outdoors)
 	var volume:=load_light_grid(district,surface,false)
 	pool_shader.set_shader_parameter("radiance_grid",volume)
@@ -365,7 +403,7 @@ func set_night(value:bool)->void:
 func set_twilight(weight:float)->void:
 	if district.has_node("House/Stones"):district.get_node("House/Stones").material_override.set_shader_parameter("night",weight)
 	district.get_node("UpperFront/Glass").material_override.set_shader_parameter("night",weight)
-	for mat in [surface,sky_shader,glint_mat,pool_shader,spray.mesh.material,snow.multimesh.mesh.material]:
+	for mat in [surface,sky_shader,glint_mat,pool_shader,prize_glass,spray.mesh.material,snow.multimesh.mesh.material]:
 		mat.set_shader_parameter("night",weight)
 
 # 只记录亮过的地砖。所有角色共用，单次上传，不把短暂的光效写入存档。

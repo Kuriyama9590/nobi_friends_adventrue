@@ -14,6 +14,7 @@ class Obstacle:
 	var inverse:Basis
 	var bounds:AABB
 	var tiny:=false
+	var worktop:=false
 
 func index_scene(scene:Node3D)->void:
 	var shapes:Dictionary=scene.get_meta("occluders")
@@ -31,6 +32,12 @@ func index_scene(scene:Node3D)->void:
 			var box:=Obstacle.new()
 			box.center=rows[i]
 			var half:=rows[i+1]
+			# 面前的矮岛台只挡住腰部。判定露脸的视线时从头顶下方量，墙柜仍按原来判定。
+			if group=="home1" and box.center.x>12.8 and box.center.x<17.3:
+				if absf(box.center.y-1.387)<.002 and absf(half.x-.4315)<.003:
+					# 三张工具凳已收起，只有烹饪的固定镜头才会拿出来。
+					continue
+				box.worktop=box.center.z>=4.25 and box.center.z<5.96 and box.center.y+half.y<2.16
 			var rotation:=rows[i+2]
 			var axes:=Basis(Vector3.UP,rotation.x)*Basis(Vector3.RIGHT,rotation.y)
 			box.inverse=axes.transposed()
@@ -58,9 +65,12 @@ func available(grid:Dictionary,center:Vector3,arm:Vector3)->float:
 				var start:=box.inverse*(center-box.center)
 				# 靠在操作台上的小器物不能把镜头推到角色头部中心。
 				if box.tiny and box.bounds.grow(.28).has_point(start):continue
-				var hit:Variant=box.bounds.intersects_segment(start,start+box.inverse*(dir*limit))
+				var finish:=start+box.inverse*(dir*limit)
+				if box.worktop and dir.y>.26 and center.y>1.19 and center.y<1.73:
+					start+=box.inverse*Vector3.UP*.45
+				var hit:Variant=box.bounds.intersects_segment(start,finish)
 				if hit!=null and not box.bounds.has_point(start):
-					limit=minf(limit,start.distance_to(hit))
+					limit*=start.distance_to(hit)/maxf(.0001,start.distance_to(finish))
 	return limit
 
 func follow(center:Vector3,desired:Vector3,zone:int,dt:float,reset:bool)->Vector3:

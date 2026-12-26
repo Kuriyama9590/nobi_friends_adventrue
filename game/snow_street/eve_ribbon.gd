@@ -253,8 +253,10 @@ func _ensure_ready() -> void:
 
 	_regular = SystemFont.new()
 	_regular.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
+	_regular.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
 	_bold = SystemFont.new()
 	_bold.font_names = _regular.font_names
+	_bold.fallbacks = _regular.fallbacks.duplicate()
 	_bold.font_weight = 700
 
 	_sb_tag = _make_box(Color("fff4daf2"), Color("d8b787"), 1, 14, 6, Vector2(0, 2), Color("331a122b"))

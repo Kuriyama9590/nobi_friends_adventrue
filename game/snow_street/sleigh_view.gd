@@ -456,7 +456,8 @@ func move_team(t:float,soft:bool)->void:
 		var f:=stride+i*1.52
 		var first:=Flight.contact(i)
 		var run:=1.-smoothstep(first-.61,first-.08,t)+leave
-		var x:=3.61-(1.38-.69*abreast)*i
+		# 近景让远鹿多跟上半步，给前景鼻尖和呼气留出天空。
+		var x:=3.61-(1.38-1.15*abreast)*i
 		var y:=(.31+.22*i+.086*cos(f+.73))*run
 		var z:=.771*(1.-2.*i)-.265*abreast*i
 		a.position=Vector3(x,y,z)

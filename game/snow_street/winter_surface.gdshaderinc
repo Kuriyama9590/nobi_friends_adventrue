@@ -67,8 +67,8 @@ void winter_detail(vec3 pos,vec3 xyz,vec3 lengthwise,vec3 size_m,float seed,floa
     vec3 u=dpdx*b.y-dpdy*a.y;
     vec3 v=dpdy*a.x-dpdx*b.x;
     float parity=sign(a.x*b.y-a.y*b.x);
-    vec3 d=(u*inversesqrt(max(1e-14,dot(u,u)))*slope.x+
-            v*inversesqrt(max(1e-14,dot(v,v)))*slope.y)*parity;
+    vec3 d=(u*inversesqrt(max(1e-5,dot(u,u)))*slope.x+
+            v*inversesqrt(max(1e-5,dot(v,v)))*slope.y)*parity;
     n=normalize(geom+(d-geom*dot(d,geom))*bump*reach);
     float flank=clamp(dot(n-geom,key),-.44,.46);
     float lightness=(tone*scale+flank*.394)*reach;

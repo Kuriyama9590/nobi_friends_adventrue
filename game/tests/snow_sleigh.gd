@@ -331,7 +331,7 @@ func _sleigh_start()->void:
 func _morning_watch(stamp:String)->void:
 	if not cue_primary_checked.has(stamp) and d.action!="" and not d.talking:
 		var want:String={
-			"morning:3":"把靴子倒过来","morning:9":"推开一点窗","morning:11":"解开金色的结",
+			"morning:3":"把靴子倒过来","morning:9":"拉开窗帘","morning:11":"解开金色的结",
 			"morning:13":"拧半圈星星","morning:16":"推开最矮的小窗"}.get(stamp,"")
 		if want!="":
 			cue_primary_checked[stamp]=true

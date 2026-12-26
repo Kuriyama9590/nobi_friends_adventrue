@@ -1,0 +1,18 @@
+[gd_resource type="Resource" format=3]
+
+[ext_resource type="Script" path="res://art/props/yard/prop_spec.gd" id="1_spec"]
+
+[resource]
+resource_name = "后院 · 木柄雪铲"
+script = ExtResource("1_spec")
+source_glb = "res://art/props/yard_shovel.glb"
+generator = "Blender 5.2 · tools/build_yard_props_blender.py"
+size_m = Vector3(0.329184, 1.11908, 0.3295)
+material_tints = Dictionary[String, Color]({
+"HandleWood": Color(1, 1, 1, 1),
+"ScoopSteel": Color(1, 1, 1, 1),
+"DarkIron": Color(1, 1, 1, 1),
+"ShovelTwine": Color(1, 1, 1, 1)
+})
+hotspot_label = "握柄 · 挂绳下方"
+hotspot_m = Vector3(0, 0.96, -0.002)

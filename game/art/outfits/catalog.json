@@ -1,0 +1,5019 @@
+{
+  "version": "0.5.0",
+  "count": 84,
+  "breakdown": {
+    "batch1_count": 12,
+    "batch2_count": 62,
+    "daily_winter_count": 5,
+    "christmas_count": 5,
+    "excluded_note": "FAMILY[22]（杏粉/雾蓝/蜂蜜/丁香/青苔毛衫，id=22）为开场默认薄毛衫，不计入 84 款升级清单，继续沿用 id=22。"
+  },
+  "conventions": {
+    "id": "新标准清单唯一字符串 ID。批次1/2 为 outfit_<legacy_id 三位>；冬装/圣诞装 10 款因共享 legacy_id=20/21，追加 _<hero 小写> 后缀。",
+    "legacy_code": "旧代码中的定位码：ROWS 款为字符串数字（如 '101'、'211'、'353'），可直接传给 wardrobe.change(slot, legacy_id)；FAMILY 20/21 款为 '<20|21>:<Hero>'，对应 wardrobe.change 时 5 个槽位均传 legacy_id（由模块 SLOTS 决定实际生成槽位）。",
+    "legacy_id": "传给 game/nobi_study/wardrobe.gd 的 change(actor, slot, id) 的整数 id。slot_ids 给出该套服装实际有衣片的槽位 -> id 映射。",
+    "slot_parts": "槽位定义沿用 wardrobe.gd PLACE：1=Coat(衣身, body关节)、2=Hat(画面左侧/-X 帽位, head关节)、3=Scarf(颈饰/围巾/斜挎包, body关节)、4=Bottom(下装, body关节)、5=HatRight(画面右侧/+X 帽位, head关节)。Yesbi 全部槽位改挂 root_joint（joint='root'）。未实装源码模块的款式槽位为美术推断值，建模时按版型确认。",
+    "rabbit_shared": "true 表示该套服装主体版型可由 Nobi/Bobo/Bibi 兔系骨架直接共版（耳部小配饰挂点仍可微调）；false 表示角色专属设计、Banban/Yesbi 专属、双人款，或依赖特定耳型/毛色/包耳头罩/裹身轮廓而不宜直接共版。所有兔系角色均带 body_family='rabbit'。",
+    "palette": "十六进制 sRGB 主配色（主色在前，含高光/暗部/点缀色）。id 20/21/211–223 取自现有 GDScript 实现常量，其余依据原图名称与复核说明核定。",
+    "ref_board": "原画/转面参考图板定位（仓库相对路径）。batch 1 对应表情包衣橱-01 六张四面稿，batch 2 对应表情包衣橱-02 二十一板（CSV 图板/排 与 legacy_id=200+图板*10+排 一一对应），冬装/圣诞装对应五小只服装转面-01 各角色四面稿（上排圣诞装、下排日常冬装）。",
+    "module_availability": "design_module 非 null 表示仓库中已有对应 GDScript 立体实现（当前仅 20、21、211–223 具备；22 开场毛衫在 knits.gd）。其余 planned_module_source 仅为 designs.gd 规划名，模型待 0.5.0 批产。"
+  },
+  "outfits": [
+    {
+      "id": "outfit_101",
+      "name": "黑色连体衣",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黑色连体衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "黑色连体衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黑色连体衣）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#26242E",
+        "#3A3746",
+        "#D93845",
+        "#FFF6EC"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/01-贴身黑衣与菠萝装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第1张",
+          "game/builds/表情包衣橱-01/来图/01.png"
+        ]
+      },
+      "legacy_code": "101",
+      "legacy_id": 101,
+      "batch": 1,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 101,
+        "2": 101,
+        "4": 101
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": false,
+      "fit_notes": [
+        "头罩贴合两个耳瓣，只留一个椭圆脸口和小黑领结。侧面保持单弧，白尾露出是补画。"
+      ]
+    },
+    {
+      "id": "outfit_102",
+      "name": "菠萝装",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（菠萝装）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "菠萝装·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#E8B63E",
+        "#D49A2A",
+        "#5F8F45",
+        "#8BB25C"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/01-贴身黑衣与菠萝装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第4张",
+          "game/builds/表情包衣橱-01/来图/04.png"
+        ]
+      },
+      "legacy_code": "102",
+      "legacy_id": 102,
+      "batch": 1,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 102,
+        "2": 102
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": false,
+      "fit_notes": [
+        "低饱和绿叶放在耳间，金黄菱格只包住小躯干。背部花纹延续到尾根。"
+      ]
+    },
+    {
+      "id": "outfit_103",
+      "name": "圣诞袜",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（圣诞袜）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "圣诞袜·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（圣诞袜）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "圣诞袜·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D63844",
+        "#2E8B5A",
+        "#FFF5E8",
+        "#F2C14E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 2,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/02-圣诞袜与红冬衣.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第2张",
+          "game/builds/表情包衣橱-01/来图/02.png"
+        ]
+      },
+      "legacy_code": "103",
+      "legacy_id": 103,
+      "batch": 1,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 103,
+        "2": 103,
+        "4": 103,
+        "5": 103
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": true,
+      "fit_notes": [
+        "双耳各戴小帽，绿边配蝴蝶结。袜子藏住双脚，建议先作拍照造型。"
+      ]
+    },
+    {
+      "id": "outfit_104",
+      "name": "红冬衣",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红冬衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "红冬衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D63240",
+        "#FFF4E4",
+        "#F2BE4A",
+        "#A82432"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 2,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/02-圣诞袜与红冬衣.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第5张",
+          "game/builds/表情包衣橱-01/来图/05.png"
+        ]
+      },
+      "legacy_code": "104",
+      "legacy_id": 104,
+      "batch": 1,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 104,
+        "2": 104
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": false,
+      "fit_notes": [
+        "单顶毛球帽，白毛领红上衣。做袖口时给小灰手留出活动范围。"
+      ]
+    },
+    {
+      "id": "outfit_105",
+      "name": "小黄领结",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "小黄领结·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "小黄领结·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F6C93F",
+        "#FBE38A",
+        "#2E2B33",
+        "#FFF6E8"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 3,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/03-红帽与两种领结.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第3张",
+          "game/builds/表情包衣橱-01/来图/03.png"
+        ]
+      },
+      "legacy_code": "105",
+      "legacy_id": 105,
+      "batch": 1,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 105,
+        "3": 105
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": false,
+      "fit_notes": [
+        "照原图左款，额前小帽带黄波纹，后脑留空。桌面以下衣摆为补画。"
+      ]
+    },
+    {
+      "id": "outfit_106",
+      "name": "大粉蝶结",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "大粉蝶结·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F48FB1",
+        "#F7B8CF",
+        "#E06790",
+        "#FFF4F7"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 3,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/03-红帽与两种领结.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第3张",
+          "game/builds/表情包衣橱-01/来图/03.png"
+        ]
+      },
+      "legacy_code": "106",
+      "legacy_id": 106,
+      "batch": 1,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 106
+      },
+      "design_module": null,
+      "planned_module_source": "hearth",
+      "studio_only": false,
+      "fit_notes": [
+        "照原图右款，粉色宽结横跨胸口。侧面厚度与背后系法为提案。"
+      ]
+    },
+    {
+      "id": "outfit_107",
+      "name": "白色练功服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（白色练功服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（白色练功服）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F7F4EC",
+        "#E2DCCF",
+        "#26242C",
+        "#D8D1C2"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 4,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/04-练功服与厨师服.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第6张",
+          "game/builds/表情包衣橱-01/来图/06.png"
+        ]
+      },
+      "legacy_code": "107",
+      "legacy_id": 107,
+      "batch": 1,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 107,
+        "4": 107
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "黑腰带贴腰绕一圈，结在身前。还原衣装，暂不做踢腿动作。"
+      ]
+    },
+    {
+      "id": "outfit_108",
+      "name": "白色厨师服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（白色厨师服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "白色厨师服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#FAF8F2",
+        "#E6E1D5",
+        "#3B3A42",
+        "#D94A4A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 4,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/04-练功服与厨师服.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第一组第7张",
+          "game/builds/表情包衣橱-01/来图/07.png"
+        ]
+      },
+      "legacy_code": "108",
+      "legacy_id": 108,
+      "batch": 1,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 108,
+        "2": 108
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "白色高帽与双排扣。锅铲和锅另作道具。两张相同来图只保留一张。"
+      ]
+    },
+    {
+      "id": "outfit_109",
+      "name": "红领带背心",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红领带背心）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（红领带背心）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#C93A3A",
+        "#EAD7B8",
+        "#FFF8EE",
+        "#253B63"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 5,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/05-诺比的两套校园装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第二组第1张",
+          "game/builds/表情包衣橱-01/来图/08.jpg"
+        ]
+      },
+      "legacy_code": "109",
+      "legacy_id": 109,
+      "batch": 1,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 109,
+        "4": 109
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "米杏色 V 领背心露出白衬衣和红领带，藏青下装只占很窄一条。"
+      ]
+    },
+    {
+      "id": "outfit_110",
+      "name": "黄帽背带裤",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黄帽背带裤）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "黄帽背带裤·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黄帽背带裤）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F5C832",
+        "#5EA8E6",
+        "#FFF8EE",
+        "#C98B4B"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 5,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/05-诺比的两套校园装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第二组第4张",
+          "game/builds/表情包衣橱-01/来图/11.jpg"
+        ]
+      },
+      "legacy_code": "110",
+      "legacy_id": 110,
+      "batch": 1,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 110,
+        "2": 110,
+        "4": 110
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "小黄帽戴在前额，天蓝背带配白色 nobi 圆章。侧面帽带画至颊边，固定点待确认。"
+      ]
+    },
+    {
+      "id": "outfit_111",
+      "name": "粉衫背带裤",
+      "hero": "Bibi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（粉衫背带裤）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（粉衫背带裤）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F2A2B6",
+        "#344E8C",
+        "#F8F3EA",
+        "#D98A9E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 6,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/06-Bibi和Banban的校园装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第二组第2张",
+          "game/builds/表情包衣橱-01/来图/09.jpg"
+        ]
+      },
+      "legacy_code": "111",
+      "legacy_id": 111,
+      "batch": 1,
+      "category": "日常",
+      "heroes": [
+        "Bibi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 111,
+        "4": 111
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "单侧垂耳。靛蓝背带裤只有前面一个五边形袋，背面采用平行背带。"
+      ]
+    },
+    {
+      "id": "outfit_112",
+      "name": "名牌背心",
+      "hero": "Banban",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（名牌背心）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#2C2A32",
+        "#FFF8F0",
+        "#F2C43C",
+        "#D94343"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-01",
+        "board": 6,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/表情包衣橱-01/四面稿/06-Bibi和Banban的校园装.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-01/第二组第3张",
+          "game/builds/表情包衣橱-01/来图/10.jpg"
+        ]
+      },
+      "legacy_code": "112",
+      "legacy_id": 112,
+      "batch": 1,
+      "category": "日常",
+      "heroes": [
+        "Banban"
+      ],
+      "body_family": "cat",
+      "slot_ids": {
+        "1": 112,
+        "3": 112
+      },
+      "design_module": null,
+      "planned_module_source": "school",
+      "studio_only": false,
+      "fit_notes": [
+        "黑白菱形领结和黄色 BANBAN 名牌只在前胸。眼罩带斜绕后脑，后腰为长猫尾留口。"
+      ]
+    },
+    {
+      "id": "outfit_211",
+      "name": "圣诞树裙",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（圣诞树裙）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "圣诞树裙·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#2A8B4A",
+        "#237A40",
+        "#FFD058",
+        "#D63C3A",
+        "#FFD447"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 1,
+        "row": 1,
+        "row_label": "第01板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/01-星星树裙和双耳帽.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/021.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "211",
+      "legacy_id": 211,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 211,
+        "2": 211
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "星星居中，绿裙后侧给白尾留孔。"
+      ]
+    },
+    {
+      "id": "outfit_212",
+      "name": "双耳圣诞帽",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "双耳圣诞帽·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "双耳圣诞帽·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D93845",
+        "#FFF8F2",
+        "#B92A35"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 1,
+        "row": 2,
+        "row_label": "第01板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/01-星星树裙和双耳帽.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/212.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "212",
+      "legacy_id": 212,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 212,
+        "5": 212
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "每个耳瓣一顶，正侧面两顶重合。"
+      ]
+    },
+    {
+      "id": "outfit_213",
+      "name": "红围巾与粉开衫",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红围巾与粉开衫）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "红围巾与粉开衫·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（红围巾与粉开衫）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F5A5BA",
+        "#E24950",
+        "#FFF1D2",
+        "#8F8D90"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 1,
+        "row": 3,
+        "row_label": "第01板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/01-星星树裙和双耳帽.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/187.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "213",
+      "legacy_id": 213,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 213,
+        "3": 213,
+        "4": 213
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "口袋与短结分层，另见第02板的同款。"
+      ]
+    },
+    {
+      "id": "outfit_221",
+      "name": "红围巾与粉开衫",
+      "hero": "Bobo",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红围巾与粉开衫）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "红围巾与粉开衫·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（红围巾与粉开衫）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F5A5BA",
+        "#E24950",
+        "#FFF1D2",
+        "#8F8D90"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 2,
+        "row": 1,
+        "row_label": "第02板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/02-Bobo的冬日搭配.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/185.png"
+        ],
+        "source_character_label": "Bobo"
+      },
+      "legacy_code": "221",
+      "legacy_id": 221,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 221,
+        "3": 221,
+        "4": 221
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "领巾结压在开衫上方，露出浅咖手脚。"
+      ]
+    },
+    {
+      "id": "outfit_222",
+      "name": "蓝色圆点睡衣",
+      "hero": "Bobo",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝色圆点睡衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "蓝色圆点睡衣·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#82C1EE",
+        "#6FB2E4",
+        "#F8FDFF",
+        "#CDEFFF"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 2,
+        "row": 2,
+        "row_label": "第02板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/02-Bobo的冬日搭配.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/010.png"
+        ],
+        "source_character_label": "Bobo"
+      },
+      "legacy_code": "222",
+      "legacy_id": 222,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 222,
+        "5": 222
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "小睡帽固定在棕色耳瓣上。"
+      ]
+    },
+    {
+      "id": "outfit_223",
+      "name": "草绿挎包",
+      "hero": "Bobo",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "bag",
+          "label": "草绿挎包·包体与背带",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#A4CC62",
+        "#B9DC7E",
+        "#7EA845"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 2,
+        "row": 3,
+        "row_label": "第02板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/02-Bobo的冬日搭配.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/199.png"
+        ],
+        "source_character_label": "Bobo"
+      },
+      "legacy_code": "223",
+      "legacy_id": 223,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 223
+      },
+      "design_module": "res://nobi_study/atelier/pine.gd",
+      "planned_module_source": "pine",
+      "studio_only": false,
+      "fit_notes": [
+        "翻盖包斜跨腰侧，背带从白尾上方经过。"
+      ]
+    },
+    {
+      "id": "outfit_231",
+      "name": "粉色圆点睡衣",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（粉色圆点睡衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "粉色圆点睡衣·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F5A8C0",
+        "#FFFFFF",
+        "#E689A6",
+        "#FBD0DC"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 3,
+        "row": 1,
+        "row_label": "第03板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/03-在家和出门.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/077.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "231",
+      "legacy_id": 231,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 231,
+        "5": 231
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "与Bobo同款，睡帽换到另一边。"
+      ]
+    },
+    {
+      "id": "outfit_232",
+      "name": "黑色拉链棉服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黑色拉链棉服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#2B2D35",
+        "#3F424D",
+        "#C9CDD6",
+        "#F2B63D"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 3,
+        "row": 2,
+        "row_label": "第03板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/03-在家和出门.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/040.png",
+          "game/builds/表情包衣橱-02/对照/200.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "232",
+      "legacy_id": 232,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 232
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "三段绗缝，整颗头露出。"
+      ]
+    },
+    {
+      "id": "outfit_233",
+      "name": "蓝绒连帽衫",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝绒连帽衫）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#9FD0F2",
+        "#82B8E2",
+        "#FFF9F0",
+        "#D8ECFA"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 3,
+        "row": 3,
+        "row_label": "第03板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/03-在家和出门.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/147.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "233",
+      "legacy_id": 233,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 233
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "白球抽绳垂在胸前，帽沿顺着脸型。"
+      ]
+    },
+    {
+      "id": "outfit_241",
+      "name": "双耳罩盘扣衣",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（双耳罩盘扣衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "双耳罩盘扣衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "双耳罩盘扣衣·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#C83C46",
+        "#A82E3A",
+        "#F2C57C",
+        "#C88B8B"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 4,
+        "row": 1,
+        "row_label": "第04板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/04-花瓣和小黄鸭.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/149.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "241",
+      "legacy_id": 241,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 241,
+        "2": 241,
+        "5": 241
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "两片豆沙色软帽各自包住一个耳瓣。"
+      ]
+    },
+    {
+      "id": "outfit_242",
+      "name": "小黄鸭蓝衫",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（小黄鸭蓝衫）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#6AA9E9",
+        "#FFF9EE",
+        "#F6CB3A",
+        "#E59B2C"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 4,
+        "row": 2,
+        "row_label": "第04板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/04-花瓣和小黄鸭.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/140.png",
+          "game/builds/表情包衣橱-02/对照/103.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "242",
+      "legacy_id": 242,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 242
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "小鸭固定在正面右侧，背面保持干净。"
+      ]
+    },
+    {
+      "id": "outfit_243",
+      "name": "粉花冠波点裙",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（粉花冠波点裙）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "粉花冠波点裙·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（粉花冠波点裙）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#FFF8F2",
+        "#F29BB5",
+        "#E86D92",
+        "#F7D3DF"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 4,
+        "row": 3,
+        "row_label": "第04板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/04-花瓣和小黄鸭.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/150.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "243",
+      "legacy_id": 243,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 243,
+        "2": 243,
+        "4": 243
+      },
+      "design_module": null,
+      "planned_module_source": "sleepy",
+      "studio_only": false,
+      "fit_notes": [
+        "花冠从额头绕到脑后，裙摆略收。"
+      ]
+    },
+    {
+      "id": "outfit_251",
+      "name": "蓝圆帽制服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝圆帽制服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "蓝圆帽制服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#4B7EC4",
+        "#FFF9F0",
+        "#2E5B9B",
+        "#E8B84B"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 5,
+        "row": 1,
+        "row_label": "第05板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/05-背上小书包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/157.png",
+          "game/builds/表情包衣橱-02/对照/227.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "251",
+      "legacy_id": 251,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 251,
+        "2": 251
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "白翻领与小胸牌，帽子轻压额前。"
+      ]
+    },
+    {
+      "id": "outfit_252",
+      "name": "黄领巾背带裤",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黄领巾背带裤）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "黄领巾背带裤·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黄领巾背带裤）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#5B92D6",
+        "#F7CD3C",
+        "#FFF7EC",
+        "#C8874E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 5,
+        "row": 2,
+        "row_label": "第05板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/05-背上小书包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/183.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "252",
+      "legacy_id": 252,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 252,
+        "3": 252,
+        "4": 252
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "领巾前打结，背后成三角。"
+      ]
+    },
+    {
+      "id": "outfit_253",
+      "name": "黄帽红书包",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黄帽红书包）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "黄帽红书包·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黄帽红书包）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "黄帽红书包·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F4C335",
+        "#4F8CD8",
+        "#D93845",
+        "#FFF6E8"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 5,
+        "row": 3,
+        "row_label": "第05板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/05-背上小书包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/122.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "253",
+      "legacy_id": 253,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 253,
+        "2": 253,
+        "4": 253,
+        "5": 253
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "书包下缘避开尾根，和第一批的迷你黄帽分开。"
+      ]
+    },
+    {
+      "id": "outfit_261",
+      "name": "麦色草帽白衫",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（麦色草帽白衫）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "麦色草帽白衫·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（麦色草帽白衫）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#E5C57C",
+        "#C99F4E",
+        "#FBF7EE",
+        "#8E6B3E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 6,
+        "row": 1,
+        "row_label": "第06板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/06-去田里走走.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/068.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "261",
+      "legacy_id": 261,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 261,
+        "2": 261,
+        "4": 261
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "草帽随双耳起伏，锄头另作道具。"
+      ]
+    },
+    {
+      "id": "outfit_262",
+      "name": "草帽条纹绿裤",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（草帽条纹绿裤）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "草帽条纹绿裤·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（草帽条纹绿裤）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#E4C47B",
+        "#6AA857",
+        "#F4EFE6",
+        "#5F9E55"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 6,
+        "row": 2,
+        "row_label": "第06板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/06-去田里走走.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/253.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "262",
+      "legacy_id": 262,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 262,
+        "2": 262,
+        "4": 262
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "中分短发跟随帽子，绿色帽带呼应裤装。"
+      ]
+    },
+    {
+      "id": "outfit_263",
+      "name": "青苹果雨衣",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（青苹果雨衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "青苹果雨衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#7FC241",
+        "#5E9B2E",
+        "#B5DF7A",
+        "#F4C84A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 6,
+        "row": 3,
+        "row_label": "第06板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/06-去田里走走.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/256.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "263",
+      "legacy_id": 263,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 263,
+        "2": 263
+      },
+      "design_module": null,
+      "planned_module_source": "field",
+      "studio_only": false,
+      "fit_notes": [
+        "大翻领短摆，红伞单列。"
+      ]
+    },
+    {
+      "id": "outfit_271",
+      "name": "黄色配送服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黄色配送服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "黄色配送服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黄色配送服）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F6C62D",
+        "#2E3A52",
+        "#FFF7E6",
+        "#D99E18"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 7,
+        "row": 1,
+        "row_label": "第07板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/07-小镇工作日.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/109.png",
+          "game/builds/表情包衣橱-02/对照/022.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "271",
+      "legacy_id": 271,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 271,
+        "2": 271,
+        "4": 271
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "小帽固定在前额，深色带子绕过后脑。"
+      ]
+    },
+    {
+      "id": "outfit_272",
+      "name": "深蓝帽餐厅制服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（深蓝帽餐厅制服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "深蓝帽餐厅制服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（深蓝帽餐厅制服）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#253E6E",
+        "#FBF7EE",
+        "#F2C94C",
+        "#C93B3B"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 7,
+        "row": 2,
+        "row_label": "第07板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/07-小镇工作日.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/078.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "272",
+      "legacy_id": 272,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 272,
+        "2": 272,
+        "4": 272
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "帽檐和裤腰保留原图图案，薯条为道具。"
+      ]
+    },
+    {
+      "id": "outfit_273",
+      "name": "条纹围裙厨师",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（条纹围裙厨师）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "条纹围裙厨师·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（条纹围裙厨师）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#FBF8F0",
+        "#F5E19A",
+        "#D9BE62",
+        "#C94040"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 7,
+        "row": 3,
+        "row_label": "第07板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/07-小镇工作日.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/165.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "273",
+      "legacy_id": 273,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 273,
+        "2": 273,
+        "4": 273
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "白色小高帽配淡黄竖条围裙，系带在尾根上方打结。"
+      ]
+    },
+    {
+      "id": "outfit_281",
+      "name": "学士帽披领",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "学士帽披领·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "学士帽披领·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#25252D",
+        "#3B3B48",
+        "#F5B82E",
+        "#C93240"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 8,
+        "row": 1,
+        "row_label": "第08板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/08-毕业、茶会与运动.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/136.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "281",
+      "legacy_id": 281,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 281,
+        "3": 281
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "原图仅见帽子与披领，保留白身。"
+      ]
+    },
+    {
+      "id": "outfit_282",
+      "name": "黑白花边女仆裙",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（黑白花边女仆裙）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "黑白花边女仆裙·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（黑白花边女仆裙）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#292832",
+        "#FFF8F2",
+        "#E8E0D4",
+        "#E58AA0"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 8,
+        "row": 2,
+        "row_label": "第08板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/08-毕业、茶会与运动.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/096.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "282",
+      "legacy_id": 282,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 282,
+        "2": 282,
+        "4": 282
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "发箍和围裙分开，后腰白结盖住尾根。"
+      ]
+    },
+    {
+      "id": "outfit_283",
+      "name": "运动发带套装",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（运动发带套装）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "运动发带套装·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（运动发带套装）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#FFF9F2",
+        "#D8343E",
+        "#8D939E",
+        "#F2F2F2"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 8,
+        "row": 3,
+        "row_label": "第08板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/08-毕业、茶会与运动.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/223.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "283",
+      "legacy_id": 283,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 283,
+        "2": 283,
+        "4": 283
+      },
+      "design_module": null,
+      "planned_module_source": "town",
+      "studio_only": false,
+      "fit_notes": [
+        "白色窄发带，灰短裤侧面双条纹。"
+      ]
+    },
+    {
+      "id": "outfit_291",
+      "name": "玫红宽檐软帽",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（玫红宽檐软帽）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "玫红宽檐软帽·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#C42B64",
+        "#9E1F50",
+        "#F4C74E",
+        "#FFF4E8"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 9,
+        "row": 1,
+        "row_label": "第09板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/09-旅行和休息.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/270.jpg"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "291",
+      "legacy_id": 291,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 291,
+        "2": 291,
+        "3": 291
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "帽带在颌下系结，行李另作道具。"
+      ]
+    },
+    {
+      "id": "outfit_292",
+      "name": "胡萝卜纹裹衣",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（胡萝卜纹裹衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "胡萝卜纹裹衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F28B30",
+        "#5DA448",
+        "#5B8FD6",
+        "#FFF6EC"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 9,
+        "row": 2,
+        "row_label": "第09板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/09-旅行和休息.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/104.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "292",
+      "legacy_id": 292,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 292,
+        "2": 292
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "蓝色头饰按冰袋补画，用途待核。"
+      ]
+    },
+    {
+      "id": "outfit_293",
+      "name": "蓝条纹睡衣",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝条纹睡衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（蓝条纹睡衣）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "蓝条纹睡衣·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#9CC8EE",
+        "#F4F9FF",
+        "#5E93C9",
+        "#FFF5E1"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 9,
+        "row": 3,
+        "row_label": "第09板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/09-旅行和休息.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/219.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "293",
+      "legacy_id": 293,
+      "batch": 2,
+      "category": "日常",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 293,
+        "4": 293,
+        "5": 293
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "结合夜景和手电筒，暂按绒球睡帽理解，色值待核。"
+      ]
+    },
+    {
+      "id": "outfit_301",
+      "name": "红披风勇者",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红披风勇者）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#D22E3D",
+        "#A81E2D",
+        "#F4C246",
+        "#7A4B2A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 10,
+        "row": 1,
+        "row_label": "第10板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/10-披风与星空.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/034.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "301",
+      "legacy_id": 301,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 301,
+        "3": 301
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "短结在胸前，背面披风遮住尾巴。"
+      ]
+    },
+    {
+      "id": "outfit_302",
+      "name": "太空服",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（太空服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "太空服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F2F5FA",
+        "#8FA6BC",
+        "#C7D6E4",
+        "#F29C38",
+        "#5E6B7C"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 10,
+        "row": 2,
+        "row_label": "第10板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/10-披风与星空.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/045.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "302",
+      "legacy_id": 302,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 302,
+        "2": 302
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "蓝灰透明圆盔，背部氧气盒为补画，软管另配。"
+      ]
+    },
+    {
+      "id": "outfit_303",
+      "name": "紫色巫师",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（紫色巫师）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "紫色巫师·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#6C3FA0",
+        "#4E2B7A",
+        "#FFC83D",
+        "#D9C2F2"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 10,
+        "row": 3,
+        "row_label": "第10板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/10-披风与星空.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/052.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "303",
+      "legacy_id": 303,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 303,
+        "3": 303,
+        "5": 303
+      },
+      "design_module": null,
+      "planned_module_source": "moon",
+      "studio_only": false,
+      "fit_notes": [
+        "金球帽尖与小黄领结呼应，袍内收尾。"
+      ]
+    },
+    {
+      "id": "outfit_311",
+      "name": "粉花鱼尾",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "粉花鱼尾·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "tail_fin",
+          "label": "鱼尾与尾鳍（替代双脚展示）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F0B246",
+        "#F29BB4",
+        "#D98A2B",
+        "#F47CA2",
+        "#6FAE5A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 11,
+        "row": 1,
+        "row_label": "第11板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/11-鱼尾与翅膀.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/066.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "311",
+      "legacy_id": 311,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 311,
+        "4": 311
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": true,
+      "fit_notes": [
+        "金粉鱼鳞和两瓣尾鳍替代双脚，弯向随姿态调整。"
+      ]
+    },
+    {
+      "id": "outfit_312",
+      "name": "棕色触角玩偶装",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（棕色触角玩偶装）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "棕色触角玩偶装·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#8B5A3C",
+        "#6B422B",
+        "#C89B7B",
+        "#F2C94C"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 11,
+        "row": 2,
+        "row_label": "第11板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/11-鱼尾与翅膀.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/124.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "312",
+      "legacy_id": 312,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 312,
+        "2": 312
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": false,
+      "fit_notes": [
+        "原图背部不清晰，暂按双翅设计。"
+      ]
+    },
+    {
+      "id": "outfit_313",
+      "name": "蓝色蝶翼",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝色蝶翼）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "蓝色蝶翼·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#4A90E2",
+        "#2E6BBD",
+        "#A8D4FA",
+        "#F4C842"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 11,
+        "row": 3,
+        "row_label": "第11板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/11-鱼尾与翅膀.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/240.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "313",
+      "legacy_id": 313,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 313,
+        "2": 313
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": false,
+      "fit_notes": [
+        "金色触角独立，四片蝶翼中间露白尾。"
+      ]
+    },
+    {
+      "id": "outfit_321",
+      "name": "青色双马尾舞台装",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（青色双马尾舞台装）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "青色双马尾舞台装·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "青色双马尾舞台装·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#2ED3C6",
+        "#1FAFA3",
+        "#F24B88",
+        "#FFF7FA",
+        "#4A4E5E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 12,
+        "row": 1,
+        "row_label": "第12板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/12-舞台和耳机.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/188.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "321",
+      "legacy_id": 321,
+      "batch": 2,
+      "category": "扮装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 321,
+        "2": 321,
+        "5": 321
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": false,
+      "fit_notes": [
+        "耳麦与假发分件，双马尾落到肩侧。"
+      ]
+    },
+    {
+      "id": "outfit_322",
+      "name": "绿色墨镜",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "face_wear",
+          "label": "绿色墨镜（贴脸/额头，头关节）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#3BA55D",
+        "#1E5E36",
+        "#6FCF8B"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 12,
+        "row": 2,
+        "row_label": "第12板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/12-舞台和耳机.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/090.png",
+          "game/builds/表情包衣橱-02/对照/133.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "322",
+      "legacy_id": 322,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 322
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": false,
+      "fit_notes": [
+        "椭圆镜片贴脸，镜腿沿两侧收住。"
+      ]
+    },
+    {
+      "id": "outfit_323",
+      "name": "黑色耳机",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "headphone",
+          "label": "黑色耳机（耳侧部件）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 5,
+          "key": "headphone",
+          "label": "黑色耳机（耳侧部件）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#2A2B33",
+        "#444754",
+        "#D94040",
+        "#BFC4CE"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 12,
+        "row": 3,
+        "row_label": "第12板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/12-舞台和耳机.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/290.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "323",
+      "legacy_id": 323,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 323,
+        "5": 323
+      },
+      "design_module": null,
+      "planned_module_source": "wing",
+      "studio_only": false,
+      "fit_notes": [
+        "头梁从两耳上方跨过，留出中央凹槽。"
+      ]
+    },
+    {
+      "id": "outfit_331",
+      "name": "红苹果壳",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "红苹果壳主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#E03A3E",
+        "#B9242C",
+        "#6BAE4E",
+        "#8A5432"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 13,
+        "row": 1,
+        "row_label": "第13板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/13-果园头套.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/049.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "331",
+      "legacy_id": 331,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 331
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": true,
+      "fit_notes": [
+        "暂按包住全身、只露小脚尖的穿法。"
+      ]
+    },
+    {
+      "id": "outfit_332",
+      "name": "水蜜桃套",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "水蜜桃套主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F7A8B8",
+        "#FFD6C2",
+        "#EC7E96",
+        "#62A852"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 13,
+        "row": 2,
+        "row_label": "第13板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/13-果园头套.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/135.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "332",
+      "legacy_id": 332,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 332,
+        "3": 332
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": false,
+      "fit_notes": [
+        "桃尖向上，叶片在颈部合拢。"
+      ]
+    },
+    {
+      "id": "outfit_333",
+      "name": "菠萝头套",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "菠萝头套主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "菠萝头套·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#E9B438",
+        "#C98D22",
+        "#5E9440"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 13,
+        "row": 3,
+        "row_label": "第13板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/13-果园头套.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/214.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "333",
+      "legacy_id": 333,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 333,
+        "2": 333
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": false,
+      "fit_notes": [
+        "菱格在头罩，白色小身体露出。"
+      ]
+    },
+    {
+      "id": "outfit_341",
+      "name": "香蕉套",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "香蕉套主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F6D13B",
+        "#D9AE22",
+        "#7A5A32",
+        "#FFF7DC"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 14,
+        "row": 1,
+        "row_label": "第14板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/14-藏进果壳里.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/181.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "341",
+      "legacy_id": 341,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 341
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": true,
+      "fit_notes": [
+        "只露脸与手，包住双脚。"
+      ]
+    },
+    {
+      "id": "outfit_342",
+      "name": "粽叶包裹",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "粽叶包裹主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#3F7D4A",
+        "#2C5E36",
+        "#6FA368",
+        "#D63A3A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 14,
+        "row": 2,
+        "row_label": "第14板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/14-藏进果壳里.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/218.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "342",
+      "legacy_id": 342,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 342
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": true,
+      "fit_notes": [
+        "叶片交叠，红绳在侧前方打结。"
+      ]
+    },
+    {
+      "id": "outfit_343",
+      "name": "半颗苹果壳",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "半颗苹果壳主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "半颗苹果壳·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#DE3B40",
+        "#FFF2DF",
+        "#B6272E",
+        "#7B5130",
+        "#6BAE4E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 14,
+        "row": 3,
+        "row_label": "第14板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/14-藏进果壳里.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/234.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "343",
+      "legacy_id": 343,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 343,
+        "2": 343
+      },
+      "design_module": null,
+      "planned_module_source": "fruit",
+      "studio_only": true,
+      "fit_notes": [
+        "后高前低的坐壳，苹果梗独立。"
+      ]
+    },
+    {
+      "id": "outfit_351",
+      "name": "糖果装",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "糖果装主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F4C6DE",
+        "#9B6BCB",
+        "#FFE9F3",
+        "#7D4EB0"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 15,
+        "row": 1,
+        "row_label": "第15板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/15-一颗糖和两颗荔枝.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/251.png",
+          "game/builds/表情包衣橱-02/对照/211.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "351",
+      "legacy_id": 351,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 351
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": true,
+      "fit_notes": [
+        "糖纸两端用紫色束环固定，另附双人叠放原图。"
+      ]
+    },
+    {
+      "id": "outfit_352",
+      "name": "糖果装",
+      "hero": "Bobo",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "糖果装主体壳/裹衣",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F4C6DE",
+        "#9B6BCB",
+        "#FFE9F3",
+        "#7D4EB0"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 15,
+        "row": 2,
+        "row_label": "第15板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/15-一颗糖和两颗荔枝.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/057.png"
+        ],
+        "source_character_label": "Bobo"
+      },
+      "legacy_code": "352",
+      "legacy_id": 352,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 352
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": true,
+      "fit_notes": [
+        "咖色斑块沿用Bobo原身，糖纸和上一排共用。"
+      ]
+    },
+    {
+      "id": "outfit_353",
+      "name": "双人荔枝壳",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "双人荔枝壳各自果壳主体（Nobi/Bobo 分别绑定，连枝另作联动道具）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#D94A4A",
+        "#B63236",
+        "#F6EFE2",
+        "#5F8F3E",
+        "#7A5232"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 15,
+        "row": 3,
+        "row_label": "第15板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/15-一颗糖和两颗荔枝.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/073.png"
+        ],
+        "source_character_label": "Nobi 和 Bobo"
+      },
+      "legacy_code": "353",
+      "legacy_id": 353,
+      "batch": 2,
+      "category": "包裹",
+      "heroes": [
+        "Nobi",
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 353
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": true,
+      "fit_notes": [
+        "两颗果壳由一枝相连，侧向错开展示两张脸。"
+      ]
+    },
+    {
+      "id": "outfit_361",
+      "name": "胸前红蝶结",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "胸前红蝶结·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#D82E3F",
+        "#A91E2E",
+        "#F0525E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 16,
+        "row": 1,
+        "row_label": "第16板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/16-胸花和粉色挎包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/019.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "361",
+      "legacy_id": 361,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 361
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": false,
+      "fit_notes": [
+        "两条短飘带止于腹部上方。"
+      ]
+    },
+    {
+      "id": "outfit_362",
+      "name": "粉色耳麦与挎包",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "bag",
+          "label": "粉色耳麦与挎包·包体与背带",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "headphone",
+          "label": "粉色耳麦与挎包（耳侧部件）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F49BB8",
+        "#E07598",
+        "#D8D2DC",
+        "#FFF3F7"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 16,
+        "row": 2,
+        "row_label": "第16板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/16-胸花和粉色挎包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/035.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "362",
+      "legacy_id": 362,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 362,
+        "5": 362
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": false,
+      "fit_notes": [
+        "腰侧格栅按扩音器理解，话筒避开嘴部。"
+      ]
+    },
+    {
+      "id": "outfit_363",
+      "name": "珊瑚蝶结与粉包",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "珊瑚蝶结与粉包·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "bag",
+          "label": "珊瑚蝶结与粉包·包体与背带",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F27D72",
+        "#D85C55",
+        "#F5A8BE",
+        "#E07E9A"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 16,
+        "row": 3,
+        "row_label": "第16板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/16-胸花和粉色挎包.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/048.gif",
+          "game/builds/表情包衣橱-02/对照/065.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "363",
+      "legacy_id": 363,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 363,
+        "3": 363
+      },
+      "design_module": null,
+      "planned_module_source": "sugar",
+      "studio_only": false,
+      "fit_notes": [
+        "蝶结在额头一侧，包带斜跨。"
+      ]
+    },
+    {
+      "id": "outfit_371",
+      "name": "红领巾",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "红领巾·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#D92B3A",
+        "#B31E2C",
+        "#F05662"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 17,
+        "row": 1,
+        "row_label": "第17板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/17-围巾的三种系法.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/074.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "371",
+      "legacy_id": 371,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 371
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "轻薄三角巾，侧边短结。"
+      ]
+    },
+    {
+      "id": "outfit_372",
+      "name": "条纹粉围巾",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "条纹粉围巾·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F3A4BC",
+        "#FFF2F6",
+        "#DE7E9C"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 17,
+        "row": 2,
+        "row_label": "第17板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/17-围巾的三种系法.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/099.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "372",
+      "legacy_id": 372,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 372
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "围领竖纹，垂下部分为横纹。"
+      ]
+    },
+    {
+      "id": "outfit_373",
+      "name": "长红围巾",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 3,
+          "key": "neck_accessory",
+          "label": "长红围巾·颈胸结饰/披领",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#C92938",
+        "#9E1B28",
+        "#E04956",
+        "#F6D7D9"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 17,
+        "row": 3,
+        "row_label": "第17板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/17-围巾的三种系法.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/207.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "373",
+      "legacy_id": 373,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "3": 373
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "胸前蝴蝶结，背后两条飘带，走动时需避开尾巴。"
+      ]
+    },
+    {
+      "id": "outfit_381",
+      "name": "小绿叶",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "小绿叶·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#58A447",
+        "#3B7D31",
+        "#8CCB73"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 18,
+        "row": 1,
+        "row_label": "第18板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/18-叶子和眼罩.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/138.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "381",
+      "legacy_id": 381,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "5": 381
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "单片贴在正面右耳瓣，侧面保留厚度。"
+      ]
+    },
+    {
+      "id": "outfit_382",
+      "name": "粉色睡眠眼罩",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "face_wear",
+          "label": "粉色睡眠眼罩（贴脸/额头，头关节）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F3A6C0",
+        "#E382A2",
+        "#FFF0F5",
+        "#8E6B78"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 18,
+        "row": 2,
+        "row_label": "第18板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/18-叶子和眼罩.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/217.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "382",
+      "legacy_id": 382,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 382
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "展示推上额头的戴法，松紧带绕后脑。"
+      ]
+    },
+    {
+      "id": "outfit_383",
+      "name": "耳瓣绷带",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "耳瓣绷带·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#FAF6EE",
+        "#E3DCCF",
+        "#F2B6A8"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 18,
+        "row": 3,
+        "row_label": "第18板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/18-叶子和眼罩.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/232.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "383",
+      "legacy_id": 383,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 383
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "仅绕正面左侧耳瓣，背面换边。"
+      ]
+    },
+    {
+      "id": "outfit_391",
+      "name": "温泉毛巾",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "温泉毛巾·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F5EFE2",
+        "#A7D3D8",
+        "#E0D5C0"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 19,
+        "row": 1,
+        "row_label": "第19板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/19-温泉和小装饰.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/246.png"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "391",
+      "legacy_id": 391,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 391
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "折叠后横放在双耳之间。"
+      ]
+    },
+    {
+      "id": "outfit_392",
+      "name": "天使光环",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "天使光环·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F6C945",
+        "#FFD969",
+        "#D49E24"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 19,
+        "row": 2,
+        "row_label": "第19板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/19-温泉和小装饰.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/271.gif",
+          "game/builds/表情包衣橱-02/对照/320.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "392",
+      "legacy_id": 392,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 392
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "参考图有浅色和金色，暂取金色。"
+      ]
+    },
+    {
+      "id": "outfit_393",
+      "name": "红色发结",
+      "hero": "Nobi",
+      "rabbit_shared": true,
+      "slot_parts": [
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "红色发结·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D92E3D",
+        "#B21F2D",
+        "#F0545F"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 19,
+        "row": 3,
+        "row_label": "第19板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/19-温泉和小装饰.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/293.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "393",
+      "legacy_id": 393,
+      "batch": 2,
+      "category": "配件",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "2": 393
+      },
+      "design_module": null,
+      "planned_module_source": "ties",
+      "studio_only": false,
+      "fit_notes": [
+        "固定在前额，背后不重复。"
+      ]
+    },
+    {
+      "id": "outfit_401",
+      "name": "垂耳圣诞短外套",
+      "hero": "Bibi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（垂耳圣诞短外套）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "垂耳圣诞短外套·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#CE3442",
+        "#FFF4E6",
+        "#2E8B57",
+        "#F4C44E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 20,
+        "row": 1,
+        "row_label": "第20板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/20-树裙旁的三个伙伴.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/021.gif"
+        ],
+        "source_character_label": "Bibi"
+      },
+      "legacy_code": "401",
+      "legacy_id": 401,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Bibi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 401,
+        "2": 401
+      },
+      "design_module": null,
+      "planned_module_source": "group",
+      "studio_only": false,
+      "fit_notes": [
+        "帽子落在垂耳根部，耳尖仍然露出。"
+      ]
+    },
+    {
+      "id": "outfit_402",
+      "name": "单耳圣诞帽",
+      "hero": "Bobo",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "单耳圣诞帽·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D93845",
+        "#FFF8F2",
+        "#B92A35"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 20,
+        "row": 2,
+        "row_label": "第20板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/20-树裙旁的三个伙伴.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/021.gif"
+        ],
+        "source_character_label": "Bobo"
+      },
+      "legacy_code": "402",
+      "legacy_id": 402,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "5": 402
+      },
+      "design_module": null,
+      "planned_module_source": "group",
+      "studio_only": false,
+      "fit_notes": [
+        "只戴在咖色耳瓣上，远侧露出小白球。"
+      ]
+    },
+    {
+      "id": "outfit_403",
+      "name": "红色短毛衣",
+      "hero": "Banban",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（红色短毛衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#C93A3E",
+        "#A8292F",
+        "#E86363",
+        "#FFF0E0"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 20,
+        "row": 3,
+        "row_label": "第20板第3排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/20-树裙旁的三个伙伴.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/021.gif"
+        ],
+        "source_character_label": "Banban"
+      },
+      "legacy_code": "403",
+      "legacy_id": 403,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Banban"
+      ],
+      "body_family": "cat",
+      "slot_ids": {
+        "1": 403
+      },
+      "design_module": null,
+      "planned_module_source": "group",
+      "studio_only": false,
+      "fit_notes": [
+        "依照合照红衣补画针织边，背后保留长猫尾。"
+      ]
+    },
+    {
+      "id": "outfit_411",
+      "name": "双帽红冬衣",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（双帽红冬衣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "双帽红冬衣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "双帽红冬衣·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D83543",
+        "#FFF5E8",
+        "#D93845",
+        "#F2C04E"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 21,
+        "row": 1,
+        "row_label": "第21板第1排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/21-同款的另一种穿法.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/195.gif"
+        ],
+        "source_character_label": "Nobi"
+      },
+      "legacy_code": "411",
+      "legacy_id": 411,
+      "batch": 2,
+      "category": "节庆",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 411,
+        "2": 411,
+        "5": 411
+      },
+      "design_module": null,
+      "planned_module_source": "group",
+      "studio_only": false,
+      "fit_notes": [
+        "和第01板的双耳帽搭配，手边的物件单列。"
+      ]
+    },
+    {
+      "id": "outfit_412",
+      "name": "深灰配送服",
+      "hero": "Banban",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（深灰配送服）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "深灰配送服·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（深灰配送服）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#4A505C",
+        "#323742",
+        "#F2C632",
+        "#FFF4DC"
+      ],
+      "ref_board": {
+        "source": "表情包衣橱-02",
+        "board": 21,
+        "row": 2,
+        "row_label": "第21板第2排",
+        "board_image": "game/builds/表情包衣橱-02/四面稿/21-同款的另一种穿法.png",
+        "reference_images": [
+          "game/builds/表情包衣橱-02/对照/167.png"
+        ],
+        "source_character_label": "Banban"
+      },
+      "legacy_code": "412",
+      "legacy_id": 412,
+      "batch": 2,
+      "category": "职业",
+      "heroes": [
+        "Banban"
+      ],
+      "body_family": "cat",
+      "slot_ids": {
+        "1": 412,
+        "2": 412,
+        "4": 412
+      },
+      "design_module": null,
+      "planned_module_source": "group",
+      "studio_only": false,
+      "fit_notes": [
+        "黄帽避开眼罩带，长猫尾从后腰穿出。"
+      ]
+    },
+    {
+      "id": "outfit_020_nobi",
+      "name": "草莓牛奶",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（草莓牛奶）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "草莓牛奶·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（草莓牛奶）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "草莓牛奶·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#F9A6C0",
+        "#E882A4",
+        "#FFF5E2",
+        "#F7C4D4",
+        "#FFFAF4"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/五小只服装转面-01/Nobi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Nobi.png",
+          "game/builds/五小只服装转面-01/原身/Nobi.png",
+          "game/builds/五小只服装转面-01/设计底稿/日常冬装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Nobi"
+      },
+      "legacy_code": "20:Nobi",
+      "legacy_id": 20,
+      "batch": "winter_christmas",
+      "set_kind": "daily_winter",
+      "category": "冬装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 20,
+        "2": 20,
+        "4": 20,
+        "5": 20
+      },
+      "design_module": "res://nobi_study/winter_clothes.gd",
+      "planned_module_source": "winter_clothes",
+      "studio_only": false,
+      "fit_notes": [
+        "正面画面左侧戴毛线帽，右侧别粉色绒球夹。草莓在角色左胸。羽绒服只留两道绗缝，露出奶油色裙边。",
+        "通用适配：侧视不能把两顶帽子合并。后腰留白尾孔，铃结只在前面。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_020_bobo",
+      "name": "蓝莓牛角扣",
+      "hero": "Bobo",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（蓝莓牛角扣）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "蓝莓牛角扣·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（蓝莓牛角扣）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#7FA2C7",
+        "#F4F7FB",
+        "#5F81AA",
+        "#2C405F",
+        "#E8D3AE"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/五小只服装转面-01/Bobo.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Bobo.png",
+          "game/builds/五小只服装转面-01/原身/Bobo.png",
+          "game/builds/五小只服装转面-01/设计底稿/日常冬装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Bobo"
+      },
+      "legacy_code": "20:Bobo",
+      "legacy_id": 20,
+      "batch": "winter_christmas",
+      "set_kind": "daily_winter",
+      "category": "冬装",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 20,
+        "2": 20,
+        "3": 20,
+        "4": 20
+      },
+      "design_module": "res://nobi_study/winter_clothes.gd",
+      "planned_module_source": "winter_clothes",
+      "studio_only": false,
+      "fit_notes": [
+        "蓝色毛线帽换到白耳，围巾尾落在角色左胸，蓝外套配两枚牛角扣。冬装短裤用素藏蓝，取消图上局部残留的金条。",
+        "通用适配：男装。裤腿分开，袖口只包到掌根。两套帽子分属不同耳朵，先在原身上定位。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_020_bibi",
+      "name": "焦糖小熊",
+      "hero": "Bibi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（焦糖小熊）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "焦糖小熊·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（焦糖小熊）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        }
+      ],
+      "palette": [
+        "#F7E6CB",
+        "#EFD4B2",
+        "#E7C69E",
+        "#E6C59D",
+        "#C8763F"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/五小只服装转面-01/Bibi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Bibi.png",
+          "game/builds/五小只服装转面-01/原身/Bibi.png",
+          "game/builds/五小只服装转面-01/设计底稿/日常冬装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Bibi"
+      },
+      "legacy_code": "20:Bibi",
+      "legacy_id": 20,
+      "batch": "winter_christmas",
+      "set_kind": "daily_winter",
+      "category": "冬装",
+      "heroes": [
+        "Bibi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 20,
+        "2": 20,
+        "4": 20
+      },
+      "design_module": "res://nobi_study/winter_clothes.gd",
+      "planned_module_source": "winter_clothes",
+      "studio_only": false,
+      "fit_notes": [
+        "白耳上戴焦糖贝雷帽，垂耳留空。熊脸在裙前袋上，背带在后背交叉。",
+        "通用适配：垂耳正面在画面右侧，转到背面在左侧。夹子跟随耳瓣，帽铃与耳夹需留间隙。以原身耳根曲面为准。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_020_banban",
+      "name": "丁香绗缝",
+      "hero": "Banban",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（丁香绗缝）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "丁香绗缝·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（丁香绗缝）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "丁香绗缝·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#C09FE4",
+        "#AD8AD8",
+        "#9C75C6",
+        "#FFF2D8",
+        "#ECD3FA"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/五小只服装转面-01/Banban.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Banban.png",
+          "game/builds/五小只服装转面-01/原身/Banban.png",
+          "game/builds/五小只服装转面-01/设计底稿/日常冬装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Banban"
+      },
+      "legacy_code": "20:Banban",
+      "legacy_id": 20,
+      "batch": "winter_christmas",
+      "set_kind": "daily_winter",
+      "category": "冬装",
+      "heroes": [
+        "Banban"
+      ],
+      "body_family": "cat",
+      "slot_ids": {
+        "1": 20,
+        "2": 20,
+        "3": 20,
+        "4": 20,
+        "5": 20
+      },
+      "design_module": "res://nobi_study/winter_clothes.gd",
+      "planned_module_source": "winter_clothes",
+      "studio_only": false,
+      "fit_notes": [
+        "两只尖耳前面各夹一枚雪花。菱格棉衣、浅紫短围巾和深紫短裤可独立更换。",
+        "通用适配：黑心眼罩和斜带归原角色。尾根在背部中央，背视向画面左侧弯。侧图尾巴露出多少以原身为准。"
+      ],
+      "rabbit_shared_note": "非兔系素体，不共用兔系版型。"
+    },
+    {
+      "id": "outfit_020_yesbi",
+      "name": "鼠尾草背心",
+      "hero": "Yesbi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（鼠尾草背心）",
+          "legacy_name": "Coat",
+          "joint": "root"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "root"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（鼠尾草背心）",
+          "legacy_name": "Bottom",
+          "joint": "root"
+        }
+      ],
+      "palette": [
+        "#92B083",
+        "#85A676",
+        "#FFF2D8",
+        "#CFA678",
+        "#FDFCF6"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 2,
+        "row_label": "下排",
+        "board_image": "game/builds/五小只服装转面-01/Yesbi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Yesbi.png",
+          "game/builds/五小只服装转面-01/原身/Yesbi.png",
+          "game/builds/五小只服装转面-01/设计底稿/日常冬装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Yesbi"
+      },
+      "legacy_code": "20:Yesbi",
+      "legacy_id": 20,
+      "batch": "winter_christmas",
+      "set_kind": "daily_winter",
+      "category": "冬装",
+      "heroes": [
+        "Yesbi"
+      ],
+      "body_family": "carrot",
+      "slot_ids": {
+        "1": 20,
+        "3": 20,
+        "4": 20
+      },
+      "design_module": "res://nobi_study/winter_clothes.gd",
+      "planned_module_source": "winter_clothes",
+      "studio_only": false,
+      "fit_notes": [
+        "鼠尾草绿背心正面有两个浅色贴袋，奶黄色围巾末端落在正面画面右侧，下装为栗色短裤。",
+        "通用适配：中性款。身体就是胡萝卜，衣片沿下端收窄。保留叶簇和棕色豆子手脚，不增躯干、尾巴或肩膀。"
+      ],
+      "rabbit_shared_note": "非兔系素体，不共用兔系版型。"
+    },
+    {
+      "id": "outfit_021_nobi",
+      "name": "双帽小披肩",
+      "hero": "Nobi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（双帽小披肩）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "双帽小披肩·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（双帽小披肩）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "双帽小披肩·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D52C43",
+        "#FFF3D9",
+        "#9A1D38",
+        "#FFC353",
+        "#176C53"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/五小只服装转面-01/Nobi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Nobi.png",
+          "game/builds/五小只服装转面-01/原身/Nobi.png",
+          "game/builds/五小只服装转面-01/设计底稿/圣诞装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Nobi"
+      },
+      "legacy_code": "21:Nobi",
+      "legacy_id": 21,
+      "batch": "winter_christmas",
+      "set_kind": "christmas",
+      "category": "圣诞装",
+      "heroes": [
+        "Nobi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 21,
+        "2": 21,
+        "4": 21,
+        "5": 21
+      },
+      "design_module": "res://nobi_study/atelier/gala.gd",
+      "planned_module_source": "gala",
+      "studio_only": false,
+      "fit_notes": [
+        "两顶圣诞帽分别固定在两个耳瓣，侧看会重合。白绒披肩、红褶裙、胸口铃结分开做。",
+        "通用适配：侧视不能把两顶帽子合并。后腰留白尾孔，铃结只在前面。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_021_bobo",
+      "name": "胡桃夹子礼兵",
+      "hero": "Bobo",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（胡桃夹子礼兵）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（胡桃夹子礼兵）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "胡桃夹子礼兵·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#D52C43",
+        "#203559",
+        "#FFC353",
+        "#FFF3D9",
+        "#502835"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/五小只服装转面-01/Bobo.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Bobo.png",
+          "game/builds/五小只服装转面-01/原身/Bobo.png",
+          "game/builds/五小只服装转面-01/设计底稿/圣诞装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Bobo"
+      },
+      "legacy_code": "21:Bobo",
+      "legacy_id": 21,
+      "batch": "winter_christmas",
+      "set_kind": "christmas",
+      "category": "圣诞装",
+      "heroes": [
+        "Bobo"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 21,
+        "4": 21,
+        "5": 21
+      },
+      "design_module": "res://nobi_study/atelier/gala.gd",
+      "planned_module_source": "gala",
+      "studio_only": false,
+      "fit_notes": [
+        "红色礼帽压在棕耳上。短外套接双肩流苏，前襟两排共四颗金扣，藏青短裤有金色侧条。",
+        "通用适配：男装。裤腿分开，袖口只包到掌根。两套帽子分属不同耳朵，先在原身上定位。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_021_bibi",
+      "name": "冬青小精灵",
+      "hero": "Bibi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（冬青小精灵）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "冬青小精灵·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（冬青小精灵）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "冬青小精灵·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#176C53",
+        "#28563C",
+        "#D52C43",
+        "#FFF3D9",
+        "#FFC353"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/五小只服装转面-01/Bibi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Bibi.png",
+          "game/builds/五小只服装转面-01/原身/Bibi.png",
+          "game/builds/五小只服装转面-01/设计底稿/圣诞装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Bibi"
+      },
+      "legacy_code": "21:Bibi",
+      "legacy_id": 21,
+      "batch": "winter_christmas",
+      "set_kind": "christmas",
+      "category": "圣诞装",
+      "heroes": [
+        "Bibi"
+      ],
+      "body_family": "rabbit",
+      "slot_ids": {
+        "1": 21,
+        "2": 21,
+        "4": 21,
+        "5": 21
+      },
+      "design_module": "res://nobi_study/atelier/gala.gd",
+      "planned_module_source": "gala",
+      "studio_only": false,
+      "fit_notes": [
+        "绿尖帽固定在白耳，帽尖向耳沟内侧折。冬青夹只夹杏色垂耳外侧。叶片披肩和格纹短裙分件。",
+        "通用适配：垂耳正面在画面右侧，转到背面在左侧。夹子跟随耳瓣，帽铃与耳夹需留间隙。以原身耳根曲面为准。"
+      ],
+      "rabbit_shared_note": "角色专属设计款，不与其它角色共版；Nobi/Bobo/Bibi 同属兔系骨架，仅共享关节与骨骼绑定规范。"
+    },
+    {
+      "id": "outfit_021_banban",
+      "name": "姜饼驯鹿",
+      "hero": "Banban",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（姜饼驯鹿）",
+          "legacy_name": "Coat",
+          "joint": "body"
+        },
+        {
+          "slot": 2,
+          "key": "head_left",
+          "label": "姜饼驯鹿·帽饰/头饰（左位）",
+          "legacy_name": "Hat",
+          "joint": "head"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（姜饼驯鹿）",
+          "legacy_name": "Bottom",
+          "joint": "body"
+        },
+        {
+          "slot": 5,
+          "key": "head_right",
+          "label": "姜饼驯鹿·帽饰/头饰（右位）",
+          "legacy_name": "HatRight",
+          "joint": "head"
+        }
+      ],
+      "palette": [
+        "#864734",
+        "#FFF3D9",
+        "#D52C43",
+        "#FFC353",
+        "#176C53"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/五小只服装转面-01/Banban.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Banban.png",
+          "game/builds/五小只服装转面-01/原身/Banban.png",
+          "game/builds/五小只服装转面-01/设计底稿/圣诞装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Banban"
+      },
+      "legacy_code": "21:Banban",
+      "legacy_id": 21,
+      "batch": "winter_christmas",
+      "set_kind": "christmas",
+      "category": "圣诞装",
+      "heroes": [
+        "Banban"
+      ],
+      "body_family": "cat",
+      "slot_ids": {
+        "1": 21,
+        "2": 21,
+        "4": 21,
+        "5": 21
+      },
+      "design_module": "res://nobi_study/atelier/gala.gd",
+      "planned_module_source": "gala",
+      "studio_only": false,
+      "fit_notes": [
+        "两枚鹿角夹各带冬青。披肩的糖霜波浪纹绕一圈，红结只在胸前。下装为红褶裙。",
+        "通用适配：黑心眼罩和斜带归原角色。尾根在背部中央，背视向画面左侧弯。侧图尾巴露出多少以原身为准。"
+      ],
+      "rabbit_shared_note": "非兔系素体，不共用兔系版型。"
+    },
+    {
+      "id": "outfit_021_yesbi",
+      "name": "松针邮差",
+      "hero": "Yesbi",
+      "rabbit_shared": false,
+      "slot_parts": [
+        {
+          "slot": 1,
+          "key": "body",
+          "label": "上衣/衣身（松针邮差）",
+          "legacy_name": "Coat",
+          "joint": "root"
+        },
+        {
+          "slot": 3,
+          "key": "neck_waist",
+          "label": "围巾/颈饰/斜挎配件",
+          "legacy_name": "Scarf",
+          "joint": "root"
+        },
+        {
+          "slot": 4,
+          "key": "bottom",
+          "label": "下装/裙摆（松针邮差）",
+          "legacy_name": "Bottom",
+          "joint": "root"
+        }
+      ],
+      "palette": [
+        "#D52C43",
+        "#203559",
+        "#FFF3D9",
+        "#854833",
+        "#FFC353"
+      ],
+      "ref_board": {
+        "source": "五小只服装转面-01",
+        "board": 1,
+        "row": 1,
+        "row_label": "上排",
+        "board_image": "game/builds/五小只服装转面-01/Yesbi.png",
+        "reference_images": [
+          "game/builds/五小只服装转面-01/Yesbi.png",
+          "game/builds/五小只服装转面-01/原身/Yesbi.png",
+          "game/builds/五小只服装转面-01/设计底稿/圣诞装.png"
+        ],
+        "modeling_handoff_doc": "game/builds/五小只服装转面-01/建模交接.md",
+        "hero_section": "Yesbi"
+      },
+      "legacy_code": "21:Yesbi",
+      "legacy_id": 21,
+      "batch": "winter_christmas",
+      "set_kind": "christmas",
+      "category": "圣诞装",
+      "heroes": [
+        "Yesbi"
+      ],
+      "body_family": "carrot",
+      "slot_ids": {
+        "1": 21,
+        "3": 21,
+        "4": 21
+      },
+      "design_module": "res://nobi_study/atelier/gala.gd",
+      "planned_module_source": "gala",
+      "studio_only": false,
+      "fit_notes": [
+        "围巾在嘴下，红背心配藏蓝短裤。信封包在正面画面右侧，棕带绕过背后，只有一个包。",
+        "通用适配：中性款。身体就是胡萝卜，衣片沿下端收窄。保留叶簇和棕色豆子手脚，不增躯干、尾巴或肩膀。"
+      ],
+      "rabbit_shared_note": "非兔系素体，不共用兔系版型。"
+    }
+  ]
+}

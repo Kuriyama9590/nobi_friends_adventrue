@@ -56,10 +56,10 @@ var wave:=0
 func postcard(sim)->String:
 	return sim.HEROES[stamps%5]+"  ·  "+TRAIL[stamps%TRAIL.size()]
 
-func start_photo(sim)->void:
+func start_photo(sim,phone:=false)->void:
 	tracking=true
 	sim.visit(TRAIL[stamps%TRAIL.size()],true,"","",0.,true)
-	sim.say("到了以后，找喜欢的角度按 P")
+	sim.say("到了以后，找个喜欢的角度，点「拍照」。" if phone else "到了以后，找喜欢的角度按 P")
 	wave+=1
 
 func in_frame(sim)->bool:
@@ -94,11 +94,11 @@ var focus_owner:=-1
 var thanks:={}
 const REPLIES={
 	"栗色小熊":"亭子前干干净净，踩上去都舍不得！",
-	"赤狐":"可可还热着呢。下一杯我们一起喝。",
-	"三花猫":"今天这页故事，正好留给你们。",
-	"大熊猫":"给你们的回信，已经装进信封啦。",
+	"赤狐":"热可可送到的时候还冒着泡呢，下回换我请你们喝。",
+	"三花猫":"花盆和小灯都排好队啦，晚上路过记得来看呀。",
+	"大熊猫":"奖券整整齐齐码好啦，下回记得来换小夜灯哦。",
 	"垂耳犬":"有你们在门口，我能去滑一小圈啦。",
-	"花栗鼠":"我给你们留了靠窗的位置。"
+	"花栗鼠":"桥上九盏小灯亮起来啦，晚上走过头顶亮晶晶的！"
 }
 
 func invite(who:String)->bool:

@@ -276,16 +276,8 @@ func supper(d)->void:
 	# 先交代厨房位置，接着反打门边偷拿勺子的一对，最后才切锅盖。
 	match current:
 		"kitchen","cook":
-			if hot=="cook" or current=="cook" and line<2:return
-			if speaker in [0,2,3]:
-				line_color="outside_spoon"
-				aim_at(Vector3(12.45,1.52,5.8),Vector3(12.465,1.083,3.72),44.)
-			elif line==0 or line==3 and current=="cook":
-				line_color="whole_stove"
-				aim_at(Vector3(13.88,3.53,6.57),Vector3(13.21,1.58,4.13),52.)
-			else:
-				line_color="chef"
-				aim_at(Vector3(14.95,2.78,6.58),Vector3(14.12,2.065,4.6),37.)
+			# 镜头与演员和道具在同一处分组，避免这里再覆盖一次机位。
+			return
 		"pot":
 			aim_at(Vector3(14.84,2.82,6.58),Vector3(14.1,2.05,4.63),36.)
 		"meal","bowl","star":
@@ -309,8 +301,11 @@ func home()->void:
 			if hot=="" and Spring.sitting(self):
 				Spring.paint(self)
 				return
-			place(12.8,-5.03,4.01,2.32,.74,-2.6)
-			circle()
+			# 让出右侧的温泉石沿，最小的两只也要露出脸和脚。
+			place(11.72,-5.43,4.19,2.12,.76,-1.38)
+			if game.yard.Wishes.memory(sim)>=0:
+				aim_at(base+Vector3(-1.32,2.36,4.65),base+Vector3(-.78,.84,0.),43.)
+			circle(-.08)
 		"pages","book":Reading.paint(self)
 		"quilt":
 			place(6.,4.91,5.16,2.29,.96)
@@ -348,17 +343,6 @@ func through_the_star()->void:
 func outside(d)->void:
 	match current:
 		"street":Reading.paint(self)
-		"answer","encore":
-			place(-49.,-64.3,5.59,2.58,1.02)
-			actor(3,-1.99,-.86,2.12,"stick","smile")
-			actor(4,1.87,-.83,-2.2,"stick","grin")
-			actor(0,-.42,.36,PI+.32,"","smile")
-			actor(1,.69,.42,PI-.33,"","smile")
-			actor(2,-1.93,1.21,PI+.2)
-			if is_beat:
-				var i:=4 if current=="answer" else 3
-				var position:Vector3=art.models[i].position
-				aim_at(position+Vector3(2.1 if i==3 else -2.1,1.12,-.49),position+Vector3.UP*.53,38.)
-				line_color="drum"
+		"answer","encore":preload("res://snow_street/tale_drum.gd").paint(self)
 		"walk":lunch.order(self)
 		"lunch":lunch.paint(self)

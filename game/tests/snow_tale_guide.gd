@@ -177,6 +177,30 @@ func sweep()->void:
 		if Guide.objective(tale)!=Guide.STEPS[stamp]:step_bad.append(stamp)
 		tale.action=""
 	check(step_bad.is_empty(),"进行中的步骤显示对应进度 "+str(step_bad))
+	tale.st.key="sewing"
+	tale.st.line=6
+	tale.action="fold"
+	check("折" in Guide.objective(tale),"相册提示应与折页动作一致")
+	tale.st.key="answer"
+	tale.st.line=3
+	tale.action="wait"
+	check("Yesbi" in Guide.objective(tale),"第一轮应由 Yesbi 敲鼓")
+	tale.wait_for="rhythm"
+	check("Yesbi" in Guide.objective(tale),"等待节奏时仍由 Yesbi 敲鼓")
+	tale.wait_for=""
+	tale.action=""
+	tale.st.key="walk"
+	tale.st.line=0
+	check("灶台" in Guide.objective(tale),"认桌后商量座位")
+	tale.st.line=7
+	check("点的菜" in Guide.objective(tale),"写单时不再找桌")
+	tale.st.line=11
+	tale.action="order"
+	check("入座" in Guide.objective(tale),"确认点菜时提示入座")
+	tale.wait_for="lunch"
+	check(Guide.objective(tale)=="等大家坐好","扣款后不再催促入座")
+	tale.wait_for=""
+	tale.action=""
 	var near_bad:=Guide.NEAR.keys().filter(func(k):return not tale.Book.EPISODES.has(k))
 	check(near_bad.is_empty(),"近景总目标对应真实演出 "+str(near_bad))
 	var touch_bad:=Guide.TOUCH.keys().filter(func(k):return not tale.Book.EPISODES.has(k.split("/")[0]))

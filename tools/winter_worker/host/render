@@ -1,0 +1,3 @@
+set -eu
+export WORKER_PARENT_NS="$(readlink /proc/self/ns/mnt)"
+exec unshare --net --mount --propagation private --fork --kill-child=TERM /bin/bash "$W/tools/xview.sh" "$@"

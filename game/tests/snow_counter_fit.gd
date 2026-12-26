@@ -72,7 +72,7 @@ var lines := PackedStringArray()
 var csv := PackedStringArray()
 
 func _initialize() -> void:
-	_run()
+	_run.call_deferred()
 
 func say(s: String) -> void:
 	lines.append(s)
@@ -427,7 +427,16 @@ func _run() -> void:
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT_DIR))
 	var t0 := Time.get_ticks_msec()
-	app = load("res://snow_street/life.tscn").instantiate()
+	# 预制衣帽无需在游戏里重建曲面缓存。用单独的原工艺实例取得名称到 kind
+	# 的真实映射，再对默认入口实挂的部件逐个核对，不从待测件反推预期数量。
+	var scene:=load("res://snow_street/life.tscn") as PackedScene
+	ProjectSettings.set_setting(Winter.BAKE_LOOKS,true)
+	var source=scene.instantiate()
+	root.add_child(source)
+	real_joinery=source.winter_sun.joinery
+	source.free()
+	ProjectSettings.set_setting(Winter.BAKE_LOOKS,false)
+	app = scene.instantiate()
 	if app == null:
 		print("FATAL life.tscn 无法实例化")
 		quit(2)
@@ -449,7 +458,6 @@ func _run() -> void:
 	say("prepared=true  clock=%.2fh  folk=%d strollers=%d keepers=%d dining=%d" % [
 		float(app.clock), app.folk.size(), app.strollers.size(), app.keepers.size(), app.dining.size()])
 	app.sim.pace = 0.0  # 冻结钟面，逐相位手动驱动真实 paint
-	real_joinery = app.winter_sun.joinery
 	for pname in real_joinery.profiles:
 		var k: int = real_joinery.meshes.find(real_joinery.profiles[pname])
 		if not kind_names.has(k):
@@ -468,6 +476,7 @@ func _run() -> void:
 		ok(clerk != null, "clerk_z%02d" % z, "" if clerk != null else "Room%d/Clerk 缺失" % z)
 		if clerk == null or want < 6:
 			continue
+		ok(clerk.get_meta(&"winter_look",-1)==uid,"prebuilt_z%02d" % z,"店员使用预制外观")
 		var scan := _scan(clerk)
 		clerk_base[z] = scan
 		var cands := _pin_styles(want, scan)
@@ -655,6 +664,7 @@ func _run() -> void:
 		+ "街面帧 paint_street(true)、进店帧 paint(zone)→paint_room。")
 	say("replay loft 缓存未命中（实际安装没画过的键，随首次命中记录）：%d 个 %s" % [
 		loft_misses.size(), str(loft_misses)])
+	ok(loft_misses.is_empty(),"原工艺曲面缓存完整")
 	say("判定：checks=%d errors=%d  → %s" % [checks, errors, "FAIL" if errors > 0 else "PASS"])
 	_flush(1 if errors > 0 else 0)
 

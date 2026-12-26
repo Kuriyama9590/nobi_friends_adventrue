@@ -17,6 +17,7 @@ var timer_key:MeshInstance3D
 var lamp:MeshInstance3D
 var indicator:MeshInstance3D
 var shadows:Array[MeshInstance3D]=[]
+var _yhand_local:=PackedVector3Array()
 
 func anchors()->Dictionary:
 	return points.duplicate()
@@ -224,9 +225,16 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		var yaw:=-q*(.1+.12*land)-.11*(1.-opening)+.63*glance
 		var head:=Vector3(-.094-.11*glance+(.22 if catch else .116)*land+.003*response,-.12*q*land+.11*glance,.063*q+.079*response*(1. if i==0 else q)+sway)
 		var pose:={"head":Transform3D(Basis.from_euler(head),Vector3.UP*(2.*sway-.85*response))}
+		# 坐姿双脚按体型分参数：脚跟着裙摆放、不压裙布也不陷坐面，脚尖完整露出。
+		var fp:Array=[[.36,15.7,-9.2,46.04,.03],[.961,15.5348,5.513,43.0891,.1957],[1.0987,12.5208,6.09,49.2396,.1718]][i]
+		var fpitch:float=fp[0]
+		var fox:float=fp[1]
+		var foy:float=fp[2]
+		var foz:float=fp[3]
+		var fyaw:float=fp[4]
 		for sign_x in [-1.,1.]:
 			var side:="left" if sign_x<0 else "right"
-			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.75),Vector3(2.*sign_x,3.,28.))
+			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,fpitch)*Basis(Vector3.UP,sign_x*fyaw),Vector3(sign_x*fox,foy,foz))
 			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(-sign_x*(8.+10.*response),2.+8.*response,21.+18.*response))
 		var cel:="laugh" if response>.34 else "wow" if glance>.52 else "smile"
 		if phase=="cover":
@@ -246,7 +254,40 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		yp[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.57*hug),Vector3(0,0,28.*hug))
 	var ypos:=Vector3(.56-.408*lean-.012*opening-.213*hug+.128*slide*float(catch),.036,.46+.131*hug+.075*slide)
 	var yrot:=-.39-.59*lean-.25*arms-.38*hug
+	var yturn_bl:=0.
+	if step==2:
+		# 前倾改由身体小幅压低加手掌落地完成，脸和邮差信封留在毯面上方。
+		yturn_bl=smoothstep(0.,1.,lean)
+		var hpitch:float=lerpf(.93*lean,(.13727+.0118*pat)*lean,yturn_bl)-.13
+		var hhy:float=lerpf(-27.*lean-11.*pat,-3.28006*lean+.45109*pat*lean,yturn_bl)
+		yp["head"]=Transform3D(Basis.from_euler(Vector3(hpitch,0.,.035*pat+.48*hug+.072*laugh)),Vector3(0.,hhy,0.))
+		for q in [-1.,1.]:
+			var side:="left" if q<0 else "right"
+			yp[side+"_foot"]=Transform3D(Basis.IDENTITY,Vector3(q*13.01102*yturn_bl,0.,22.19187*yturn_bl))
+		# 星形贴布面高出毯面 8 毫米。跨入贴布时略抬躯干，手掌仍独立贴毯。
+		var rise:=.005*smoothstep(.06,.131,u)*(1.-smoothstep(.69,.78,u))
+		ypos=Vector3(lerpf(.56-.408*lean,-.07728,yturn_bl),.036+rise,lerpf(.46,.54,yturn_bl))
+		yrot=lerpf(-.39-.59*lean,-.74989,yturn_bl)
 	_place(models[4],4,ypos,yrot,yp,"beam" if laugh>.2 or hug>.5 else "wow" if arms>.3 else "smile",beat)
+	if step==2:
+		# 双手落在星标两侧，拍到最低处留 1 毫米，第二拍前略抬。退出转身后恢复原手势。
+		if _yhand_local.is_empty():
+			for ch in models[4].parts.left_hand.get_children():
+				if ch is MeshInstance3D and ch.mesh!=null:
+					for s in ch.mesh.get_surface_count():
+						_yhand_local.append_array(ch.mesh.surface_get_arrays(s)[Mesh.ARRAY_VERTEX])
+					break
+		var w_hand:float=smoothstep(.03,.14,u)*(1.-smoothstep(.64,.88,u))
+		if w_hand>0. and not _yhand_local.is_empty():
+			for q in [-1.,1.]:
+				var hand:String="left_hand" if q<0 else "right_hand"
+				var part:Node3D=models[4].parts[hand]
+				var hb:Basis=part.global_basis
+				var min_dy:=INF
+				for v in _yhand_local:
+					min_dy=minf(min_dy,(hb*v).y)
+				var hc:Vector3=center+Vector3(ypos.x,0.,ypos.z)+Basis(Vector3.UP,yrot)*Vector3(-.012+q*.121,0.,.093+.009*pat)
+				part.global_position=part.global_position.lerp(Vector3(hc.x,center.y+STAR.y+.001+.0045*(1.-pat)-min_dy,hc.z),w_hand)
 	for j in 3:
 		var blade:Node3D=models[4].blades[j]
 		var flick:=pat*.113+slide*.18+.088*laugh*sin(beat*16.+j)

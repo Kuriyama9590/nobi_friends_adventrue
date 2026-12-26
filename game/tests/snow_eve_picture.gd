@@ -3,6 +3,7 @@ extends SceneTree
 const Cast=preload("res://nobi_study/friend_models.gd")
 const Wardrobe=preload("res://nobi_study/wardrobe.gd")
 const Shot=preload("res://snow_street/eve_picture.gd")
+const Story=preload("res://snow_street/eve_story.gd")
 const DIR:="res://builds/verify/eve-picture/"
 const ORIGIN:=Vector3(4.,.38,-1.)
 var models:=[]
@@ -64,11 +65,12 @@ func _test()->void:
 			var time:=0.
 			for step in Shot.STEPS.size():
 				var phase:String=Shot.STEPS[step]
-				var seconds:float=[2.5,3.5,2.8,4.5,2.5,1.55,2.5][step]
+				# cover 是标题画面，固定取 u=1 让时钟走两秒。合影七段用故事实际时长。
+				var seconds:float=2. if phase=="cover" else Story.TIMES.photo[phase]
 				var still:=[]
 				var start_tail:=Vector3.ZERO
 				for u in [0.,.274,.5,.51,.68,.84,1.]:
-					stage.paint(models,ORIGIN,phase,u,time+seconds*u)
+					stage.paint(models,ORIGIN,phase,1. if phase=="cover" else u,time+seconds*u)
 					var points:=stage.anchors()
 					verify(points.size()==4 and points.gap.is_equal_approx(ORIGIN+Shot.STAR),"热点")
 					verify(stage.mirror.render_target_update_mode==(SubViewport.UPDATE_ALWAYS if stage.pane.visible else SubViewport.UPDATE_DISABLED),"窗户")

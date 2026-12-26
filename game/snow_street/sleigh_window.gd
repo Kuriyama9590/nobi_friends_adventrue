@@ -5,6 +5,7 @@ const Shop=preload("res://snow_street/fitting_room.gd")
 const Bed=preload("res://snow_street/bed_frame.gd")
 const Gift=preload("res://snow_street/sleigh_box.gd")
 const SILL=preload("res://snow_street/sleigh_dawn.gd").SILL
+const SLEEVE_ROOT:=Vector3(.98,1.94,-1.51)
 var stage:Node3D
 var cast:Array[Node3D]=[]
 var present:Gift
@@ -101,13 +102,18 @@ func build(root:Node3D,game,mats:Dictionary)->void:
 	b.ball(Vector3.ZERO,Vector3(.596,.006,.323),"855338")
 	b.finish(shade,mats,[])
 	mitten=Gift.at(stage,"RightMitten")
-	create_mitten(mitten,cache,mats)
+	create_mitten(mitten,cache,mats,true)
 
-func create_mitten(m:Node3D,cache:Dictionary,mats:Dictionary)->void:
+func create_mitten(m:Node3D,cache:Dictionary,mats:Dictionary,at_window:=false)->void:
 	var b=Shop.Builder.new(cache)
 	# 和雪橇上的同一只松绿手套。指尖钩住蝴蝶结顶上的环。
-	b.rod(Vector3(.505,.492,-.624),Vector3(.14,.164,-.153),.274,"c92a35")
-	b.rod(Vector3(.451,.461,-.539),Vector3(.807,.64,-1.646),.298,"d92f3c")
+	var cuff:=Vector3(.14,.164,-.153)
+	if at_window:
+		# 窗外从高处伸手，整段袖子延出画顶。烟囱俯拍仍从侧面屈肘。
+		b.rod(cuff,SLEEVE_ROOT,.284,"c92a35")
+	else:
+		b.rod(Vector3(.505,.492,-.624),cuff,.274,"c92a35")
+		b.rod(Vector3(.451,.461,-.539),Vector3(.807,.64,-1.646),.298,"d92f3c")
 	var turn:=Basis(Quaternion(Vector3.UP,Vector3(.4,.38,-.546).normalized()))
 	var wrist:=Vector3(.128,.141,-.132)
 	b.ball(wrist,Vector3(.317,.17,.317),"ffedce","solid",false,turn)

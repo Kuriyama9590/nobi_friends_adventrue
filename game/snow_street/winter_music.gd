@@ -44,6 +44,9 @@ func _finish()->void:
 	amount=0.
 
 func _exit_tree()->void:
+	finish()
+
+func finish()->void:
 	# 退场先停掉声部并解绑流，让音频服务器释放播放实例后再销毁场景。
 	for p in players+[lead]:
 		p.stop()

@@ -17,6 +17,12 @@ static func build(parent:Node3D)->Node3D:
 	b.box(Vector3(0,.034,2.74),Vector3(7.55,.068,2.48),"633423")
 	b.box(Vector3(0,.096,2.74),Vector3(7.742,.087,2.589),"9d593b")
 	b.box(Vector3(0,.103,4.038),Vector3(7.696,.014,.009),"d59d62")
+	# 床褥挡圈：略出床沿板外缘 7.5mm、底面沉入板面 3.5mm，接住床垫侧缘与床沿之间的露缝，
+	# 让 |x-6|≤3.86、z∈[1.44,4.035] 床褥外的一圈窄环也有实体可落。
+	for side:float in [-1.,1.]:
+		b.box(Vector3(3.846*side,.1625,2.74),Vector3(.065,.053,2.649),"efe2ca")
+	b.box(Vector3(0,.1625,4.037),Vector3(7.64,.053,.045),"efe2ca")
+	b.box(Vector3(0,.1625,1.438),Vector3(7.64,.053,.045),"efe2ca")
 	b.box(Vector3(0,.637,1.36),Vector3(7.766,1.006,.174),"743d2e")
 	b.box(Vector3(0,.863,1.452),Vector3(7.68,.417,.062),"378075")
 	b.box(Vector3(0,.797,1.488),Vector3(7.686,.239,.038),"2b6c63")
@@ -37,9 +43,12 @@ static func build(parent:Node3D)->Node3D:
 	return root
 
 # 和 snow_linen.gd 同一床褥的铺开高度。表面有接缝、绗缝和枕头，不能统一垫高。
+# 域外先查 build() 的床褥挡圈：窄环按挡圈顶 4.239 接住床褥边，再往外回落地面 4.05，
+# 边界一圈不再出现突兀台阶或床缝悬空。
 static func top(x:float,z:float)->float:
 	var a:=x-6.
-	if absf(a)>3.86 or z<1.44 or z>4.035:return 4.05
+	if absf(a)>3.8785 or z<1.4155 or z>4.0645:return 4.05
+	if absf(a)>3.86 or z<1.44 or z>4.035:return 4.239
 	var y:=4.355
 	if z<2.305:
 		var dx:=a-roundf(a/1.5)*1.5

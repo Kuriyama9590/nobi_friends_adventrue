@@ -78,14 +78,37 @@ func check_ui() -> void:
 	key(KEY_H)
 	expect(ui.visible, "再按 H 恢复整个界面层")
 
-func check_home(label: String, place_name: String, other_place: String, floor_node: String, hidden_floor_node: String) -> void:
+func check_home_1f(label: String, place_name: String, other_place: String) -> void:
 	place(place_name, int(sim.Plan.PLACES[other_place][0]), other_place)
 	var rooms: Node = app.art.rooms
 	expect(not app.district.visible, label + "：室外场景 visible=false")
 	expect(not app.district.is_visible_in_tree(), label + "：室外场景不可见")
 	expect(rooms.is_visible_in_tree(), label + "：室内场景可见")
-	expect(rooms.get_node(floor_node).is_visible_in_tree(), label + "：当前楼层可见")
-	expect(not rooms.get_node(hidden_floor_node).is_visible_in_tree(), label + "：另一楼层隐藏")
+	expect(rooms.get_node("Lounge").is_visible_in_tree(), label + "：一楼折返梯 Lounge 可见")
+	expect(not rooms.get_node("Upper").is_visible_in_tree(), label + "：二楼 Upper 隐藏")
+	expect(not rooms.get_node("Train").is_visible_in_tree(), label + "：二楼小火车隐藏")
+	for side in ["N", "W", "S", "E"]:
+		expect(not rooms.get_node("Wall2" + side).is_visible_in_tree(), label + "：二楼独立墙体 Wall2" + side + " 隐藏")
+	for layer in ["Quilts", "Folded", "Together", "Bundle", "Sleeping"]:
+		expect(not rooms.get_node(layer).is_visible_in_tree(), label + "：二楼床品 " + layer + " 隐藏")
+	var meal_served: bool = rooms.get_node("Served").is_visible_in_tree()
+	expect(meal_served or rooms.get_node("Table").is_visible_in_tree(), label + "：一楼餐桌陈设可见")
+	expect(not (meal_served and rooms.get_node("Table").is_visible_in_tree()), label + "：Served 与 Table 不重叠")
+	check_models(0, label)
+
+func check_home_2f(label: String, place_name: String, other_place: String) -> void:
+	place(place_name, int(sim.Plan.PLACES[other_place][0]), other_place)
+	var rooms: Node = app.art.rooms
+	expect(not app.district.visible, label + "：室外场景 visible=false")
+	expect(not app.district.is_visible_in_tree(), label + "：室外场景不可见")
+	expect(rooms.is_visible_in_tree(), label + "：室内场景可见")
+	expect(rooms.get_node("Lounge").is_visible_in_tree(), label + "：楼梯与一楼共用网格 Lounge 必须可见")
+	expect(rooms.get_node("Upper").is_visible_in_tree(), label + "：二楼 Upper 可见")
+	expect(rooms.get_node("Train").is_visible_in_tree(), label + "：二楼小火车可见")
+	for side in ["N", "W", "S", "E"]:
+		expect(not rooms.get_node("Wall1" + side).is_visible_in_tree(), label + "：一楼独立墙体 Wall1" + side + " 隐藏")
+	expect(not rooms.get_node("Table").is_visible_in_tree(), label + "：一楼 Table 隐藏")
+	expect(not rooms.get_node("Served").is_visible_in_tree(), label + "：一楼 Served 隐藏")
 	check_models(0, label)
 
 func check_arcade(label: String, place_name: String, other_place: String, floor_node: String, hidden_floor_node: String) -> void:
@@ -114,8 +137,8 @@ func run() -> void:
 	ui = app.ui
 	sim = app.sim
 	check_ui()
-	check_home("住宅一楼", "客厅", "卧室", "Lounge", "Upper")
-	check_home("住宅二楼", "卧室", "客厅", "Upper", "Lounge")
+	check_home_1f("住宅一楼", "客厅", "卧室")
+	check_home_2f("住宅二楼", "卧室", "客厅")
 	check_street("离开住宅回到街上", "卧室")
 	check_arcade("电玩城一楼", "电玩城", "双鼓舞台", "Hall", "Music")
 	check_arcade("电玩城二楼", "双鼓舞台", "电玩城", "Music", "Hall")
