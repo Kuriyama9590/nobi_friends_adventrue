@@ -1,15 +1,19 @@
 extends RefCounted
-## 后院雪人长期玩法的纯规则组件。
+## 前院雪人长期玩法的纯规则组件。沿用旧档的 yard_snow 键和版本。
 ## 只读写 sim.done["yard_snow"]；唯一会写 sim.days.purse.coins 的时机是通关后
 ## 完整重堆、匹配当前心愿且钱包状态合法的成功 commit。不读写文件、不碰时钟、
 ## 随机数、界面、输入或音频，也不依赖其他脚本。
 ##
 ## yard_snow 记录：{"v":1,"scarf":0..3,"face":0..2,"hat":0..3,
-##                 "memory":-1或0..3,"rounds":已完成心愿数}。
+##                 "memory":-1或0..3,"rounds":已完成心愿数}。不戴帽子时另写 bare=true，hat 固定为 0。
+## 第一次完成平安夜作品时，keepsake 另存 [表情, 帽子或 -1]，与 memory 一起留给雪景球。
 ## 损坏记录一律按空记录只读，不覆盖坏值，也不发币。作品 hat 必须小于当前
 ## rounds 对应的可选帽子数，防止坏记录保存尚未开放的帽子。
 
 const KEY:="yard_snow"
+const SCARVES:=["莓果红","松针绿","晴空蓝","葡萄紫"]
+const EXPRESSIONS:=["眯着眼睛笑","睁着圆圆的眼睛","朝我们眨了一下眼"]
+const HEADWEAR:=["没戴帽子，头顶落了点雪","戴着一顶绒线帽","顶着一对小鹿角","头顶放了个小橘子","扣着一只小黄桶"]
 const VERSION:=1
 const Purse=preload("res://snow_street/carrot_purse.gd")
 const FIELDS:=["v","scarf","face","hat","memory","rounds"]
@@ -60,7 +64,8 @@ static func _hats_for(done_rounds:int)->int:
 static func _parse(raw:Variant)->Dictionary:
 	if not raw is Dictionary:return _bad_record()
 	var source:Dictionary=raw
-	if source.size()!=FIELDS.size() or not source.has_all(FIELDS):return _bad_record()
+	if source.size()!=FIELDS.size()+int(source.has("bare"))+int(source.has("keepsake")) or not source.has_all(FIELDS):return _bad_record()
+	if source.has("bare") and not is_same(source.bare,true):return _bad_record()
 	if typeof(source["v"])!=TYPE_INT or int(source["v"])!=VERSION:return _bad_record()
 	for field in ["scarf","face","hat","memory","rounds"]:
 		if typeof(source[field])!=TYPE_INT:return _bad_record()
@@ -75,8 +80,16 @@ static func _parse(raw:Variant)->Dictionary:
 	if memo<-1 or memo>3:return _bad_record()
 	if done_rounds<0:return _bad_record()
 	if hat>=_hats_for(done_rounds):return _bad_record()
+	if source.has("bare") and hat!=0:return _bad_record()
+	var kept:Array=[]
+	if source.has("keepsake"):
+		var pair:Variant=source.keepsake
+		if memo<0 or not pair is Array or pair.size()!=2:return _bad_record()
+		if typeof(pair[0])!=TYPE_INT or pair[0] not in range(3):return _bad_record()
+		if typeof(pair[1])!=TYPE_INT or pair[1]<-1 or pair[1]>=_hats_for(done_rounds):return _bad_record()
+		kept=[pair[0],pair[1]]
 	return {"ok":true,"present":true,
-		"rec":{"scarf":scarf,"face":face,"hat":hat,"memory":memo,"rounds":done_rounds}}
+		"rec":{"scarf":scarf,"face":face,"hat":hat,"bare":source.has("bare"),"memory":memo,"rounds":done_rounds,"keepsake":kept}}
 
 static func _read(sim)->Dictionary:
 	if sim==null:return _bad_record()
@@ -89,24 +102,44 @@ static func _signature(parsed:Dictionary)->String:
 	if not parsed.ok:return "!"
 	if not parsed.present:return "none"
 	var rec:Dictionary=parsed.rec
-	return "%d:%d:%d:%d:%d" % [int(rec.scarf),int(rec.face),int(rec.hat),int(rec.memory),int(rec.rounds)]
+	return "%d:%d:%d:%d:%d:%s" % [int(rec.scarf),int(rec.face),-1 if rec.bare else int(rec.hat),int(rec.memory),int(rec.rounds),str(rec.keepsake)]
 
 # ---------------------------------------------------------------------------
 # 只读查询
 # ---------------------------------------------------------------------------
 
-## 当前作品 [围巾0..3, 表情0..2, 帽子0..3]；从未堆过或记录损坏返回 []。
+## 纸上的雪人是拓下来的旧装扮。只检查款式范围，不向现在的院子借衣帽。
+static func valid_look(look:Variant)->bool:
+	if not look is Array or look.size()!=3:return false
+	return look[0] is int and look[0]>=0 and look[0]<SCARVES.size() \
+		and look[1] is int and look[1]>=0 and look[1]<EXPRESSIONS.size() \
+		and look[2] is int and look[2]>=-1 and look[2]<=BUCKET_HAT
+
+## 日记原文也是旧页的完整造型记录。改对白时需要保留旧版对照。
+static func diary_line(look:Array)->String:
+	return "五只一起在前院堆了个雪人。它围着%s围巾，%s。它%s，举着树枝跟我们打招呼。"%[
+		SCARVES[look[0]],HEADWEAR[look[2]+1],EXPRESSIONS[look[1]]]
+
+## 当前作品 [围巾0..3, 表情0..2, 帽子0..3或不戴帽子-1]；从未堆过或记录损坏返回 []。
 static func current(sim)->Array:
 	var parsed:=_read(sim)
 	if not parsed.ok or not parsed.present:return []
 	var rec:Dictionary=parsed.rec
-	return [int(rec.scarf),int(rec.face),int(rec.hat)]
+	return [int(rec.scarf),int(rec.face),-1 if rec.bare else int(rec.hat)]
 
 ## 首个平安夜主线作品的围巾编号；没做过主线返回 -1。
 static func memory(sim)->int:
 	var parsed:=_read(sim)
 	if not parsed.ok or not parsed.present:return -1
 	return int(parsed.rec.memory)
+
+## 没有留下过表情和帽子的旧档，沿用旧礼物的眯眼和绒帽。绝不借用后来在院子里的穿戴。
+static func memory_look(sim)->Array:
+	var parsed:=_read(sim)
+	if not parsed.ok or not parsed.present or parsed.rec.memory<0:return [0,0,0]
+	var rec:Dictionary=parsed.rec
+	if rec.keepsake.is_empty():return [rec.memory,0,0]
+	return [rec.memory,rec.keepsake[0],rec.keepsake[1]]
 
 ## 已完成的通关后心愿数；损坏或未开始时为 0。
 static func rounds(sim)->int:
@@ -200,6 +233,19 @@ func stack()->bool:
 	_stacked=true
 	return true
 
+## 只撤销本局最后一步，不重开会话，原作签名和开局心愿继续有效。
+func undo_step()->bool:
+	if not _open or _submitted or _remake:return false
+	if _stacked:
+		_stacked=false
+	elif not _rolls.is_empty():
+		_rolls.pop_back()
+	else:return false
+	return true
+
+func good_count()->int:
+	return _rolls.count(true)
+
 ## 取消本局，保留原作与全部进度。
 func cancel()->void:
 	_reset()
@@ -218,7 +264,7 @@ static func _graduated(sim)->bool:
 	var tale:Variant=_field(days,"tale")
 	if tale==null:return false
 	var key:Variant=_field(tale,"key")
-	return key is String and String(key)=="end"
+	return key is String and key in ["end","daily"]
 
 ## 通关后钱包必须已解锁且余额类型、范围合法，才允许结算；否则只保存不推进。
 static func _can_pay(sim)->bool:
@@ -248,7 +294,7 @@ static func _matches(target:Dictionary,scarf:int,face:int,hat:int)->bool:
 ## 仅在通关后完整重堆且匹配当前心愿时发币并推进下一轮：
 ## 基础 3 枚，两球都好再 +1，受 MAX_COINS 上限约束；满额也推进并解锁。
 ## 不匹配/未通关/主线/改装的提交仍保存造型，但 0 枚且不换题。
-func commit(sim,scarf:int,face:int,hat:int)->Dictionary:
+func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 	var fail:=_result(false,false,0,-1)
 	if not _open or _submitted:return fail
 	var parsed:=_read(sim)
@@ -263,8 +309,9 @@ func commit(sim,scarf:int,face:int,hat:int)->Dictionary:
 	var available:=_hats_for(int(parsed.rec.rounds))
 	if scarf<0 or scarf>3 or face<0 or face>2 or hat<0 or hat>=available:
 		return fail
+	if bare and hat!=0:return fail
 	var target:=wish(sim)
-	var matched:=_matches(target,scarf,face,hat)
+	var matched:=_matches(target,scarf,face,-1 if bare else hat)
 	var rec:Dictionary=parsed.rec.duplicate()
 	rec["scarf"]=scarf
 	rec["face"]=face
@@ -272,6 +319,7 @@ func commit(sim,scarf:int,face:int,hat:int)->Dictionary:
 	# 只记首个主线作品；已有 memory 时不被再次主线覆盖。
 	if _story and int(rec["memory"])<0:
 		rec["memory"]=scarf
+		rec["keepsake"]=[face,-1 if bare else hat]
 	var added:=0
 	var unlocked:=-1
 	var next_rounds:=int(rec["rounds"])
@@ -293,6 +341,8 @@ func commit(sim,scarf:int,face:int,hat:int)->Dictionary:
 		"memory":int(rec["memory"]),
 		"rounds":next_rounds,
 	}
+	if bare:written.bare=true
+	if not rec.get("keepsake",[]).is_empty():written.keepsake=rec.keepsake.duplicate()
 	var done:Variant=_field(sim,"done")
 	if not done is Dictionary:
 		_reset()

@@ -1,5 +1,5 @@
 extends RefCounted
-## 《雪夜合奏》的无画面玩法核心：谱面、判定、连击、得分、奖券与时间推进。
+## 双鼓的无画面玩法核心。两参数 start 仍按原顺序轮换《雪夜合奏》。
 ##
 ## 接入（由主会话负责，本模块不碰存档、不创建播放器）：
 ##   var song = load("res://snow_street/drum_song.gd").new()
@@ -14,6 +14,7 @@ extends RefCounted
 ## 同伴与玩家轮流领奏四小节后齐奏；简易模式只打鼓心。打错也能演完，挂机 0 张奖券。
 
 const DrumAudio = preload("res://snow_street/drum_audio.gd")
+const Repertoire = preload("res://snow_street/drum_repertoire.gd")
 
 const BEAT := 0.6
 const INTRO_BARS := 2
@@ -99,6 +100,7 @@ var combo: int = 0
 var best: int = 0
 var ended: bool = false
 var tickets: int = 0
+var song_id: int = Repertoire.SNOW
 
 static var _variant_cursor := 0
 
@@ -113,14 +115,17 @@ var _human_total := 0
 var _human_hits := 0
 
 
-## 重置并开一首新曲：四套谱面轮换，同一套配置的音频从静态缓存复用。
-func start(mode: int, easy: bool) -> void:
+## 点播独立作品不占用雪夜轮换。音轨和鼓谱取自同一次选择。
+func start(mode: int, easy: bool, piece: int = Repertoire.SNOW) -> void:
 	_mode = clampi(mode, 0, 2)
 	_easy = easy
-	_variant = _variant_cursor % DrumAudio.VARIANT_COUNT
-	_variant_cursor = (_variant_cursor + 1) % DrumAudio.VARIANT_COUNT
+	song_id = piece if Repertoire.valid(piece) else Repertoire.SNOW
+	_variant = 0
+	if song_id == Repertoire.SNOW:
+		_variant = _variant_cursor % DrumAudio.VARIANT_COUNT
+		_variant_cursor = (_variant_cursor + 1) % DrumAudio.VARIANT_COUNT
 	duration = DrumAudio.DURATION
-	notes = _build_notes(_variant, _mode, _easy)
+	notes = _build_notes(_variant, _mode, _easy, song_id)
 	_clock = 0.0
 	_miss_cursor = 0
 	_cpu_cursor = 0
@@ -135,7 +140,7 @@ func start(mode: int, easy: bool) -> void:
 	for n in notes:
 		if not bool(n["cpu"]):
 			_human_total += 1
-	track = DrumAudio.track(_variant, _mode, _easy, notes)
+	track = DrumAudio.track(_variant, _mode, _easy, notes, song_id)
 
 
 ## 推进到曲目时间 t（秒）。时间只前进不后退；到点时同伴自动演奏、超时玩家音符判漏。
@@ -291,15 +296,26 @@ func _finish() -> void:
 
 # ───────────────────────── 谱面生成 ─────────────────────────
 
-static func _build_notes(variant: int, mode: int, easy: bool) -> Array:
+static func _build_notes(variant: int, mode: int, easy: bool, piece: int = Repertoire.SNOW) -> Array:
 	var companion_is_cpu := mode != 2
 	var raw: Array = []
-	_add_part(raw, LEAD_PATTERNS[variant], 16.0, LEAD_START_BEAT, 0, false, easy)
-	var reply_pattern: String = RESPONSE_LIGHT_PATTERNS[variant] if mode == 0 else RESPONSE_PATTERNS[variant]
-	_add_part(raw, reply_pattern, 16.0, RESPONSE_START_BEAT, 1, companion_is_cpu, easy)
-	_add_part(raw, TUTTI_LEAD_PATTERNS[variant], 24.0, TUTTI_START_BEAT, 0, false, easy)
-	var tutti_reply: String = TUTTI_LIGHT_PATTERNS[variant] if mode == 0 else TUTTI_COMPANION_PATTERNS[variant]
-	_add_part(raw, tutti_reply, 24.0, TUTTI_START_BEAT, 1, companion_is_cpu, easy)
+	var bars := Repertoire.bars(piece)
+	if bars.is_empty():
+		_add_part(raw, LEAD_PATTERNS[variant], 16.0, LEAD_START_BEAT, 0, false, easy)
+		var reply_pattern: String = RESPONSE_LIGHT_PATTERNS[variant] if mode == 0 else RESPONSE_PATTERNS[variant]
+		_add_part(raw, reply_pattern, 16.0, RESPONSE_START_BEAT, 1, companion_is_cpu, easy)
+		_add_part(raw, TUTTI_LEAD_PATTERNS[variant], 24.0, TUTTI_START_BEAT, 0, false, easy)
+		var tutti_reply: String = TUTTI_LIGHT_PATTERNS[variant] if mode == 0 else TUTTI_COMPANION_PATTERNS[variant]
+		_add_part(raw, tutti_reply, 24.0, TUTTI_START_BEAT, 1, companion_is_cpu, easy)
+	else:
+		for bar: int in bars.size():
+			var parts: Array = bars[bar]
+			var first: String = parts[2]
+			var second: String = parts[4 if mode == 0 else 3]
+			if not first.is_empty():
+				_add_part(raw, first, 4., 4. * bar, 0, false, easy)
+			if not second.is_empty():
+				_add_part(raw, second, 4., 4. * bar, 1, companion_is_cpu, easy)
 	var built: Array = []
 	for row in raw:
 		built.append({

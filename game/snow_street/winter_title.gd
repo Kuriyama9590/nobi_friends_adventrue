@@ -1,5 +1,5 @@
 extends CanvasLayer
-## 《五小只过圣诞》独立标题界面（纯视觉 UI）。
+## 日常游戏的封面。沿用圣诞篇的应用标识与存档目录。
 ## 由主会话 new() 后 add_child，再调用 present(g, has_save) 创建与呈现界面。
 ## start / resume / quit_button 的信号、页面切换与镜头取景全部留给主会话处理。
 
@@ -10,10 +10,15 @@ const CREAM := Color("fff6df")
 const BERRY := Color("a22e41")
 const INK := Color("4d2c27")
 const NARR_INK := Color("6b4439")
+const GAME_TITLE := "诺比小兔和朋友们的日常"
+const OPENING := "五小只过圣诞"
+const Icon=preload("res://snow_street/daily_icons.gd")
 
 var start: Button
 var resume: Button
 var manual: Button
+var story_tab: Button
+var daily_tab: Button
 var quit_button: Button
 var warning: Label
 
@@ -25,6 +30,7 @@ var motion_off := false
 
 var _built := false
 var _has_save := false
+var _daily := false
 var _root: Control
 var _art: CoverArt
 var _title: Label
@@ -243,23 +249,29 @@ func _viewport_size() -> Vector2:
 	return Vector2(1280, 800)
 
 
-func present(g, has_save: bool, has_manual := false) -> void:
+func present(g, has_save: bool, has_manual := false, daily := false) -> void:
 	game = g
 	motion_off = g.ui.motion_off or DisplayServer.get_name() == "headless"
 	_ensure_built()
 	_has_save = has_save
+	_daily = daily
 
-	start.text = "重新开始" if has_save else "开始故事"
+	_sub.text = ("回家看看吧" if has_save else "周六早上，来做顿早饭吧") if daily else OPENING
+	start.text = "重新开始" if has_save else ("从厨房开始" if daily else "开始故事")
 	resume.text = "继续上次"
 	quit_button.text = "退出游戏"
 	resume.visible = has_save
 	manual.visible = has_manual
-	warning.text = ""
+	warning.text = "故事和日常分开存档"
+	warning.add_theme_color_override("font_color", NARR_INK)
 
+	var opening := not _root.visible
 	_apply_button_roles()
 	visible = true
 	_root.visible = true
 	_layout()
+	if not opening:
+		return
 
 	if _fade_tween != null and _fade_tween.is_valid():
 		_fade_tween.kill()
@@ -268,6 +280,11 @@ func present(g, has_save: bool, has_manual := false) -> void:
 		_root.modulate.a = 0.0
 		_fade_tween = _root.create_tween()
 		_fade_tween.tween_property(_root, "modulate:a", 1.0, 0.24).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
+
+func alert(words: String) -> void:
+	warning.text = words
+	warning.add_theme_color_override("font_color", BERRY)
 
 
 func _ensure_built() -> void:
@@ -307,7 +324,7 @@ func _ensure_built() -> void:
 	_art.name = "CoverOrnaments"
 	_root.add_child(_art)
 
-	_title = _make_label("五小只过圣诞", Folio.Marker, 52, PINE)
+	_title = _make_label(GAME_TITLE, Folio.Marker, 52, PINE)
 	_title.name = "TitleLabel"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_color_override("font_shadow_color", Color(1.0, 0.97, 0.90, 0.85))
@@ -315,10 +332,16 @@ func _ensure_built() -> void:
 	_title.add_theme_constant_override("shadow_offset_y", 2)
 	_title.add_theme_constant_override("shadow_outline_size", 0)
 
-	_sub = _make_label("12 月 24 日 — 25 日", Folio.RoundFace, 22, Color("87333b"))
+	_sub = _make_label(OPENING, Folio.RoundFace, 22, Color("87333b"))
 	_sub.name = "SubtitleLabel"
 	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 
+	story_tab = _make_button("StoryTab", "圣诞故事")
+	daily_tab = _make_button("DailyTab", "日常小家")
+	Icon.new().attach(story_tab,"雪人",32.,12.)
+	Icon.new().attach(daily_tab,"木屋",32.,12.)
+	story_tab.tooltip_text = "从平安夜开始，慢慢过两天圣诞故事。"
+	daily_tab.tooltip_text = "另开一份日常进度，做饭、种菜、去河边玩水。"
 	resume = _make_button("ResumeButton", "继续上次")
 	manual = _make_button("ManualButton", "读手动存档")
 	manual.hide()
@@ -327,7 +350,7 @@ func _ensure_built() -> void:
 
 	warning = _make_label("", regular, 15, BERRY)
 	warning.name = "WarningLabel"
-	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	warning.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	warning.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	warning.clip_text = true
@@ -423,6 +446,32 @@ func _apply_button_roles() -> void:
 			b.add_theme_stylebox_override("pressed", _sb_q_p)
 
 
+func _tab(button: Button, selected: bool, rect: Rect2, scale_ui: float) -> void:
+	var diameter := clampf(rect.size.x * .21, 22., 34.)
+	var offset := diameter + 5.
+	var font_size := _fit_font(Folio.RoundFace, button.text, roundi(20.*scale_ui), 13, rect.size.x - offset - 14.)
+	button.add_theme_font_override("font", Folio.RoundFace)
+	button.add_theme_font_size_override("font_size", font_size)
+	button.accessibility_name = button.text + ("，已选" if selected else "")
+	for state in ["normal","hover","pressed"]:
+		var style := (_sb_s_n if selected else _sb_q_n).duplicate() as StyleBoxFlat
+		style.content_margin_left = offset + 2.
+		style.content_margin_right = 2.
+		style.bg_color = Color("d9efdc" if selected else "fff9e9")
+		style.border_color = PINE if selected else Color("c9b18b")
+		if state != "normal":style.border_color = Color("be713b")
+		style.shadow_size = 2 if state != "pressed" else 0
+		style.set_corner_radius_all(12)
+		button.add_theme_stylebox_override(state, style)
+		button.add_theme_color_override("font_"+state+"_color" if state!="normal" else "font_color", PINE if selected else INK)
+	button.add_theme_color_override("font_focus_color", PINE)
+	_place(button, rect)
+	button.pivot_offset = rect.size * .5
+	var picture: Control = button.get_node("DailyIcon")
+	var left := (rect.size.x - _measure(Folio.RoundFace,button.text,font_size) - offset) * .5
+	_place(picture, Rect2(roundf(left),roundf((rect.size.y-diameter)*.5),diameter,diameter))
+
+
 func _spring(node: Control, zoom: float, angle: float, seconds: float) -> void:
 	if motion_off or not is_instance_valid(node) or not node.is_inside_tree():
 		return
@@ -476,17 +525,26 @@ func _layout() -> void:
 	var inner_pad := 28.0 * s
 	var text_w := maxf(160.0, patch_w - inner_pad * 2.0)
 
-	var title_sz := _fit_font(Folio.Marker, "五小只过圣诞", roundi(52.0 * s), 28, text_w)
+	var title_sz := _fit_font(Folio.Marker, GAME_TITLE, roundi(52.0 * s), 14, text_w-2.)
 	_title.add_theme_font_size_override("font_size", title_sz)
 	var title_h := maxf(38.0, float(title_sz) * 1.42)
 
-	var sub_sz := maxi(15, roundi(22.0 * s))
+	var sub_sz := _fit_font(Folio.RoundFace, _sub.text, maxi(15, roundi(22.0*s)), 13, text_w-2.)
 	_sub.add_theme_font_size_override("font_size", sub_sz)
 	var sub_h := maxf(24.0, float(sub_sz) * 1.55)
 
-	var patch_y := maxf(34.0 * s, vs.y * 0.195)
-	patch_y = minf(patch_y, maxf(20.0, vs.y * 0.34 - title_h - sub_h))
+	var patch_y := maxf(34.0 * s, vs.y * .143)
 	var patch_h := inner_pad * 1.85 + title_h + 4.0 * s + sub_h
+	# 两个入口共享同一组操作，切换时书签留在原位。为手动档和两行提示预留高度。
+	var bh := maxf(40.0, 56.0 * s)
+	var gap := maxf(7.0, 14.0 * s)
+	var tab_h := maxf(42., 52. * s)
+	var warn_h := maxf(36., 46. * s)
+	var max_stack := 4. * bh + 3. * gap
+	var top_gap := maxf(11., 39. * s)
+	var free_y := vs.y - patch_h - max_stack - tab_h - warn_h - 22.
+	top_gap = clampf(free_y * .25, 9., top_gap)
+	patch_y = maxf(8., minf(patch_y, free_y - top_gap))
 	var patch_rect := Rect2(Vector2(margin_x, patch_y), Vector2(patch_w, patch_h))
 
 	_place(_title, Rect2(margin_x + inner_pad, patch_y + inner_pad * 0.90, text_w, title_h))
@@ -506,15 +564,22 @@ func _layout() -> void:
 	for b in [resume, start, quit_button]:
 		b.visible = (b == resume and _has_save) or b != resume
 
-	var bh := maxf(42.0, 56.0 * s)
-	var gap := maxf(9.0, 14.0 * s)
 	var bw := clampf(patch_w * 0.84, 210.0, 348.0 * s)
 	bw = minf(bw, maxf(160.0, vs.x * 0.40 - margin_x))
 	var n := order.size()
-	var stack_h := float(n) * bh + float(maxi(0, n - 1)) * gap
-	var bottom_y := vs.y * (0.86 if _has_save else 0.80)
-	var btn_top := bottom_y - stack_h
-	btn_top = minf(vs.y - stack_h - 16.0, maxf(btn_top, patch_rect.end.y + 64.0 * s))
+	var tab_width := minf(patch_w, maxf(bw, 216.))
+	var tab_left := margin_x + (patch_w - tab_width) * .5
+	var tab_y := patch_rect.end.y + top_gap
+	var half := (tab_width - 10.) * .5
+	_tab(story_tab, not _daily, Rect2(tab_left, tab_y, half, tab_h), s)
+	_tab(daily_tab, _daily, Rect2(tab_left + half + 10., tab_y, half, tab_h), s)
+	var btn_top := tab_y + tab_h + warn_h + 6.
+	var selected := daily_tab if _daily else story_tab
+	for tab in [story_tab,daily_tab]:
+		tab.focus_neighbor_bottom = tab.get_path_to(order.front())
+	for index in order.size():
+		var above:Button=selected if index==0 else order[index-1]
+		order[index].focus_neighbor_top=order[index].get_path_to(above)
 
 	for i in n:
 		var b: Button = order[i]
@@ -526,6 +591,5 @@ func _layout() -> void:
 		b.pivot_offset = b.size * 0.5
 
 	warning.add_theme_font_size_override("font_size", maxi(13, roundi(15.0 * s)))
-	var warn_h := maxf(26.0, 36.0 * s)
 	var warn_w := minf(patch_w, maxf(160.0, vs.x * 0.42 - margin_x))
-	_place(warning, Rect2(margin_x, btn_top - warn_h - 8.0 * s, warn_w, warn_h))
+	_place(warning, Rect2(margin_x, btn_top - warn_h - 3., warn_w, warn_h))

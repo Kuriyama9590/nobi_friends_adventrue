@@ -1,5 +1,7 @@
 extends Node3D
 ## 点心台。沿用样角原画单位，+Z 为镜头方向。每一拍都可直接采样或中断。
+const Eve=preload("res://snow_street/eve_dressing.gd")
+const BITES:=["整块星星饼","一口星星饼","两口星星饼","最后一小口"]
 const S:=preload("res://nobi_study/friend_models.gd").HOME_UNIT
 # 固定饼面边点（均在对应 _rim 轮廓上），把目标咬点直接送到嘴边，避免换顶点造成跳动。
 const BITE_TIP:=Vector3(31.,0.,4.)
@@ -17,7 +19,7 @@ var shapes:Array[ArrayMesh]=[]
 var points:={}
 var crumbs:Array[MeshInstance3D]=[]
 
-# 烤边、糖霜和两面都用同一条真实切口。缺口跟着翻面，不依赖机位。
+# 嘴边接触范围使用原动作的二维坐标。饼干轮廓、烤边和糖霜留在 Blender 原件。
 static func _rim(state:int)->PackedVector2Array:
 	var poly:=PackedVector2Array()
 	if state==3:
@@ -42,64 +44,26 @@ static func _rim(state:int)->PackedVector2Array:
 		poly.append(Vector2(16,0).rotated(angle+PI/5.))
 	return poly
 
-static func _tri(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,col:Color)->void:
-	st.set_color(col)
-	for v in [a,b,c]:st.add_vertex(v)
-
-static func _disk(st:SurfaceTool,p:PackedVector2Array,z:float,color:Color)->void:
-	var idx:=Geometry2D.triangulate_polygon(p)
-	for i in range(0,idx.size(),3):
-		for j in 3:
-			var a:=p[idx[i+j]]
-			st.set_color(color)
-			st.add_vertex(Vector3(a.x,a.y,z))
-
-static func _bake(state:int)->ArrayMesh:
-	var st:=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var rim:=_rim(state)
-	for i in rim.size():
-		var a:=Vector3(rim[i].x,rim[i].y,-4.)
-		var b:=Vector3(rim[i-1].x,rim[i-1].y,-4.)
-		var h:=Vector3.BACK*8.
-		var col:=Color("a7512a").lerp(Color("e99c4c"),clampf(.5+(a.x-b.x)*.04,0.,1.))
-		_tri(st,a,b,b+h,col)
-		_tri(st,b+h,a+h,a,col)
-	for side in [-1.,1.]:
-		_disk(st,rim,4.*side,Color("ac5225"))
-		for inset in Geometry2D.offset_polygon(rim,-1.55):
-			_disk(st,inset,4.15*side,Color("ffbf54"))
-		for inset in Geometry2D.offset_polygon(rim,-3.6):
-			_disk(st,inset,4.3*side,Color("fff3cb"))
-		for inset in Geometry2D.offset_polygon(rim,-5.25):
-			_disk(st,inset,4.45*side,Color("f4a63b"))
-		if state==3:continue
-		for i in 6:
-			var dot:=PackedVector2Array()
-			var pos:=Vector2.ZERO if i==5 else Vector2(10,0).rotated(TAU*i/5.)
-			for k in 12:dot.append(pos+Vector2(3.8 if i==5 else 1.7,0).rotated(TAU*k/12.))
-			_disk(st,dot,4.65*side,Color("e65142") if i==5 else Color("fff7df"))
-	return st.commit()
-
 func _setup()->void:
-	biscuit=MeshInstance3D.new()
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo=true
-	mat.vertex_color_is_srgb=true
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	for i in 4:shapes.append(_bake(i))
-	biscuit.material_override=mat
-	add_child(biscuit)
+	var icing:=StandardMaterial3D.new()
+	icing.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	icing.vertex_color_use_as_albedo=true
+	icing.vertex_color_is_srgb=true
+	icing.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for label:String in BITES:
+		var state:=Eve.part(label,{},{"Icing":icing})
+		shapes.append(state.mesh)
+		if biscuit==null:
+			biscuit=state
+			add_child(biscuit)
+		else:
+			state.free()
+	var colors:={}
 	for i in 4:
-		var piece:=MeshInstance3D.new()
-		piece.mesh=BoxMesh.new()
-		var crumb_mat:=StandardMaterial3D.new()
-		crumb_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		crumb_mat.albedo_color=Color("ffc362") if i%2==0 else Color("cd7634")
-		piece.material_override=crumb_mat
-		add_child(piece)
-		crumbs.append(piece)
+		var ink:=Eve.Library.swatch(colors,"ffc362" if i%2==0 else "cd7634")
+		var crumb:=Eve.part("星星饼碎屑",colors,{"Crumb":ink})
+		add_child(crumb)
+		crumbs.append(crumb)
 
 static func _pulse(u:float,a:float,b:float,c:float,d:float)->float:
 	return smoothstep(a,b,u)*(1.-smoothstep(c,d,u))

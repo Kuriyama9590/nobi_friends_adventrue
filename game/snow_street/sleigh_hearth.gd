@@ -25,24 +25,8 @@ func install(g)->void:
 	box.name="TheSleighInTheGlobe"
 	box.build()
 	setting=Gift.at(g.art.rooms,"ChristmasHearth")
-	var b=Shop.Builder.new({})
-	# 熄火的炉子里垫着一层随礼物落进来的雪。取出来后，砖缝里还留着几粒。
-	b.box(Vector3(11.018,.803,6.69),Vector3(.558,.205,1.1),"51403c")
-	b.ball(Vector3(10.961,.87,6.69),Vector3(.647,.115,1.074),"e9edf3")
-	for i in 9:
-		b.ball(Vector3(10.746,.869+.009*sin(i*3.26),6.231+.114*i),Vector3(.183,.083,.15),"f2f5ff","solid",true)
-		b.ball(Vector3(10.678,.674,6.215+.116*i),Vector3(.044,.023,.079),"eaf4ff","solid",true)
-	drift=Gift.at(setting,"Drift")
-	b.finish(drift,Shop._make_mats(.95),[])
-	b=Shop.Builder.new({})
-	# 小小的针织圆垫让翻下来的四片包装纸有落脚的地方。
-	for layer in [[.466,1.72,"a33a31"],[.47,1.626,"edd29c"],[.474,1.529,"1b5751"],[.478,1.176,"28635b"]]:
-		b.cyl(Vector3(CARPET.x,layer[0],CARPET.z),Vector3(layer[1],.012,layer[1]),layer[2],1.,Basis.IDENTITY,"solid",56)
-	for i in 24:
-		var a:=TAU*i/24.
-		var trim:=CARPET+Vector3(cos(a),-.006,sin(a))*.657
-		b.ball(trim,Vector3(.058,.009,.025),"efd18b","solid",true,Basis(Vector3.UP,-a+.58))
-	b.finish(setting,Shop._make_mats(.95),[])
+	Gift.attach(setting,"针织圆垫和炉雪",Shop._make_mats(.95))
+	drift=setting.get_node("Drift")
 
 func sync(g,dt:float)->void:
 	near=false
@@ -57,7 +41,7 @@ func sync(g,dt:float)->void:
 		spin=-1.
 		return
 	if not box:install(g)
-	box.scarf_color(Snow.memory(sim))
+	box.remember_snowman(Snow.memory_look(sim))
 	# 中途去逛逛，礼物留在当时的状态。回到故事仍在原来的那一步。
 	var cue:String=sim.done.get("tale_cue","")
 	var inside:bool=away and st.line==0 and cue!="hearth:0"
@@ -109,7 +93,7 @@ func shake(g)->void:
 func pose(s,dt:float)->void:
 	s.set_meta("mp_frame_id",int(s.get_meta("mp_frame_id",0))+1)
 	if not box:install(s.game)
-	box.scarf_color(Snow.memory(s.game.sim))
+	box.remember_snowman(Snow.memory_look(s.game.sim))
 	setting.show()
 	box.show()
 	s.perform=true

@@ -1,4 +1,4 @@
-"""按已验证的圣诞篇依赖清单组装干净的 Linux 工作包，不联网。"""
+"""按圣诞篇依赖清单准备工程。不联网，日常版仅供本机导出。"""
 import argparse
 import hashlib
 import json
@@ -14,6 +14,22 @@ ART_JSON = {"art/manifest.json", "art/materials/palette.json", "art/outfits/cata
 EXT = {".gd", ".uid", ".glb", ".tscn", ".scn", ".tres", ".res", ".gdshader",
        ".gdshaderinc", ".png"}
 ICONS = ("winter_arrival.png", "winter_icon.png", "winter_monochrome.png", "winter_adaptive.png")
+# 0.6.0 的缝纫机改从 tailor.res 取。只允许删去被它替代的脚本和同名 UID。
+RETIRED_DAILY = ("snow_street/sewing_table.gd", "snow_street/sewing_table.gd.uid")
+# 原街区脚本只留给历史素材提取和对照。新包直接读取 Blender 布局。
+LAYOUT_BUILDERS = (
+    "arcade_gallery", "backyard_handmade", "bridge_handmade", "home_handmade",
+    "listening_booth", "river_handmade", "shop_handmade", "snow_architecture",
+    "toy_shopfront", "winter_shopfronts", "winter_stalls",
+)
+RETIRED_LAYOUT = tuple(f"snow_street/{name}.gd{suffix}" for name in LAYOUT_BUILDERS for suffix in ("", ".uid"))
+# 0.5 的八份衣帽脚本只用于开发对照。新包只装配 Blender 衣帽库。
+WARDROBE_BUILDERS = (
+    "counter_mitts", "neighbor_knits", "orchard_folk", "orchard_paws",
+    "riverside_folk", "riverside_paws", "vendor_hats", "walker_hats",
+)
+RETIRED_WARDROBE = tuple(f"snow_street/{name}.gd{suffix}" for name in WARDROBE_BUILDERS for suffix in ("", ".uid"))
+DAILY_BASE_DIGEST = "fa2494a6a97c6d5ca935621684abc3b6b9bc5144cbccfb62abe044665b2f0ddb"
 BUILD_CHECKS = (
     "tools/prepare_winter_meshes.gd", "tools/prepare_winter_cast.gd",
     "game/tests/snow_pack_art.gd", "game/tests/snow_pack_outfits.gd",
@@ -38,7 +54,33 @@ def validate(key):
         raise ValueError(f"非圣诞篇文件 {key}")
 
 
-def sources(stage):
+def _base_rows(rows, version):
+    """日常版逐项列出新增依赖。原 0.5.0 名单照旧整份核对。"""
+    if version == "0.5.0":
+        return rows
+    if version != "0.6.0":
+        raise ValueError("未登记的圣诞篇版本")
+    additions = regular(ROOT, "tools/winter_daily_files.txt").read_text(encoding="utf8").splitlines()
+    for key in additions:
+        validate(key)
+        if not key.startswith("snow_street/"):
+            raise ValueError(f"日常版新增依赖越界 {key}")
+    required = set(additions)
+    if len(required) != len(additions) or not required.issubset(rows):
+        raise ValueError(f"日常版新增项重复或缺失 {sorted(required.difference(rows))[:5]}")
+    if "snow_street/library/tailor.res" not in required or set(RETIRED_DAILY).intersection(rows):
+        raise ValueError("日常版的缝纫机须来自裁缝铺模型库，旧建模脚本不能随附")
+    layout = {"snow_street/winter_layout.res", "snow_street/winter_fittings.gd", "snow_street/library/street_parts.res"}
+    if not layout.issubset(required) or set(RETIRED_LAYOUT).intersection(rows):
+        raise ValueError("日常版需完整的 Blender 摆位和街坊零件，不能混入旧街区建模脚本")
+    if "art/creatures/winter_looks.res" not in rows or set(RETIRED_WARDROBE).intersection(rows):
+        raise ValueError("日常版需完整的街坊衣帽库，不能混入旧衣帽制作脚本")
+    # 编辑器第一次打开源码后才生成 UID，只接收本次新增脚本和着色器的同名侧车。
+    sidecars = {k + ".uid" for k in required if k.endswith((".gd", ".gdshader"))}
+    return [key for key in rows if key not in required and key not in sidecars]
+
+
+def sources(stage, *, version="0.5.0"):
     manifest = regular(stage, "manifest.txt").read_text(encoding="utf-8-sig")
     rows = [s[4:] for s in manifest.splitlines() if s.startswith("  + ")]
     if not rows or "结果: 成功" not in manifest or "PACK_TITLE_OK" not in manifest:
@@ -48,8 +90,18 @@ def sources(stage):
     if "snow_street/life.tscn" not in rows or "snow_street/playtest.gd" not in rows:
         raise ValueError("缺少圣诞篇入口")
     # 清单只规定依赖范围。两处大场景在暂存时会被重烘，不能直接拿暂存字节作开发源。
-    check_closure(["project/" + k for k in (*rows, *ICONS, "project.godot", "export_presets.cfg")] +
-                  ["WinterDemo.ico", "Godot-NOTICES.txt"] + ["checks/" + PurePosixPath(k).name for k in BUILD_CHECKS])
+    base = _base_rows(rows, version)
+    names = (["project/" + k for k in (*base, *ICONS, "project.godot", "export_presets.cfg")] +
+             ["WinterDemo.ico", "Godot-NOTICES.txt"] + ["checks/" + PurePosixPath(k).name for k in BUILD_CHECKS])
+    if version == "0.6.0":
+        # 只为核对 1322 项固定名单补回历史项。上面已拒绝实际包里的旧脚本和 UID。
+        names.extend("project/" + key for key in (*RETIRED_LAYOUT, *RETIRED_WARDROBE))
+        digest = hashlib.sha256(("\n".join(sorted(names)) + "\n").encode("utf8")).hexdigest()
+        if digest != DAILY_BASE_DIGEST:
+            raise ValueError("日常版基础依赖与已核对的 1322 项名单不符")
+        # 把退役项放回比较名单，仍须严格符合 0.5.0。实际产出始终只取上面的清单。
+        names.extend("project/" + key for key in RETIRED_DAILY)
+    check_closure(names)
     for key in rows:
         validate(key)
         regular(stage / "project", key)
@@ -62,14 +114,16 @@ def sources(stage):
         yield "checks/" + PurePosixPath(key).name, regular(ROOT, key)
 
 
-def read_source(key, file):
+def read_source(key, file, *, version="0.5.0"):
+    if version not in {"0.5.0", "0.6.0"}:
+        raise ValueError("未登记的圣诞篇版本")
     raw = file.read_bytes()
     if key == "project/export_presets.cfg":
         raw, n = re.subn(rb'(?m)^application/icon="[^"]*"', b'application/icon="../WinterDemo.ico"', raw)
         if n != 1 or b'custom_template/release=""' not in raw or b'codesign/enable=false' not in raw:
             raise ValueError("需要 StageOnly 的未签名导出预设")
     if key == "project/project.godot" and (b'run/main_scene="res://snow_street/life.tscn"' not in raw or
-                                          b'config/version="0.5.0"' not in raw):
+                                          re.findall(rb'(?m)^config/version="([^"]+)"\r?$', raw) != [version.encode()]):
         raise ValueError("主场景不匹配")
     if key.endswith("/playtest.gd") and b'const SERVICE:=""' not in raw:
         raise ValueError("联网地址未清空")

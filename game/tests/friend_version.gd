@@ -5,7 +5,7 @@ const Cast=preload("res://nobi_study/friend_models.gd")
 const ORDER:=["Nobi","Bobo","Bibi","Banban","Yesbi"]
 const BIBI_HEAD:="cc69164288a681e797f73ee48cc0f215c551a1cfba7f5de89889aea95b862a56"
 const APPROVED:={
-	"Nobi":"885962881358936b060b74b3fafc30e58c0f3f8395a880ec39e08e0f74bb23e1",
+	"Nobi":"eabfcce9c886cb929fe31a530ac820ba5deb60a5bf904223815ab3af01e57bc9",
 	"Bobo":"f2fbc313947d369c2f3e2028ee09a27c0496d53a8c83ac1c6ecbaef2b3e5236d",
 	"Bibi":"f8d69e4ffbefd4300a3ee71d63e485143771c76fe0043aaec3cbf7c0d72097a2",
 	"Banban":"f504e3ed507e74e9555a5500b18fba89ba0b032e8a3550a0d31d10e3a29a04a7",

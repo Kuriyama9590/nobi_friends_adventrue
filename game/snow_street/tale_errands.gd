@@ -2,6 +2,7 @@ extends RefCounted
 ## 从餐桌到采购。角色使用小屋里的原模型，提笔、拿菜和抱起 Yesbi 都按当帧的爪子定位。
 const Talk=preload("res://snow_street/conversation.gd")
 const P=preload("res://snow_street/tale_presents.gd")
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const Book=preload("res://snow_street/bear_book.gd")
 const F=preload("res://snow_street/tale_feast.gd")
@@ -31,15 +32,7 @@ static func sheet(s,extra:bool,checks:=false,cat:=false,back:=false)->Node3D:
 static func pencil(s)->Node3D:
 	var pen:Node3D=s.props.item(s.art,"pencil","brass_pencil")
 	if pen.get_child_count()==0:
-		P._cyl(s.art,pen,Vector3(0.,.008,0.),.005,.001,.016,"49394b")
-		P._cyl(s.art,pen,Vector3(0.,.03,0.),.015,.005,.028,"ffcb83")
-		var rod:=P._cyl(s.art,pen,Vector3(0.,.151,0.),.015,.015,.214,"e9a027")
-		rod.mesh.radial_segments=6
-		for i in 3:
-			var a:=TAU*i/3.
-			P._cyl(s.art,pen,Vector3(.014*sin(a),.15,.014*cos(a)),.0019,.0019,.208,"ffd66e")
-		P._cyl(s.art,pen,Vector3(0.,.279,0.),.014,.015,.04,"df7564")
-		for i in 4:P._cyl(s.art,pen,Vector3(0.,.249+.006*i,0.),.016,.016,.006,"b18b5f" if i%2 else "fcd692")
+		Gifts.add_prop(s.art,pen,"pencil")
 	return pen
 
 static func hold_pen(s,m:Node3D,h:int,ang:float)->void:
@@ -132,13 +125,10 @@ static func _hold_note(s,i:int,m:Node3D,extra:bool,angle:=.0)->Node3D:
 static func paw(s,key:String,fur:String)->Node3D:
 	var hand:Node3D=s.props.item(s.art,"paper_paw","note_paw_"+fur+key)
 	if not hand.get_child_count():
-		var round_paw:=SphereMesh.new()
-		round_paw.radial_segments=36
-		round_paw.rings=22
-		var body:MeshInstance3D=s.art.mesh_at(hand,round_paw,Vector3.ZERO,Vector3(.122,.138,.114),fur)
 		var cloth:=ShaderMaterial.new()
 		cloth.shader=preload("res://snow_street/reading_paw.gdshader")
-		body.material_override=cloth
+		Gifts.small(s.art,hand,"note_paw",{"Paw":cloth})
+		var body:MeshInstance3D=hand.get_child(0)
 		body.set_instance_shader_parameter("tint",Color(fur))
 	return hand
 
@@ -331,9 +321,7 @@ static func _market(s)->void:
 	P._ik1(s,0,1,paw+Vector3(-.099-.071*(1.-draw),.012-.017*draw,.011))
 	var strip:Node3D=s.props.item(s.art,"cord","red_line")
 	if not strip.get_child_count():
-		for k in range(-3,4):
-			var a:=.167*k
-			s.props.bead(strip,Vector3(.059*sin(a),0.,.063*cos(a)),Vector3(.013,.007,.003),"cb8566")
+		Gifts.small(s.art,strip,"red_line")
 	P._put(strip,paw,Basis(Vector3.BACK,.32))
 	s.targets.append(paw)
 
@@ -399,8 +387,7 @@ static func _milk(s)->void:
 			var camera:Node3D=s.props.cached.fair_camera
 			var star:Node3D=s.props.item(s.art,"glint","flash_glint")
 			if not star.get_child_count():
-				for k in 4:s.props.bead(star,Vector3.ZERO,Vector3(.015,.22 if k%2==0 else .126,.008),"fff4cd",PI*.25*k)
-				s.props.bead(star,Vector3.ZERO,Vector3(.066,.066,.061),"ffffff")
+				Gifts.small(s.art,star,"flash_glint")
 			P._put(star,camera.global_position+Vector3(.081,.072,-.127),Basis.IDENTITY,flash)
 
 static func _poster(s)->void:

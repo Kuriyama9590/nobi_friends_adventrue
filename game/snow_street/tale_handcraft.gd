@@ -3,6 +3,7 @@ extends RefCounted
 ## 入口：tale_stage 调用 static func pose(s)。只摆镜头内演员、道具与显示热区，
 ## 不改台词行、动作、计时、输入、玩法、存档与声音；s.low 收敛到同构图的完整静态画面。
 
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const P = preload("res://snow_street/tale_presents.gd")
 
 # 与 tale_feast 一致的餐桌与席位（桌面高 0.917）
@@ -24,47 +25,7 @@ const ST_NEEDLE_LZ = 32.0
 const ST_H_MIN = -0.014
 const ST_H_MAX = 0.052
 
-static var _box_mesh: BoxMesh = null
-
-
-# ---------------------------------------------------------------------------
-# 基础造型与数学工具
-# ---------------------------------------------------------------------------
-
-static func _box(art, parent: Node3D, pos: Vector3, size: Vector3, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	if _box_mesh == null:
-		_box_mesh = BoxMesh.new()
-	var n: MeshInstance3D = art.mesh_at(parent, _box_mesh, pos, size, hex)
-	n.rotation = rot
-	return n
-
-
-static func _ball(art, parent: Node3D, pos: Vector3, size: Vector3, hex: String) -> MeshInstance3D:
-	return art.mesh_at(parent, art.unit, pos, size, hex)
-
-
-static func _cyl(art, parent: Node3D, pos: Vector3, r_top: float, r_bot: float, h: float, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var cm := CylinderMesh.new()
-	cm.top_radius = r_top
-	cm.bottom_radius = r_bot
-	cm.height = h
-	cm.radial_segments = 18
-	var n: MeshInstance3D = art.mesh_at(parent, cm, pos, Vector3.ONE, hex)
-	n.rotation = rot
-	return n
-
-
-static func _torus(art, parent: Node3D, pos: Vector3, r_in: float, r_out: float, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var tm := TorusMesh.new()
-	tm.inner_radius = r_in
-	tm.outer_radius = r_out
-	tm.rings = 20
-	tm.ring_segments = 8
-	var n: MeshInstance3D = art.mesh_at(parent, tm, pos, Vector3.ONE, hex)
-	n.rotation = rot
-	return n
-
-
+# 角色拿取物件时的朝向与位置。
 static func _basis_z(dir: Vector3, up: Vector3 = Vector3.UP) -> Basis:
 	var z = dir.normalized() if dir.length_squared() > 1e-8 else Vector3.FORWARD
 	var x = up.cross(z)
@@ -162,54 +123,10 @@ static func _build_own(art, root: Node3D, key: String) -> void:
 	match key:
 		"storybook":
 			preload("res://snow_street/eve_reading.gd").illustrate(root)
-		"scissors":
-			# 刃朝局部 +Z，指环在 -Z，可平放或捏住指环
-			_box(art, root, Vector3(-0.009, 0.0, 0.048), Vector3(0.011, 0.004, 0.105), "ece8de", Vector3(0, -0.22, 0))
-			_box(art, root, Vector3(0.009, 0.004, 0.048), Vector3(0.011, 0.004, 0.105), "dcd7cb", Vector3(0, 0.22, 0))
-			_torus(art, root, Vector3(-0.026, 0.0, -0.048), 0.013, 0.022, "c84345")
-			_torus(art, root, Vector3(0.026, 0.002, -0.048), 0.013, 0.022, "d64e50")
-			_cyl(art, root, Vector3(0, 0.005, -0.002), 0.007, 0.007, 0.007, "e2b34c")
-		"needle":
-			# 12cm 亮银针杆：针尖局部 z=+0.06，金色针眼在 z=-0.048（绣线锚点）
-			_box(art, root, Vector3.ZERO, Vector3(0.006, 0.006, 0.12), "f6faf9")
-			_box(art, root, Vector3(0, 0, ND_EYE_Z), Vector3(0.012, 0.012, 0.014), "e3ae49")
-		"spool_blue", "spool_red":
-			var col = "326394" if key == "spool_blue" else "c94357"
-			_cyl(art, root, Vector3(0, 0, 0), 0.020, 0.020, 0.048, col)
-			_cyl(art, root, Vector3(0, 0.027, 0), 0.028, 0.028, 0.007, "c48b55")
-			_cyl(art, root, Vector3(0, -0.027, 0), 0.028, 0.028, 0.007, "c48b55")
-			_cyl(art, root, Vector3(0, 0.031, 0), 0.007, 0.007, 0.002, "5c3829")
-		"fleece":
-			_box(art, root, Vector3.ZERO, Vector3(0.21, 0.014, 0.16), "f6b0b6")
-			_box(art, root, Vector3(0.018, 0.008, 0.008), Vector3(0.15, 0.004, 0.12), "fac4c8")
-			_box(art, root, Vector3(-0.088, 0.004, 0), Vector3(0.008, 0.012, 0.14), "fff3d9")
-		"crayon":
-			# 笔尖朝局部 +Z，笔尾在 -Z
-			_box(art, root, Vector3(0, 0, -0.012), Vector3(0.017, 0.017, 0.085), "eba34f")
-			_box(art, root, Vector3(0, 0, -0.012), Vector3(0.018, 0.018, 0.028), "326394")
-			_cyl(art, root, Vector3(0, 0, 0.044), 0.0018, 0.0085, 0.028, "4a86c8", Vector3(PI * 0.5, 0, 0))
-		"thread_blue", "thread_red", "thread_blue_tail", "thread_red_tail":
-			var is_blue: bool = key.begins_with("thread_blue")
-			var col = "245aa8" if is_blue else "b3253c"
-			_box(art, root, Vector3.ZERO, Vector3.ONE, col)
-		"fold_album":
-			# 绿折页相册：右半固定在桌面，左半 WingL 绕书脊（局部 Y）向上合拢到右半上
-			var w := 0.19
-			var h := 0.24
-			_box(art, root, Vector3(w * 0.5, 0, 0.004), Vector3(w, h, 0.008), "216552")
-			_box(art, root, Vector3(w * 0.5, 0, 0.012), Vector3(w - 0.012, h - 0.012, 0.010), "f8ecd2")
-			_box(art, root, Vector3(w * 0.52, 0.008, 0.0176), Vector3(0.12, 0.11, 0.0016), "e6c9a0")
-			_box(art, root, Vector3(w * 0.52, -0.072, 0.0176), Vector3(0.10, 0.016, 0.0016), "c98f7a")
-			_box(art, root, Vector3(0, 0, 0.008), Vector3(0.012, h, 0.014), "1b5445")
-			_box(art, root, Vector3(w - 0.012, -h * 0.36, 0.0178), Vector3(0.026, 0.022, 0.002), "d6484a")
-			var wing := Node3D.new()
-			wing.name = "WingL"
-			root.add_child(wing)
-			wing.position = Vector3(0.0, 0.0, 0.0175)
-			_box(art, wing, Vector3(-w * 0.5, 0, -0.0135), Vector3(w, h, 0.008), "26705a")
-			_box(art, wing, Vector3(-w * 0.5, 0, -0.0045), Vector3(w - 0.012, h - 0.012, 0.009), "fbf2dc")
-			_box(art, wing, Vector3(-w + 0.024, -h * 0.34, 0.0012), Vector3(0.034, 0.024, 0.002), "d6484a")
-			_box(art, wing, Vector3(-w * 0.48, 0.03, 0.0008), Vector3(0.11, 0.09, 0.0014), "efe2c6")
+		"thread_blue_tail", "thread_red_tail":
+			Gifts.small(art, root, key.trim_suffix("_tail"))
+		"scissors", "needle", "spool_blue", "spool_red", "fleece", "crayon", "thread_blue", "thread_red", "fold_album":
+			Gifts.small(art, root, key)
 
 
 # ---------------------------------------------------------------------------

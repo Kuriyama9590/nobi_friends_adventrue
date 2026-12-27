@@ -8,6 +8,7 @@ extends RefCounted
 ## 鼓几何依 tools/snow_arcade.js drum07 / music07：中心 x=-51.48/-46.52、z=-66.90，地面 y=5.06，
 ## 鼓面法线 N=(0, cos0.78, sin0.78)（上倾朝南），鼓面中心 y≈6.025，鼓面半径约 0.70m。
 
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const Props = preload("res://snow_street/tale_snacks.gd")
 
 const BASE_XZ := Vector2(-49.0, -64.3)
@@ -148,24 +149,11 @@ static func _strike(s, i: int, cx: float, xz: Vector2, stool_h: float, angle: fl
 	s.targets.append(b_des)
 
 
-# 小木凳/矮木墩：与现有手持道具同一套 art.mesh_at 无光照纯色材质，木色沿用大鼓架橡木/胡桃木与黄铜色。
-# 缓存在 stage.props.cached 中，stage 每帧 props.clear() 自动隐藏，换场或 clear() 不残留；网格只建一次。
-static func _stool(s, key: String, xz: Vector2, h: float, w: float, d: float) -> void:
-	var root: Node3D
-	if s.props.cached.has(key) and is_instance_valid(s.props.cached[key]):
-		root = s.props.cached[key]
-	else:
-		root = Node3D.new()
-		s.props.add_child(root)
-		var box: BoxMesh = s.props.box
-		var leg_h: float = h - 0.04
-		for sx in [-1.0, 1.0]:
-			for sz in [-1.0, 1.0]:
-				s.art.mesh_at(root, box, Vector3(sx * (w * 0.5 - 0.045), leg_h * 0.5, sz * (d * 0.5 - 0.045)), Vector3(0.05, leg_h, 0.05), "87442c")
-		s.art.mesh_at(root, box, Vector3(0.0, h - 0.051, 0.0), Vector3(w - 0.03, 0.022, d - 0.03), "87442c")
-		s.art.mesh_at(root, box, Vector3(0.0, h - 0.02, 0.0), Vector3(w, 0.04, d), "a75d36")
-		s.art.mesh_at(root, box, Vector3(0.0, h - 0.02, d * 0.5 + 0.002), Vector3(w * 0.68, 0.01, 0.006), "edb75c")
-		s.props.cached[key] = root
+# 凳高与站位沿用旧演出，高矮两件都在 notions.blend。
+static func _stool(s, key: String, xz: Vector2) -> void:
+	var root: Node3D = s.props.item(s.art, "drum_seat", key)
+	if not root.get_child_count():
+		Gifts.small(s.art, root, key)
 	root.global_transform = Transform3D(Basis.IDENTITY, Vector3(xz.x, s.base.y, xz.y))
 	root.show()
 
@@ -175,7 +163,7 @@ static func _stool(s, key: String, xz: Vector2, h: float, w: float, d: float) ->
 # ---------------------------------------------------------------------------
 
 static func _answer(s) -> void:
-	_stool(s, "drum_stool_yes", A_XZ[4], 0.36, 0.52, 0.46)
+	_stool(s, "drum_stool_yes", A_XZ[4])
 	if s.is_beat:
 		# 原 is_beat 键与角色：Yesbi(4) 敲右鼓。侧面小镜头见右鼓鼓面、Yesbi 侧脸与右槌触面弹开。
 		for i in [0, 1, 2, 3]:
@@ -246,7 +234,7 @@ static func _answer(s) -> void:
 # ---------------------------------------------------------------------------
 
 static func _encore(s) -> void:
-	_stool(s, "drum_block_ban", E_XZ[3], 0.26, 0.50, 0.44)
+	_stool(s, "drum_block_ban", E_XZ[3])
 	if s.is_beat or s.hot == "beat":
 		# 原 is_beat 键与角色：Banban(3) 敲左鼓。侧面小镜头见左鼓鼓面、Banban 侧脸与右槌触面弹开。
 		for i in [0, 1, 2, 4]:

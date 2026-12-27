@@ -126,6 +126,7 @@ static func add_tape(card:PanelContainer,tape_variant:int)->void:
 
 
 class Doodle extends Control:
+	const DailyIcons=preload("res://snow_street/daily_icons.gd")
 	const FACE_TEX:Texture2D=preload("res://snow_street/badges.res")
 	const ACCENTS:Array=[Color("ed8581"),Color("82bac4"),Color("e7b257"),Color("b99cc8"),Color("a1bd73")]
 	const COCOA:=Color("4d3528")
@@ -1057,10 +1058,11 @@ class Doodle extends Control:
 		draw_circle(gc,28.5,Color("d9eef8"),true,-1.0,true)
 		draw_circle(gc,26.0,Color(0.78,0.91,0.97,0.55),true,-1.0,true)
 		_ellipse(Vector2(0,11.5),23.5,6.8,SNOW,Color("b4d5e6"),1.0)
-		_cedar(Vector2.ZERO,0.0,Vector2(0,10),1.0,true)
-		_star(Vector2(0,-21.4),3.5,Color("f0b941"))
+		_cedar(Vector2.ZERO,0.0,Vector2(-8.5,8),.77,true)
+		_star(Vector2(-8.5,-16.5),3.,Color("f0b941"))
 		for p in [Vector2(-17,-19),Vector2(-9,-25),Vector2(9,-23),Vector2(18,-15),Vector2(-19,-5),Vector2(20,-3),Vector2(-15,5),Vector2(15,6),Vector2(5,-13),Vector2(-6,-8)]:
 			draw_circle(p,1.5,Color("ffffff"),true,-1.0,true)
+		DailyIcons.snow_ink(self,Vector2(7.5,.4),.65)
 		# 玻璃高光与外圈玻璃边
 		draw_arc(gc,23.6,PI*1.08,PI*1.36,20,Color(1,1,1,0.92),3.0,true)
 		draw_circle(Vector2(-19,-18),1.9,Color("ffffff"),true,-1.0,true)

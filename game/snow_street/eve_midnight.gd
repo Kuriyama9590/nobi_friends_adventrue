@@ -1,5 +1,6 @@
 extends Node3D
 ## 两次拥抱共用样角接触动作。第一次停在拍背，第二次才按玩家的选择变化。
+const Eve=preload("res://snow_street/eve_dressing.gd")
 const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 const Scarf=preload("res://snow_street/eve_scarf.gd")
 const UNIT:=preload("res://nobi_study/friend_models.gd").HOME_UNIT
@@ -20,46 +21,18 @@ func release(models:Array)->void:
 	points.clear()
 	hide()
 
-func _puff(parent:Node3D,pos:Vector3,size:Vector3,tint:String,box:=false)->MeshInstance3D:
-	var part:=MeshInstance3D.new()
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color=Color(tint)
-	part.material_override=mat
-	if box:
-		part.mesh=BoxMesh.new()
-	else:
-		var ball:=SphereMesh.new()
-		ball.radial_segments=24
-		ball.rings=12
-		ball.height=1.
-		part.mesh=ball
-	parent.add_child(part)
-	part.position=pos
-	part.scale=size
-	return part
-
 func _ready()->void:
+	blanket.opened=true
 	add_child(blanket)
 	add_child(pillow)
 	add_child(book)
-	_puff(pillow,Vector3.ZERO,Vector3(.78,.49,.233),"986039")
-	_puff(pillow,Vector3(0,0,.011),Vector3(.76,.47,.25),"f6bf6f")
-	_puff(pillow,Vector3(0,0,.028),Vector3(.702,.423,.239),"dd7863")
-	for s in [-1.,1.]:
-		for k in [-1.,1.]:
-			_puff(pillow,Vector3(.305*s,.167*k,0),Vector3(.129,.119,.098),"f7c984")
-			_puff(pillow,Vector3(.107*s,.071*k,.135),Vector3.ONE*.038,"ffd4a2")
-		var shoe:=Node3D.new()
+	var colors:={}
+	Eve.place(pillow,"零点软枕",colors)
+	Eve.place(book,"睡前小红书",colors)
+	for i in 2:
+		var shoe:=Eve.Library.colored(Eve.Props,"床前绿拖鞋",colors)
 		add_child(shoe)
 		shoes.append(shoe)
-		_puff(shoe,Vector3(0,.025,0),Vector3(.141,.05,.222),"7f4741")
-		_puff(shoe,Vector3(0,.049,.038),Vector3(.143,.096,.153),"9ab799")
-		_puff(shoe,Vector3(0,.068,-.019),Vector3(.145,.074,.041),"fff1cf")
-		var cover:=Node3D.new()
-		book.add_child(cover)
-		_puff(cover,Vector3(.08*s,0,0),Vector3(.16,.021,.19),"924040",true)
-		_puff(cover,Vector3(.08*s,.017,0),Vector3(.15,.021,.179),"ffebbf",true)
 
 func _bump(t:float,at:float,width:float)->float:
 	return 1.-smoothstep(0.,width,absf(t-at))

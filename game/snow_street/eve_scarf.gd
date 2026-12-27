@@ -1,19 +1,35 @@
 extends Node3D
 ## 一条连续的针织带。路径从 Nobi 后颈经掌心到流苏，午夜再摊到腿上。
+const Eve=preload("res://snow_street/eve_dressing.gd")
 const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 var pull:=0.
 var shared:=false
 var points:={}
-var cloth:=MeshInstance3D.new()
-var wool:=ArrayMesh.new()
+var opened:=false
+var cloth:MeshInstance3D
+var wool:=ShaderMaterial.new()
 var fringe:Array[MeshInstance3D]=[]
+var bindings:Array[Transform3D]=[]
+var skin:=PackedVector4Array()
+var thread_light:=PackedVector4Array()
 
 func _ready()->void:
-	var mat:=ShaderMaterial.new()
-	mat.shader=Shader.new()
-	mat.shader.code="""
+	wool.shader=Shader.new()
+	wool.shader.code="""
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+// 每个顶点使用 Blender 内的一处围巾结点，沿用原网格与 UV。
+uniform vec4 skin_rows[444];
+uniform vec4 stitch[148];
+void vertex(){
+	int i=clamp(int(UV2.x+.5),0,147);
+	vec4 rest=vec4(VERTEX,1.);
+	int k=i*3;
+	VERTEX=vec3(dot(skin_rows[k],rest),dot(skin_rows[k+1],rest),dot(skin_rows[k+2],rest));
+	vec4 dye=stitch[i];
+	COLOR.rgb=vec3(.79+UV.y*dye.y+UV2.y*dye.z);
+	UV.x=dye.x;
+}
 void fragment(){
 	float stripe=abs(fract(UV.x*3.4)-.5);
 	vec3 c=mix(vec3(.67,.048,.078),vec3(1.,.72,.38),1.-smoothstep(.039,.047,stripe));
@@ -21,19 +37,23 @@ void fragment(){
 	float rows=.97+.03*cos(UV.x*387.+sin(UV.y*43.));
 	ALBEDO=c*rows*COLOR.r;
 }"""
-	cloth.mesh=wool
-	cloth.material_override=mat
+	var label:="铺开的长围巾" if opened else "两人长围巾"
+	var model:=Eve.Library.colored(Eve.Props,label,{},{"Knit":wool})
+	# Knot 是原件的局部支点。只保留逆绑定矩阵，不要把结点逐帧挂到角色上。
+	cloth=model.get_child(0)
+	model.remove_child(cloth)
+	for knot:Node3D in model.get_children():
+		bindings.append(knot.transform.affine_inverse())
+	model.free()
+	skin.resize(148*3)
+	thread_light.resize(148)
+	# 包含搭在肩上、递给同伴和摊到膝头的完整范围。
+	cloth.custom_aabb=AABB(Vector3(-2.,-.6,-1.2),Vector3(4.,2.4,2.8))
 	add_child(cloth)
-	var ball:=SphereMesh.new()
-	ball.radial_segments=10
-	ball.rings=5
+	var colors:={}
 	for i in 7:
-		var thread:=MeshInstance3D.new()
-		thread.mesh=ball
-		var dye:=StandardMaterial3D.new()
-		dye.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		dye.albedo_color=Color("fff1bf" if i%2 else "e54448")
-		thread.material_override=dye
+		var dye:=Eve.Library.swatch(colors,"fff1bf" if i%2 else "e54448")
+		var thread:=Eve.part("围巾流苏",colors,{"Yarn":dye})
 		add_child(thread)
 		fringe.append(thread)
 
@@ -54,10 +74,6 @@ func release(models:Array)->void:
 	hide()
 
 func knit(path:PackedVector3Array,width:float,clock:float)->void:
-	var verts:=PackedVector3Array()
-	var colors:=PackedColorArray()
-	var uv:=PackedVector2Array()
-	var indices:=PackedInt32Array()
 	var length:=0.
 	var edge:=Vector3.UP
 	var tangent:=Vector3.RIGHT
@@ -72,26 +88,14 @@ func knit(path:PackedVector3Array,width:float,clock:float)->void:
 		if along.length_squared()<.00001:along=Vector3.RIGHT-tangent*tangent.x
 		edge=along.lerp(guide,.46).normalized()
 		var normal:=tangent.cross(edge)
-		for j in 10:
-			var a:=TAU*j/10.
-			var outwards:=edge*cos(a)+normal*sin(a)
-			var off:=edge*width*.5*cos(a)+normal*.027*sin(a)
-			verts.append(path[i]+off)
-			var light:=.79+.18*outwards.y+.10*outwards.z
-			colors.append(Color(light,light,light))
-			uv.append(Vector2(length,cos(a)))
-			if i:
-				var p:=i*10+j
-				var q:=i*10+(j+1)%10
-				indices.append_array([p,q,p-10,q,q-10,p-10])
-	var arrays:=[]
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX]=verts
-	arrays[Mesh.ARRAY_COLOR]=colors
-	arrays[Mesh.ARRAY_TEX_UV]=uv
-	arrays[Mesh.ARRAY_INDEX]=indices
-	wool.clear_surfaces()
-	wool.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		var pose:=Transform3D(Basis(edge*width,normal,tangent),path[i])*bindings[i]
+		var rows:=pose.basis.transposed()
+		skin[i*3]=Vector4(rows.x.x,rows.x.y,rows.x.z,pose.origin.x)
+		skin[i*3+1]=Vector4(rows.y.x,rows.y.y,rows.y.z,pose.origin.y)
+		skin[i*3+2]=Vector4(rows.z.x,rows.z.y,rows.z.z,pose.origin.z)
+		thread_light[i]=Vector4(length,.18*edge.y+.10*edge.z,.18*normal.y+.10*normal.z,0.)
+	wool.set_shader_parameter("skin_rows",skin)
+	wool.set_shader_parameter("stitch",thread_light)
 	for i in fringe.size():
 		var f:=float(i-3)/6.
 		var tip:=fringe[i]

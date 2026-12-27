@@ -78,6 +78,7 @@ func notice_photo(game)->void:
 
 func blocked(game)->bool:
 	var sim=game.sim
+	if sim.days.river.fisher>=0 or sim.days.river.host>=0:return true
 	return game.arcade.active or game.snapping or game.stop_motion or game.navigating or game.north.active!="" or game.ui.page!="" or game.ui.expanded or game.art.table_zone>=0 or sim.pace<=0. or sim.story>0. or sim.meeting or sim.days.night.playing() or (sim.days.using!="" and sim.days.until>sim.time)
 
 func ready_for(game,who:int)->bool:
@@ -187,11 +188,11 @@ func step(game,dt:float)->void:
 	delay=rng.randf_range(14.5,27.2)
 
 func before_paint(game)->void:
+	props.clear()
 	if current.is_empty():return
 	if not valid(game):
 		halt()
 		return
-	props.clear()
 
 func frame(game,i:int)->Dictionary:
 	if current.is_empty() or i not in current.ids:return {}
@@ -199,7 +200,7 @@ func frame(game,i:int)->Dictionary:
 
 func after_actor(art,i:int,m:Node3D,frame_data:Dictionary)->void:
 	Pose.accents(m,i,frame_data)
-	props.detail(art,i,m,frame_data,elapsed)
+	props.detail(art,i,m,frame_data,frame_data.get("habit_elapsed",elapsed))
 
 func after_paint(game)->void:
 	if current.is_empty():return

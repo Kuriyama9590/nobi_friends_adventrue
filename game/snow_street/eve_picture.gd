@@ -1,5 +1,6 @@
 extends Node3D
 ## 合影毯。所有坐标相对客厅地面，+Z 朝向观众。相册由外层在 snap 后半拍抓取。
+const Eve=preload("res://snow_street/eve_dressing.gd")
 const Cast=preload("res://nobi_study/friend_models.gd")
 const STAR:=Vector3(-.12,.039,.56)
 const STAND:=Vector3(-2.005,.325,1.127)
@@ -22,98 +23,28 @@ var _yhand_local:=PackedVector3Array()
 func anchors()->Dictionary:
 	return points.duplicate()
 
-func _piece(p:Node3D,pos:Vector3,size:Vector3,dye:String,style:="box")->MeshInstance3D:
-	var item:=MeshInstance3D.new()
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color=Color(dye)
-	if mat.albedo_color.a<1.:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	item.material_override=mat
-	match style:
-		"ball":
-			var ball:=SphereMesh.new()
-			ball.radial_segments=24
-			ball.rings=12
-			ball.height=1.
-			item.mesh=ball
-		"disc":
-			var disc:=CylinderMesh.new()
-			disc.radial_segments=48
-			disc.height=1.
-			item.mesh=disc
-		_:item.mesh=BoxMesh.new()
-	p.add_child(item)
-	item.position=pos
-	item.scale=size
-	return item
-
 func _ready()->void:
-	# 薄毯覆盖原有地毯。后排坐上绗缝长垫，矮个子在前排也能露脸。
-	for row in [[.017,3.42,1.91,"84353a"],[.022,3.36,1.85,"eab575"],[.027,3.29,1.78,"b94440"]]:
-		_piece(self,Vector3(0,row[0],.42),Vector3(row[1],.008,row[2]),row[3],"disc")
-	for j in 48:
-		var t:=j*TAU/48.
-		_piece(self,Vector3(1.59*cos(t),.033,.42+.835*sin(t)),Vector3(.033,.006,.032),"f8ce8c","disc")
-	var patch:=_piece(self,STAR,Vector3.ONE,"ffcf65")
-	var star:=ImmediateMesh.new()
-	star.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in 10:
-		star.surface_add_vertex(Vector3.ZERO)
-		for k in [1,0]:
-			var a:float=(j+k)*TAU/10.
-			star.surface_add_vertex(Vector3(sin(a),0,-cos(a))*(.134 if (j+k)%2 else .284))
-	star.surface_end()
-	patch.mesh=star
-	patch.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
-	for r in [[.11,.19,"7e4133"],[.243,.09,"b46545"],[.31,.046,"f7c581"]]:
-		_piece(self,Vector3(0,r[0],-.36),Vector3(2.78,r[1],.69),r[2])
-	_piece(self,Vector3(0,.338,-.46),Vector3(.96,.219,.69),"f7c581","ball")
-	for j in 14:
-		_piece(self,Vector3(-1.30+j*.20,.119,-.009),Vector3(.05,.05,.029),"ebac5f","ball")
+	var colors:={}
+	var star:=Eve.Library.swatch(colors,"ffcf65")
+	star.cull_mode=BaseMaterial3D.CULL_DISABLED
+	Eve.place(self,"合影绗缝地毯",colors,{"Star":star})
 	for i in 5:
-		var k:float=Cast.RATIO[i]
-		shadows.append(_piece(self,Vector3.ZERO,Vector3(.68*k,.005,.31*k),"5d273c5c","disc"))
-	_build_camera()
-	_build_window()
-
-func _build_camera()->void:
+		var shadow:=Eve.part("合影坐垫投影",colors)
+		shadow.scale*=Vector3(Cast.RATIO[i],1.,Cast.RATIO[i])
+		add_child(shadow)
+		shadows.append(shadow)
 	add_child(device)
 	add_child(tripod)
 	tripod.position=Vector3(STAND.x,0,STAND.z)
-	for j in 3:
-		var a:=TAU*j/3.
-		var leg:=_piece(tripod,Vector3(.094*cos(a),.142,.094*sin(a)),Vector3(.019,.34,.019),"64473b","disc")
-		leg.rotation=Vector3(0,-a,.61)
-		_piece(tripod,Vector3(.189*cos(a),.016,.189*sin(a)),Vector3(.042,.034,.042),"352839","ball")
-	_piece(tripod,Vector3(0,.28,0),Vector3(.115,.058,.115),"bf7b47","disc")
-	_piece(device,Vector3.ZERO,Vector3(.311,.163,.121),"392d39")
-	_piece(device,Vector3(0,.003,0),Vector3(.313,.139,.123),"bb5142")
-	_piece(device,Vector3(0,.069,0),Vector3(.314,.029,.124),"ffdb9e")
-	_piece(device,Vector3(-.047,.092,0),Vector3(.095,.03,.081),"65444a")
-	_piece(device,Vector3(.106,.091,0),Vector3(.052,.027,.05),"da4337","disc")
-	for row in [[.077,.144,"482a36"],[.09,.117,"e6a357"],[.102,.096,"241e33"],[.109,.064,"43637c"]]:
-		_piece(device,Vector3(-.012,0,row[0]),Vector3(row[1],.022,row[1]),row[2],"disc").rotation.x=PI*.5
-	_piece(device,Vector3(.002,.016,.122),Vector3(.026,.021,.006),"fffbe2","ball")
-	_piece(device,Vector3(0,0,-.067),Vector3(.151,.094,.015),"362b34")
-	_piece(device,Vector3(0,0,-.076),Vector3(.133,.077,.006),"689098")
-	for j in 3:
-		_piece(device,Vector3((j-1)*.039,-.004,-.081),Vector3(.04,.042,.005),"ffe9ca","ball")
-	timer_key=_piece(device,Vector3(.104,-.045,.074),Vector3(.051,.051,.031),"fbb253","ball")
-	lamp=_piece(device,Vector3(.106,.042,.067),Vector3(.031,.031,.018),"ff4a38","ball")
-	indicator=_piece(device,Vector3(-.113,.035,-.068),Vector3(.028,.028,.018),"ff5940","ball")
-
-func _build_window()->void:
+	Eve.place(tripod,"合影三脚架",colors)
+	Eve.place(device,"合影小相机",colors)
+	timer_key=device.get_node("TimerKey")
+	lamp=device.get_node("Lamp")
+	indicator=device.get_node("Indicator")
 	add_child(pane)
 	pane.position=PANE
-	_piece(pane,Vector3.ZERO,Vector3(1.037,1.22,.049),"75483a")
-	_piece(pane,Vector3(0,0,.029),Vector3(.973,1.153,.022),"f4c183")
-	_piece(pane,Vector3(0,0,.045),Vector3(.917,1.09,.018),"345171")
-	_piece(pane,Vector3(0,-.577,.068),Vector3(1.138,.071,.178),"e09a5d")
-	for j in 14:
-		var s:=.013+.014*(j%3)
-		_piece(pane,Vector3(.402*sin(9.*j),.457*cos(5.*j),.067),Vector3(s,s,.008),"add9ed","ball")
-	for q in [-1.,1.]:
-		_piece(pane,Vector3(.34*q,.33*q,.099),Vector3(.022,.237,.006),"b5e9fa91").rotation.z=-.41
+	Eve.place(pane,"合影雪花窗",colors)
+	# 场景仍负责实时倒影，原件只含窗框、玻璃和雪花。
 	mirror.msaa_2d=Viewport.MSAA_DISABLED
 	mirror.size=Vector2i(384,448)
 	mirror.own_world_3d=true

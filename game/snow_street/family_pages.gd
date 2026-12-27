@@ -1,0 +1,386 @@
+extends RefCounted
+## 日历按已有的纸页翻阅，不给没上线的日子留空白或补签提示。
+const Diary=preload("res://snow_street/family_diary.gd")
+const Letters=preload("res://snow_street/journal_letters.gd")
+const Album=preload("res://snow_street/album_view.gd")
+const Kitchen=preload("res://snow_street/kitchen_book.gd")
+const Plate=preload("res://snow_street/kitchen_print.gd")
+const Cake=preload("res://snow_street/kitchen_cake.gd")
+const Paper=preload("res://snow_street/kitchen_ui_paper.gd")
+const Notes=preload("res://snow_street/family_craft_notes.gd")
+var key:=0
+var photo:=""
+var choosing:=false
+var browsing:=false
+var filter:="全部"
+var shelf:=0
+var using_photo:=false
+var replace_kind:=-1
+var meal:=-1
+var replace_draft:=false
+var meal_scroll:=0
+var leaf_scroll:=0
+const PAGE_SIZE:=6
+
+func reset()->void:
+	key=0
+	meal=-1
+	leaf_scroll=0
+	meal_scroll=0
+	replace_draft=false
+	photo=""
+	choosing=false
+	browsing=false
+	filter="全部"
+	shelf=0
+	using_photo=false
+	replace_kind=-1
+
+func _turn(ui,when:int)->void:
+	key=when
+	meal=-1
+	replace_draft=false
+	photo=""
+	choosing=false
+	browsing=false
+	using_photo=false
+	replace_kind=-1
+	ui.content.get_parent().scroll_vertical=0
+	ui.rebuild()
+
+func _stick(ui,which:int)->void:
+	if ui.sim.days.diary.decorate(key,which):
+		choosing=false
+		ui.rebuild()
+
+func _pick(ui,id:String,cover:bool)->void:
+	if cover and not ui.sim.days.diary.set_cover(key,id):return
+	photo=id
+	using_photo=false
+	replace_kind=-1
+	ui.rebuild()
+
+func _browse(ui,what:String,which:int)->void:
+	browsing=which>=0
+	filter=what
+	shelf=maxi(0,which)
+	ui.content.get_parent().scroll_vertical=0
+	ui.rebuild()
+
+func _index(ui,diary:Diary)->void:
+	ui.badge.text="翻翻家庭日记"
+	var row=ui.bar(ui.content)
+	for kind:String in ["全部","有照片","五只一起"]:
+		ui.button(row,kind,_browse.bind(ui,kind,0),filter==kind)
+	var shown:=[]
+	for date in diary.dates():
+		var leaf:Dictionary=diary.pages[date]
+		if filter=="有照片" and leaf.photos.is_empty():continue
+		if filter=="五只一起" and not leaf.lines.any(func(line):return line.who.size()==5):continue
+		shown.append(date)
+	var count:=shown.size()
+	shelf=clampi(shelf,0,maxi(0,(count-1)/PAGE_SIZE))
+	if count==0:ui.daily._note("还没有这样的日子。以后记下来了，就能在这里翻到。")
+	for i in range(shelf*PAGE_SIZE,mini(count,(shelf+1)*PAGE_SIZE)):
+		var date:int=shown[i]
+		var leaf:Dictionary=diary.pages[date]
+		var caption:="留影" if leaf.lines.is_empty() else str(leaf.lines[-1].kind).left(5)
+		if filter=="五只一起":
+			for line in leaf.lines:
+				if line.who.size()==5:
+					caption=str(line.kind).left(5)
+					break
+		var photo_count:String="　%d 张"%leaf.photos.size() if not leaf.photos.is_empty() else ""
+		var label:="%d.%02d.%02d"%[date/10000,date/100%100,date%100]
+		ui.daily._line(label,"日记" if leaf.photos.is_empty() else "照片",_turn.bind(ui,date),caption+photo_count,date==key)
+	if count>PAGE_SIZE:
+		row=ui.bar(ui.content)
+		ui.button(row,"更新",_browse.bind(ui,filter,shelf-1)).disabled=shelf==0
+		ui.label(row,"%d / %d"%[shelf+1,1+(count-1)/PAGE_SIZE],16,"38695d")
+		ui.button(row,"更早",_browse.bind(ui,filter,shelf+1)).disabled=(shelf+1)*PAGE_SIZE>=count
+	ui.daily._line("回到原来那页","返回",_browse.bind(ui,filter,-1))
+
+func _tools(ui)->void:
+	using_photo=not using_photo
+	choosing=false
+	replace_kind=-1
+	meal=-1
+	replace_draft=false
+	ui.rebuild()
+
+func _craft(ui,id:String,kind:int,confirm:=false)->void:
+	var draft:Dictionary=ui.sim.days.craft.draft
+	if photo!=id or id not in ui.sim.days.diary.pages.get(key,{}).get("photos",[]):return
+	if not confirm and ((draft.photo!="" and draft.photo!=id) or (draft.kind!=kind and not draft.marks.is_empty())):
+		replace_kind=kind
+		ui.rebuild()
+		return
+	replace_kind=-1
+	ui.craft_menu.from_diary(ui,id,kind)
+
+func _use(ui)->void:
+	ui.daily._line("收起做法" if using_photo else "用这张照片","照片",_tools.bind(ui),"拼图和手作" if not using_photo else "")
+	if not using_photo:return
+	if replace_kind>=0:
+		ui.daily._note("手工台还有草稿。换上这张照片会保留笔迹和标题，也能撤销。")
+		ui.daily._line("换到草稿上","手作",_craft.bind(ui,photo,replace_kind,true),"相框" if replace_kind else "明信片",true)
+		ui.daily._line("保留原稿","返回",_tools.bind(ui))
+		return
+	ui.daily._line("拼成一幅画","拼图",ui.games_menu.puzzles.from_diary.bind(ui,photo),"挑块数")
+	var row=ui.bar(ui.content)
+	ui.daily._line("做明信片","来信",_craft.bind(ui,photo,0),"",false,row)
+	ui.daily._line("做相框","手作",_craft.bind(ui,photo,1),"",false,row)
+
+func _image(ui,leaf:Dictionary)->void:
+	if photo not in leaf.photos:photo=leaf.cover
+	if photo=="":return
+	var texture:=Album.cached_photo_texture(ui.game.photo_path(photo))
+	if texture:
+		var frame:=TextureRect.new()
+		frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		frame.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		frame.texture=texture
+		frame.custom_minimum_size.y=252. if ui.phone else 205.
+		frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		ui.content.add_child(frame)
+	else:
+		Letters.label(ui.content,ui,"这台设备上还没有这张照片。",15,"826658")
+	var n:int=leaf.photos.find(photo)
+	var row=ui.bar(ui.content)
+	if leaf.photos.size()>1:
+		ui.button(row,"‹ 上一张",_pick.bind(ui,leaf.photos[n-1],false))
+	var tag:="封面" if photo==leaf.cover else "设为封面"
+	var pick:Button=ui.button(row,"%s  %d / %d"%[tag,n+1,leaf.photos.size()],_pick.bind(ui,photo,true),true)
+	pick.disabled=photo==leaf.cover
+	if leaf.photos.size()>1:
+		ui.button(row,"下一张 ›",_pick.bind(ui,leaf.photos[(n+1)%leaf.photos.size()],false))
+	if texture and ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():_use(ui)
+
+func _flavor(ui,id:int)->void:
+	var restore:=replace_draft and id==meal
+	var fold:=id<0 and meal>=0
+	if meal<0 and id>=0:leaf_scroll=ui.content.get_parent().scroll_vertical
+	ui.content.get_parent().scroll_vertical=0
+	meal=id
+	replace_draft=false
+	using_photo=false
+	replace_kind=-1
+	choosing=false
+	ui.rebuild()
+	if restore:ui.daily.restore_scroll("家庭日记",meal_scroll)
+	elif fold:ui.daily.restore_scroll("家庭日记",leaf_scroll)
+
+func _repeat(ui,id:int,confirm:=false)->void:
+	if ui.page!="家庭日记" or id!=meal:return
+	if ui.kitchen_menu.has_draft(ui.sim.days.kitchen) and not confirm:
+		meal_scroll=ui.content.get_parent().scroll_vertical
+		replace_draft=true
+		ui.content.get_parent().scroll_vertical=0
+		ui.rebuild()
+		return
+	if confirm and not replace_draft:return
+	replace_draft=false
+	ui.kitchen_menu.from_diary(ui,key,id,confirm)
+
+func _confirm_recipe(ui)->void:
+	var entry:Dictionary=ui.sim.days.kitchen.entries[meal]
+	var name:String=entry.title if entry.title!="" else Kitchen.Recipes.resolve(entry.plan).dish
+	var note:String=ui.kitchen_menu._amounts(Kitchen.Recipes.needs(entry.plan))
+	Paper.new().note(ui,"成品","打算带回厨房",name,note,entry.plan)
+	var previous:="饭盒还在摆盘。" if ui.kitchen_menu.screen=="装盒" else "厨房里还有一份草稿。"
+	ui.daily._note(previous+"换配方会放弃这次未完成的安排。已做好的菜和装好的格子都保留。")
+	var row=ui.bar(ui.content)
+	ui.button(row,"保留原来的",_flavor.bind(ui,meal),true)
+	ui.button(row,"换用这份配方",_repeat.bind(ui,meal,true))
+
+func _meals(ui)->void:
+	var book:Kitchen=ui.sim.days.kitchen
+	var ids:=book.cooked_on(key)
+	if ids.is_empty():return
+	var index:=ids.find(meal)
+	if index<0:
+		var latest:Dictionary=book.entries[ids[0]]
+		var dish:=Plate.new()
+		dish.setup(latest.plan,latest.cut,ui.phone,true)
+		var word:="今天的味道" if key==Diary.day(ui.sim) else "那天的味道"
+		ui.daily._line(word,"",_flavor.bind(ui,ids[0]),"%d 份做法"%ids.size(),false,null,dish,79 if ui.phone else 65)
+		return
+	var row=ui.bar(ui.content)
+	if ids.size()>1:
+		ui.button(row,"‹ 上一道",_flavor.bind(ui,ids[maxi(0,index-1)])).disabled=index==0
+	ui.button(row,"收起做法　%d / %d"%[index+1,ids.size()],_flavor.bind(ui,-1))
+	if ids.size()>1:
+		ui.button(row,"下一道 ›",_flavor.bind(ui,ids[mini(index+1,ids.size()-1)])).disabled=index==ids.size()-1
+	var entry:Dictionary=book.entries[meal]
+	var plan:Dictionary=entry.plan
+	var result:=Kitchen.Recipes.resolve(plan)
+	var chef:String=ui.sim.HEROES[entry.chef]
+	if entry.helper>=0:chef+=" 和 "+ui.sim.HEROES[entry.helper]
+	var title:String=result.dish if entry.title=="" else entry.title
+	var note:String=plan.method+" / "+plan.finish+"\n"+ui.kitchen_menu._amounts(Kitchen.Recipes.needs(plan))
+	if Kitchen.Recipes.cake_body(plan):
+		Letters.label(ui.content,ui,chef+" 做的"+title,18,"38695d",true)
+		var cake:=Cake.new()
+		cake.setup(plan,entry.cut,ui.phone)
+		ui.content.add_child(cake)
+		Letters.label(ui.content,ui,note,16,"765235")
+	else:
+		Paper.new().note(ui,"成品",chef+" 做的",title,note,plan)
+	if not entry.tasted.is_empty():
+		var names:=PackedStringArray()
+		for who:int in entry.tasted:names.append(ui.sim.HEROES[who])
+		ui.daily._note("尝过这份的伙伴　"+"、".join(names))
+	if ui.sim.days.tale.active() and not ui.sim.days.tale.away:return
+	ui.daily._line("带回厨房试试","家庭厨房",_repeat.bind(ui,meal),"先看配方")
+
+func _entry(ui,line:Dictionary)->void:
+	var row=ui.bar(ui.content)
+	row.set_meta("diary_entry",line)
+	row.add_theme_constant_override("separation",7)
+	var time:String="%02d:%02d"%[line.time/60,line.time%60]
+	ui.label(row,time,15,"897257")
+	for i in line.who:
+		var face:=Letters.face(row,i,40. if ui.phone else 30.)
+		face.tooltip_text=ui.sim.HEROES[i]
+	var link:=Vector2i(-1,-1)
+	var snow:Array=[]
+	if ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():
+		if line.kind=="手工":link=ui.sim.days.craft.diary_note(line,key,Diary.day(ui.sim))
+		elif line.kind=="玩雪":snow=ui.sim.days.diary.snowman(ui.sim,key,line)
+	if link.x>=0 or not snow.is_empty():
+		var note:="手工  ·  读留言" if link.y>=0 else "手工  ·  看原作"
+		if not snow.is_empty():note="玩雪 · 盖章"
+		var open:Button=ui.button(row,note,ui.craft_menu.from_entry.bind(ui,key,line),false,15)
+		open.size_flags_horizontal=Control.SIZE_SHRINK_END
+		open.custom_minimum_size.y=56. if ui.phone else 35.
+		open.add_theme_color_override("font_color",Color("285f50"))
+		open.add_theme_stylebox_override("normal",ui.style("e2edda",12))
+		if snow.is_empty():
+			open.tooltip_text=ui.sim.days.craft.label(link.x)
+		else:
+			var seal:=Notes.Seal.new()
+			seal.mark={"motif":Notes.Craft.SNOW,"ink":0,"snow":snow}
+			seal.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			open.add_child(seal)
+			seal.anchor_bottom=1.
+			seal.offset_right=66. if ui.phone else 44.
+			for state in ["normal","hover","pressed"]:
+				var box:=open.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+				box.content_margin_left=seal.offset_right
+				open.add_theme_stylebox_override(state,box)
+			open.tooltip_text="把这天的雪人带去手工台"
+	else:
+		var tag:=Letters.label(row,ui,line.kind,15,"a34946",true)
+		tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	var block:=MarginContainer.new()
+	block.add_theme_constant_override("margin_left",80 if ui.phone else 54)
+	block.add_theme_constant_override("margin_bottom",10)
+	ui.content.add_child(block)
+	Letters.label(block,ui,line.detail,17,"304e46")
+
+# 从别处翻回日记时，只在第一次排好版后定位。玩家接着滚动或翻页不受影响。
+func reveal(ui,line:Dictionary)->void:
+	if line.is_empty() or not ui.is_inside_tree():return
+	var revision:int=ui.album_layout
+	await ui.get_tree().process_frame
+	if not is_instance_valid(ui) or revision!=ui.album_layout or ui.page!="家庭日记":return
+	for item:Control in ui.content.get_children():
+		if is_same(item.get_meta("diary_entry",{}),line):
+			ui.content.get_parent().scroll_vertical=maxi(0,roundi(item.position.y)-14)
+			return
+
+func page(ui)->void:
+	var diary=ui.sim.days.diary
+	var today:=Diary.day(ui.sim)
+	var dates:Array=diary.dates()
+	if today not in dates:
+		dates.append(today)
+		dates.sort()
+		dates.reverse()
+	if key not in dates:key=today
+	var index:=dates.find(key)
+	ui.daily._start(ui)
+	if browsing:
+		_index(ui,diary)
+		return
+	ui.badge.text="家庭日记   ·   "+Diary.calendar(key)
+	# 横屏下照片和蛋糕可能占掉整页。确认时单独展现新配方与两个选择，取消回到刚才的位置。
+	if replace_draft:
+		var book:Kitchen=ui.sim.days.kitchen
+		if meal in book.cooked_on(key) and ui.kitchen_menu.has_draft(book) and (not ui.sim.days.tale.active() or ui.sim.days.tale.away):
+			_confirm_recipe(ui)
+			return
+		replace_draft=false
+	# 展开时给这道菜一整页。照片、贴纸和当天琐事留在原页，收起做法后回到刚才读的位置。
+	if meal>=0:
+		if meal in ui.sim.days.kitchen.cooked_on(key):
+			_meals(ui)
+			return
+		meal=-1
+	var row=ui.bar(ui.content)
+	ui.button(row,"‹ 前一页",_turn.bind(ui,dates[mini(index+1,dates.size()-1)])).disabled=index==dates.size()-1
+	ui.button(row,"今天",_turn.bind(ui,today),key==today)
+	ui.button(row,"后一页 ›",_turn.bind(ui,dates[maxi(index-1,0)])).disabled=index==0
+	if not diary.pages.is_empty():ui.button(row,"找一天",_browse.bind(ui,"全部",0))
+	if not diary.pages.has(key):
+		var blank=ui.bar(ui.content)
+		Letters.stamp(blank,1,Vector2(72,84))
+		Letters.label(blank,ui,"今天的这一页还空着。拍一张照片，或者一起做点好吃的吧。",18,"406b5d")
+		ui.button(ui.content,"翻翻相册",ui.open_mail.bind("留影"))
+		return
+	var leaf:Dictionary=diary.pages[key]
+	row=ui.bar(ui.content)
+	if leaf.sticker!=0:
+		var motif:=Motif.new()
+		motif.n=leaf.sticker
+		motif.custom_minimum_size=Vector2.ONE*(68. if ui.phone else 48.)
+		motif.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		row.add_child(motif)
+	Letters.label(row,ui,"%d 件小事　%d 张照片"%[leaf.lines.size(),leaf.photos.size()],16,"38695d",true)
+	ui.button(row,"收起来" if choosing else ("贴张贴纸" if leaf.sticker==0 else "换张贴纸"),func():choosing=not choosing;using_photo=false;replace_kind=-1;ui.rebuild())
+	if choosing:
+		for i in Diary.STICKERS.size():
+			if i%3==0:row=ui.bar(ui.content)
+			ui.button(row,"取下" if i==0 else Diary.STICKERS[i],_stick.bind(ui,i),i==leaf.sticker)
+	_meals(ui)
+	_image(ui,leaf)
+	for line in leaf.lines:_entry(ui,line)
+	ui.button(ui.content,"翻翻相册",ui.open_mail.bind("留影"))
+
+class Motif extends Control:
+	var n:=0
+	func _draw()->void:
+		var c:=size*.5
+		var r:=minf(c.x,c.y)
+		draw_circle(c,r*.96,Color("f0dfc2"))
+		draw_circle(c,r*.89,Color("fff8e6"))
+		var green:=Color("417257")
+		var red:=Color("ce5650")
+		var width:=r*.105
+		match n:
+			1:
+				for i in 6:
+					var v:=Vector2.UP.rotated(i*TAU/6.)*r*.68
+					var ice:=Color("659cb3")
+					draw_line(c,c+v,ice,width,true)
+					for side in [-1,1]:draw_line(c+v*.52,c+v*.52+v.rotated(.8*side)*.36,ice,width,true)
+			2:
+				var stem:=Vector2(.34,-.65)*r
+				draw_line(c-stem,c+stem,Color("865f48"),width,true)
+				for i in 5:
+					var b:=c-stem*(.74-.32*i)
+					for side in [-1,1]:draw_line(b,b+stem.rotated(.96*side)*.68,green,width*1.3,true)
+				draw_circle(c+Vector2(.14,.17)*r,r*.16,red)
+			3:
+				for side in [-1,1]:draw_circle(c+Vector2(.277*side,-.2)*r,r*.36,red)
+				draw_colored_polygon(PackedVector2Array([c+Vector2(-.596,-.016)*r,c+Vector2(.596,-.016)*r,c+Vector2(0,.64)*r]),red)
+			4:
+				var top:=c+Vector2(.17,-.25)*r
+				for i in [-1,0,1]:draw_line(top,top+Vector2.UP.rotated(.45+i*.78)*r*.48,green,width*1.35,true)
+				var carrot:=Color("e58643")
+				draw_circle(top,r*.31,carrot)
+				draw_colored_polygon(PackedVector2Array([top+Vector2(-.29,-.13)*r,top+Vector2(.28,.16)*r,c+Vector2(-.45,.61)*r]),carrot)
+			5:
+				var points:=PackedVector2Array()
+				for i in 10:points.append(c+Vector2.UP.rotated(i*PI/5.+.16)*r*(.75 if i%2==0 else .37))
+				draw_colored_polygon(points,Color("df9e2e"))

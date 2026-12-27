@@ -5,19 +5,17 @@ extends Node3D
 ## 本层帘身位于玻璃/窗梃（前缘约 z=.075）与酒红绑带外帘（后缘约 z=.24）之间，z 约在 .11~.19 内。
 ## 不重复酒红外帘、金色绑带、上沿圣诞灯与花环，也不另加挂杆；帘顶布袢带收在木楣下沿（y≈3.05）之下。
 ## 接口：
-##   setup()                生成左右两幅内帘网格与材质（幂等，重复调用不叠建）。
+##   setup()                装上左右两幅内帘与材质（幂等，重复调用不叠建）。
 ##   set_open(amount:float) 0=只留中央约 0.4m 窄缝；1=全开并收成两侧帘堆（收在酒红外帘后方两侧）。
 ##   set_dusk(value:float)  可选：同步场景 dusk（0 白天，1 夜晚），调节暖透光与室内灯照，夜晚保持柔和。
 ##                         未调用时默认 dusk=0.5 的均衡暖奶油亮度。
 
-const WINDOW_CENTER_X: float = 6.0
+const Library=preload("res://snow_street/winter_library.gd")
+const Pieces=preload("res://snow_street/library/room_details.res")
+# 小窗也沿用客厅帘身，按同一对上下挂点缩放后再放进各自窗框。
 const TOP_Y: float = 3.038
 const BOTTOM_Y: float = 0.536
-const CLOTH_H: float = TOP_Y - BOTTOM_Y # 2.502m
-const CLOSED_HALF_SPAN: float = 3.12 # 帘外缘 |x-6|=3.12，即左 x=2.88、右 x=9.12（微压外框并藏入红外帘后）
-const CLOSED_INNER_R: float = 0.20 # 0 时内缘距中线 0.20m，两内缘合成约 0.40m 窄缝
-const OPEN_INNER_R: float = 2.58 # 1 时内缘在 |x-6|=2.58（左 3.42、右 8.58），帘堆收进红外帘背后两侧
-const REST_SPAN: float = CLOSED_HALF_SPAN - CLOSED_INNER_R # 2.92m 单幅闭合料幅宽（图案随布收拢）
+const CLOTH_H: float = TOP_Y - BOTTOM_Y
 
 var _open: float = 0.0
 var _dusk: float = 0.5
@@ -31,10 +29,19 @@ func setup(small_window := false) -> void:
 	_built = true
 	var shader := Shader.new()
 	shader.code = SHADER_CODE
-	var cols := 64 if small_window else 140
-	var rows := 12 if small_window else 40
-	_left_right_build("InnerSheerL", -1.0, shader, cols, rows)
-	_left_right_build("InnerSheerR", 1.0, shader, cols, rows)
+	var inks := {}
+	for side: String in ["Left","Right"]:
+		var mat := ShaderMaterial.new()
+		mat.shader = shader
+		mat.set_shader_parameter("side_sign", -1.0 if side=="Left" else 1.0)
+		mat.set_shader_parameter("pleats", 8.0 if small_window else 14.0)
+		mat.set_shader_parameter("open_amount", _open)
+		mat.set_shader_parameter("dusk", _dusk)
+		inks[side] = mat
+		_materials.append(mat)
+	Library.mount(self,Pieces,"小窗亚麻纱帘" if small_window else "客厅亚麻纱帘",{},inks)
+	for panel: MeshInstance3D in get_children():
+		panel.custom_aabb=AABB(Vector3(2.72,0.50,0.095),Vector3(6.56,2.56,0.10))
 	set_open(_open)
 	set_dusk(_dusk)
 
@@ -68,69 +75,6 @@ func set_dusk(value: float) -> void:
 	_dusk = clampf(value, 0.0, 1.0)
 	for m in _materials:
 		m.set_shader_parameter("dusk", _dusk)
-
-
-func _left_right_build(node_name: String, side_sign: float, shader: Shader, cols: int, rows: int) -> void:
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var uv2s := PackedVector2Array()
-	var indices := PackedInt32Array()
-	var stride: int = cols + 1
-	verts.resize(stride * (rows + 1))
-	normals.resize(stride * (rows + 1))
-	uvs.resize(stride * (rows + 1))
-	uv2s.resize(stride * (rows + 1))
-	indices.resize(cols * rows * 6)
-	for j in range(rows + 1):
-		var v: float = float(j) / float(rows)
-		for i in range(cols + 1):
-			var u: float = float(i) / float(cols)
-			var k: int = j * stride + i
-			# 静态顶点仅占位，真实位置与法线由 vertex shader 按 UV2=(u,v) 参数计算。
-			verts[k] = Vector3(u, v, 0.0)
-			normals[k] = Vector3(0.0, 0.0, 1.0)
-			uvs[k] = Vector2(u * REST_SPAN, v * CLOTH_H)
-			uv2s[k] = Vector2(u, v)
-	var t: int = 0
-	for j in range(rows):
-		for i in range(cols):
-			var a: int = j * stride + i
-			var b: int = a + 1
-			var c: int = a + stride
-			var d: int = c + 1
-			# cull_disabled 双面可见，法线显式朝 +Z；此处采用常规四边形索引。
-			indices[t] = a
-			indices[t + 1] = b
-			indices[t + 2] = c
-			indices[t + 3] = b
-			indices[t + 4] = d
-			indices[t + 5] = c
-			t += 6
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = verts
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_TEX_UV2] = uv2s
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := ShaderMaterial.new()
-	mat.shader = shader
-	mat.set_shader_parameter("side_sign", side_sign)
-	mat.set_shader_parameter("pleats", 8.0 if cols < 100 else 14.0)
-	mat.set_shader_parameter("open_amount", _open)
-	mat.set_shader_parameter("dusk", _dusk)
-	var part := MeshInstance3D.new()
-	part.name = node_name
-	part.mesh = mesh
-	part.material_override = mat
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# 顶点在 GPU 端移动，使用覆盖两种开度与褶深的固定包围盒。
-	part.custom_aabb = AABB(Vector3(2.72, 0.50, 0.095), Vector3(6.56, 2.56, 0.10))
-	add_child(part)
-	_materials.append(mat)
 
 
 const SHADER_CODE: String = """
@@ -186,10 +130,12 @@ void vertex() {
 	vec3 pu = drape_sample(UV2 + vec2(0.0015, 0.0)).xyz - s0.xyz;
 	vec3 pv = drape_sample(UV2 + vec2(0.0, 0.0015)).xyz - s0.xyz;
 	vec3 n = normalize(cross(pv, pu)) * (-side_sign);
-	VERTEX = s0.xyz;
+	// 只加开合与褶皱的位移。在 Blender 中调整过的布边仍跟随帘子移动。
+	vec3 flat_pose=vec3(6.0+side_sign*(3.12-REST_W_C*UV2.x),TOP_Y_C-UV2.y*CLOTH_H_C,.146);
+	VERTEX += s0.xyz-flat_pose;
 	NORMAL = n;
 	world_nrm = normalize(mat3(MODEL_MATRIX) * n);
-	world_pos = (MODEL_MATRIX * vec4(s0.xyz, 1.0)).xyz;
+	world_pos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	fold_cavity = s0.w;
 }
 

@@ -210,8 +210,15 @@ func main()->void:
 	goto("paper",0)
 	frame(7)
 	app.ui.show_page("时光")
+	var options:=find_button("声音与操作")
+	ck(options!=null,"时光有声音与操作页签")
+	if options:
+		options.pressed.emit()
+		app.ui.render()
+		await process_frame
+		ck(app.ui.daily.clock_tab=="声音与操作","显式进入声音与操作")
 	var button:=find_button("说话声")
-	ck(button!=null,"时光页有开关")
+	ck(button!=null,"声音与操作有说话声开关")
 	if button:
 		button.pressed.emit()
 		ck(not c.enabled and not c.player.playing,"关掉即停")

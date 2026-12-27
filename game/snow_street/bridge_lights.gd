@@ -5,41 +5,22 @@ var silk:=StandardMaterial3D.new()
 var loops:=[]
 var lit:=false
 
-func setup(kit):
+const Library=preload("res://snow_street/winter_library.gd")
+const Parts=preload("res://snow_street/library/street_parts.res")
+
+func setup():
 	silk.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	silk.albedo_color=Color("dd763c")
+	var inks:={}
 	for j in 3:
-		var chain:=Node3D.new()
+		var chain:=Library.colored(Parts,"桥头雪灯垂绳",inks)
+		chain.name="Cable%d"%j
 		add_child(chain)
 		chain.position=Vector3(80.5+j*3,1.37,RAIL)
-		for k in 8:
-			var x:=k*.375
-			var a:=Vector3(x,-.195*sin(x*PI/3.),0)
-			var b:=Vector3(x+.375,-.195*sin((x+.375)*PI/3.),0)
-			kit.branch(chain,a,b,.014,"275246")
 		for k in 3:
-			var x:=.54+k*.96
-			var lamp:=Node3D.new()
-			chain.add_child(lamp)
-			loops.append(lamp)
-			lamp.position=Vector3(x,-.195*sin(x*PI/3.),0)
-			kit.branch(lamp,Vector3.ZERO,Vector3.DOWN*.157,.013,"785021")
-			var bulb:MeshInstance3D=kit.part(lamp,kit.sphere,Vector3.DOWN*.31,Vector3(.343,.397,.343),"ffba46")
-			bulb.material_override=silk
-			for h in [.135,.485]:
-				kit.disk(lamp,Vector3.DOWN*h,.104,.063,"214e49")
-				kit.hoop(lamp,Vector3.DOWN*h,.105,.008,"ffcd81")
-			for h in [-.112,0.,.112]:
-				kit.hoop(lamp,Vector3.DOWN*(.31+h),.173 if h==0. else .142,.006,"bd4d31")
-			for side in [-1,1]:
-				var center:=Vector3(0,-.31,side*.176)
-				for arm in 6:
-					var a:=arm*TAU/6.
-					var b:=center+Vector3(cos(a),sin(a),0)*.078
-					kit.branch(lamp,center,b,.008,"ffefbf")
-					kit.bead(lamp,b,.024,"fff8cc")
-			kit.disk(lamp,Vector3.DOWN*.594,.031,.155,"c63136",.58)
-			kit.bead(lamp,Vector3.DOWN*.537,.068,"f3c14a")
+			var anchor:Node3D=chain.get_node("Socket%d"%k)
+			anchor.add_child(Library.colored(Parts,"桥头雪灯",inks,{"Silk":silk}))
+			loops.append(anchor)
 	hide()
 
 func paint(sim,zone:int):

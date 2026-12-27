@@ -3,6 +3,7 @@ extends RefCounted
 ## 入口：tale_stage.gd 的 christmas(d) 委托 static func paint(s, d)。
 ## 只摆放镜头内演员与道具，不改角色模型与服装，不动导演/存档状态；s.low（精简动效）时收敛到完成态。
 
+const Parcel = preload("res://snow_street/parcel_finish.gd")
 const Gifts = preload("res://snow_street/christmas_gifts.gd")
 const Snacks = preload("res://snow_street/tale_snacks.gd")
 const Cast = preload("res://nobi_study/friend_models.gd")
@@ -13,296 +14,43 @@ const CARD_W := 0.30
 const CARD_H := CARD_W * 288.0 / 512.0
 const HOLE_CY := 0.012
 
-static var _star_mesh: ArrayMesh = null
-
-
-# ---------------------------------------------------------------------------
-# 造型构件（仅首次创建缓存节点时执行；全部经 art.mesh_at 复用材质与 unshaded 着色）
-# ---------------------------------------------------------------------------
-
-static func _box(art, parent: Node3D, pos: Vector3, size: Vector3, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var bm = BoxMesh.new()
-	bm.size = size
-	var n: MeshInstance3D = art.mesh_at(parent, bm, pos, Vector3.ONE, hex)
-	n.rotation = rot
-	return n
-
-
-static func _ball(art, parent: Node3D, pos: Vector3, size: Vector3, hex: String) -> MeshInstance3D:
-	return art.mesh_at(parent, art.unit, pos, size, hex)
-
-
-static func _cyl(art, parent: Node3D, pos: Vector3, r_top: float, r_bot: float, h: float, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var cm = CylinderMesh.new()
-	cm.top_radius = r_top
-	cm.bottom_radius = r_bot
-	cm.height = h
-	cm.radial_segments = 24
-	var n: MeshInstance3D = art.mesh_at(parent, cm, pos, Vector3.ONE, hex)
-	n.rotation = rot
-	return n
-
-
-static func _torus(art, parent: Node3D, pos: Vector3, r_in: float, r_out: float, hex: String, rot: Vector3 = Vector3.ZERO) -> MeshInstance3D:
-	var tm = TorusMesh.new()
-	tm.inner_radius = r_in
-	tm.outer_radius = r_out
-	tm.rings = 24
-	tm.ring_segments = 8
-	var n: MeshInstance3D = art.mesh_at(parent, tm, pos, Vector3.ONE, hex)
-	n.rotation = rot
-	return n
-
-
-static func _push_tri(vs: PackedVector3Array, ns: PackedVector3Array, a: Vector3, b: Vector3, c: Vector3, n: Vector3) -> void:
-	# life_art 材质默认 cull_back，正面满足 (b-a).cross(c-a).dot(n) < 0
-	if (b - a).cross(c - a).dot(n) > 0.0:
-		vs.append(a)
-		vs.append(c)
-		vs.append(b)
-	else:
-		vs.append(a)
-		vs.append(b)
-		vs.append(c)
-	for k in 3:
-		ns.append(n)
-
-
-static func _unit_star_mesh() -> ArrayMesh:
-	if _star_mesh != null:
-		return _star_mesh
-	var poly := PackedVector2Array()
-	for k in 10:
-		var a = PI * 0.5 + TAU * float(k) / 10.0
-		var r = 1.0 if k % 2 == 0 else 0.52
-		poly.append(Vector2(cos(a), sin(a)) * r)
-	var tris = Geometry2D.triangulate_polygon(poly)
-	var vs := PackedVector3Array()
-	var ns := PackedVector3Array()
-	for k in range(0, tris.size(), 3):
-		var p0 = Vector3(poly[tris[k]].x, poly[tris[k]].y, 0.5)
-		var p1 = Vector3(poly[tris[k + 1]].x, poly[tris[k + 1]].y, 0.5)
-		var p2 = Vector3(poly[tris[k + 2]].x, poly[tris[k + 2]].y, 0.5)
-		_push_tri(vs, ns, p0, p1, p2, Vector3(0, 0, 1))
-		_push_tri(vs, ns, Vector3(p0.x, p0.y, -0.5), Vector3(p1.x, p1.y, -0.5), Vector3(p2.x, p2.y, -0.5), Vector3(0, 0, -1))
-	for i in poly.size():
-		var p = poly[i]
-		var q = poly[(i + 1) % poly.size()]
-		var nn = Vector3(p.y - q.y, q.x - p.x, 0.0).normalized()
-		var mid = (p + q) * 0.5
-		if nn.x * mid.x + nn.y * mid.y < 0.0:
-			nn = -nn
-		_push_tri(vs, ns, Vector3(p.x, p.y, 0.5), Vector3(q.x, q.y, 0.5), Vector3(q.x, q.y, -0.5), nn)
-		_push_tri(vs, ns, Vector3(p.x, p.y, 0.5), Vector3(q.x, q.y, -0.5), Vector3(p.x, p.y, -0.5), nn)
-	var arrays = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vs
-	arrays[Mesh.ARRAY_NORMAL] = ns
-	var am = ArrayMesh.new()
-	am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_star_mesh = am
-	return am
-
-
-static func _star(art, parent: Node3D, pos: Vector3, width: float, thick: float, hex: String, rot_z: float = 0.0) -> MeshInstance3D:
-	var r = width / 1.902113
-	var n: MeshInstance3D = art.mesh_at(parent, _unit_star_mesh(), pos, Vector3(r, r, thick), hex)
-	n.rotation.z = rot_z
-	return n
-
-
-static func _card_shell(root: Node3D, art, keepsake, img_w: float, img_h: float, tex: Texture2D, borderless: bool) -> Node3D:
-	if borderless:
-		_box(art, root, Vector3(0.0, 0.0, -0.0040), Vector3(img_w - 0.0004, img_h - 0.0004, 0.005), "f7e7c6")
-	else:
-		_box(art, root, Vector3(0.0, 0.0, -0.0040), Vector3(img_w + 0.018, img_h + 0.018, 0.005), "fff2d4")
-		_star(art, root, Vector3(-img_w * 0.3, 0.016, -0.0074), 0.034, 0.0012, "cf4a4d", 0.18)
-		_box(art, root, Vector3(0.022, 0.022, -0.0074), Vector3(img_w * 0.42, 0.006, 0.0012), "b98a63")
-		_box(art, root, Vector3(0.008, -0.008, -0.0074), Vector3(img_w * 0.32, 0.006, 0.0012), "c69b74")
-	var front = Node3D.new()
-	front.name = "Front"
-	front.position = Vector3.ZERO
-	root.add_child(front)
-	keepsake.stamp(front, Vector2(img_w, img_h), tex)
-	return root
-
 
 static func _wing_panel(art, parent: Node3D) -> void:
-	# 在折翼铰链子节点内，翼片沿父节点 +X 延伸 w_leaf 宽
-	var w_leaf = 0.16
-	_box(art, parent, Vector3(w_leaf * 0.5, 0.0, 0.0), Vector3(w_leaf, 0.244, 0.004), "f8ecd2")
-	_box(art, parent, Vector3(w_leaf - 0.004, -0.108, -0.0028), Vector3(0.018, 0.028, 0.003), "2b6e5b")
-	_box(art, parent, Vector3(w_leaf + 0.012, -0.02, 0.0), Vector3(0.03, 0.04, 0.01), "d6484a")
+	Gifts.add_prop(art, parent, "wing")
 
 
 static func _make_custom(art, keepsake, key: String) -> Node3D:
-	var root = Node3D.new()
+	var root := Node3D.new()
 	if key.begins_with("mp_peg"):
-		_box(art, root, Vector3.ZERO, Vector3(0.018, 0.055, 0.026), "d9a86b")
-		return root
-	if key.begins_with("mp_pc"):
-		_box(art, root, Vector3.ZERO, Vector3(0.118, 0.088, 0.004), "fff6df")
-		_box(art, root, Vector3(0.0, -0.012, -0.0026), Vector3(0.096, 0.056, 0.0014), "e8c99a")
-		return root
-
+		key = "mp_peg0"
+	elif key.begins_with("mp_pc"):
+		key = "mp_pc0"
 	match key:
-		"mp_boot_foot", "mp_boot_hand":
-			_box(art, root, Vector3(0.0, 0.016, 0.032), Vector3(0.118, 0.032, 0.252), "5b2c26")
-			_ball(art, root, Vector3(0.0, 0.068, 0.035), Vector3(0.118, 0.105, 0.24), "984639")
-			_ball(art, root, Vector3(0.0, 0.06, 0.112), Vector3(0.114, 0.088, 0.12), "b35a45")
-			_cyl(art, root, Vector3(0.0, 0.132, -0.012), 0.054, 0.058, 0.13, "984639")
-			_torus(art, root, Vector3(0.0, 0.194, -0.012), 0.048, 0.064, "fff1d2", Vector3(PI * 0.5, 0, 0))
-			_cyl(art, root, Vector3(0.0, 0.188, -0.012), 0.048, 0.048, 0.008, "3b211c")
-			for j in 3:
-				_ball(art, root, Vector3(0.0, 0.105 + j * 0.028, 0.044 - j * 0.008), Vector3(0.018, 0.012, 0.012), "ffe6b8")
-		"mp_sock":
-			_ball(art, root, Vector3(0.0, -0.012, 0.04), Vector3(0.074, 0.056, 0.16), "fff0d2")
-			_ball(art, root, Vector3(0.0, 0.026, -0.026), Vector3(0.07, 0.09, 0.066), "d24144")
-			_ball(art, root, Vector3(0.0, 0.062, -0.026), Vector3(0.074, 0.024, 0.07), "fff0d2")
-			_ball(art, root, Vector3(0.0, -0.014, 0.098), Vector3(0.072, 0.054, 0.05), "d24144")
-			_box(art, root, Vector3(0.0, 0.006, -0.026), Vector3(0.072, 0.012, 0.068), "fff0d2")
-		"mp_mug":
-			_cyl(art, root, Vector3(0.0, 0.04, 0.0), 0.042, 0.038, 0.08, "fff4d8")
-			_cyl(art, root, Vector3(0.0, 0.081, 0.0), 0.038, 0.038, 0.003, "6d4429")
-			_torus(art, root, Vector3(0.044, 0.042, 0.0), 0.016, 0.026, "fff4d8", Vector3(0, PI * 0.5, 0))
-			_torus(art, root, Vector3(0.0, 0.018, 0.0), 0.039, 0.044, "4f8ea8", Vector3(PI * 0.5, 0, 0))
-		"mp_knife":
-			_box(art, root, Vector3(0.0, 0.0, -0.048), Vector3(0.022, 0.022, 0.095), "a34b3e")
-			_box(art, root, Vector3(0.0, 0.0, 0.045), Vector3(0.034, 0.005, 0.105), "f4efe2")
-			_ball(art, root, Vector3(0.0, 0.0, 0.096), Vector3(0.034, 0.005, 0.026), "f4efe2")
-			_box(art, root, Vector3(0.0, 0.0032, 0.05), Vector3(0.018, 0.0015, 0.055), "e0565e")
-		"mp_scissors":
-			_box(art, root, Vector3(-0.016, 0.0, 0.04), Vector3(0.012, 0.005, 0.11), "e8e4da", Vector3(0, 0.26, 0))
-			_box(art, root, Vector3(0.016, 0.004, 0.04), Vector3(0.012, 0.005, 0.11), "dcd7cb", Vector3(0, -0.26, 0))
-			_torus(art, root, Vector3(-0.03, 0.0, -0.05), 0.016, 0.026, "c84345")
-			_torus(art, root, Vector3(0.03, 0.004, -0.05), 0.016, 0.026, "c84345")
-		"mp_seat_cushion":
-			_cyl(art, root, Vector3(0.0, 0.035, 0.0), 0.32, 0.33, 0.07, "d96462")
-			_torus(art, root, Vector3(0.0, 0.07, 0.0), 0.26, 0.3, "f8e4c4", Vector3(PI * 0.5, 0, 0))
-		"mp_stool":
-			_cyl(art, root, Vector3(0.0, 0.25, 0.0), 0.23, 0.23, 0.05, "b97c4b")
-			_torus(art, root, Vector3(0.0, 0.25, 0.0), 0.222, 0.236, "cf4344", Vector3(PI * 0.5, 0, 0))
-			for k in 4:
-				var a = TAU * float(k) / 4.0 + PI * 0.25
-				_cyl(art, root, Vector3(cos(a) * 0.145, 0.115, sin(a) * 0.145), 0.024, 0.028, 0.23, "8d5a36", Vector3(sin(a) * 0.12, 0, -cos(a) * 0.12))
-		"mp_tray":
-			_cyl(art, root, Vector3.ZERO, 0.255, 0.235, 0.02, "fff4d8")
-			_torus(art, root, Vector3(0.0, 0.006, 0.0), 0.242, 0.258, "c84243")
-		"mp_sock_line":
-			_box(art, root, Vector3.ZERO, Vector3(1.9, 0.008, 0.008), "a33d3f")
-			_ball(art, root, Vector3(-0.95, 0.0, 0.0), Vector3(0.026, 0.026, 0.026), "f2c46b")
-			_ball(art, root, Vector3(0.95, 0.0, 0.0), Vector3(0.026, 0.026, 0.026), "f2c46b")
-		"mp_scorch":
-			_ball(art, root, Vector3(0.0, 0.0, 0.0), Vector3(0.082, 0.062, 0.0014), "a8653c")
-			_ball(art, root, Vector3(0.03, -0.02, 0.0), Vector3(0.05, 0.04, 0.0014), "b97744")
+		"mp_boot_hand":
+			Gifts.add_prop(art, root, "mp_boot_foot")
+		"mp_quilt_tuck2":
+			Gifts.add_prop(art, root, "mp_quilt_tuck")
 		"mp_fifth":
-			var st = Node3D.new()
-			st.name = "Body"
-			root.add_child(st)
-			Gifts.add_prop(art, st, "stocking")
-			var bulge = Node3D.new()
-			bulge.name = "Bulge"
-			root.add_child(bulge)
-			_ball(art, bulge, Vector3(0.008, -0.028, 0.032), Vector3(0.19, 0.17, 0.12), "cf3941")
-			_ball(art, bulge, Vector3(-0.06, -0.12, 0.028), Vector3(0.11, 0.075, 0.09), "cf3941")
-			var peek = Node3D.new()
-			peek.name = "Peek"
-			root.add_child(peek)
-			_box(art, peek, Vector3(0.012, 0.205, 0.0), Vector3(0.125, 0.11, 0.08), "246e59", Vector3(0.08, 0.2, -0.22))
-			_star(art, peek, Vector3(0.016, 0.208, 0.043), 0.046, 0.004, "f4c65e", -0.38)
-			_box(art, peek, Vector3(0.012, 0.206, 0.042), Vector3(0.014, 0.106, 0.006), "c94343", Vector3(0.08, 0, -0.22))
-		"mp_quilt_tuck", "mp_quilt_tuck2":
-			_ball(art, root, Vector3(0.0, 0.0, 0.0), Vector3(0.86, 0.27, 0.76), "f8e8c8")
-			_ball(art, root, Vector3(-0.16, 0.02, -0.08), Vector3(0.5, 0.24, 0.56), "fbf0da")
-			_ball(art, root, Vector3(0.22, 0.015, 0.08), Vector3(0.44, 0.21, 0.48), "f4dfc0")
-			_box(art, root, Vector3(0.0, 0.114, 0.12), Vector3(0.6, 0.016, 0.08), "d96d6b", Vector3(0, 0.18, 0))
-		"mp_ear_bump":
-			_ball(art, root, Vector3.ZERO, Vector3(0.34, 0.15, 0.28), "f8e8c8")
-			_ball(art, root, Vector3(0.02, 0.055, 0.0), Vector3(0.2, 0.06, 0.16), "fbf0da")
-		"mp_hook5":
-			_cyl(art, root, Vector3(0.0, 0.018, 0.0), 0.11, 0.12, 0.036, "8d5a36")
-			_cyl(art, root, Vector3(0.0, 0.29, -0.03), 0.016, 0.02, 0.56, "a86e42")
-			_box(art, root, Vector3(0.0, 0.565, -0.01), Vector3(0.022, 0.02, 0.06), "a86e42")
+			Gifts.add_prop(art, root, key)
+			Gifts.add_prop(art, root.get_node("Body"), "stocking")
+		"mp_parcel_box":
+			Parcel.attach(art, root)
 		"mp_inner_album":
 			Gifts.add_prop(art, root, "album")
-			_box(art, root, Vector3(-0.312, -0.02, -0.152), Vector3(0.036, 0.044, 0.012), "d6484a", Vector3(0, deg_to_rad(52.0), 0))
-			_box(art, root, Vector3(0.312, -0.02, -0.152), Vector3(0.036, 0.044, 0.012), "d6484a", Vector3(0, -deg_to_rad(52.0), 0))
-		"mp_parcel_box":
-			var w = 0.36
-			var h = 0.23
-			var d = 0.15
-			var wall = 0.006
-			var bottom = Node3D.new()
-			bottom.name = "BoxBottom"
-			root.add_child(bottom)
-			_box(art, bottom, Vector3(0.0, -h * 0.5 + wall * 0.5, 0.0), Vector3(w, wall, d), "216552")
-			_box(art, bottom, Vector3(0.0, 0.0, d * 0.5 - wall * 0.5), Vector3(w, h, wall), "256e5a")
-			_box(art, bottom, Vector3(0.0, 0.0, -d * 0.5 + wall * 0.5), Vector3(w, h, wall), "256e5a")
-			_box(art, bottom, Vector3(-w * 0.5 + wall * 0.5, 0.0, 0.0), Vector3(wall, h, d - wall * 2.0), "216552")
-			_box(art, bottom, Vector3(w * 0.5 - wall * 0.5, 0.0, 0.0), Vector3(wall, h, d - wall * 2.0), "216552")
-			_box(art, bottom, Vector3(0.0, -h * 0.5 + wall + 0.002, 0.0), Vector3(w - wall * 2.0 - 0.004, 0.003, d - wall * 2.0 - 0.004), "f4dfb4")
-			_star(art, bottom, Vector3(-0.055, 0.022, -d * 0.5 - 0.0014), 0.068, 0.002, "f6c959", 0.46)
-			_star(art, bottom, Vector3(-0.055, 0.022, -d * 0.5 - 0.0028), 0.034, 0.001, "ffe28a", 0.46)
-			var star_in = _star(art, bottom, Vector3(0.06, -h * 0.5 + wall + 0.004, -0.03), 0.046, 0.0016, "e8b94c", -0.38)
-			star_in.rotation = Vector3(-PI * 0.5, 0, -0.38)
-			var lid = Node3D.new()
-			lid.name = "BoxLid"
-			root.add_child(lid)
-			_box(art, lid, Vector3(0.0, 0.022, 0.0), Vector3(w + 0.018, 0.008, d + 0.018), "2a7862")
-			_box(art, lid, Vector3(0.0, -0.004, (d + 0.012) * 0.5), Vector3(w + 0.018, 0.046, 0.006), "2a7862")
-			_box(art, lid, Vector3(0.0, -0.004, -(d + 0.012) * 0.5), Vector3(w + 0.018, 0.046, 0.006), "2a7862")
-			_box(art, lid, Vector3((w + 0.012) * 0.5, -0.004, 0.0), Vector3(0.006, 0.046, d + 0.006), "24705b")
-			_box(art, lid, Vector3(-(w + 0.012) * 0.5, -0.004, 0.0), Vector3(0.006, 0.046, d + 0.006), "24705b")
-			var rib = Node3D.new()
-			rib.name = "Ribbon"
-			lid.add_child(rib)
-			_box(art, rib, Vector3(0.0, 0.0275, 0.0), Vector3(0.032, 0.003, d + 0.02), "c83d40")
-			_box(art, rib, Vector3(0.0, 0.0295, 0.0), Vector3(w + 0.02, 0.003, 0.032), "c83d40")
-			_box(art, rib, Vector3(0.0, -0.005, (d + 0.016) * 0.5 + 0.001), Vector3(0.032, 0.046, 0.003), "b53338")
-			_box(art, rib, Vector3(0.0, -0.005, -(d + 0.016) * 0.5 - 0.001), Vector3(0.032, 0.046, 0.003), "b53338")
-			var bow = Node3D.new()
-			bow.name = "Bow"
-			rib.add_child(bow)
-			for s in [-1.0, 1.0]:
-				var lp = Node3D.new()
-				lp.name = "LoopL" if s < 0 else "LoopR"
-				bow.add_child(lp)
-				lp.position = Vector3(s * 0.05, 0.055, 0.0)
-				lp.rotation = Vector3(0, 0, s * 0.42)
-				_torus(art, lp, Vector3.ZERO, 0.036, 0.05, "c83d40", Vector3(PI * 0.5, 0, 0))
-			_ball(art, bow, Vector3(0.0, 0.046, 0.0), Vector3(0.044, 0.032, 0.04), "a82c31")
-			_ball(art, bow, Vector3(0.0, 0.049, 0.002), Vector3(0.034, 0.026, 0.034), "c83d40")
-			var tails = Node3D.new()
-			tails.name = "Tails"
-			rib.add_child(tails)
-			_box(art, tails, Vector3(-0.042, 0.038, 0.03), Vector3(0.022, 0.007, 0.085), "c83d40", Vector3(0.25, 0.35, 0.0))
-			_box(art, tails, Vector3(0.046, 0.037, 0.036), Vector3(0.022, 0.007, 0.095), "c83d40", Vector3(0.22, -0.42, 0.0))
-			_ball(art, rib, Vector3(0.0, 0.004, (d + 0.02) * 0.5 + 0.018), Vector3(0.046, 0.046, 0.04), "f2be4c")
-			_box(art, rib, Vector3(0.0, -0.015, (d + 0.02) * 0.5 + 0.036), Vector3(0.026, 0.005, 0.004), "9c6b21")
-			preload("res://snow_street/parcel_finish.gd").dress(load("res://snow_street/tale_presents.gd"),art,bottom,lid,rib)
+			Gifts.add_prop(art, root, key)
 		"mp_album_stage":
-			var book = Node3D.new()
-			book.name = "Book"
-			root.add_child(book)
+			Gifts.add_prop(art, root, key)
+			var book: Node3D = root.get_node("Book")
 			Gifts.add_prop(art, book, "album")
-			var under_pivot = Node3D.new()
-			under_pivot.name = "UnderPivot"
-			root.add_child(under_pivot)
-			under_pivot.position = Vector3(0.0, 0.089, 0.0212)
-			_box(art, under_pivot, Vector3(0.0, -0.089, 0.0), Vector3(0.318, 0.178, 0.0016), "fbf2dc")
-			_box(art, under_pivot, Vector3(0.0, -0.168, 0.0011), Vector3(0.08, 0.008, 0.0012), "d98a76")
-			keepsake.bind_leaves(book,root)
-		"mp_card0", "mp_card1", "mp_card2", "mp_card3":
-			var idx = int(key.substr(7, 1))
-			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(idx), false)
-		"mp_shared_card":
-			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(0), false)
-		"mp_card_pic":
-			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.portrait(), false)
-		"mp_pair0":
-			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(0), true)
-		"mp_pair1":
-			return _card_shell(root, art, keepsake, CARD_W, CARD_H, keepsake.card(1), true)
+			keepsake.bind_leaves(book, root)
+		"mp_card0", "mp_card1", "mp_card2", "mp_card3", "mp_shared_card", "mp_card_pic", "mp_pair0", "mp_pair1":
+			# 相纸只带 Front 挂点，画面来自当局相册。
+			Gifts.add_prop(art, root, "mp_pair0" if key.begins_with("mp_pair") else "mp_card0")
+			var index := 0 if key in ["mp_shared_card", "mp_card_pic"] else int(key.right(1))
+			var image: Texture2D = keepsake.portrait() if key == "mp_card_pic" else keepsake.card(index)
+			keepsake.stamp(root.get_node("Front"), Vector2(CARD_W, CARD_H), image)
+		_:
+			Gifts.add_prop(art, root, key)
 	return root
 
 

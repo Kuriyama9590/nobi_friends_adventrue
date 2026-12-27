@@ -1,9 +1,10 @@
 extends RefCounted
 ## 每一摊都由一件能在手里变样的食物串起来。互动前保持原样，读档或减少动态时
 ## 直接复现本句的状态，不依赖前一帧有没有拍到、吃掉或把食物递出去。
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const P=preload("res://snow_street/tale_presents.gd")
 const Props=preload("res://snow_street/tale_snacks.gd")
-const Steam=preload("res://snow_street/tale_steam.gdshader")
+const Decor=preload("res://snow_street/winter_decor.gd")
 
 static func _step(s,a:float,b:float)->float:
 	return 1. if s.low else smoothstep(a,b,s.age)
@@ -28,12 +29,7 @@ static func _lips(s,m:Node3D,corner:=.0,y:=-24.)->Vector3:
 static func _steam(s,p:Vector3,width:float,amount:=1.)->void:
 	var id:="steam"
 	if not s.props.cached.has(id):
-		var smoke:=MeshInstance3D.new()
-		smoke.mesh=QuadMesh.new()
-		var mat:=ShaderMaterial.new()
-		mat.shader=Steam
-		smoke.material_override=mat
-		smoke.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var smoke:=Decor.warm_mist()
 		s.props.add_child(smoke)
 		s.props.cached[id]=smoke
 	var veil:MeshInstance3D=s.props.cached[id]
@@ -75,7 +71,7 @@ static func _hot(s)->void:
 		P._ik1(s,0,1,p+Vector3(-.055,-.115,.004)-Vector3(0.,.059,.0)*bite)
 		var skewer:Node3D=s.props.item(s.art,"pick","fair_pick")
 		if not skewer.get_child_count():
-			s.props.block(skewer,Vector3.ZERO,Vector3(.011,.162,.011),"bf814b")
+			Gifts.small(s.art,skewer,"fair_pick")
 		var from:Vector3=P._paw(m,1)
 		var axis:Vector3=p-from
 		var span:float=axis.length()
@@ -120,8 +116,7 @@ static func _sweet(s)->void:
 		s.line_color="empty"
 		_player(s,3,-.361,.033,.918,"wow" if n==4 else "smile" if s.hot=="paper" else "huffy",.059,-.021)
 	var bag:Node3D=s.props.item(s.art,"sweet","fair_yam")
-	bag.get_node("Full").visible=not gone
-	bag.get_node("Empty").visible=gone
+	Props.Yam.empty(bag,gone)
 	var pos:Vector3=s.base+Vector3(.092,.254,.235)
 	var b:=Basis(Vector3.BACK,.022)
 	if gone:
@@ -147,9 +142,7 @@ static func _sweet(s)->void:
 			P._ik1(s,1,1,goal)
 			var mitten:Node3D=s.props.item(s.art,"sleeve","fair_sleeve"+str(s.sim.people[1].look))
 			if not mitten.get_child_count():
-				for i in 14:
-					var color: String=("263e63" if i<10 else "e1a13c" if i==10 else "f9e2b8") if s.sim.people[1].look==11 else ("7d96b6" if i<11 else "b3ccdf")
-					s.props.bead(mitten,Vector3(-.11+i*.011,.0,.0),Vector3(.027,.098,.128),color)
+				Gifts.small(s.art,mitten,"fair_sleeve11" if s.sim.people[1].look==11 else "fair_sleeve0")
 			P._put(mitten,P._paw(bo,1)+Vector3(.066,-.003,.003),Basis(Vector3.UP,-.38)*Basis(Vector3.BACK,.11))
 		_steam(s,pos+b*Vector3(0.,.185,0.),.169,1.-lift)
 	P._put(bag,pos,b)
@@ -189,9 +182,7 @@ static func _fish(s)->void:
 static func sugar(s,m:Node3D,at:Vector3)->void:
 	var spot:Node3D=s.props.item(s.art,"syrup","fair_sugar")
 	if not spot.get_child_count():
-		s.props.bead(spot,Vector3.ZERO,Vector3(.046,.028,.009),"d74832",-.31)
-		s.props.bead(spot,Vector3(.021,.015,.0),Vector3(.014,.013,.009),"f58253")
-		s.props.bead(spot,Vector3(.006,.003,.004),Vector3(.009,.005,.003),"ffe6aa")
+		Gifts.small(s.art,spot,"fair_sugar")
 	P._put(spot,at,m.parts.head.global_basis)
 
 static func _candy(s)->void:
@@ -223,8 +214,7 @@ static func _candy(s)->void:
 	if focus:_snap(s,other,1.-drop)
 	if who==2:P._ik1(s,2,1,other.to_global(Vector3(39.,65.,59.)))
 	var stick:Node3D=s.props.item(s.art,"candy","fair_toffee")
-	stick.get_node("Whole").visible=not bitten
-	stick.get_node("Bitten").visible=bitten
+	Props.Toffee.bite(stick,bitten)
 	# 木签跟爪子走。把糖举到嘴前时，整个咬口转向门牙，退开再让镜头看到。
 	var h:=-1
 	var start:=Vector3(-45.,52.-11.*drop,40.) if n<3 else Vector3(-58.,39.,15.)

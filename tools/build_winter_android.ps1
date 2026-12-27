@@ -22,6 +22,9 @@ $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw '仅支持 Windows 本机打包' }
 . (Join-Path $PSScriptRoot 'winter_template.ps1')
 $remoteBuild = ![string]::IsNullOrWhiteSpace($UnsignedApk)
+if (!$remoteBuild -and !(($Version -eq '0.5.0' -and $Code -eq 500) -or ($Version -eq '0.6.0' -and $Code -eq 600))) {
+    throw '本机导出支持圣诞篇 0.5.0 (500) 与日常版 0.6.0 (600)'
+}
 if ($remoteBuild -ne [bool]$WorkerReceipt -or $remoteBuild -ne [bool]$ReceiptSha256) {
     throw '远端导出需要同时提供未签名 APK、构建回执和独立取回的回执 SHA-256'
 }
@@ -46,6 +49,15 @@ $package = 'com.nobifriends.winterdemo'
 if (!$SdkRoot) { $SdkRoot = $env:ANDROID_SDK_ROOT }
 if (!$SdkRoot) { $SdkRoot = 'E:\Tools\android-sdk' }
 if (!$JavaHome) { $JavaHome = 'E:\Tools\jdk-21.0.12.1+1' }
+if (!$remoteBuild -and !(Test-Path -LiteralPath (Join-Path $SdkRoot 'build-tools\36.1.0') -PathType Container)) {
+    # Godot 4.8 的本机导出在读预设时就要求 36.1.0。留住机器上供旧项目使用的 SDK。
+    $isolatedSdk = Join-Path $PSScriptRoot '..\.asset-local\daily\android-4.8'
+    if (!$PSBoundParameters.ContainsKey('SdkRoot') -and (Test-Path -LiteralPath (Join-Path $isolatedSdk 'build-tools\36.1.0') -PathType Container)) {
+        $SdkRoot = $isolatedSdk
+    } else {
+        throw '本机导出需要 Android SDK Build Tools 36.1.0。请用 -SdkRoot 指定包含此版本的 SDK 根目录。'
+    }
+}
 $sdk = (Get-Item -LiteralPath $SdkRoot).FullName
 $jdk = (Get-Item -LiteralPath $JavaHome).FullName
 $tools = Join-Path $sdk 'build-tools\36.1.0'
@@ -98,6 +110,9 @@ function Invoke-WinterProcess {
     $start.StandardOutputEncoding = $utf
     $start.StandardErrorEncoding = $utf
     $start.Environment['APPDATA'] = $profile
+    $start.Environment['LOCALAPPDATA'] = $profile
+    $start.Environment['TMP'] = $work
+    $start.Environment['TEMP'] = $work
     $start.Environment['ANDROID_HOME'] = $sdk
     $start.Environment['ANDROID_SDK_ROOT'] = $sdk
     $start.Environment['JAVA_HOME'] = $jdk
@@ -183,6 +198,7 @@ export/android/android_sdk_path = "$($sdk.Replace('\','/'))"
 export/android/java_sdk_path = "$($jdk.Replace('\','/'))"
 "@
 [IO.File]::WriteAllText((Join-Path $editor 'editor_settings-4.8.tres'),$settings,$utf)
+$displayName = if ($Version -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
 $presets = @"
 [preset.0]
 name="WinterAndroid"
@@ -206,7 +222,7 @@ architectures/x86_64=true
 version/code=$Code
 version/name="$Version"
 package/unique_name="$package"
-package/name="五小只过圣诞"
+package/name="$displayName"
 package/signed=false
 launcher_icons/main_192x192="res://winter_icon.png"
 launcher_icons/adaptive_foreground_432x432="res://winter_adaptive.png"
@@ -234,8 +250,9 @@ $baseline = Join-Path $work 'baseline.zip'
 $null = Invoke-WinterProcess 'android-baseline' $Godot ($editorArgs + @('--export-pack','WinterAndroid',$baseline))
 $result = Invoke-WinterProcess 'validate-local' $python @('-B','-X','utf8',$verifyScript,
     (Split-Path $base -Parent),'--local-project',$project,'--pack-content',$packContent,
-    '--local-baseline',$baseline,'--unsigned',$unsigned,'--template',$release)
-if ($result -notmatch "(?m)^PACK_DATA_OK android [1-9]\d* scripts 211 $packContent\r?$" -or
+    '--local-baseline',$baseline,'--unsigned',$unsigned,'--template',$release,'--local-version',$Version)
+$expectedScripts = if ($Version -eq '0.6.0') { @($stamp -cmatch '^  \+ .+\.gd$').Count } else { 211 }
+if ($result -notmatch "(?m)^PACK_DATA_OK android [1-9]\d* scripts $expectedScripts $packContent\r?$" -or
     $result -notmatch '(?m)^LOCAL_BASELINE_OK [1-9]\d*\r?$') {
     throw '本机 APK 未通过完整的源码与独立数据包校验'
 }

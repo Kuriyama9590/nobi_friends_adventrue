@@ -46,13 +46,19 @@ static func segment_clear(nav, a: Vector2, b: Vector2) -> bool:
 static func _interval_clear(nav, a: Vector2, b: Vector2) -> bool:
 	var delta := b - a
 	var length := delta.length()
+	var diagonal := delta.x != 0.0 and delta.y != 0.0
 	if length <= CLEAR_MIN_STEP:
-		return true
+		# 最后一小段仍可能跨过车筐尖角。保守收在可走一侧，避免整条路径
+		# 恰好漏采这一段，走到拐角时单帧的采样却落在陈设里面。
+		return not diagonal or (nav.allows(Vector2(a.x,b.y)) and nav.allows(Vector2(b.x,a.y)))
 	var middle := (a + b) * 0.5
 	if not nav.allows(middle):
 		return false
-	var perpendicular := Vector2(-delta.y, delta.x) * (length / delta.length_squared()) * length
-	if not nav.allows(middle + perpendicular) or not nav.allows(middle - perpendicular):
+	# 斜线擦过矩形墙角时，两侧垂线可能恰好都落在墙外。额外试探包围框的
+	# 另两个角，只有靠近障碍才细分，避免路点全程可走而某一帧切过车筐。
+	var perpendicular := Vector2(-delta.y, delta.x)
+	if not nav.allows(middle + perpendicular) or not nav.allows(middle - perpendicular) or (
+			diagonal and (not nav.allows(Vector2(a.x,b.y)) or not nav.allows(Vector2(b.x,a.y)))):
 		return _interval_clear(nav, a, middle) and _interval_clear(nav, middle, b)
 	return true
 

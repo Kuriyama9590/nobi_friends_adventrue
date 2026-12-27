@@ -150,14 +150,8 @@ func build()->void:
 	var stand:=Node3D.new()
 	stand.name="TreeStand"
 	cabinet.add_child(stand)
-	a.mesh_at(stand,BoxMesh.new(),Vector3(0,.448,0),Vector3(1.02,.07,.53),"9a5739")
-	a.mesh_at(stand,BoxMesh.new(),Vector3(0,.489,0),Vector3(.86,.014,.5),"ba3936")
-	for dir in [-1.,1.]:
-		a.mesh_at(stand,BoxMesh.new(),Vector3(.34*dir,.498,0),Vector3(.018,.008,.496),"ffdf91")
-		for z in [-.18,.18]:
-			# 树旁的左前脚落在地毯第二层包边，另外三只脚踩在木地板上。
-			var hem:=.0425 if dir<0. and z>0. else 0.
-			a.mesh_at(stand,BoxMesh.new(),Vector3(.39*dir,.211+.5*hem,z),Vector3(.075,.422-hem,.078),"633723")
+	# 左前脚的高度已按地毯包边收进原件。
+	Props.small(a,stand,"album_stand")
 
 func update()->void:
 	var live:bool=installed() and g.sim.actor().zone==1 and not g.eve.active

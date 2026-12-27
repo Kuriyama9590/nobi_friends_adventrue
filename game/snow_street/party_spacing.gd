@@ -34,7 +34,9 @@ static func step(sim,group:Array,i:int,goal:Vector2,travel:Vector2,limit:float)-
 		if v.length_squared()>=r*r:continue
 		var push:=v.normalized() if v.length_squared()>.00001 else Vector2.UP.rotated(i*2.4)
 		away+=push*(r-v.length())
-	if away.is_zero_approx():return desired
+	if away.is_zero_approx():
+		if z==0 and not sim.nav.clear(z,p,desired):return sim.nav.step(z,p,desired-p)
+		return desired
 	var next:=p.move_toward(desired+away,limit)
 	if sim.nav.clear(z,p,next):return next
 	return sim.nav.step(z,p,next-p)

@@ -237,6 +237,16 @@ class AssetScanTests(unittest.TestCase):
         self.assertEqual(categories["pack.zip"], "发布包")
         self.assertEqual(categories[".gitignore"], "配置")
 
+    def test_local_model_runtime_is_not_a_game_asset(self) -> None:
+        self.write("local_ai/engine/docs/help.md", text="[ref](not-installed.md)\n")
+        self.write("game/local_ai/voice.wav", text="fixture")
+        self.write("music/theme.wav", text="theme")
+        result = self.scan()
+        self.assertNotIn("local_ai/engine/docs/help.md", self.paths(result))
+        self.assertIn("game/local_ai/voice.wav", self.paths(result))
+        self.assertIn("music/theme.wav", self.paths(result))
+        self.assertEqual(result["missing"], [])
+
     def test_skips_hidden_tools_credentials_and_links(self) -> None:
         self.build_fixture()
         result = self.scan()
@@ -304,6 +314,17 @@ class AssetScanTests(unittest.TestCase):
         self.build_fixture()
         result = self.scan()
         self.assertFalse(any(source == "game/scripts/main.gd" for source, _ in self.missing_pairs(result)))
+
+    def test_stage_outputs_and_zero_padded_paths(self) -> None:
+        self.write("game/project.godot", text="[application]\n")
+        self.write("game/main.gd", text='const MODEL="res://plush_%02d.glb"\nconst ICON="res://winter_icon.png"\nconst S="res://with%20space.png"')
+        self.write("tools/render_winter_icon.gd", text='icon.save_png("res://winter_icon.png")\nvar path="res://missing.png"')
+        self.write("tools/build_winter_android.ps1", text='launcher_icons/main_192x192="res://winter_icon.png"\n')
+        self.assertEqual(set(self.missing_pairs(self.scan())), {
+            ("game/main.gd", "game/winter_icon.png"),
+            ("game/main.gd", "game/with space.png"),
+            ("tools/render_winter_icon.gd", "game/missing.png"),
+        })
 
     def test_ps1_static_assignments_and_dynamic_comments(self) -> None:
         self.build_fixture()

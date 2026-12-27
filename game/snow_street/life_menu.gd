@@ -2,6 +2,23 @@ extends CanvasLayer
 const Sim=preload("res://snow_street/life_state.gd")
 const Art=preload("res://snow_street/life_art.gd")
 const PAGES=["出发","编队","待办","衣橱","背包","采买","生活","时光"]
+const WIDE_PAGES=["时光","衣橱","编队","待办","背包","出发","生活","采买","房间布置","家庭日记","家庭厨房","后院菜园","伙伴心情","河畔时光","小家的日常","共同回忆","周末集市","手工台","家居布置","家门信箱","家庭游戏","青岚常客","冬日日历"]
+var household:=preload("res://snow_street/household_pages.gd").new()
+var pockets:=preload("res://snow_street/family_pockets.gd").new()
+var daily:=preload("res://snow_street/daily_pages.gd").new()
+var calendar_menu:=preload("res://snow_street/family_calendar_menu.gd").new()
+var tea_menu:=preload("res://snow_street/tea_neighbours_menu.gd").new()
+var games_menu:=preload("res://snow_street/home_games_menu.gd").new()
+var mail_menu:=preload("res://snow_street/family_mail_menu.gd").new()
+var bonds_menu:=preload("res://snow_street/family_bonds_menu.gd").new()
+var market_menu:=preload("res://snow_street/weekend_market_menu.gd").new()
+var craft_menu:=preload("res://snow_street/family_craft_menu.gd").new()
+var furniture_menu:=preload("res://snow_street/family_furniture_menu.gd").new()
+var river_menu:=preload("res://snow_street/river_menu.gd").new()
+var habits_menu:=preload("res://snow_street/friend_habits_menu.gd").new()
+var family_pages:=preload("res://snow_street/family_pages.gd").new()
+var garden_menu:=preload("res://snow_street/patch_garden_menu.gd").new()
+var kitchen_menu:=preload("res://snow_street/kitchen_menu.gd").new()
 const BOXES=["Nobi","Bobo","Bibi","Banban","Yesbi","公共包","冰箱","餐桌"]
 var game
 var phone:=OS.has_feature("mobile") or DisplayServer.is_touchscreen_available() or "--touch-preview" in OS.get_cmdline_user_args()
@@ -43,11 +60,9 @@ var append:=false
 const Paper=preload("res://snow_street/winter_paper.gd")
 var regular:=SystemFont.new()
 var bold:=SystemFont.new()
-var ribbon:Paper
+var drawer:=preload("res://snow_street/daily_drawer.gd").new()
 var page_motion:Tween
 var visible_page:=""
-var portrait:Array=[]
-var tabs:Array=[]
 var section_name:="心愿"
 var showing_eve_notes:=false
 var snow_hint:Label
@@ -71,6 +86,7 @@ var bottom:=CenterContainer.new()
 var invite_button:Button
 var prompt:Button
 var placement:=-1
+var shelf:=preload("res://snow_street/winter_shelf.gd").new()
 var speaker:PanelContainer
 var words:Label
 var _subtitle:=preload("res://snow_street/subtitle_flow.gd").new()
@@ -86,12 +102,20 @@ func toggle_menu()->void:
 	show()
 	if page!="":show_page("")
 	expanded=not expanded
+	if expanded:drawer.open()
 	sync_tray()
 
 func sync_tray()->void:
 	tray.visible=expanded
+	drawer.drawer.visible=expanded
 	compact.visible=not expanded and page==""
 	bottom.position.y=653 if expanded else 740
+	# 点开侧页时就交还操作区，不能等下一次场景刷新才让出右下角。
+	if expanded or page!="":
+		bottom.hide()
+		prompt.hide()
+		invite_button.hide()
+		if phone and is_instance_valid(touch.actions):touch.actions.hide()
 
 
 func style(color:String,pad:=10)->StyleBoxFlat:
@@ -110,7 +134,7 @@ func label(parent:Node,text:String,size:=16,color:="532f2b")->Label:
 	var l:=Label.new()
 	l.text=text
 	l.add_theme_font_override("font",regular)
-	l.add_theme_font_size_override("font_size",maxi(size,23) if phone and page in ["手帐","采买","房间布置"] else size)
+	l.add_theme_font_size_override("font_size",maxi(size,23) if phone and (page=="手帐" or page in WIDE_PAGES) else size)
 	l.add_theme_color_override("font_color",Color(color))
 	parent.add_child(l)
 	return l
@@ -134,8 +158,8 @@ func button(parent:Node,text:String,fn:Callable,active:=false,size:=16)->Button:
 	b.focus_mode=Control.FOCUS_NONE
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font",bold if active else regular)
-	b.add_theme_font_size_override("font_size",maxi(24,size) if phone and page in ["手帐","采买","房间布置"] else size)
-	if phone and page in ["手帐","采买","房间布置"]:b.custom_minimum_size.y=74
+	b.add_theme_font_size_override("font_size",maxi(24,size) if phone and (page=="手帐" or page in WIDE_PAGES) else size)
+	if phone and (page=="手帐" or page in WIDE_PAGES):b.custom_minimum_size.y=74
 	b.add_theme_color_override("font_color",Color(Paper.PAPER if active else Paper.INK))
 	b.add_theme_color_override("font_hover_color",Color("79292e"))
 	b.add_theme_color_override("font_pressed_color",Color(Paper.PAPER))
@@ -157,8 +181,6 @@ func stamp(parent:Node,role:String,index:int,fn:Callable,dimensions:Vector2)->Bu
 	b.custom_minimum_size=dimensions
 	for k in ["normal","hover","pressed","focus"]:b.add_theme_stylebox_override(k,StyleBoxEmpty.new())
 	var patch:Paper=Paper.new().mount(b,role,regular,bold,index)
-	if role=="tab":tabs.append(patch)
-	elif role=="cast":portrait.append(patch)
 	return b
 
 func bar(parent:Node)->HBoxContainer:
@@ -197,68 +219,7 @@ func setup(app:Node)->void:
 	speaker.hide()
 	tray.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(tray)
-	var top:=bar(tray)
-	top.position=Vector2(20,15)
-	top.alignment=BoxContainer.ALIGNMENT_CENTER
-	var banner:=Control.new()
-	banner.custom_minimum_size=Vector2(205,46)
-	top.add_child(banner)
-	ribbon=Paper.new().mount(banner,"ribbon",regular,bold)
-	clock_label=label(top,"",16,Paper.PAPER)
-	clock_label.add_theme_font_override("font",bold)
-	clock_label.add_theme_stylebox_override("normal",style(Paper.PINE))
-	clock_label.custom_minimum_size.x=226
-	pause_button=button(top,"暂停",game.pause_game,false,15)
-	button(top,"保存",game.save_game,false,15)
-	button(top,"继续上次",game.load_game,false,15)
-	var view:=bar(tray)
-	view.position=Vector2(760,18)
-	button(view,"俯看 V",func():game.bird=not game.bird,false,15)
-	button(view,"－",game.lift.bind(-.25))
-	height=label(view,"",15,Paper.PAPER)
-	height.add_theme_stylebox_override("normal",style(Paper.PINE))
-	height.custom_minimum_size.x=88
-	slider.min_value=.48
-	slider.max_value=10.
-	slider.step=.01
-	slider.custom_minimum_size.x=132
-	slider.focus_mode=Control.FOCUS_NONE
-	slider.scrollable=false
-	slider.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	slider.add_theme_stylebox_override("slider",style(Paper.PINE,5))
-	slider.add_theme_stylebox_override("grabber_area",style(Paper.HONEY,5))
-	slider.add_theme_stylebox_override("grabber_area_highlight",style("f8cc6d",5))
-	slider.value_changed.connect(game.slide_height)
-	view.add_child(slider)
-	button(view,"＋",game.lift.bind(.25))
-	button(view,"复位 R",game.reset_camera,false,15)
-	button(view,"H",hide)
-	var cast:=VBoxContainer.new()
-	cast.position=Vector2(18,106)
-	cast.add_theme_constant_override("separation",6)
-	tray.add_child(cast)
-	for i in 5:
-		var b:=stamp(cast,"cast",i,func():game.set_hero(i),Vector2(205,65))
-		roster.append(b)
-	var quick:=bar(cast)
-	button(quick,"全员集合",func():sim.gather();rebuild(),true,15)
-	button(quick,"停止本队",func():sim.cancel();rebuild(),false,15)
-	post=button(cast,"冬日手帐  ·  J",open_mail.bind("心愿"),true)
-	tip=button(cast,"街坊来信",open_mail.bind("委托"),false,14)
-	button(cast,"冬日小铺   /   家居与新衣",open_mail.bind("家居"),false,14)
-	var shelf:=Control.new()
-	tray.add_child(shelf)
-	shelf.position=Vector2(249,702)
-	shelf.size=Vector2(782,86)
-	Paper.new().mount(shelf,"shelf",regular,bold)
-	var dock:=bar(shelf)
-	dock.position=Vector2(26,11)
-	dock.add_theme_constant_override("separation",10)
-	for j in PAGES.size():
-		var b:=stamp(dock,"tab",j,show_page.bind(PAGES[j]),Vector2(82,64))
-		b.tooltip_text=PAGES[j]
-		tools.append(b)
-	button(cast,"收起菜单    M",toggle_menu,true,14)
+	drawer.install(self)
 	add_child(bottom)
 	bottom.position=Vector2(0,653)
 	bottom.size=Vector2(1280,38)
@@ -317,6 +278,7 @@ func setup(app:Node)->void:
 	remind.name="Remind"
 	remind.size_flags_horizontal=Control.SIZE_SHRINK_END
 	remind.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	daily.mount(self,head)
 	var close:=button(head,"收起",show_page.bind(""),false,14)
 	close.name="Close"
 	close.size_flags_horizontal=Control.SIZE_SHRINK_END
@@ -353,42 +315,11 @@ func scene_clock()->String:
 	return sim.clock_text()
 
 func render()->void:
-	if expanded and not phone:
-		var slot:=PAGES.find("采买")
-		var title:="去店铺" if local_counter()=="" else "采买"
-		tabs[slot].refresh(false,title)
-		tools[slot].tooltip_text=title
+	if expanded:drawer.refresh()
 	var i:=sim.selected
 	var a:=sim.actor()
-	ribbon.refresh(false,"平安夜" if sim.date==24 and sim.month==12 else "圣诞节" if sim.date==25 and sim.month==12 else "冬日")
-	post.text=sim.days.promise(sim) if sim.days.wishes else "冬日手帐   ·   J"
-	post.tooltip_text="今晚的约定   ·   按 J 打开手帐"
-	if sim.days.purse.unlocked:
-		post.text=("收到回信" if sim.days.purse.ready else "约好了")+"   ·   %d 枚萝卜币"%sim.days.purse.coins
-		post.tooltip_text="按 J 读便条，找伙伴玩或去试衣。"
-	elif sim.days.tale.active():post.text="接着过圣诞   ·   J"
-	tip.text="街坊来信  ·  %d 封可接"%free_letters()
-	clock_label.text="%02d/%02d   %s   %d×   ¥ %d"%[sim.month,sim.date,sim.clock_text(),sim.pace,sim.bag.money]
 	compact.text="≡   %s   ·   %s   M"%[scene_clock() if sim.pace>0 else "已暂停","菜单" if page=="" else "切换"]
-	pause_button.text="继续" if sim.pace==0 else "暂停"
-	height.text="鸟瞰" if game.bird else "俯角 %.0f°"%rad_to_deg(game.map_pitch) if game.oblique else "%.2f 米"%game.height_m
-	slider.set_value_no_signal(remap(game.map_pitch,.36,1.33,.48,10.) if game.oblique else game.height_m)
-	for j in 5:
-		var f:Dictionary=sim.people[j]
-		var t:=sim.team(j)
-		var k:=sim.teams.find(t)
-		var tag:="独行" if t.size()==1 else str(k+1)+"队"+("★" if t[0]==j else "")
-		var desc:String=Sim.area_name(f.zone)+" · "+sim.current(j)
-		portrait[j].refresh(j==i,Sim.HEROES[j],desc.left(8)+("…" if desc.length()>8 else ""),tag)
-		roster[j].tooltip_text=Sim.HEROES[j]+"  "+desc
-	if previous_hero!=i:
-		previous_hero=i
-		if not motion_off:
-			portrait[i].scale=Vector2(.92,.92)
-			spring(portrait[i],1.,0.,.24)
 	var n:=sim.days.night
-	if n.active>=0 and sim.selected in n.pair() and n.playing() and not n.answer:
-		post.text=n.card()[6]+"   ·   F"
 	var simple:=page=="" and not expanded
 	invite_button.visible=simple and (n.suggest(sim) or (sim.time<8. and n.show_card and sim.days.wishes and sim.days.visits==0 and a.tasks.is_empty() and sim.story<=0. and not sim.meeting))
 	if invite_button.visible:
@@ -401,7 +332,8 @@ func render()->void:
 	if game.north.available(game.near_name):info=game.near_name+("    ·    F 坐下烤火" if game.near_name=="雪灯夜市" else "    ·    F 靠近看看")
 	if game.north.active!="":info=game.north.active+"    ·    P 留影    ·    F 返回"
 	if game.arcade.near_lamp():info="雪花小夜灯    ·    F 开关"
-	if game.near_name in ["练习鼓","双鼓舞台","选曲台"]:info="雪夜合奏    ·    F 选搭档与开演"
+	if game.near_name=="练习鼓":info="雪夜合奏    ·    F 练习"
+	elif game.near_name in ["双鼓舞台","选曲台"]:info="双鼓合奏    ·    F 选曲、找搭档"
 	if game.near_name=="街角歇脚处":info="街角歇脚处    ·    F 买热可可或合影"
 	if game.near_name in ["合影亭","静雪花园"]:info=game.near_name+"    ·    F 和附近的伙伴合影"
 	if a.zone>=4 and game.near_name=="电玩城":info="F 走回广场    ·    出发  /  选机台或楼层"
@@ -455,6 +387,8 @@ func render()->void:
 	var fitting_spot:int=game.fitting.nearby()
 	if fitting_spot>=0 and not flash_on:info=game.fitting.hint(fitting_spot)
 	var episode:String=game.eve.nearby()
+	var last_beat:bool=sim.days.duet.state=="invited" and sim.days.duet.action=="invite" and sim.days.duet.at_home(sim)
+	if last_beat:episode=""
 	if fitting_spot>=0:episode=""
 	if game.tale.dawn.near:
 		episode=""
@@ -470,11 +404,38 @@ func render()->void:
 		if not flash_on:info="手帐里可以连着玩五段" if phone else "按 J 打开手帐，连着玩五段"
 	if simple and not game.snapping and game.yard.nearby() and a.tasks.is_empty():
 		offer_action(("" if phone else "F    ")+game.yard.label())
-		if not flash_on:info="后院长椅   ·   和大家一起玩雪"
+		if not flash_on:info="前院雪地   ·   和大家一起玩雪"
+	var home_cook:bool=game.near_name=="厨房" and episode=="" and (not sim.days.tale.active() or sim.days.tale.away)
+	var water_action:="泼水" if Sim.Swim.wet(a) else "去游泳"
+	var at_bank:bool=Sim.Days.River.on_bank(a) and sim.days.river.active(sim)
+	var at_park:bool=Sim.Days.River.at_shelter(a) and sim.days.river.active(sim)
+	if (at_bank or at_park) and simple and not game.snapping and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+(sim.days.river.line_action() if at_bank else "河畔野餐"))
+	var garden_here:bool=Sim.Days.Garden.near(a) and sim.days.purse.unlocked
+	# 拔萝卜和举尺子都在画面下沿。给踮起的脚尖留空，收工就恢复原来的位置。
+	var gardening:bool=garden_here and simple and not game.snapping and game.garden_art.working(sim)
+	if not phone:
+		prompt.position.y=74. if gardening else 657.
+		bottom.position.y=18. if gardening else (653. if expanded else 740.)
+	var mail_here:=Sim.Days.Mail.near(sim)
+	if mail_here and simple and not game.snapping and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+"家门信箱")
+	var market_here:bool=game.north.active=="" and Sim.Days.Market.shortcut(sim)
+	if market_here and simple and not game.snapping and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+"周末集市")
+	if garden_here and simple and not phone and not game.snapping and a.tasks.is_empty():
+		offer_action("F    照料菜园")
+		if game.garden_art.posing(sim) and not flash_on:info="把镜头放低看看    ·    P 拍照"
+	if Sim.Swim.near_bay(a) and simple and not game.snapping and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+water_action)
+	if home_cook and simple and not game.snapping and a.tasks.is_empty():
+		offer_action(("" if phone else "F    ")+"家庭厨房")
+	if last_beat and simple and not game.snapping:
+		offer_action(("" if phone else "F    ")+"接上最后一拍")
 	var hours_hint:=""
 	if phone and shut_shop!="" and not expanded and page=="" and not sim.meeting and n.active<0 and not n.ending and not game.snapping and sim.story<=0. and a.tasks.is_empty() and not sim.days.tracking and Time.get_ticks_msec()*.001>=sim.flash_until:
 		hours_hint=closed_shop_text(shut_shop,true)
-	bottom.visible=info!="" and page==""
+	bottom.visible=info!="" and page=="" and not expanded
 	if displayed!=info:
 		displayed=info
 		current.text=info
@@ -483,10 +444,22 @@ func render()->void:
 			current.modulate.a=.42
 			hint_motion=current.create_tween()
 			hint_motion.tween_property(current,"modulate:a",1.,.18)
+	if page=="生活":daily.refresh_clock()
+	if page=="冬日日历":calendar_menu.refresh_clock()
 	if page=="手帐" and section_name=="留影" and is_instance_valid(snow_hint):
 		var now:=sim.days.snow_card(sim.minutes)
 		snow_hint.text="户外加拍    "+sim.days.SNOW_CARDS[now]+"\n约 %d 分钟后雪势变化，随时可自由拍照"%ceili(15.-fmod(sim.minutes,15.))
-	if page in ["背包","待办","生活","时光","采买","手帐","房间布置"] and not (page=="手帐" and section_name=="留影"):
+	if page=="家庭厨房" and not refreshing and kitchen_menu.next_morning():
+		refreshing=true
+		rebuild.call_deferred()
+	elif page=="手工台" and not refreshing and craft_menu.album_day_changed():
+		refreshing=true
+		rebuild.call_deferred()
+	elif page=="生活" and daily.life_tab=="今天":
+		if not refreshing and daily.today_changed():
+			refreshing=true
+			rebuild.call_deferred()
+	elif page in ["背包","待办","生活","时光","采买","手帐","房间布置"] and not (page=="手帐" and section_name=="留影"):
 		var new_sig:=str([sim.days.wave,sim.people.map(func(f):return f.tasks.size()),a.tasks.size(),a.zone,sim.dirty_dishes,sim.bag.money,sim.bag.items(7),sim.book.size(),sim.pace,int(sim.minutes/60),sim.done.get("folded",false),a.busy,sim.is_bedtime()])
 		if page=="采买":
 			var counter:=local_counter()
@@ -494,6 +467,7 @@ func render()->void:
 				orders.reset()
 				sig=""
 			new_sig+=str([sim.selected,counter,game.art.diners,game.art.meal.since,Meal.available(sim.bag,game.art.diners.keys(),counter),sim.bag.items(i)])
+		if page=="背包":new_sig+=str([sim.selected,sim.bag.items(origin),sim.days.purse.coins,sim.arcade.get("tickets",0)])
 		if page=="时光":new_sig+=game.stats.status()
 		if page=="手帐":new_sig+=str(sim.bag.items(i))+str(sim.bag.items(5))+str(sim.bag.items(6))
 		if page=="生活":
@@ -505,6 +479,28 @@ func render()->void:
 
 	if phone:
 		touch.refresh(self,shut_shop,hours_hint)
+		if Sim.Swim.near_bay(a):
+			touch.first.show()
+			touch.first.text=water_action
+		if home_cook:touch.first.text="做饭"
+		if at_bank or at_park:
+			touch.first.show()
+			touch.first.text=("提竿" if sim.days.river.biting() else "收竿" if sim.days.river.fisher>=0 else "岸钓") if at_bank else "野餐"
+		if garden_here:
+			touch.first.show()
+			touch.first.text="看菜园"
+			if gardening:
+				# 在菜单旁边借同一行，给尺尖留出空间。长文或安全区变窄时再另起一行。
+				bottom.position.y=compact.position.y+(compact.size.y-bottom.size.y)*.5
+				if (bottom.size.x-current.get_combined_minimum_size().x)*.5<compact.position.x+compact.size.x+12.:
+					bottom.position.y=compact.position.y+compact.size.y+12.
+				if game.garden_art.posing(sim):touch.shutter.show()
+		if market_here:
+			touch.first.show()
+			touch.first.text="摆摊"
+		if mail_here:
+			touch.first.show()
+			touch.first.text="收信"
 		if fitting_spot>=0:
 			touch.first.show()
 			touch.first.text=game.fitting.hint(fitting_spot,true)
@@ -520,12 +516,21 @@ func render()->void:
 			var fire=game.tale.dawn.hearth
 			touch.first.text="拧八音盒"
 			if fire.near:touch.first.text="放回去" if fire.spin>=0. else "摇雪景球"
-		if fitting_spot>=0 or episode!="" or game.keepsake.nearby() or game.tale.dawn.near:
+		if last_beat:
+			touch.first.show()
+			touch.first.text="接拍"
+		if last_beat or at_bank or at_park or garden_here or market_here or mail_here or fitting_spot>=0 or episode!="" or game.keepsake.nearby() or game.tale.dawn.near:
 			touch.actions.reset_size()
 			touch.actions.position.x=touch.right-touch.actions.size.x
 	sync_notice(flash_on)
 	game.eve.invite.refresh(game,episode)
 	game.tale.render(self)
+	habits_menu.hud(self)
+	bonds_menu.hud(self)
+	mail_menu.hud(self)
+	games_menu.hud(self)
+	if is_instance_valid(habits_menu.shortcut) and habits_menu.shortcut.visible and is_instance_valid(bonds_menu.shortcut):
+		bonds_menu.shortcut.hide()
 
 # 保存/读档/拍照反馈转发：原样走 sim.say 保留文案与 3.2 秒 flash，另存显式标记供遮挡时补提示。
 func notice(text:String)->void:
@@ -598,7 +603,7 @@ func free_letters()->int:
 			if job.kind=="街坊委托":n-=1
 	return maxi(0,n)
 
-func show_page(name:String)->void:
+func show_page(name:String,diary_date:=0)->void:
 	if name!="" and game.tale.guiding():game.tale.leave()
 	if name=="手帐" and section_name=="心愿":section_name=game.after.first()
 	if album_view_open():close_album_view(false)
@@ -614,15 +619,22 @@ func show_page(name:String)->void:
 	game.navigating=false
 	preview=-1
 	orders.reset()
-	page="" if name==page else name
+	var target:="" if name==page else name
+	var prior:Dictionary=daily.navigate(self,page,target)
+	page=target
+	if page=="背包" and prior.is_empty():pockets.reset()
+	if page=="家庭日记" and prior.is_empty():
+		family_pages.reset()
+		if diary_date>0:family_pages.key=diary_date
 	if page=="房间布置":
 		game.display_home.room=sim.selected
 		game.display_home.slot=sim.selected*2
-	origin=sim.selected
-	dest=5
-	append=false
+	origin=prior.get("origin",sim.selected)
+	dest=prior.get("dest",5)
+	append=prior.get("append",false)
 	content.get_parent().scroll_vertical=0
 	rebuild()
+	if prior.get("scroll",0)>0:daily.restore_scroll(page,prior.scroll)
 
 func header(text:String)->void:
 	label(content,text,14,"35665b").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -637,22 +649,13 @@ func rebuild()->void:
 	if page!="":expanded=false
 	if page=="手帐" and section_name=="布置" and sim.story>0.:
 		section_name="心愿"
+	daily.heading(page)
 	sync_tray()
 	refreshing=false
 	var id:=sim.selected
 	var a:=sim.actor()
-	for j in PAGES.size():
-		var on:bool=PAGES[j]==page
-		tabs[j].refresh(on,PAGES[j])
-		if tabs[j].get_meta("on",false)!=on:
-			tabs[j].set_meta("on",on)
-			var lift:Tween=tabs[j].get_meta("lift") if tabs[j].has_meta("lift") else null
-			if lift:lift.kill()
-			lift=tabs[j].create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			tabs[j].set_meta("lift",lift)
-			lift.tween_property(tabs[j],"position:y",-7. if on else 0.,.0 if motion_off else .21)
-	var illustrated:=page in ["手帐","采买","房间布置"]
-	var left:=739. if page in ["采买","房间布置"] else (140. if illustrated else 884.)
+	var illustrated:=(page=="手帐" or page in WIDE_PAGES)
+	var left:=739. if page in WIDE_PAGES else (140. if illustrated else 884.)
 	if phone and page!="":
 		panel.scale=Vector2.ONE if illustrated else Vector2(1.22,1.22)
 		left=42. if page=="手帐" else touch.right-(728. if illustrated else 464.)
@@ -699,10 +702,10 @@ func rebuild()->void:
 	letterhead.visible=page=="采买"
 	badge.add_theme_font_override("font",display_font if illustrated else bold)
 	panel.position.y=56. if page=="手帐" else (34. if illustrated else 80.)
-	panel.size=Vector2(517,730) if page in ["采买","房间布置"] else (Vector2(1000,676) if illustrated else Vector2(372,566))
+	panel.size=Vector2(517,730) if page in WIDE_PAGES else (Vector2(1000,676) if illustrated else Vector2(372,566))
 	if phone:
 		panel.position.y=22. if illustrated else 48.
-		panel.size=Vector2(728,752) if page in ["采买","房间布置"] else (Vector2(1196,752) if illustrated else Vector2(380,566))
+		panel.size=Vector2(728,752) if page in WIDE_PAGES else (Vector2(1196,752) if illustrated else Vector2(380,566))
 		index_page.custom_minimum_size.x=310
 	panel.add_theme_stylebox_override("panel",edge)
 	book.show_behind_parent=not illustrated
@@ -728,97 +731,42 @@ func rebuild()->void:
 			badge.text="纪念架" if section_name=="布置" else Journal.TABS.get(section_name,section_name)
 			notebook()
 			Folio.finish_page(self)
-		"出发":
-			button(content,"追加到待办末尾" if append else "直接出发   ·   点击改为追加",func():append=not append;rebuild(),append)
-			row=bar(content)
-			for which in 2:button(row,game.fitting.PLACE[which],game.fitting.visit.bind(which),true,16)
-			button(row,Sim.AREAS[25],visit_shop.bind(25),true,16)
-			row=bar(content)
-			var quick_stops:=["电玩城广场","电玩城","双鼓舞台"] if a.zone not in [4,5] else ["电玩城广场","双鼓舞台","下楼" if a.zone==5 else "上楼"]
-			for spot in quick_stops:
-				button(row,spot,travel.bind(spot),true,15)
-			for zone in ([4,5,0,1,2,3] if a.zone in [4,5] else [1,2,3,0,4,5]):
-				header(Sim.AREAS[zone])
-				var n:=0
-				for place in Sim.Plan.PLACES:
-					if Sim.Plan.PLACES[place][0]!=zone or place in quick_stops:continue
-					if n%3==0:row=bar(content)
-					n+=1
-					button(row,place,travel.bind(place),false,15)
-			header("进店逛逛    ·    进门后点「出店」返回" if phone else "进店逛逛    ·    进门后按 Enter 返回")
-			for room in range(Sim.Plan.Shops.FIRST,Sim.AREAS.size()):
-				if room%3==0:row=bar(content)
-				var name_on_door:String=Sim.AREAS[room]
-				button(row,name_on_door+(" · 露天" if room==Sim.Plan.Shops.DINER else ""),visit_shop.bind(room),false,14)
-		"编队":
-			header("点击下方成员加入或离开当前队")
-			for j in 5:
-				if j==id:continue
-				row=bar(content)
-				var same:bool=j in sim.team(id)
-				button(row,Sim.HEROES[j]+("  ·  离队" if same else "  ＋  入队"),team_change.bind(j,same))
-				button(row,"领队",func():sim.lead(j);rebuild())
-			row=bar(content)
-			button(row,"我来带队",func():sim.lead(id);rebuild())
-			button(row,"单独行动",func():sim.detach(id);rebuild())
-			row=bar(content)
-			button(row,"各自行动",func():sim.choose_preset(0);rebuild())
-			button(row,"两双一单",func():sim.choose_preset(1);rebuild())
-			button(content,"自由活动  ·  "+("已开启" if a.auto else "未开启"),func():a.auto=not a.auto;rebuild(),a.auto)
-			header("开启后，未操控的独行伙伴会自己找事做")
-			row=bar(content)
-			button(row,"记住编队",func():sim.saved_teams=sim.teams.duplicate(true);rebuild())
-			if sim.saved_teams.size():button(row,"恢复编队",func():sim.choose_preset(2);rebuild())
-			for t in sim.teams:
-				var names:=[]
-				for m in t:names.append(Sim.HEROES[m])
-				label(content,"   ›   ".join(names),15)
-		"待办":
-			header("只调整当前角色    ·    最多 24 项")
-			button(content,"清空个人待办",func():sim.clear(id);rebuild())
-			if a.tasks.is_empty():label(content,"现在有空，想去哪里呢？")
-			for j in a.tasks.size():
-				row=bar(content)
-				label(row,"%02d  %s"%[j+1,Sim.Days.Ledger.caption(a.tasks[j].label).left(10)],15)
-				if j:button(row,"↑",shift_job.bind(j,-1))
-				if j+1<a.tasks.size():button(row,"↓",shift_job.bind(j,1))
-				button(row,"删",shift_job.bind(j,0))
-		"衣橱":
-			row=bar(content)
-			button(row,"去服装店",game.fitting.visit.bind(0),false,15)
-			button(row,"卧室试衣间",game.fitting.visit.bind(1),false,15)
-			var designs=game.art.Wardrobe.Designs
-			button(content,"日常   ·   "+designs.title(22,id),try_on.bind(12),a.look==12,16)
-			if sim.days.has_look(11,id):
-				button(content,"平安夜   ·   "+designs.title(21,id),try_on.bind(11),a.look==11,16)
-			if sim.days.has_look(10,id):
-				button(content,"专属冬装   ·   "+game.fitting.NAMES[id],try_on.bind(10),a.look==10,16)
-			row=bar(content)
-			button(row,"记住全家",favorite.bind(true),false,14)
-			if sim.days.favorite.size():button(row,"穿回收藏",favorite.bind(false),false,14)
-			button(row,"全队同款",func():
-				if sim.team(id).any(func(j):return not sim.days.has_look(a.look,j)):
-					notice("每只的冬装都不一样，等这一队都有了再一起穿吧。")
-					return
-				for j in sim.team(id):sim.people[j].look=a.look
-				sim.say("已给本队换装"),true,14)
-			var shown:=0
-			for j in Art.OUTFITS.size():
-				if j<7 and not sim.days.has_look(j,id):continue
-				if shown%2==0:row=bar(content)
-				shown+=1
-				var pick:=stamp(row,"look",j,try_on.bind(j),Vector2(148,68))
-				var price:="" if sim.days.has_look(j) else "¥ "+str(Sim.Days.Ledger.PRICES[Sim.Days.CLOTHES[j-7]])
-				pick.get_child(0).refresh((preview if preview!=-1 else a.look)==j,Art.OUTFITS[j],str(id),price)
-				pick.tooltip_text="试穿  ·  确认后才会扣款" if price!="" else "点击换装"
-			if preview>=7 and preview<10:
-				var key:String=Sim.Days.CLOTHES[preview-7]
-				var pay:=button(content,"买下"+Art.OUTFITS[preview]+"    ¥ "+str(Sim.Days.Ledger.PRICES[key]),confirm_look.bind(key),true)
-				content.move_child(pay,1)
-			header("泡澡时收起衣服，出浴后自动穿回")
+		"出发":daily.travel(self)
+		"编队":daily.party(self)
+		"待办":daily.jobs(self)
+		"衣橱":household.wardrobe(self)
 		"背包":inventory()
 		"采买":orders.build(self)
 		"房间布置":game.display_home.build(self)
+		"家庭日记":family_pages.page(self)
+		"小家的日常":daily_hub()
+		"家门信箱":mail_menu.page(self)
+		"冬日日历":calendar_menu.page(self)
+		"青岚常客":
+			dress_page("386052")
+			tea_menu.page(self)
+		"家庭游戏":
+			dress_page("804739")
+			games_menu.page(self)
+		"共同回忆":bonds_menu.page(self)
+		"手工台":
+			var from_market:bool=not daily.trail.is_empty() and daily.trail.back().page=="周末集市"
+			craft_menu.page(self,show_page.bind("周末集市") if from_market else Callable())
+		"周末集市":
+			dress_page("83472f")
+			market_menu.page(self)
+		"家居布置":
+			dress_page("5d4d72")
+			furniture_menu.page(self)
+		"河畔时光":river_menu.page(self)
+		"伙伴心情":
+			habits_menu.page(self)
+		"后院菜园":
+			dress_page("315945")
+			garden_menu.page(self)
+		"家庭厨房":
+			dress_page("6e4937")
+			kitchen_menu.page(self)
 		"生活":activities()
 		"时光":journal()
 var preview:=-1
@@ -975,6 +923,7 @@ func purchase(item:String,source:="",batch:=false)->void:
 		return
 	if a.zone==0:
 		if sim.bag.buy(sim.selected,item,counter):
+			sim.days.tea.bought(sim,sim.selected,counter,item)
 			sim.note(counter+" · "+item+" 已放进背包    ¥ "+str(sim.bag.money))
 			if not batch:show_page("")
 		else:sim.say(sim.bag.error)
@@ -1003,24 +952,7 @@ func transfer(item:String,consume:bool)->void:
 	rebuild()
 
 func inventory()->void:
-	header("查看    ·    身边的伙伴可以互相递东西")
-	for j in 8:
-		if j%4==0:row=bar(content)
-		button(row,BOXES[j],func():origin=j;rebuild(),origin==j,14)
-	header("转交到")
-	for j in 8:
-		if j%4==0:row=bar(content)
-		button(row,BOXES[j],func():dest=j;rebuild(),dest==j,14)
-	var box:=sim.bag.items(origin)
-	header(BOXES[origin]+"   →   "+BOXES[dest])
-	for item in box:
-		row=bar(content)
-		label(row,item+" × "+str(box[item]),15)
-		button(row,"转交",transfer.bind(item,false))
-		if Catalog.is_food(item):button(row,"吃",transfer.bind(item,true))
-	if box.is_empty():label(content,"空空的")
-	row=bar(content)
-	for place in ["冰箱","餐桌"]:button(row,"去"+place,func():sim.visit(place))
+	pockets.show(self)
 
 func task(place:String,kind:String,seconds:float,item:="",solo:=true)->void:
 	sim.visit(place,true,kind,item,seconds,solo)
@@ -1041,44 +973,21 @@ func switch_bed()->void:
 	sim.done.shared_bed=not sim.done.get("shared_bed",true)
 	rebuild()
 
-func activities()->void:
-	if sim.days.purse.unlocked and game.near_name=="厨房":
-		button(content,"木勺、锅盖和小碗    ·    一起玩",game.after.go.bind(3),true,17)
-	row=bar(content)
-	var sleeping:bool=sim.actor().busy=="睡觉"
-	var together:=button(row,"一起起床" if sleeping else "五只一起睡",bed_action,true)
-	together.disabled=not sleeping and sim.is_bedtime()
-	button(row,"换成分床" if sim.done.get("shared_bed",true) else "拼成大通铺",switch_bed).disabled=sim.is_bedtime()
-	header("点选追加到个人待办    ·    完成后放上餐桌")
-	for food in Sim.Pantry.RECIPES:
-		var list:=[]
-		for k in Sim.Pantry.RECIPES[food]:list.append(k+"×"+str(Sim.Pantry.RECIPES[food][k]))
-		button(content,"做"+food+"    "+" ".join(list),task.bind("厨房","烹饪",5.,food,true),false,14)
-	for food in sim.bag.items(7):
-		var drink:bool=food in ["胡萝卜浓汤","热可可","草莓牛奶"]
-		button(content,("去餐桌喝" if drink else "去餐桌吃")+food,task.bind("餐桌","吃饭",5.6 if drink else 3.,food,true))
-	row=bar(content)
-	button(row,"扫地" if sim.dirt else "再扫一遍",task.bind("客厅","扫地",4.))
-	button(row,"洗碗  ×"+str(sim.dirty_dishes),task.bind("厨房","洗碗",3.))
-	button(row,"树灯",task.bind("圣诞树","点树灯",.7))
-	row=bar(content)
-	button(row,"双人浴缸",bath.bind(false))
-	button(row,"一起泡温泉",bath.bind(true))
-	button(content,"去后院"+game.yard.label(),game.yard.visit)
-	row=bar(content)
-	button(row,"玩小火车",task.bind("游戏室","玩小火车",5.))
-	button(row,"拉铃祈愿",task.bind("听雪亭","拉铃",1.))
-	var quilt:="铺被子" if sim.done.get("folded",false) else "叠被子"
-	button(content,quilt,task.bind("卧室",quilt,3.)).disabled=sim.is_bedtime()
-	header("身边的伙伴")
-	for j in 5:
-		if j==sim.selected or not sim.nearby(j,sim.selected):continue
-		row=bar(content)
-		label(row,Sim.HEROES[j],15)
-		button(row,"击掌",high_five.bind(j))
-		button(row,"送礼",give.bind(j))
-	button(content,"平安夜  ·  一起回家",game.celebrate)
+func family_links()->void:
+	var links:=bar(content)
+	button(links,"家庭日记",show_page.bind("家庭日记"),true,17)
+	if not sim.days.tale.active() or sim.days.tale.away:
+		button(links,"家庭厨房",show_page.bind("家庭厨房"),true,17)
+	if sim.days.purse.unlocked:
+		button(links,"伙伴心情" if sim.days.habits.invite.is_empty() else "新邀请",show_page.bind("伙伴心情"),false,17)
+		var unread:=sim.days.mail.unread(sim)
+		button(content,"小家的日常    ·    "+("有 %d 件新信和包裹"%unread if unread>0 else "布置、手作和出游"),show_page.bind("小家的日常"),false,16)
 
+func daily_hub()->void:
+	daily.home(self)
+
+func activities()->void:
+	daily.life(self)
 func give(j:int)->void:
 	if sim.bag.items(sim.selected).is_empty():
 		sim.say("先在随身包里放件礼物")
@@ -1119,44 +1028,7 @@ func bath(spring:bool,everyone:=false)->void:
 	rebuild()
 
 func journal()->void:
-	var privacy:String=game.stats.status()
-	button(content,("玩家 ID" if game.stats.local_id.is_empty() else game.stats.local_id)+"   ·   "+privacy,game.welcome.open)
-	row=bar(content)
-	button(row,"背景音乐  "+("开" if game.music.enabled else "关"),game.toggle_sound.bind(true),game.music.enabled)
-	button(row,"互动音效  "+("开" if game.eve.audio else "关"),game.toggle_sound.bind(false),game.eve.audio)
-	if phone:row=bar(content)
-	button(row,"说话声  "+("开" if game.chatter.enabled else "关"),game.toggle_chatter,game.chatter.enabled)
-	if game.autosave.active:
-		header("故事进度会自动保存在这台设备上" if game.autosave.error.is_empty() else game.autosave.error)
-		row=bar(content)
-		button(row,"手动保存",game.save_game)
-		button(row,"读手动存档",game.load_game.bind(true)).disabled=not FileAccess.file_exists(game.user_save)
-	header("游戏时钟    ·    不影响设备时间")
-	row=bar(content)
-	for speed in [0.,1.,2.,4.]:
-		button(row,"暂停" if speed==0 else "%d×"%speed,func():sim.pace=speed;rebuild(),sim.pace==speed)
-	row=bar(content)
-	for hour in [9,18,21,23]:
-		button(row,"%02d:%02d"%[hour,59 if hour==23 else 0],func():sim.minutes=hour*60.+(59. if hour==23 else 0.);rebuild(),false,14)
-	button(content,"平安夜  ·  一起回家",game.celebrate)
-	button(content,"记住跟随镜头",game.remember_view)
-	if phone:
-		button(content,"街景 / 斜俯视",game.toggle_view)
-		header("在空地上点一下就能走过去，拖动手指可以画出路线。")
-		header("轻点伙伴就能换人。想摸摸它，按住再轻轻揉一揉。")
-		header("打开菜单，点「俯看」看清周围，点「复位」回到跟随镜头。")
-	else:
-		button(content,"点地走动  ·  "+("已开" if game.allow_ground else "已关")+"    G",game.toggle_ground)
-		button(content,"街景 / 斜俯视    C",game.toggle_view)
-		header("右拖转镜调俯角，左键上拖升高，滚轮拉近")
-		header("Shift 拖画路线    按住右键滚轮升降")
-	button(content,"界面动效  ·  "+("精简" if motion_off else "柔和"),func():motion_off=not motion_off;rebuild())
-	header("今天的小事")
-	for entry in sim.book:label(content,Sim.Days.Ledger.caption(entry),14)
-	if not phone:
-		header("1–5 切人    Q / E 转镜    B 背包    H 隐藏")
-		header("Z / X 升降    V 俯看    Ctrl + S 存档")
-		button(content,"切到自由看景  ·  请先保存",func():get_tree().change_scene_to_file("res://snow_street/street.tscn"))
+	household.clock(self)
 
 func toggle_wishes()->void:
 	sim.days.wishes=not sim.days.wishes
@@ -1166,9 +1038,11 @@ func notebook()->void:
 	var d:=sim.days
 	Journal.tabs(self)
 	if sim.arcade.has("stub") and section_name not in ["心愿","接着过圣诞","约好了"]:
-		label(content,"雪夜合奏   ⁕   "+str(sim.arcade.stub)+"    ·    "+str(sim.arcade.get("tickets",0))+" 张券",14,"823442")
+		label(content,d.duet.stub_title()+"   ⁕   "+str(sim.arcade.stub)+"    ·    "+str(sim.arcade.get("tickets",0))+" 张券",14,"823442")
 	match section_name:
-		"约好了":game.after.build(self)
+		"约好了":
+			family_links()
+			game.after.build(self)
 		"小相册":game.keepsake.page(self)
 		"接着过圣诞":
 			Folio.story(self)
@@ -1486,26 +1360,7 @@ func cycle_setting(key:String)->void:
 	rebuild()
 
 func arrange_shelf()->void:
-	button(content,"布置房间与玩偶",show_page.bind("房间布置"),true)
-	var n:=sim.days.night
-	if sim.actor().zone!=1:
-		button(content,"去客厅看布置",view_shelf,true)
-	header("选一件纪念品，再按从左到右的位置挂好")
-	if placement>=0 and n.counts[placement]==0:placement=-1
-	if placement>=0:
-		label(content,"正在摆放  ·  "+n.CARDS[placement][3],17)
-		row=bar(content)
-		for j in 5:button(row,str(j+1),place_charm.bind(j),n.slots[j]==placement)
-		button(row,"收起",place_charm.bind(-1),false,14)
-		header("位置已占用时交换，两件都会保留")
-	for j in n.CARDS.size():
-		var c:Array=n.CARDS[j]
-		var slot:=n.slots.find(j)
-		if n.counts[j]>0:
-			button(content,("第 %d 格"%(slot+1) if slot>=0 else "收藏中")+"    "+c[3]+"    ×"+str(n.counts[j]),pick_charm.bind(j),placement==j,15)
-		else:
-			button(content,"去"+c[2]+"    ·    "+c[3],pick_trip.bind(j),false,14).disabled=n.active>=0
-	button(content,"按编号摆前五件",reset_charms)
+	shelf.page(self)
 
 func view_shelf()->void:
 	var a:=sim.actor()
@@ -1522,19 +1377,13 @@ func pick_trip(id:int)->void:
 		section("相约")
 
 func pick_charm(id:int)->void:
-	placement=id
-	section("布置")
+	shelf.pick(self,id)
 
 func place_charm(spot:int)->void:
-	sim.days.night.arrange(placement,spot)
-	rebuild()
+	shelf.place(self,spot)
 
 func reset_charms()->void:
-	var n:=sim.days.night
-	n.slots.fill(-1)
-	for j in n.CARDS.size():
-		if n.counts[j]>0 and n.slots.has(-1):n.arrange(j,n.slots.find(-1))
-	rebuild()
+	shelf.auto_arrange(self)
 
 func open_mail(to:String)->void:
 	if to=="心愿":to=game.after.first()

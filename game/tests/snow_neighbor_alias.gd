@@ -272,6 +272,7 @@ func run_job(label_part: String, expected_tok: String, old_key: String, nick: St
 			"买食材送货自动排程 " + nick, str(tasks.map(func(t): return t.item)))
 	check_no_old("接单消息 " + nick, [s.message], [nick])
 	ui.show_page("待办")
+	ck(ui.page == "待办", "显式进入新版待办宽页")
 	check_no_old("待办 " + nick, visible_texts(ui.content), [nick])
 	ui.render()
 	check_no_old("HUD 当前任务 " + nick, [ui.current.text], [nick])
@@ -281,6 +282,9 @@ func run_job(label_part: String, expected_tok: String, old_key: String, nick: St
 	var note_text: String = s.book[0] if not s.book.is_empty() else ""
 	check_no_old("感谢消息 " + nick, [s.message, note_text], [nick])
 	ui.show_page("时光")
+	ck(tap("小记"), "显式进入时光小记")
+	ui.rebuild()
+	ck(ui.daily.clock_tab == "小记", "时光小记页签生效")
 	check_no_old("今天的小事 " + nick, visible_texts(ui.content), [nick])
 	ui.show_page("")
 

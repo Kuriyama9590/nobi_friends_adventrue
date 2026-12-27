@@ -1,5 +1,6 @@
 extends RefCounted
 ## 可从街上和卧室走近的两处试衣位置。试穿用独立样角，不借用队伍的衣服、位置或任务。
+const Display=preload("res://snow_street/tailor_display.gd")
 const Room=preload("res://snow_street/fitting_room.gd")
 const Cast=preload("res://nobi_study/friend_models.gd")
 const Wardrobe=preload("res://nobi_study/wardrobe.gd")
@@ -59,8 +60,7 @@ func setup(app)->void:
 
 	rooms.street.position=SHELL
 	rooms.street.rotation.y=PI*.5
-	# 铺装地面到街边雪地有一小步落差。石基继续伸进雪面以下。
-	g.art.mesh_at(rooms.street,BoxMesh.new(),Vector3(0.,-.072,0.),Vector3(6.54,.216,4.56),"7e6653")
+	# 门前石基与店面一同导入，铺装和原街道的落差保留。
 	door=rooms.street.get_node_or_null("Door")
 	if door:heading=door.rotation.y
 	room=Room.shop_interior(app)
@@ -76,21 +76,10 @@ func setup(app)->void:
 	pair.set_shader_parameter("anchor",Vector3(3.3,1.54,4.81))
 	pair.set_shader_parameter("outward",Vector3.BACK)
 	g.art.windows.panes.append(pair)
-	for spec in [Rect2(.48,.63,2.3,1.8),Rect2(3.17,.06,1.5,2.25),Rect2(5.06,.63,1.14,1.8)]:
-		var window:=MeshInstance3D.new()
-		var glass:=QuadMesh.new()
-		var entrance:bool=spec.position.y<.1
-		glass.size=Vector2(19.,15.) if entrance else spec.size+Vector2(.035,.035)
-		window.mesh=glass
-		if entrance:
-			var porch:=pair.duplicate() as ShaderMaterial
-			porch.set_shader_parameter("entrance",true)
-			window.material_override=porch
-			g.art.windows.panes.append(porch)
-		else:window.material_override=pair
-		window.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		window.position=Vector3(spec.get_center().x,spec.get_center().y,6.32 if entrance else 4.766)
-		front.add_child(window)
+	var porch:=pair.duplicate() as ShaderMaterial
+	porch.set_shader_parameter("entrance",true)
+	g.art.windows.panes.append(porch)
+	Display.mount(front,"门窗街景",{"pane":pair,"entrance":porch})
 	for node in front.find_children("*","GeometryInstance3D",true,false):
 		front_geometry.append(node)
 	worklight.shader=preload("res://snow_street/tailor_shading.gdshader")
@@ -295,11 +284,7 @@ func enter()->bool:
 	for group in [g.art.models,g.art.shadows,g.art.bags,g.art.icons,g.art.dots]:
 		for member in group:member.hide()
 	g.art.ring.hide()
-	for j in 3:
-		var mesh:=SphereMesh.new()
-		mesh.radial_segments=28
-		mesh.rings=5
-		g.art.mesh_at(stage,mesh,Vector3(0,.048+j*.002,0),Vector3(1.36-j*.21,.004,.86-j*.12),"441d2733")
+	Display.mount(stage,"试衣台脚下软影",{})
 	layer=CanvasLayer.new()
 	g.add_child(layer)
 	layer.layer=18

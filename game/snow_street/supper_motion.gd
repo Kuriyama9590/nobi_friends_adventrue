@@ -1,55 +1,68 @@
 extends Node3D
 ## 只读任务与角色骨架。物品消耗、分餐和洗碗由生活账本独立结算。
 const Motion=preload("res://snow_street/bath_motion.gd")
-const PALETTE=["b83a43","196955","266693","90426a","337359"]
-const CREAM="fff1cc"
-const HONEY="efc268"
+const Library=preload("res://snow_street/winter_library.gd")
+const Tableware=preload("res://snow_street/library/tableware.res")
+const Cast=preload("res://nobi_study/friend_models.gd")
 const POT=Vector3(14,1.692,4.93)
-var kit
-var cooker:=Node3D.new()
-var booster:=Node3D.new()
-var ladle:=Node3D.new()
+const VARIABLE:=["Ceramic","Drink","Snack","Garnish"]
+var cooker:Node3D
+var booster:Node3D
+var ladle:Node3D
 var steam:Node3D
-var broth:=Node3D.new()
+var broth:Node3D
 var cups:=[]
 var bowls:=[]
-
 var spoon_tip:=Vector3.ZERO
+var _ink:Dictionary
+var _shared:Dictionary={}
 
-# 用旋转截面做厚口、碗足和收腰，烘入侧光，内壁与釉面分别上色。
-func glazed(parent:Node3D,curve:Array,hex:String):
-	var surface:=SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for j in curve.size()-1:
-		var a:Vector2=curve[j]
-		var b:Vector2=curve[j+1]
-		var tilt:=(b-a).normalized()
-		for k in 40:
-			for corner in [0,1,2,2,1,3]:
-				var phi:float=(k+(corner%2))*TAU/40.
-				var p:=a if corner<2 else b
-				var norm:=Vector3(sin(phi)*tilt.y,-tilt.x,cos(phi)*tilt.y)
-				var key:=maxf(norm.dot(Vector3(-.48,.62,.61)),0.)
-				var tint:=Color(CREAM if tilt.y<-.1 else hex).srgb_to_linear()
-				var color:=tint*(.54+.64*key)+Color(.24,.19,.115)*pow(key,23.)
-				color.a=1.
-				surface.set_color(color)
-				surface.add_vertex(Vector3(p.x*sin(phi),p.y,p.x*cos(phi)))
-	surface.index()
-	var part:=MeshInstance3D.new()
-	part.mesh=surface.commit()
-	var mat:=StandardMaterial3D.new()
-	mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mat.vertex_color_use_as_albedo=true
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	part.material_override=mat
-	parent.add_child(part)
+# 和冬日家饰共用色板。釉面的明暗已随 Blender 原件保存在顶点颜色里。
+func _paint(hex:String)->StandardMaterial3D:
+	if not _ink.has(hex):
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_color=Color(hex)
+		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+		if hex.length()==8:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_ink[hex]=mat
+	return _ink[hex]
 
-func vapor(parent:Node3D)->Node3D:
-	var mist:=Node3D.new()
-	parent.add_child(mist)
-	for j in 15:kit.bead(mist,Vector3.ZERO,.02,"fff5df48")
-	return mist
+func piece(label:String,colors:Dictionary={})->Node3D:
+	if colors.is_empty():return Library.make(Tableware,label,_shared)
+	var inks:=_shared.duplicate()
+	for role:String in colors:inks[role]=_paint(colors[role])
+	return Library.make(Tableware,label,inks)
+
+func setup(decor):
+	_ink=decor.materials
+	var glaze:=StandardMaterial3D.new()
+	glaze.cull_mode=BaseMaterial3D.CULL_DISABLED
+	glaze.vertex_color_use_as_albedo=true
+	glaze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	_shared["Glaze"]=glaze
+	var models:Dictionary=Tableware.get_meta("models")
+	for group:Array in models.values():
+		for node:Dictionary in group:
+			for part:Array in node.parts:
+				var role:String=part[1]
+				if role not in VARIABLE and not _shared.has(role):_shared[role]=_paint(role)
+	for hero:String in Cast.HEROES:
+		var cup:=piece(hero+" 的杯子")
+		var bowl:=piece(hero+" 的汤碗")
+		add_child(cup)
+		add_child(bowl)
+		cups.append(cup)
+		bowls.append(bowl)
+	booster=piece("木踏凳")
+	add_child(booster)
+	booster.position=Vector3(14.18,1.433,4.19)
+	cooker=piece("松绿汤锅")
+	add_child(cooker)
+	cooker.position=POT
+	broth=cooker.get_node("Broth")
+	steam=cooker.get_node("Steam")
+	ladle=piece("长柄汤勺")
+	cooker.add_child(ladle)
 
 func puff(mist:Node3D,t:float,width:float):
 	for j in 15:
@@ -57,68 +70,6 @@ func puff(mist:Node3D,t:float,width:float):
 		var b:Node3D=mist.get_child(j)
 		b.position=Vector3((j%3-1)*width+.035*v*sin(6.*v+t*3.+j%3),v*.304,.022*cos(t*3.+j))
 		b.scale=Vector3(.045,.095,.041)*(.02+sin(v*PI))
-
-func vessel(i:int,bowl:bool)->Node3D:
-	var n:=Node3D.new()
-	add_child(n)
-	var r:=.163 if bowl else .132
-	var h:=.071 if bowl else .092
-	glazed(n,[Vector2(0,-h),Vector2(.078,-h),Vector2(.078,-h+.015),Vector2(r*.78,-h*.45),Vector2(r*.96,.01),Vector2(r,h),Vector2(r-.013,h+.002),Vector2(r-.02,0),Vector2(.05,-h*.7)],PALETTE[i])
-	kit.hoop(n,Vector3.UP*h,r-.004,.008,HONEY)
-	kit.hoop(n,Vector3.DOWN*(h-.006),.079,.005,CREAM)
-	kit.disk(n,Vector3.UP*(h-.014),r-.013,.006,"f39a42" if bowl else "692f22").name="Liquid"
-	if not bowl:kit.disk(n,Vector3.UP*(h-.014),r-.013,.006,"ef98a6").name="Milk"
-	for j in 3:
-		var p:=Vector3(.035*(j-1),h-.004,.026*cos(3.*j))
-		kit.part(n,kit.sphere,p,Vector3(.032,.017,.044) if bowl else Vector3(.043,.034,.043),"66954b" if bowl else CREAM)
-	if not bowl:
-		kit.hoop(n,Vector3(r,.004,0),.057,.014,PALETTE[i]).rotation.x=PI*.5
-	for j in 6:
-		var arm:=Vector3(sin(j*PI/3.),cos(j*PI/3.),0.)
-		kit.branch(n,Vector3(0,.009,r),Vector3(0,.009,r)+arm*.041,.0045,CREAM)
-		kit.bead(n,Vector3(0,.009,r)+arm*.046,.012,HONEY)
-	var mist:=vapor(n)
-	mist.position.y=h
-	mist.name="Steam"
-	return n
-
-func setup(decor):
-	kit=decor
-	for i in 5:
-		cups.append(vessel(i,false))
-		bowls.append(vessel(i,true))
-	add_child(booster)
-	booster.position=Vector3(14.18,1.433,4.19)
-	for i in 3:
-		kit.part(booster,BoxMesh.new(),Vector3(0,.425,-.21+i*.21),Vector3(.81,.09,.202),"bc7a47" if i!=1 else "cc8a50")
-	for x in [-.32,.32]:
-		for z in [-.22,.22]:
-			kit.part(booster,BoxMesh.new(),Vector3(x,.19,z),Vector3(.083,.38,.08),"79432c")
-			kit.bead(booster,Vector3(x,.47,z),.022,HONEY)
-	add_child(cooker)
-	cooker.position=POT
-	glazed(cooker,[Vector2(0,0),Vector2(.244,0),Vector2(.299,.052),Vector2(.323,.236),Vector2(.32,.304),Vector2(.298,.304),Vector2(.29,.085)],"206a65")
-	for sign_x in [-1,1]:
-		kit.hoop(cooker,Vector3(.348*sign_x,.216,0),.078,.017,HONEY)
-	kit.hoop(cooker,Vector3.UP*.302,.312,.014,CREAM)
-	kit.hoop(cooker,Vector3.UP*.256,.325,.006,HONEY)
-	cooker.add_child(broth)
-	broth.position.y=.273
-	kit.disk(broth,Vector3.ZERO,.297,.022,"f6a63a")
-	for j in 21:
-		var a:=j*2.4
-		var r:=.061+.191*(j%8)/7.
-		kit.part(broth,kit.sphere,Vector3(r*sin(a),.014,r*cos(a)),Vector3(.064,.026,.046),["689943","ff7528","ffdc83"][j%3]).rotation.y=a
-	steam=vapor(cooker)
-	steam.position.y=.29
-	cooker.add_child(ladle)
-	kit.branch(ladle,Vector3(0,0,-.057),Vector3(0,0,.51),.018,"a45932")
-	kit.branch(ladle,Vector3(0,0,-.067),Vector3(0,0,.09),.026,"296f62")
-	kit.branch(ladle,Vector3(0,0,.09),Vector3(0,0,.108),.027,HONEY)
-	kit.part(ladle,kit.sphere,Vector3(0,-.011,.54),Vector3(.173,.076,.18),"a45a2b")
-	kit.hoop(ladle,Vector3(0,.012,.54),.078,.01,"e89d54")
-	kit.disk(ladle,Vector3(0,.014,.54),.071,.012,"ffac3e")
-	kit.bead(ladle,Vector3(.02,.027,.55),.029,"65a74b")
 
 func reset():
 	cooker.hide()

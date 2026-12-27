@@ -88,8 +88,45 @@ func prepare(file:String)->void:
 		var shape:=part.multimesh.mesh as ArrayMesh
 		if shape and shape.surface_get_array_index_len(0)>0:verified+=1
 	if verified==0:fail("未复读到已索引的网格 "+file)
+	if ProjectSettings.get_setting("application/config/version","")=="0.6.0":
+		read_fittings(check as Node3D,file)
 	print("CHECK ",file," batches=",before.size()," indexed=",verified)
 	check.free()
+
+# 用回读的街道和房间查找每个 Blender 挂点。在临时副本验证独立柴架，释放场景时一并释放。
+# 0.5.0 没有日常版的摆位入口，保持旧工程的构建方式。
+func read_fittings(scene:Node3D,file:String)->void:
+	var loader=load(ORIGINAL+"winter_fittings.gd")
+	if not loader or not loader.can_instantiate():
+		fail("缺少街区摆位入口")
+		return
+	var table:Dictionary=loader.layers()
+	if table.is_empty():
+		fail("街区或门店的摆位表不完整")
+		return
+	var rooms:=file=="rooms.scn"
+	var count:=0
+	var groups:=0
+	var pieces:=0
+	for zone:int in table:
+		if (zone==1)!=rooms:continue
+		var branch:=scene if zone<2 else scene.get_node_or_null("Shops/Room%d"%zone) as Node3D
+		var part:Dictionary=loader.read_layer(table,zone,branch)
+		if part.is_empty():
+			fail("找不到 Blender 摆位、挂点或完整的实例数组，分区 %d"%zone)
+			return
+		for data:PackedFloat32Array in part.groups.values():
+			for value in data:
+				if not is_finite(value):
+					fail("实例的变换或材质无效，分区 %d"%zone)
+					return
+		count+=1
+		groups+=part.groups.size()
+		pieces+=part.pieces
+	if not rooms and not loader.mount_woodpile(scene.get_node_or_null("Garden") as Node3D):
+		fail("现场模型缺少后院柴架或雪铲")
+		return
+	print("WINTER_LAYOUT ",file," zones=",count," batches=",groups," pieces=",pieces)
 
 func optimize(source:ArrayMesh)->ArrayMesh:
 	var builder:=SurfaceTool.new()
@@ -119,6 +156,9 @@ func optimize(source:ArrayMesh)->ArrayMesh:
 	if not target.get_aabb().is_equal_approx(source.get_aabb()) or target.surface_get_array_index_len(0)!=old:
 		fail("近景轮廓变化")
 		return source
+	# 河岸分件按母版的未索引顶点计数校验。保留本次重排前后的两个计数，
+	# 只有恢复的网格与本次转换完全一致时，才能用近景索引还原母版计数。
+	target.set_meta("winter_indexing",Vector2i(old,target.surface_get_array_len(0)))
 	surfaces+=1
 	levels+=lods.size()
 	indexed+=target.surface_get_array_len(0)

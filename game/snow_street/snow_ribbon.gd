@@ -1,5 +1,5 @@
 extends Control
-## 后院雪人互动纸签（纯视觉与排版：不连接任何信号，不处理输入，不抢焦点，不碰数据/存档/判定）。
+## 前院雪人互动纸签（纯视觉与排版：不连接任何信号，不处理输入，不抢焦点，不碰数据/存档/判定）。
 ## 由主会话挂到已有的 ui(CanvasLayer) 最上层，自行 show()/hide() 并绑定各按钮 pressed。
 ## 坐标与 ui.offset：本控件 position 恒为 Vector2.ZERO、size 取视口尺寸；
 ## 子控件位置放在 get_global_rect() 与屏幕坐标（+ layer offset）都安全且不碰菜单/镜头键的交集区域。
@@ -35,8 +35,11 @@ const GOLD_DARK := Color("b87d22")
 const BERRY := Color("b8323c")
 const MENU_BLOCK := Rect2(Vector2(14.0, 12.0), Vector2(326.0, 86.0))
 
-const METER_CENTER := 0.69
-const METER_HALF := 0.085
+const PACK_AT := 0.70
+const GOLD_AT := 0.82
+const METER_CENTER := (GOLD_AT + 1.) * .5
+const METER_HALF := (1. - GOLD_AT) * .5
+signal input_lost
 
 class DrawLayer extends Control:
 	var host = null
@@ -73,6 +76,10 @@ var _wish := ""
 var _meter := -1.0
 var _good := 0
 var _color := Color("c9453e")
+var _guide := Vector2.INF
+var _guide_r := 0.
+var _destination := Vector2.INF
+var _held: Button
 
 var _show_card := false
 var _card_rect := Rect2()
@@ -103,6 +110,8 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if not _built:
 		return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		input_lost.emit()
 	if what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_VISIBILITY_CHANGED:
 		if is_inside_tree():
 			_relayout(true)
@@ -167,6 +176,7 @@ func paint(d: Dictionary) -> void:
 
 	primary.visible = primary.text != ""
 	secondary.visible = secondary.text != ""
+	_set_pack_ready()
 	extra.visible = extra.text != ""
 	leave.visible = leave.text != ""
 	scarf.visible = scarf.text != ""
@@ -189,7 +199,48 @@ func paint(d: Dictionary) -> void:
 func update_meter(value: float) -> void:
 	if _meter >= 0.0 and _meter != value:
 		_meter = value
+		_set_pack_ready()
 		_overlay.queue_redraw()
+
+
+func _set_pack_ready() -> void:
+	var locked := _meter >= 0. and _meter < PACK_AT
+	if secondary.disabled != locked:
+		secondary.disabled = locked
+		secondary.self_modulate = Color(1., 1., 1., .48) if locked else Color.WHITE
+
+
+func button_at(screen: Vector2) -> Button:
+	for b: Button in [primary, secondary, extra, scarf, face, hat, leave]:
+		if not b.visible or b.disabled:
+			continue
+		var local := b.get_global_transform_with_canvas().affine_inverse() * screen
+		if Rect2(Vector2.ZERO, b.size).has_point(local):
+			return b
+	return null
+
+
+func held(button: Button) -> void:
+	if _held == button:
+		return
+	if _held != null:
+		_held.self_modulate = Color.WHITE
+	_held = button
+	if button != null:
+		button.self_modulate = Color("f3d89e")
+
+
+## 提示环和落点随真实雪球投影移动，不改变按钮热区。
+func guide(screen: Vector2 = Vector2.INF, radius: float = 0., goal: Vector2 = Vector2.INF) -> void:
+	var inverse := get_global_transform_with_canvas().affine_inverse()
+	var mark := inverse * screen if screen.is_finite() else Vector2.INF
+	var target := inverse * goal if goal.is_finite() else Vector2.INF
+	if _guide == mark and _guide_r == radius and _destination == target:
+		return
+	_guide = mark
+	_guide_r = radius
+	_destination = target
+	_overlay.queue_redraw()
 
 
 func _make_layout_sig() -> String:
@@ -886,6 +937,16 @@ func _draw() -> void:
 func _draw_overlay(c: Control) -> void:
 	if not _built:
 		return
+	if _guide.is_finite() and _guide_r > 0.:
+		c.draw_arc(_guide, _guide_r, 0., TAU, 48, Color("7f551ba6"), 4., true)
+		c.draw_arc(_guide, _guide_r, 0., TAU, 48, GOLD, 2., true)
+		if _destination.is_finite():
+			var delta := _destination - _guide
+			if delta.length() > _guide_r + 26.:
+				var unit := delta.normalized()
+				c.draw_dashed_line(_guide + unit * _guide_r, _destination - unit * 23., GOLD_DARK, 2., 7., true, true)
+			c.draw_arc(_destination, 21., 0., TAU, 32, GOLD_DARK, 5., true)
+			c.draw_arc(_destination, 21., 0., TAU, 32, GOLD, 3., true)
 
 	# 进度条（只在 meter >= 0 时显示；位置由 _relayout 固定，更新进度只改绘制）。
 	if _meter >= 0.0 and _meter_rect.size.x > 24.0:
@@ -941,9 +1002,11 @@ func _draw_meter(c: Control) -> void:
 		c.draw_rect(Rect2(Vector2(inner.position.x, inner.position.y), Vector2(px - inner.position.x, inner.size.y)), Color("f9fdff"))
 		c.draw_line(Vector2(inner.position.x, inner.position.y + 1.5), Vector2(px, inner.position.y + 1.5), Color("b8d8e4"), 1.4, true)
 
-	# 金色最佳段 [0.69-0.085, 0.69+0.085]：除颜色外再加斜纹肌理、上下括尺与中心菱形刻标。
-	var x0 := inner.position.x + inner.size.x * (METER_CENTER - METER_HALF)
-	var x1 := inner.position.x + inner.size.x * (METER_CENTER + METER_HALF)
+	# 绿线起可以拍实。金色区一直到末端，按得久也不会错过。
+	var pack := inner.position.x + inner.size.x * PACK_AT
+	c.draw_line(Vector2(pack, frame.position.y - 2.), Vector2(pack, frame.end.y + 2.), PINE, 2.5, true)
+	var x0 := inner.position.x + inner.size.x * GOLD_AT
+	var x1 := inner.end.x
 	var bz_w := maxf(2.0, x1 - x0)
 	c.draw_rect(Rect2(Vector2(x0, inner.position.y), Vector2(bz_w, inner.size.y)), Color(0.95, 0.77, 0.33, 0.86))
 	var hx := x0 + 4.0

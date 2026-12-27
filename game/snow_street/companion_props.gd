@@ -1,5 +1,7 @@
 extends Node3D
 ## 展品源在房间资源中。只借用网格，按需创建镜头中真正出现的那几件。
+const Library=preload("res://snow_street/winter_library.gd")
+const HomeProps=preload("res://snow_street/library/home_props.res")
 const SCALE:={"Slice":.49,"Strawberry":.494,"Cake":.455,"Cocoa":.51,"Tea":.43,"Berry":.43,
 	"Camera":.56,"Souvenir":.55,"Train":.52,"Carrot":.48,"Bouquet":.54,"Storybook":.58}
 var pieces:={}
@@ -34,8 +36,7 @@ func detail(art,i:int,m:Node3D,pose:Dictionary,t:float)->void:
 		if not frosting:
 			frosting=Node3D.new()
 			add_child(frosting)
-			for n in 3:
-				art.mesh_at(frosting,art.unit,Vector3(n*.013,n*.008,0),Vector3(.04-.009*n,.031-.007*n,.021),"fff1ce")
+			Library.mount(frosting,HomeProps,"嘴边的奶油",art.mats)
 		frosting.global_transform=m.parts.head.global_transform*Transform3D(Basis.IDENTITY,Vector3(24,-20,73))
 		frosting.scale=Vector3.ONE
 		reveal(frosting)
@@ -43,7 +44,9 @@ func detail(art,i:int,m:Node3D,pose:Dictionary,t:float)->void:
 		if not powder:
 			powder=Node3D.new()
 			add_child(powder)
-			for n in 8:art.mesh_at(powder,art.unit,Vector3.ZERO,Vector3.ONE*.027,"f1fcffda")
+			var crystal:=Library.single(HomeProps,"挥手的雪沫",art.mats)
+			powder.add_child(crystal)
+			for n in 7:powder.add_child(crystal.duplicate())
 		var origin:=m.global_position+Vector3.UP*scale_by
 		for n in 8:
 			var age:=clampf((t-1.68-n*.023)*1.34,0.,1.)
@@ -118,8 +121,6 @@ func detail(art,i:int,m:Node3D,pose:Dictionary,t:float)->void:
 		if not glow:
 			glow=Node3D.new()
 			add_child(glow)
-			for j in 2:
-				var flare:MeshInstance3D=art.mesh_at(glow,art.unit,Vector3.ZERO,Vector3(.033,.23,.032),"fff8c6d0")
-				flare.rotation.z=PI*.5*j+.26
+			Library.mount(glow,HomeProps,"伙伴相机闪光",art.mats)
 		glow.global_transform=Transform3D(basis,prop.global_transform*Vector3(.025,.17,.273))
 		reveal(glow)

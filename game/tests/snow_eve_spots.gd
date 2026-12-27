@@ -519,23 +519,46 @@ func phone_pass(spot:Dictionary)->void:
 	tap_key(KEY_ESCAPE)
 	check(ui.page=="","ESC 未关闭页面")
 	check(not eve.active,"隐藏分支误入 "+id)
-	# 菜单展开：纸签判定消失，落点避开抽屉控件后点地不得入段；若仍被控件吃掉就以实际状态收敛。
+	# 菜单展开：纸签判定消失。新版抽屉有明确「收起」钮，必须真实点过；
+	# 再用遮罩露出的净空点核对打开菜单时点外部不误入五段。
 	tap_key(KEY_M)
 	await settle()
 	refresh()
 	check(ui.expanded and invite.shown=="","M 展开后纸签应消失")
-	press_at(menu_open_tap(),true)
+	var closer:=drawer_close_tap()
+	if not check(closer!=Vector2.ZERO,"抽屉应提供可见的收起钮"):
+		give_up("手机 "+id+" 抽屉收起链路")
+		tap_key(KEY_M)
+	else:
+		press_at(closer,true)
+		await settle()
+		refresh()
+		check(not ui.expanded,"抽屉收起钮未收起")
+	check(not eve.active,"菜单开着误入 "+id)
+	ensure_hero0()
+	sim.cancel()
+	app.clear_gesture()
+	check(ui.page=="","抽屉收起不应改动页面（%s）"%ui.page)
+	pin_asserts(id,spot,"抽屉收起后纸签")
+	tap_key(KEY_M)
+	await settle()
+	refresh()
+	check(ui.expanded and invite.shown=="","第二次展开后纸签应消失")
+	press_at(menu_outside_tap(),true)
 	check(not eve.active,"菜单开着误入 "+id)
 	ensure_hero0()
 	sim.cancel()
 	app.clear_gesture()
 	if ui.expanded:
-		tap_key(KEY_M)
+		closer=drawer_close_tap()
+		if closer!=Vector2.ZERO:
+			press_at(closer,true)
+		else:tap_key(KEY_M)
 		await settle()
 		refresh()
-		check(not ui.expanded,"M 未收起菜单")
+		check(not ui.expanded,"遮罩外点未收起菜单")
 	else:
-		note("菜单开着点按落在抽屉控件上，菜单已被收起")
+		note("抽屉遮罩外点按已按生产行为收起")
 		await settle()
 		refresh()
 		check(not ui.expanded,"抽屉应已收起")
@@ -587,31 +610,30 @@ func walk_tap_point()->Vector2:
 			return s
 	return Vector2.ZERO
 
-## 菜单展开时的落点：抽屉右缘之外的裸地面（或右侧净空），确保点地不点控件。
-func menu_open_tap()->Vector2:
+## 新版抽屉的明确收起钮：只取可见可用按钮的真实几何中心。
+func drawer_close_tap()->Vector2:
+	for c in ui.drawer.drawer.find_children("*","Button",true,false):
+		var b:Button=c as Button
+		if b!=null and b.text=="收起" and b.is_visible_in_tree() and not b.disabled:
+			var at:Vector2=b.get_global_transform_with_canvas()*(b.size*.5)
+			if Rect2(Vector2.ZERO,root.get_visible_rect().size).has_point(at):return at
+	return Vector2.ZERO
+
+## 菜单展开时的遮罩净空点：抽屉外露的遮罩必须能安全收起，不得穿过页面或五段。
+func menu_outside_tap()->Vector2:
 	var view:=root.get_visible_rect().size
 	var drawer:=Rect2()
 	if is_instance_valid(ui.touch.drawer):
-		drawer=ui.touch.drawer.get_global_rect().grow(40.)
-	if drawer.end.x>0.:
-		var canvas_x:float=drawer.end.x+60.
-		for canvas_y in [160.,300.,460.,620.,760.,900.,1040.,1200.]:
-			var s:Vector2=Vector2(canvas_x,canvas_y)+ui.offset
-			if not Rect2(Vector2.ZERO,view).has_point(s):continue
-			if controls_at(s)=="[]":return s
-	var me:Vector2=sim.actor().p
-	var box:=Rect2(view.x*.2,view.y*.42,view.x*.6,view.y*.33)
-	for r in [1.2,1.7,2.2,2.7,3.2]:
-		for k in 8:
-			var pt:Vector2=me+Vector2.RIGHT.rotated(k*TAU/8.)*r
-			if not sim.nav.allows(1,pt):continue
-			var s2:Vector2=ground_screen(pt)
-			if not box.has_point(s2):continue
-			if not app.contact.pick(app,s2).is_empty():continue
-			if drawer.has_point(s2-ui.offset):continue
-			if controls_at(s2)!="[]":continue
-			return s2
-	return walk_tap_point()
+		drawer=ui.touch.drawer.get_global_rect()
+	if drawer.size.x>0.:
+		var pts:=[Vector2(drawer.end.x+20.,drawer.get_center().y),
+			Vector2(drawer.position.x-20.,drawer.get_center().y),
+			Vector2(view.x*.5,drawer.position.y-20.),
+			Vector2(view.x*.5,drawer.end.y+20.)]
+		for at:Vector2 in pts:
+			if Rect2(Vector2.ZERO,view).has_point(at) and not drawer.grow(-1.).has_point(at):
+				return at
+	return Vector2.ZERO
 
 ## 点按可能选了别人：用数字键把领队换回来。
 func ensure_hero0()->void:

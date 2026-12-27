@@ -1,4 +1,5 @@
 extends RefCounted
+## 只供旧版提取和历史画面对照。正式场景用 winter_fittings.gd 读取摆位和挂载柴架。
 ## 家后院「晾手套的灯下长椅」与西北柴架（x25-yard，纯模型增量）。
 ## 调用约定：主会话已完成 begin(game.district, game.surface, true) 并 b.use("Garden") 后调用；
 ## 本模块不调用 use/begin/finish/place，不改 b.frame，不建碰撞、灯光、文字节点或外部贴图依赖。
@@ -54,12 +55,11 @@ const SEAT_TOP := 0.60
 const SEAT_CZ := -7.685
 
 # 柴架组地面原点（世界 x, z；底面自动取原雪地 y=.03），整体沿北栅栏单坡向院内。
-const RACK_ORIGIN := Vector3(2.06, 0.03, -8.60)
+const Fittings := preload("res://snow_street/winter_fittings.gd")
+const RACK_ORIGIN := Fittings.RACK_ORIGIN
+const WOODPILE_SCENE := Fittings.WOODPILE_SCENE
+const PROP_NAMES := Fittings.PROP_NAMES
 
-
-const Loader := preload("res://art/asset_loader.gd")
-const WOODPILE_SCENE := "res://art/props/yard/woodpile.tscn"
-const PROP_NAMES := [&"YardWoodrackGLB", &"YardShovelGLB"]
 
 static func build(b, garden_node: Node3D = null) -> void:
 	_bench(b)
@@ -74,43 +74,12 @@ static func build(b, garden_node: Node3D = null) -> void:
 	_edge_details(b)
 
 
-## 可选场景不能 preload。先检查场景、规格和导入的贴图，避免缺件时 Godot 加载半组资源。
 static func _resources_present(path: String, seen: Dictionary) -> bool:
-	if seen.has(path):
-		return true
-	if not ResourceLoader.exists(path):
-		return false
-	seen[path] = true
-	if path.get_extension() in ["tscn", "tres", "glb", "scn", "res"]:
-		for dep in ResourceLoader.get_dependencies(path):
-			# 带 UID 的依赖末段是可用于发布副本的 res:// 路径。
-			if not _resources_present(dep.rsplit("::", true, 1)[-1], seen):
-				return false
-	return true
+	return Fittings.resources_present(path, seen)
 
 
-## 整组在树外检查。把编辑器里的相对摆放移到原锚点，保留 Garden 下的直系节点路径。
 static func _mount_woodpile_glb(garden: Node3D, o: Vector3) -> bool:
-	if not _resources_present(WOODPILE_SCENE, {}):
-		return false
-	var group := Loader.instantiate(WOODPILE_SCENE)
-	if not group:
-		return false
-	for prop_name in PROP_NAMES:
-		var prop := group.get_node_or_null(NodePath(prop_name)) as Node3D
-		if not prop or not prop.has_method("is_complete") or not prop.is_complete():
-			group.free()
-			return false
-	for prop_name in PROP_NAMES:
-		var prop := group.get_node(NodePath(prop_name)) as Node3D
-		prop.owner = null
-		group.remove_child(prop)
-		prop.position += o
-		prop.set_meta(&"art_asset_source", prop.get_node("Model").scene_file_path)
-		prop.set_meta(&"art_fallback_nodes", [])
-		garden.add_child(prop)
-	group.free()
-	return true
+	return Fittings.mount_woodpile(garden, o)
 
 
 # =====================================================================

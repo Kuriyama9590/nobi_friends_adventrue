@@ -1,6 +1,6 @@
 extends SceneTree
 ## 试衣回归：南街独立「口袋裁缝铺」（Shops.TAILOR=30）与卧室试衣间的交易、状态与界面规则，在真实 life.tscn 上验证。
-## 覆盖：M 打开菜单与「出发」页；出发页「口袋裁缝铺」、街面 F、街面 Enter 三种实走进店；
+## 覆盖：M 打开菜单与「出发」店铺分区；出发页「口袋裁缝铺」、街面 F、街面 Enter 三种实走进店；
 ## 进门后不自动试衣；店内按 F 走到镜前自动进试衣；镜前按 F 直接进；衣架旁按 F 试旧款；
 ## 试穿不改变、退出/切角色/确认/重按不重复扣、余额不足、萝卜币锁定与解锁前后、家庭旧款、
 ## 五只各自专属冬装交易与存读；「接着逛店」回店内、Enter 单独出店、镜头与场景状态恢复；
@@ -79,6 +79,10 @@ func find_button_starts(from:Node,head:String)->Button:
 
 func has_button_text(from:Node,text:String)->bool:
 	return find_button(from,text)!=null
+
+func open_departure_shop()->bool:
+	if g.ui.page!="出发":return false
+	return press(g.ui.content,"店铺")
 
 func press(from:Node,text:String)->bool:
 	var b:=find_button(from,text)
@@ -211,6 +215,7 @@ func go()->void:
 	g.ui.tools[0].pressed.emit()
 	check(g.ui.page=="出发","页签打开出发页")
 	check(g.ui.panel.visible,"出发页可见")
+	check(open_departure_shop(),"出发页进入店铺分区")
 	check(has_button_text(g.ui.content,"口袋裁缝铺") and has_button_text(g.ui.content,"卧室试衣间"),"出发页有两处试衣入口")
 	check(find_button_starts(g.ui.content,"直接出发")!=null,"出发页默认直接出发")
 	tap(KEY_ESCAPE)
@@ -227,6 +232,7 @@ func go()->void:
 	check(g.ui.current.text.contains("口袋裁缝铺") and g.ui.current.text.contains("F 进店"),"提示 F 进店")
 	tap(KEY_M)
 	g.ui.tools[0].pressed.emit()
+	check(open_departure_shop(),"出发页再次进入店铺分区")
 	check(press(g.ui.content,"口袋裁缝铺"),"出发页下达逛裁缝铺行程")
 	var lead=sim.actor()
 	check(not g.fitting.active and g.fitting.asked<0,"出发进店不直接开试衣")
@@ -453,7 +459,7 @@ func go()->void:
 	check(view_kept(home_view),"镜头恢复卧室机位")
 	check(not g.fitting.active,"卧室试衣关闭")
 	g.ui.show_page("出发")
-	check(press(g.ui.content,"卧室试衣间") and g.fitting.active and not g.fitting.shop,"出发页按钮进卧室试衣间")
+	check(open_departure_shop() and press(g.ui.content,"卧室试衣间") and g.fitting.active and not g.fitting.shop,"出发页按钮进卧室试衣间")
 	tap(KEY_ESCAPE)
 	check(not g.fitting.active,"再次离开")
 

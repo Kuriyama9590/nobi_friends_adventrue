@@ -1,5 +1,6 @@
 extends RefCounted
 ## 从真实温泉动作接进来。大家都下水才切近景，退出后继续原本的上岸路线。
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const P=preload("res://snow_street/tale_presents.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const R=preload("res://snow_street/eve_reading.gd")
@@ -35,8 +36,7 @@ static func _drip(s,tip:Vector3,cat:Node3D)->void:
 	var p:Vector3=tip.lerp(impact,u)+Vector3(.0,.036*sin(u*PI),.0)
 	var drop:Node3D=s.props.item(s.art,"drip","ear_water")
 	if not drop.get_child_count():
-		s.props.bead(drop,Vector3.ZERO,Vector3(.035,.044,.034),"94d8f6d8")
-		s.props.bead(drop,Vector3(.011,.007,-.004),Vector3(.014,.016,.012),"f1fdff")
+		Gifts.small(s.art,drop,"ear_water")
 	var height:=1.+.59*sin(PI*u)
 	var fade:=smoothstep(.45,.586,s.age)
 	drop.position=p
@@ -46,7 +46,7 @@ static func _drip(s,tip:Vector3,cat:Node3D)->void:
 	for j in 3:
 		var splash:Node3D=s.props.item(s.art,"drip","ear_drop%d"%j)
 		if not splash.get_child_count():
-			s.props.bead(splash,Vector3.ZERO,Vector3(.018,.023,.018),"dbf4ffdb")
+			Gifts.small(s.art,splash,"ear_drop0")
 		var final:Vector3=impact+Vector3(.096+.051*j,WATER-impact.y,.122*(j-1))
 		splash.global_position=impact.lerp(final,skim)+Vector3(.0,(.067+.036*j)*sin(PI*skim),.0)
 		splash.visible=skim>.0 and skim<.995

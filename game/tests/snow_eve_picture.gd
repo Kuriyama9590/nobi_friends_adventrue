@@ -20,6 +20,14 @@ func verify(ok:bool,label:String)->void:
 		fails+=1
 		printerr("FAIL ",label)
 
+## GLM 独立跑器用 --shot-dir 指定新目录；缺省仍写共享目录。
+func out_dir()->String:
+	var args:=OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i]=="--shot-dir" and i+1<args.size():
+			return args[i+1]+"/"
+	return DIR
+
 func _aim(step:int,u:float)->void:
 	var offset:=Vector3(-.32,.61,.12)
 	var size:=2.95
@@ -39,7 +47,7 @@ func _aim(step:int,u:float)->void:
 
 func _test()->void:
 	var preview:="--preview" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir()))
 	root.msaa_2d=Viewport.MSAA_DISABLED
 	root.add_child(stage)
 	root.add_child(cam)
@@ -117,7 +125,7 @@ func _test()->void:
 						for _frame in 3:await RenderingServer.frame_post_draw
 						var image:=root.get_texture().get_image()
 						var file:=name+"_"+str(result)+"_"+phase+str(roundi(100*u))
-						verify(image.save_png(DIR+file+".png")==OK,file)
+						verify(image.save_png(out_dir()+file+".png")==OK,file)
 						image.convert(Image.FORMAT_RGB8)
 						image.resize(480,300,Image.INTERPOLATE_LANCZOS)
 						sheet.blit_rect(image,Rect2i(0,0,480,300),Vector2i(k%3*480,k/3*300))
@@ -132,6 +140,6 @@ func _test()->void:
 			stage.release(models)
 			verify(stage.anchors().is_empty() and not stage.visible,"打断 "+phase)
 			await process_frame
-		if preview:verify(sheet.save_png(DIR+name+".png")==OK,"预览")
+		if preview:verify(sheet.save_png(out_dir()+name+".png")==OK,"预览")
 	print("合影失败 ",fails)
 	quit(1 if fails else 0)

@@ -8,6 +8,14 @@ var act:=Biscuit.new()
 var failed:=0
 var lens:={"eye":Vector3(0.,.42,2.66),"center":Vector3.ZERO}
 
+## GLM 独立跑器用 --shot-dir 指定新目录；缺省仍写共享目录。
+func out_dir()->String:
+	var args:=OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i]=="--shot-dir" and i+1<args.size():
+			return args[i+1]+"/"
+	return DIR
+
 func _initialize():
 	call_deferred("check")
 
@@ -17,7 +25,7 @@ func expect(ok:bool,msg:String)->void:
 		printerr("FAIL ",msg)
 
 func check():
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir()))
 	var preview:="--preview" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	var camera:=Camera3D.new()
 	root.add_child(camera)
@@ -53,12 +61,12 @@ func check():
 			await RenderingServer.frame_post_draw
 			await RenderingServer.frame_post_draw
 			var img:=root.get_texture().get_image()
-			expect(img.save_png(DIR+str(k)+".png")==OK,"截图")
+			expect(img.save_png(out_dir()+str(k)+".png")==OK,"截图")
 			img.convert(Image.FORMAT_RGB8)
 			img.resize(400,250,Image.INTERPOLATE_LANCZOS)
 			sheet.blit_rect(img,Rect2i(0,0,400,250),Vector2i(k%4*400,k/4*250))
 		k+=1
-	if preview:expect(sheet.save_png(DIR+"sheet.png")==OK,"合图")
+	if preview:expect(sheet.save_png(out_dir()+"sheet.png")==OK,"合图")
 	act.release(models)
 	expect(act.anchors().is_empty() and not act.biscuit.visible,"中断")
 	verify_motion()

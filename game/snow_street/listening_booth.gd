@@ -32,17 +32,11 @@ const GLOW_GOLD := "+ffd98a"
 const GLOW_CREAM := "+fff1cf"
 const GLOW_CORAL := "+ff9d84"
 
-static var _cyl: CylinderMesh
+const Joinery=preload("res://snow_street/winter_joinery.gd")
+static var _cyl: ArrayMesh
 
-
-static func _cyl_mesh() -> CylinderMesh:
-	if _cyl == null:
-		_cyl = CylinderMesh.new()
-		_cyl.top_radius = 0.5
-		_cyl.bottom_radius = 0.5
-		_cyl.height = 1.0
-		_cyl.radial_segments = 32
-		_cyl.rings = 1
+static func _cyl_mesh() -> ArrayMesh:
+	if _cyl == null:_cyl=Joinery.unit("黑胶圆盘")
 	return _cyl
 
 

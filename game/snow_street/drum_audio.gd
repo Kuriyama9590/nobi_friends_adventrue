@@ -1,8 +1,9 @@
 extends RefCounted
-## 《雪夜合奏》的原创曲目与鼓声音效，全部在运行时按采样合成。
+## 双鼓原创曲目与鼓声音效，全部在运行时按采样合成。
 ## 不读外部文件、不联网、不开线程。曲目与音效都放进静态缓存复用。
 ## 曲式：2 小节雪地轻铃前奏 → 1P 领奏 4 小节 → 同伴 / 2P 领奏 4 小节 → 6 小节合奏。
 
+const Repertoire = preload("res://snow_street/drum_repertoire.gd")
 const RATE := 22050
 const BPM := 100.0
 const BEAT := 0.6
@@ -136,19 +137,26 @@ static var _pads := {}
 static var _tracks := {}
 static var _track_order: Array[String] = []
 static var _strikes := {}
+# 点歌换难度只重铺鼓声。原始伴奏只留最近一首，成品共用同一个 LRU。
+static var _backing_id := -1
+static var _backing := PackedFloat32Array()
 
 
 # ───────────────────────── 对外接口 ─────────────────────────
 
-## 取一整首曲目。variant / mode / easy 相同的成品直接复用；最多留 CACHE_LIMIT 首。
-static func track(variant: int, mode: int, easy: bool, notes: Array) -> AudioStreamWAV:
+## 原四参数调用和缓存键保留。作品号不参与雪夜四套轮换的取模。
+static func track(variant: int, mode: int, easy: bool, notes: Array, piece: int = Repertoire.SNOW) -> AudioStreamWAV:
 	var v := ((variant % VARIANT_COUNT) + VARIANT_COUNT) % VARIANT_COUNT
-	var key := "%d:%d:%s" % [v, clampi(mode, 0, 2), "1" if easy else "0"]
+	var picked := piece == Repertoire.KITCHEN or piece == Repertoire.RIVER
+	var key := "%d:%d:%s" % [v if not picked else 0, clampi(mode, 0, 2), "1" if easy else "0"]
+	if picked:
+		key = "piece%d/" % piece + key
 	if _tracks.has(key):
 		_track_order.erase(key)
 		_track_order.append(key)
 		return _tracks[key]
-	var stream := _encode(_render(v, clampi(mode, 0, 2), easy, notes), TRACK_PEAK, TRACK_FADE_IN, TRACK_FADE_OUT)
+	var mix := _render_piece(piece, notes) if picked else _render(v, clampi(mode, 0, 2), easy, notes)
+	var stream := _encode(mix, TRACK_PEAK, TRACK_FADE_IN, TRACK_FADE_OUT)
 	_tracks[key] = stream
 	_track_order.append(key)
 	while _track_order.size() > CACHE_LIMIT:
@@ -258,6 +266,64 @@ static func _render(v: int, mode: int, easy: bool, notes: Array) -> PackedFloat3
 	_place(mix, LAST_BAR, _glock(74), 0.13)
 	_place(mix, LAST_BAR, _bass(38), 0.22)
 	_big_bell(mix, LAST_BAR, "D", 0.52)
+	_drums(mix, notes)
+	return mix
+
+
+static func _render_piece(piece: int, notes: Array) -> PackedFloat32Array:
+	if _backing_id != piece:
+		_backing = _arrange(piece)
+		_backing_id = piece
+	var mix := _backing.duplicate()
+	_drums(mix, notes)
+	return mix
+
+
+static func _arrange(piece: int) -> PackedFloat32Array:
+	var mix := PackedFloat32Array()
+	mix.resize(FRAMES)
+	var bars := Repertoire.bars(piece)
+	var cooking := piece == Repertoire.KITCHEN
+	for bar: int in bars.size():
+		var section: Array = bars[bar]
+		var chord_name: String = section[0]
+		var bass: int = CHORDS[chord_name].bass
+		var at := bar * BAR
+		var response := bar >= INTRO_BARS + LEAD_BARS and bar < INTRO_BARS + LEAD_BARS * 2
+		var together := bar >= INTRO_BARS + LEAD_BARS * 2
+		_place(mix, at - .10, _pad(chord_name), .11 if cooking else .16)
+		_place(mix, at, _bass(bass), .26 if cooking else .21)
+		if cooking:
+			# 木勺敲砧板，锅盖提前应声。蒸汽只在开锅和收尾时冒出来。
+			_place(mix, at + 2. * BEAT, _bass(bass + 12), .16)
+			_place(mix, at, _fx("clack"), .21)
+			_place(mix, at + .5 * BEAT, _fx("clack"), .15)
+			_place(mix, at + (2.5 if response else 3.) * BEAT, _fx("snap"), .14)
+			if bar in [1, 14]:
+				_place(mix, at + 2. * BEAT, _fx("steam", 1.2), .08)
+		else:
+			# 脚步仍走整拍，笛声跨过第二拍，在水面留出回声。
+			_place(mix, at, _fx("crunch"), .12)
+			_place(mix, at + 2. * BEAT, _fx("crunch"), .09)
+			_place(mix, at + 1.5 * BEAT, _bass(bass + 12), .11)
+		for event: Array in section[1]:
+			var onset := at + float(event[0]) * BEAT * .25
+			var pitch: int = event[1]
+			var velocity: float = event[2]
+			if cooking:
+				_place(mix, onset, _chime(pitch) if response else _glock(pitch), .31 * velocity)
+				if together and event[0] in [0, 8]:
+					_place(mix, onset, _flute(pitch - 12), .13 * velocity)
+			else:
+				_place(mix, onset, _chime(pitch) if response else _flute(pitch), .30 * velocity)
+				if event[0] == 0 or (together and event[0] == 6):
+					_place(mix, onset + BEAT * .5, _chime(pitch + 12), .10 * velocity)
+	_place(mix, LAST_BAR, _bass(38), .18)
+	_place(mix, LAST_BAR, _chime(86 if cooking else 74), .18)
+	return mix
+
+
+static func _drums(mix: PackedFloat32Array, notes: Array) -> void:
 
 	# 谱面上的鼓点全部烘进曲目：CPU 声部稍突出，玩家声部轻一点，留给实时击打叠加。
 	for n in notes:
@@ -269,7 +335,6 @@ static func _render(v: int, mode: int, easy: bool, notes: Array) -> PackedFloat3
 			_place(mix, nt, _rim_note(lane), 0.30 if cpu else 0.22)
 		else:
 			_place(mix, nt, _tom_note(lane), 0.42 if cpu else 0.31)
-	return mix
 
 
 static func _big_bell(mix: PackedFloat32Array, at: float, chord_name: String, gain: float) -> void:

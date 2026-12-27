@@ -1,8 +1,8 @@
-# 只在新建的非交互桌面运行 Godot，不连接或切换到用户的输入桌面。
+﻿# 只在新建的非交互桌面运行 Godot，不连接或切换到用户的输入桌面。
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_tale_run','snow_companions')]
+    [ValidateSet('friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_lighting','snow_tale_run','snow_companions','snow_daily_view','snow_face_align','snow_spruce_views','snow_family_puzzle_view','snow_family_snow_book','snow_daily_start','snow_a5_views','snow_yard_stamp')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
@@ -31,14 +31,84 @@ $work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
 if ($Test -eq 'snow_companions') {
     $work = [IO.Directory]::CreateDirectory("$work\friend-proof23\$([Guid]::NewGuid().ToString('N'))").FullName
 }
+if ($Test -eq 'snow_lighting') {
+    $work = [IO.Directory]::CreateDirectory("$work\glm-suite\lighting-gpu\$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_face_align') {
+    $work = [IO.Directory]::CreateDirectory("$work\agent-face\shots-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_daily_view') {
+    if (-not $Batch) { $Batch = 'river' }
+    if ($Batch -notin 'river','home','phone','habits','world','fishing','memories','market','kitchen','garden','rooms','duet','glm-ui','glm-touch') { throw '日常验收批次无效。' }
+    $work = [IO.Directory]::CreateDirectory("$work\daily-view\$Batch-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_daily_start') {
+    if (-not $Batch) { $Batch = 'story' }
+    if ($Batch -notin 'story','duo','phone','short') { throw '封面与进度批次无效。' }
+    $work = [IO.Directory]::CreateDirectory("$work\daily-start\$Batch-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_a5_views') {
+    if (-not $Batch) { $Batch = 'desktop' }
+    if ($Batch -notin 'desktop','touch') { throw 'A5 实拍批次无效。' }
+    $work = [IO.Directory]::CreateDirectory("$work\glm-a5\a5-$Batch-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_yard_stamp') {
+    if (-not $Batch) { $Batch = 'desktop' }
+    if ($Batch -notin 'desktop','touch') { throw '盖章实拍批次无效。' }
+    $work = [IO.Directory]::CreateDirectory("$work\glm-yard-stamp\$Batch-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -eq 'snow_family_snow_book') {
+    $work = [IO.Directory]::CreateDirectory("$work\glm-days\snow-book\book-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
+if ($Test -in 'snow_spruce_views','snow_family_puzzle_view') {
+    $leaf = if ($Test -eq 'snow_spruce_views') { 'views' } else { 'puzzle-view' }
+    $work = [IO.Directory]::CreateDirectory("$work\glm-trees\$leaf-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
 $log = Join-Path $work "$Test.log"
 $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
+if ($Test -eq 'snow_daily_view') {
+    $arguments += " --windowed --resolution 1280x800 --max-fps 24 -- --free-life --isolated --batch $Batch"
+    if ($Batch -in 'phone','glm-touch') { $arguments += ' --touch-preview' }
+}
+if ($Test -eq 'snow_daily_start') {
+    $res = if ($Batch -eq 'short') { '1280x700' } else { '1280x800' }
+    $arguments += " --windowed --resolution $res --max-fps 24 -- --isolated --batch $Batch"
+    if ($Batch -eq 'phone') { $arguments += ' --touch-preview' }
+}
+if ($Test -eq 'snow_a5_views') {
+    $arguments += " --windowed --resolution 1280x800 --max-fps 24 -- --free-life --isolated --batch $Batch --shot-dir `"$work`""
+    if ($Batch -eq 'touch') { $arguments += ' --touch-preview' }
+}
+if ($Test -eq 'snow_yard_stamp') {
+    $res = if ($Batch -eq 'touch') { '1280x700' } else { '1280x800' }
+    $arguments += " --windowed --resolution $res --max-fps 24 -- --batch $Batch --shot-dir `"$work`""
+}
+if ($Test -in 'snow_spruce_views','snow_family_puzzle_view') {
+    $arguments += ' --windowed --resolution 1280x800 --max-fps 24'
+}
+if ($Test -eq 'snow_family_snow_book') {
+    $arguments += ' --windowed --resolution 1280x800 --max-fps 24'
+}
+if ($Test -eq 'snow_face_align') {
+    $arguments += ' --windowed --resolution 1280x720 --max-fps 24 -- --free-life --isolated --face-dir ' + (Split-Path $work -Leaf)
+}
 if ($Pose) { $arguments += " -- --$Pose" }
 if ($Test -eq 'snow_tale_run') {
     $arguments += ' --windowed --resolution 1280x800 -- --free-life --isolated --fast --review'
 }
 if ($Test -eq 'snow_companions') {
     $arguments += ' --windowed --resolution 1280x800 -- --isolated'
+}
+if ($Test -eq 'snow_lighting') {
+    $arguments += ' --windowed --resolution 1280x800 --max-fps 24 -- --isolated'
 }
 if ($Test -in 'friends_lineup','snow_reindeer') { $arguments += ' -- --isolated' }
 # 室内/户外昼夜实拍：独立存档，批次名必须是标识符，--Outdoors 换拍全队户外机位。
@@ -117,11 +187,44 @@ namespace Nobi {
 "@
 }
 
-$previous = $env:APPDATA
+$previousAppData = $env:APPDATA
+$previousLocalAppData = $env:LOCALAPPDATA
+$previousTemp = $env:TEMP
+$previousTmp = $env:TMP
 try {
     $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
+    if ($Test -eq 'snow_lighting') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-localappdata").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-temp").FullName
+        $env:TMP = $env:TEMP
+    }
+    if ($Test -eq 'snow_a5_views') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-localappdata").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-temp").FullName
+        $env:TMP = $env:TEMP
+    }
+    if ($Test -in 'snow_spruce_views','snow_family_puzzle_view') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-localappdata").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-temp").FullName
+        $env:TMP = $env:TEMP
+    }
+    if ($Test -eq 'snow_family_snow_book') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-localappdata").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-temp").FullName
+        $env:TMP = $env:TEMP
+    }
     if ($Test -eq 'snow_tale_run') {
         $env:APPDATA = [IO.Directory]::CreateDirectory("$work\tale\userdata-$PID").FullName
+    }
+    if ($Test -eq 'snow_daily_start') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-local").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-tmp").FullName
+        $env:TMP = $env:TEMP
+    }
+    if ($Test -eq 'snow_yard_stamp') {
+        $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-local").FullName
+        $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-tmp").FullName
+        $env:TMP = $env:TEMP
     }
     [IO.File]::WriteAllText($log, '')
     $status = [Nobi.RenderTest]::Run($exe, $arguments, $game)
@@ -130,9 +233,45 @@ try {
     if ($status -ne 0 -or -not $result -or $result -match '(?m)^(SCRIPT ERROR|SHADER ERROR|ERROR):') {
         throw "隔离渲染检查未通过，退出码 $status。详见 $log"
     }
+    if ($Test -eq 'snow_daily_view' -and $result -notmatch '(?m)^DAILY_VIEW [1-9]\d* photos, 0 failures\s*$') {
+        throw "日常画面验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_daily_start' -and $result -notmatch '(?m)^DAILY_START [1-9]\d* checks, 0 failures\s*$') {
+        throw "封面与进度端到端验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_yard_stamp') {
+        $touchPattern = if ($Batch -eq 'touch') { '[1-9]\d*' } else { '0' }
+        $mousePattern = if ($Batch -eq 'touch') { '0' } else { '[1-9]\d*' }
+        $pattern = '(?m)^SNOW_YARD_STAMP_VIEW ' + $Batch + ' photos=[5-9]\d* failures=0 mouse=' + $mousePattern + ' touch=' + $touchPattern + '\s*$'
+        if ($result -notmatch $pattern) {
+            throw "盖章实拍没有完整结束。详见 $log"
+        }
+    }
     if ($Test -eq 'snow_companions' -and $result -notmatch '(?m)^Snow companions: [1-9]\d* checks, 0 failures, 0 skipped\s*$') {
         throw "找伴玩必须覆盖 GUI 松手。详见 $log"
     }
+    if ($Test -eq 'snow_lighting' -and $result -notmatch '(?m)^SNOW_LIGHTING_GPU [1-9]\d* checks, 0 failures\s*$') {
+        throw "光照 GPU 检查没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_spruce_views' -and $result -notmatch '(?m)^SPRUCE_VIEWS [1-9]\d* photos, 0 failures\s*$') {
+        throw "雪杉定向画面验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_family_puzzle_view' -and $result -notmatch '(?m)^PUZZLE_VIEW [1-9]\d* photos, 0 failures\s*$') {
+        throw "拼图场景画面验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_family_snow_book' -and $result -notmatch '(?m)^SNOW_BOOK_VIEW checks=[1-9]\d* photos=[1-9]\d* failures=0\s*$') {
+        throw "绘本《第六个听众》画面验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_a5_views') {
+        $touchPattern = if ($Batch -eq 'touch') { '[1-9]\d*' } else { '0' }
+        $pattern = '(?m)^A5_VIEW ' + $Batch + ' checks=[1-9]\d* photos=4 failures=0 keyboard=[1-9]\d* mouse=\d+ touch=' + $touchPattern + '\s*$'
+        if ($result -notmatch $pattern) {
+            throw "A5 隔离实拍没有完整结束。详见 $log"
+        }
+    }
 } finally {
-    $env:APPDATA = $previous
+    $env:APPDATA = $previousAppData
+    $env:LOCALAPPDATA = $previousLocalAppData
+    $env:TEMP = $previousTemp
+    $env:TMP = $previousTmp
 }

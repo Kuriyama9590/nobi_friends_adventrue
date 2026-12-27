@@ -9,20 +9,13 @@ extends SceneTree
 ##    与 walk.gd MACHINES 交叉核对；逐台从公共路锚点实走到机前激活区，
 ##    machine_at 返回本机索引，F 接线（life.gd/life_menu.gd）与货道（shop_catalog.gd）静态核对，
 ##    并逐台走一次 bag.buy 真实扣款购买。
-## 3. 街面电车 Tram 一整圈：公式从 stage.gd 运行时自动读取；隧道判定按复测要求改为
-##    「分段拱顶+两侧内壁连续覆盖」——从 scene.json 实测轨道 x 各点 z=-4 上方顶与
-##    两侧 z≈-5.52/-2.48 内壁的连续覆盖，车底以实测为准（约 y2.60），车身不得穿墙
-##    （扫过区盒相交扫描），并核对换圈两端整列包络（生成端/卸载端）整列入洞；
-##    另实测 walk.allows 可走的 x49..53 z-9..0 步行巷内不得残留山脚/轨道结构。
-## 4. 北口高架 TramNorth 一整圈（8 节）：验证可视段连续、s 包裹只发生在隐藏段、
+## 3. 从原箱簇和已安装的河岸差分核实旧桥墩、桥体、西引坡和轨道撤除，保留东侧拱顶、
+##    双壁、公路地洞净空和 x49..53 z-9..0 步行巷实物检查。沿岸步道与公路桥双向实走。
+## 4. 北口高架 TramNorth 一整圈（8 节）：驱动实际场景，验证可视段连续、换圈只发生在隐藏段、
 ##    编组间距不重叠；并实走到 高架电车 / 桥北看台 两个 POI，采样高架步道边缘。
 ## 5. 随行：路线与机器实走全程带一名随行，逐帧合法、终点聚拢。
 ##
-## 执行（PowerShell，仓库根目录；后台静音无窗，APPDATA 隔离到 OUT_DIR=game/builds/verify/open-walk）：
-##   [Console]::OutputEncoding=[System.Text.Encoding]::UTF8
-##   New-Item -ItemType Directory -Force 'game/builds/verify/open-walk' | Out-Null   # 空目录先创建再 Resolve-Path
-##   $env:APPDATA=(Resolve-Path 'game/builds/verify/open-walk').Path
-##   & "$env:LOCALAPPDATA/Godot/4.8-stable/Godot_v4.8-stable_win64.exe" --headless --audio-driver Dummy --path game --script res://tests/snow_open_walk.gd
+## 执行时使用独立 APPDATA、隐藏低优先级进程和 --headless --audio-driver Dummy。
 ## 退出码：0=本轮所测全部通过；1=存在失败（基线失败也会给出明细行，便于对照修复进度）。
 ## scene.json 是验证缓存（生成对照，非正式工程素材），由主会话执行
 ##   powershell -File tools/build_snow_street.ps1 -Geometry
@@ -31,12 +24,11 @@ extends SceneTree
 
 const Sim=preload("res://snow_street/life_state.gd")
 const Walk=preload("res://snow_street/walk.gd")
+const Life=preload("res://snow_street/life.tscn")
+const Park=preload("res://snow_street/river_park.gd")
+const Cut=preload("res://snow_street/river_cut.gd")
 
-## 测试产出/隔离目录（APPDATA 落点；空目录由头注命令先创建）。
-const OUT_DIR:="res://builds/verify/open-walk"
-## scene.json 验证缓存（生成对照，非正式工程素材）：由主会话跑 tools/build_snow_street.ps1 -Geometry
-## 重产（只写 street-bake/scene.json，不重写正式场景）。路径从同一验证根拼接，不另写素材字面量。
-var BAKE_JSON:=OUT_DIR.get_base_dir().path_join("street-bake/scene.json")
+const BAKE_JSON:="res://builds/verify/street-bake/scene.json"
 
 ## 独立对照模型：坐标/朝向/公共路锚点全部来自烘焙 scene.json 的箱簇指纹与场景矩形，
 ## 不拷贝 walk.gd 的任何常量。朝向=机前玩家所在侧（UP=北/-z，LEFT=西/-x）。
@@ -65,6 +57,7 @@ var checks:=0
 var errors:=0
 var sim:Sim
 var walk:Walk
+var game
 var bake:Dictionary={}
 var tram_tail:=.0
 var tram_nose:=.0
@@ -169,6 +162,9 @@ func find_front(ix:int)->Vector2:
 	return Vector2.INF
 
 func _initialize()->void:
+	if DisplayServer.get_name()!="headless" or AudioServer.get_driver_name()!="Dummy":
+		quit(2)
+		return
 	_run.call_deferred()
 
 func _run()->void:
@@ -236,10 +232,18 @@ func _run()->void:
 	machine_tour()
 	# —— 阶段 4：北口高架——实走两个 POI 并采样高架步道边缘 ——
 	north_elevated_walk()
-	# —— 阶段 5：街面电车 Tram 一整圈 ——
-	street_tram_loop()
+	# —— 阶段 5：旧桥清理、保留隧道与两岸实走 ——
+	game=Life.instantiate()
+	root.add_child(game)
+	game.set_process(false)
+	expect(game.district.has_node("RiverTerrain") and game.district.has_node("RiverPark"),"生活场景已装入新河岸地形与公园")
+	retired_line()
+	bank_walk()
 	# —— 阶段 6：北口高架电车 TramNorth 一整圈 ——
 	north_tram_loop()
+	game.queue_free()
+	await process_frame
+	await process_frame
 	print("SUMMARY checks=",checks," errors=",errors)
 	quit(1 if errors>0 else 0)
 
@@ -347,83 +351,80 @@ func north_elevated_walk()->void:
 	walk_team(Vector2(38.5,-56.0),"北口·返回高架电车")
 	walk_team(Vector2(-12.0,-41.0),"北口·返回后巷路")
 
-## 街面电车 Tram 一整圈：公式从 stage.gd 自动读取；隧道按复测要求改为「分段拱顶+两侧内壁
-## 连续覆盖」实测（scene.json），换圈两端整列包络整段入洞，车身不得穿墙，步行巷清洁。
-func street_tram_loop()->void:
-	var text:=_read_text("res://snow_street/stage.gd")
-	var regex:=RegEx.new()
-	regex.compile("tram\\.position\\.x=([0-9.]+)\\+fposmod\\(clock\\*([0-9.]+)\\+([0-9.]+),([0-9.]+)\\)")
-	var rx:=regex.search(text)
-	expect(rx!=null,"stage.gd 电车公式可解析（若改公式请同步本回归）")
-	if rx==null:return
-	var base:float=float(rx.get_string(1))
-	var speed:float=float(rx.get_string(2))
-	var phase:float=float(rx.get_string(3))
-	var span:float=float(rx.get_string(4))
-	note("TRAM_FORMULA base=%s speed=%s phase=%s span=%s"%[rx.get_string(1),rx.get_string(2),rx.get_string(3),rx.get_string(4)])
-	var dt:=1.0/60.0
-	var frames:=int(ceil(span/speed/dt))+2
-	var prev_x:=-1e9
-	var wrap_at:=0.0
-	var wraps:=0
-	for n in frames:
-		var x:float=base+fposmod(float(n)*dt*speed+phase,span)
-		if prev_x>-1e8:
-			var jump:float=absf(x-prev_x)
-			checks+=1
-			if jump>speed*dt*1.5:
-				wraps+=1
-				wrap_at=prev_x
-				if jump<span*0.5:
-					fail("电车可见段回退 %.2f 米 %f→%f 疑似可视瞬现"%[jump,prev_x,x])
-			elif jump>speed*dt*1.05:
-				fail("电车速度异常 %.3f 米/帧"%jump)
-		prev_x=x
-	expect(wraps==1,"电车一整圈恰好一次包裹 实得 %d"%wraps)
+## 旧河桥完全撤除后，保留的东山洞仍须有拱顶、两侧衬墙和通畅的公路地洞。
+func retired_line()->void:
+	var old:Node3D=game.district.get_node_or_null("Tram")
+	expect(old==null or not old.visible,"街面旧车已隐藏或移除")
 	if not load_bake():return
 	measure_tram()
-	# —— 隧道结构：沿 x 逐点实测 拱顶/山体在上 + 北壁 + 南壁 的连续覆盖 ——
-	var boxes:=collect_track_boxes(base,span)
-	var intervals:=tunnel_intervals(base,span,boxes)
-	var parts:=PackedStringArray()
-	for it in intervals:
-		parts.append("[%.2f, %.2f]"%[it.x,it.y])
-	note("TUNNEL_INTERVALS "+" ".join(parts))
-	# 换圈两端整列包络（生成端 x=base，卸载端 x=wrap_at），须整段落在同一覆盖段内
-	var spawn_lo:float=base+tram_tail-0.1
-	var spawn_hi:float=base+tram_nose+0.1
-	var despawn_lo:float=wrap_at+tram_tail-0.1
-	var despawn_hi:float=wrap_at+tram_nose+0.1
-	note("TRAM_WRAP despawn_x=%.2f spawn_x=%.2f 生成端包络[%.2f,%.2f] 卸载端包络[%.2f,%.2f]"%[wrap_at,base,spawn_lo,spawn_hi,despawn_lo,despawn_hi])
-	expect(span_in_intervals(spawn_lo,spawn_hi,intervals),
-		"生成端整列包络 [%.2f,%.2f] 应整段处于拱顶+双侧内壁覆盖段（整列进洞）"%[spawn_lo,spawn_hi])
-	expect(span_in_intervals(despawn_lo,despawn_hi,intervals),
-		"卸载端整列包络 [%.2f,%.2f] 应整段处于拱顶+双侧内壁覆盖段（整列进洞）"%[despawn_lo,despawn_hi])
-	# —— 车身不得穿墙：按派单契约车底 y2.60 为净空面（道床/轨件 y顶≤2.60 不算侵入），
-	# 扫过区 x 覆盖整圈包络（前后各留 0.15 运动余量），y/z 用车身带并要求严格相交 ——
-	var swept_lo_x:float=base+tram_tail-0.15
-	var swept_hi_x:float=base+span+tram_nose+0.15
+	var boxes:=collect_track_boxes()
+	var intervals:=tunnel_intervals(105.,29.,boxes)
+	note("TUNNEL_INTERVALS "+str(intervals))
+	expect(span_in_intervals(105.25,133.75,intervals),"东侧山洞拱顶与双壁连续覆盖")
 	var clips:=0
-	for b in boxes:
-		if b.end.x<=swept_lo_x or b.position.x>=swept_hi_x:continue
-		if b.end.y<=TRAM_BOTTOM_CONTRACT or b.position.y>=tram_y1:continue
-		if b.end.z<=tram_z0 or b.position.z>=tram_z1:continue
-		clips+=1
-		fail("车身穿墙 盒 x[%.2f,%.2f] y[%.2f,%.2f] z[%.2f,%.2f] 侵入车身带"%[b.position.x,b.end.x,b.position.y,b.end.y,b.position.z,b.end.z])
-	expect(clips==0,"电车扫过区零穿墙 实得 %d"%clips)
-	# —— 步行巷 x49..53 z-9..0 清洁：不应有落到行走高度（y<2.2）的山脚/轨道；
-	# 只计入向巷内侵入 ≥0.15 米的盒（边界灯柱、悬挑顶棚不算）——
 	var lane_hits:=0
-	for b in boxes:
-		if b.end.y<=0.35 or b.position.y>=2.2:continue
-		if b.position.x>=LANE_RECT.end.x-0.15 or b.end.x<=LANE_RECT.position.x+0.15:continue
-		if b.position.z>=LANE_RECT.end.y-0.15 or b.end.z<=LANE_RECT.position.y+0.15:continue
-		lane_hits+=1
-		fail("步行巷残留 山脚/轨道 盒 x[%.2f,%.2f] y[%.2f,%.2f] z[%.2f,%.2f]"%[b.position.x,b.end.x,b.position.y,b.end.y,b.position.z,b.end.z])
-	expect(lane_hits==0,"步行巷 x49..53 z-9..0 应无山脚/轨道结构 实得 %d"%lane_hits)
+	var river_hits:=0
+	var river_exempt:=0
+	var approach_hits:=0
+	var road_hits:=0
+	var road_roof:=0
+	for item:Dictionary in boxes:
+		var b:AABB=item.box
+		if b.end.x>105. and b.position.x<134. and b.end.y>TRAM_BOTTOM_CONTRACT and b.position.y<tram_y1 and b.end.z>tram_z0 and b.position.z<tram_z1:
+			clips+=1
+			fail("东山洞净空被占 "+str(b))
+		if b.end.y>0.35 and b.position.y<2.2 and b.position.x<LANE_RECT.end.x-0.15 and b.end.x>LANE_RECT.position.x+0.15 and b.position.z<LANE_RECT.end.y-0.15 and b.end.z>LANE_RECT.position.y+0.15:
+			lane_hits+=1
+			fail("步行巷残留山脚/轨道 "+str(b))
+		# 原两处水中桥墩、桥面、护栏和接触线的共同净空，含水下部分。
+		if b.intersects(AABB(Vector3(75.6,-3.1,-5.88),Vector3(15.2,8.8,3.76))):
+			if is_audited_riverbed(String(item.path),b):
+				river_exempt+=1
+			else:
+				river_hits+=1
+				fail("河道旧桥区域残留 path=%s %s"%[item.path,str(b)])
+		if b.intersects(AABB(Vector3(63.,.35,-5.7),Vector3(12.4,5.35,3.4))):
+			approach_hits+=1
+			fail("西引坡残留 "+str(b))
+		if b.intersects(AABB(Vector3(107.1,.03,-10.05),Vector3(7.8,2.,13.8))):
+			road_hits+=1
+			fail("公路地洞净空被占 "+str(b))
+		if b.position.y>=2.05 and b.position.y<=2.08 and b.position.x<=107.1 and b.end.x>=114.9:
+			road_roof+=1
+	expect(clips==0,"东山洞净空无侵入")
+	expect(road_hits==0 and road_roof>=3,"公路地洞分段顶盖与车道净空")
+	expect(lane_hits==0,"步行巷 x49..53 z-9..0 无山脚/轨道")
+	expect(river_hits==0 and approach_hits==0,"河道与西引坡净空")
+	# 五只箱子是河岸差分后仍在场景里的东西两岸河床/护坡贴片，已由 snow_lane_river_audit
+	# 核对来源批次；这里不允许新增同类河流区结构，也不允许豁免数量漂移。
+	expect(river_exempt==5,"河道保留地形豁免恰为五只 实得 %d"%river_exempt)
+	note("OLD_LINE river=%d river_exempt=%d approach=%d lane=%d east_clips=%d road_clips=%d roof=%d"%[river_hits,river_exempt,approach_hits,lane_hits,clips,road_hits,road_roof])
 	for x in [49.8,50.8,51.8,52.7]:
 		for z in [-8.5,-6.5,-4.5,-2.5,-0.7]:
 			expect(walk.allows(Vector2(x,z)),"步行巷可走 (%.1f,%.1f)"%[x,z])
+
+func bank_walk()->void:
+	walk_team(Vector2(51.,-8.5),"旧山脚·巷北")
+	walk_team(Vector2(51.,-.7),"旧山脚·巷南")
+	walk_team(Vector2(51.,-8.5),"旧山脚·返回")
+	walk_team(Vector2(46.5,-26.75),"西岸·静雪入口")
+	walk_team(Vector2(60.,-26.75),"西岸·下坡")
+	walk_team(Vector2(Park.path_x(-10.),-10.),"西岸·原桥北")
+	var previous:=Vector2(Park.path_x(-10.),-10.)
+	for n in range(-99,61):
+		var z:=n*.1
+		var point:=Vector2(Park.path_x(z),z)
+		expect(walk.allows(point) and walk.clear(previous,point),"西岸步道连续 "+str(point))
+		expect(absf(walk.floor_at(point)-walk.floor_at(previous))<.07,"岸边无旧桥台高差 "+str(point))
+		previous=point
+	walk_team(previous,"西岸·越过旧桥位")
+	walk_team(Vector2(Park.path_x(-10.),-10.),"西岸·原路返回")
+	walk_team(Vector2(73.,12.),"西岸·河畔草地")
+	walk_team(Vector2(54.,20.),"桥北斜径")
+	walk_team(Vector2(54.,23.),"公路桥·西岸")
+	walk_team(Vector2(95.,23.),"公路桥·东岸")
+	walk_team(Vector2(54.,23.),"公路桥·过河返回")
+	note("BANK_WALK 西岸步道及两岸公路桥往返")
 
 ## 读取 scene.json（独立对照数据源，验证缓存；与 district.scn 是否同炉由 BASELINE 的 mtime 人工核对）。
 func load_bake()->bool:
@@ -483,23 +484,61 @@ func box_aabb(row:Array)->AABB:
 				aabb=aabb.expand(pos+basis*(half*Vector3(cx,cy,cz)))
 	return aabb
 
-## 收集轨道与步行巷一带的结构盒（排除电车自身与动态角色/车辆层）。
-func collect_track_boxes(base:float,span:float)->Array:
-	var out:=[]
-	var x_min:float=base-15.0
-	var x_max:float=base+span+7.0
+## 原始箱簇与差分按批次匹配。Dummy 无法可靠回读 GPU 缓冲，读取已安装差分的 CPU 数据。
+func collect_track_boxes()->Array:
+	var replaced:={}
+	for batch:Array in Cut.CUT.get_meta("batches"):
+		replaced[str(batch[0])]=batch[5]
+	var boxes:=[]
+	var removed:=0
+	var retained:=0
 	var layers:Dictionary=bake.get("layers",{})
-	for label in layers:
-		var L:=str(label)
-		if L=="Tram" or L.begins_with("Friend") or L.begins_with("Car"):continue
-		for row in layers[label]:
+	for label:String in layers:
+		if label=="Tram" or label.begins_with("Friend") or label.begins_with("Car"):continue
+		for row:Array in layers[label]:
+			if row[1]+row[4]+row[6]<48. or row[3]+row[4]+row[6]<-11. or row[3]-row[4]-row[6]>3.:continue
 			var b:=box_aabb(row)
-			if b.end.x<x_min or b.position.x>x_max:continue
-			if b.end.z<-11.0 or b.position.z>3.0:continue
-			out.append(b)
+			if b.end.x<48. or b.end.z< -11. or b.position.z>3.:continue
+			var path:=label
+			if label in ["Ground","Horizon","Neighbors","House","Market","Garden","Laneways","Hall","Music","Shell","Square","Evening","North"] and Vector3(row[4],row[5],row[6]).length()<20.:
+				path+="/C%d_%d"%[floori(row[1]/16.),floori(row[3]/16.)]
+			path+="/Batch%d"%int(row[0])
+			if replaced.has(path):
+				removed+=1
+				continue
+			boxes.append({"box":b,"path":path})
+	for path:String in replaced:
+		if not path.begins_with("Horizon/") and not path.begins_with("Ground/"):continue
+		var values:PackedFloat32Array=replaced[path]
+		for i in range(0,values.size(),16):
+			var center:=Vector3(values[i+3],values[i+7],values[i+11])
+			if center.x<40. or center.z< -21. or center.z>12.:continue
+			var half:=Vector3.ZERO
+			for j in 3:
+				half[j]=(absf(values[i+4*j])+absf(values[i+4*j+1])+absf(values[i+4*j+2]))*.5
+			var b:=AABB(center-half,half*2.)
+			if b.end.x<48. or b.end.z< -11. or b.position.z>3.:continue
+			boxes.append({"box":b,"path":path,"retained":true})
+			retained+=1
 	bake={}
-	print("TRACK_BOXES ",out.size())
-	return out
+	expect(removed>0 and retained>0,"旧街箱簇与河岸差分均已纳入")
+	print("TRACK_BOXES ",boxes.size()," raw_replaced=",removed," cut_retained=",retained)
+	return boxes
+
+## 只识别 2026-12-26 河岸审计中的五只保留贴片；任何尺寸、位置或批次变化都会退出豁免。
+func is_audited_riverbed(path:String,b:AABB)->bool:
+	const EAST_SHORE:=AABB(Vector3(90.38897,-2.93,-6.85),Vector3(1.050003,0.42,2.3))
+	const WEST_BED_A:=AABB(Vector3(75.21568,-3.23,-6.0),Vector3(15.94433,0.42,2.0))
+	const WEST_BED_B:=AABB(Vector3(75.23586,-3.23,-4.0),Vector3(15.92413,0.42,2.0))
+	if path=="Horizon/C5_-1/Batch1":
+		return near_box(b,EAST_SHORE.position,EAST_SHORE.size) or near_box(b,Vector3(90.4239,-2.93,-4.65),Vector3(1.050003,0.42,2.3)) \
+				or near_box(b,Vector3(90.43467,-2.93,-2.45),Vector3(1.050003,0.42,2.3))
+	if path=="Horizon/C5_-1/Batch0":
+		return near_box(b,WEST_BED_A.position,WEST_BED_A.size) or near_box(b,WEST_BED_B.position,WEST_BED_B.size)
+	return false
+
+func near_box(b:AABB,pos:Vector3,size:Vector3)->bool:
+	return b.position.distance_to(pos)<0.00002 and b.size.distance_to(size)<0.00002
 
 ## 覆盖判定：x 采样点上同时有 上方顶（y底≥车顶+0.15、z 覆盖轨道中线带 [-4.4,-3.6]）、
 ## 北壁（z∈[-6,-5] 且不侵车身 z 带）、南壁（z∈[-3,-2] 且不侵车身 z 带），壁面需贴车身高度。
@@ -516,7 +555,8 @@ func tunnel_intervals(base:float,span:float,boxes:Array)->PackedVector2Array:
 		var roof:=false
 		var north:=false
 		var south:=false
-		for b in boxes:
+		for item:Dictionary in boxes:
+			var b:AABB=item.box
 			if b.position.x>px or b.end.x<px:continue
 			if not roof and b.position.y>=tram_y1+0.15 and b.position.z<=-3.6 and b.end.z>=-4.4:
 				roof=true

@@ -23,6 +23,8 @@ uniform float tile_glow[46];
 uniform float night = 0.0;
 uniform float seconds = 0.0;
 uniform bool calm_water=false;
+// 浅湾的五处水纹与角色同源。xy 为世界坐标，z 为动作强度，w 为身高比。
+uniform vec4 river_wakes[5];
 uniform vec2 home_lights=vec2(1.,1.); // 树灯、炉火
 varying vec3 local;
 varying vec3 fiber;
@@ -207,8 +209,24 @@ void fragment(){
         wb=mix(wb,skyRef,clamp(.107+.69*fres,.07,.89)*(.88+.26*clouds));
         wb+=vec3(.064,.074,.087)*(.7*wave+7.*ripple.z)*(.74+.26*fres);
         // 雪岸水缘薄冰亮线
-        float iceRim=(1.-smoothstep(.04,.32,edgeDist))*(.65+.35*sin(along*5.+water_time));
+        float bay=smoothstep(6.8,8.3,p.y)*(1.-smoothstep(17.,18.8,p.y))*(1.-smoothstep(3.2,5.4,edgeDist))*(1.-step(rc.x,p.x));
+        float iceRim=(1.-smoothstep(.04,.32,edgeDist))*(.65+.35*sin(along*5.+water_time))*(1.-bay);
         wb+=vec3(.2,.28,.36)*iceRim;
+        if(bay>0.){
+            float sand=1.-smoothstep(.0,1.65,edgeDist);
+            wb=mix(wb,mix(vec3(.38,.58,.53),vec3(.12,.26,.31),night),bay*(.18+.46*sand));
+            float foam=0.;
+            for(int k=0;k<5;k++){
+                vec4 mark=river_wakes[k];
+                if(mark.z<=0.)continue;
+                float radius=length(p-mark.xy);
+                float t=radius-.23*mark.w;
+                float fade=smoothstep(-.13,.07,t)*(1.-smoothstep(.1,.86,t));
+                float ring=.5+.5*cos(t*29.-water_time*6.5+float(k)*1.67+ripple.z*9.);
+                foam+=mark.z*fade*(.23+.77*ring*ring*ring*ring);
+            }
+            wb+=mix(vec3(.57,.57,.53),vec3(.28,.35,.39),night)*min(1.,foam)*bay;
+        }
         // 反射方向指向水面上方，直接与真灯求距离。灯罩保留亮芯和被水波拉开的柔光。
         vec3 reflAcc=vec3(0.);
         for(int k=0;k<16;k++){

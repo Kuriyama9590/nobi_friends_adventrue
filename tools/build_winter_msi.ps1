@@ -21,7 +21,7 @@ if ($PSVersionTable.PSVersion.Major -lt 5) { throw '需要 PowerShell 5.1 或 Po
 if ($env:OS -ne 'Windows_NT') { throw '只支持 Windows。' }
 if ([IntPtr]::Size -ne 8) { throw '请在 64 位 Windows PowerShell 中运行本脚本。' }
 
-$ProductName = '五小只过圣诞'
+$ProductName = if ($Version -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
 $Manufacturer = 'Nobi Friends Adventure'
 $ProductLanguage = '2052'
 $ProductVersion = $Version
@@ -32,7 +32,7 @@ $Notices = @('ChillRoundF-OFL.txt', 'MaokenAssortedSans-Lite-OFL.txt', 'Godot-NO
 $UpgradeCode = '{A8D3C4E2-6B1F-4C7A-9E5D-2F8B7C1A6D94}'
 $ProductCode = ('{' + [Guid]::NewGuid().ToString().ToUpperInvariant() + '}')
 $PackageCode = ('{' + [Guid]::NewGuid().ToString().ToUpperInvariant() + '}')
-$AppFolderName = '五小只过圣诞'
+$AppFolderName = $ProductName
 $ProgramsFolderName = 'Programs'
 
 $denyDirNames = @(
@@ -311,7 +311,7 @@ try {
         Add-StringParamRecord 'INSERT INTO `Property` (`Property`, `Value`) VALUES (?, ?)' @($p[0], $p[1])
     }
 
-    # Directory：当前用户 LocalAppData\Programs\五小只过圣诞 与 当前用户开始菜单
+    # 安装目录和开始菜单都跟随该版显示名，覆盖升级沿用原 UpgradeCode。玩家存档由游戏另行管理。
     # DefaultDir 中的短名前缀（WINT2501/WINT2502）对应长中文目录名，兼容未开启 8.3 的环境。
     Add-StringParamRecord 'INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, NULL, ?)' @('TARGETDIR', 'SourceDir')
     Add-StringParamRecord 'INSERT INTO `Directory` (`Directory`, `Directory_Parent`, `DefaultDir`) VALUES (?, ?, ?)' @('LocalAppDataFolder', 'TARGETDIR', '.')
@@ -338,7 +338,7 @@ try {
     }
 
     # Feature
-    Add-StringParamRecord 'INSERT INTO `Feature` (`Feature`, `Feature_Parent`, `Title`, `Description`, `Display`, `Level`, `Directory_`, `Attributes`) VALUES (?, NULL, ?, ?, 1, 1, ?, 0)' @('Main', $ProductName, '五小只过圣诞 主程序与相关许可', 'INSTALLDIR')
+    Add-StringParamRecord 'INSERT INTO `Feature` (`Feature`, `Feature_Parent`, `Title`, `Description`, `Display`, `Level`, `Directory_`, `Attributes`) VALUES (?, NULL, ?, ?, 1, 1, ?, 0)' @('Main', $ProductName, ($ProductName + ' 主程序与相关许可'), 'INSTALLDIR')
 
     # Component / File / FeatureComponents
     $idx = 1
@@ -516,6 +516,14 @@ function Check([string]$name, [string]$got, [string]$want) {
     if ($got -ne $want) { $script:failed.Add(("{0}: got [{1}] expected [{2}]" -f $name, $got, $want)) }
 }
 
+# 目录/产品名按 ExpectedVersion 独立推导：0.6.0 起为日常新名，0.5.0 沿用旧圣诞名。
+# 调用方传入的 ProductName 必须与版本推导一致；两个目录（安装目录、开始菜单）
+# 的短|长名均按该推导值严格核对。安装范围由下方 ALLUSERS/MSIINSTALLPERUSER
+# 与 CheckPlan 的 per-user 目标校验继续把关，不在此放宽。
+$expectedFolder = if ($ExpectedVersion -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
+Check 'name.ProductName.byVersion' $ProductName $expectedFolder
+$folderPattern = '(^|\|)' + [regex]::Escape($expectedFolder) + '$'
+
 # 用 msi.dll 读取嵌入的 CAB，再由 Windows Installer 预检目录树与当前用户的安装目标。
 $streamSource = @"
 using System;
@@ -674,9 +682,9 @@ Check 'dir.LocalAppData.name' $dirs['LocalAppDataFolder'][1] '.'
 Check 'dir.Programs.parent' $dirs['ProgramsFolder'][0] 'LocalAppDataFolder'
 Check 'dir.Programs.name' $dirs['ProgramsFolder'][1] 'Programs'
 Check 'dir.INSTALLDIR.parent' $dirs['INSTALLDIR'][0] 'ProgramsFolder'
-if ($dirs['INSTALLDIR'][1] -notmatch '(^|\|)五小只过圣诞$') { $failed.Add(("dir.INSTALLDIR.name: [{0}]" -f $dirs['INSTALLDIR'][1])) }
+if ($dirs['INSTALLDIR'][1] -notmatch $folderPattern) { $failed.Add(("dir.INSTALLDIR.name: [{0}]" -f $dirs['INSTALLDIR'][1])) }
 Check 'dir.AppMenu.parent' $dirs['ApplicationProgramsFolder'][0] 'ProgramMenuFolder'
-if ($dirs['ApplicationProgramsFolder'][1] -notmatch '(^|\|)五小只过圣诞$') { $failed.Add(("dir.AppMenu.name: [{0}]" -f $dirs['ApplicationProgramsFolder'][1])) }
+if ($dirs['ApplicationProgramsFolder'][1] -notmatch $folderPattern) { $failed.Add(("dir.AppMenu.name: [{0}]" -f $dirs['ApplicationProgramsFolder'][1])) }
 
 function Get-RelDir([string]$dirId) {
     $parts = New-Object System.Collections.Generic.List[string]

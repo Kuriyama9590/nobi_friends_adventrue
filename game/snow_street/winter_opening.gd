@@ -14,11 +14,17 @@ var clock:=0.
 var finger:=-1
 var pressed:Button
 var confirming_restart:=false
+var story_path:=""
+var daily_path:=""
+var daily:=false
 var active:bool:
 	get:return is_instance_valid(panel)
 
 func open(g)->void:
 	game=g
+	# 只改窗口标题。工程名与 user:// 目录相连，仍沿用圣诞篇的名字。
+	if game is Node and game.is_inside_tree() and ProjectSettings.get_setting("application/config/version", "") == "0.6.0":
+		game.get_window().title=Cover.GAME_TITLE
 	game.eve.borrow_room(true)
 	tree=Dressing.new()
 	game.eve.add_child(tree)
@@ -30,16 +36,32 @@ func open(g)->void:
 		game.art.shadows[i].hide()
 	panel=Cover.new()
 	game.add_child(panel)
-	var has_save:bool=game.autosave.available(game.user_save)
-	panel.present(game,has_save,game.autosave.has_auto() and FileAccess.file_exists(game.user_save))
+	story_path=game.user_save
+	daily_path=story_path.get_basename()+".daily.cfg"
+	var latest:int=game.autosave.last_activity(daily_path)
+	_choose(latest>0 and latest>game.autosave.last_activity(story_path))
+	panel.story_tab.pressed.connect(_choose.bind(false))
+	panel.daily_tab.pressed.connect(_choose.bind(true))
 	panel.start.pressed.connect(_enter.bind(false))
 	panel.resume.pressed.connect(_enter.bind(true))
 	panel.manual.pressed.connect(_enter.bind(true,true))
 	panel.quit_button.pressed.connect(game.request_quit)
-	var first:=panel.resume if has_save else panel.start
-	first.grab_focus()
 	Shot.light(game,null,-1.)
 	frame(0.)
+
+func _choose(to_daily:bool)->void:
+	if not active:return
+	cancel_touch()
+	confirming_restart=false
+	daily=to_daily
+	var path:=daily_path if daily else story_path
+	game.user_save=path
+	if game.autosave.slot!=path:
+		game.autosave.bind(path,daily)
+	var has_save:bool=game.autosave.available(path)
+	panel.present(game,has_save,game.autosave.has_auto() and FileAccess.file_exists(path),daily)
+	var first:=panel.resume if has_save else panel.start
+	first.grab_focus()
 
 func frame(dt:float)->void:
 	game.music.mix(game,dt,true)
@@ -65,7 +87,7 @@ func cancel_touch()->void:
 	pressed=null
 
 func _under(at:Vector2)->Button:
-	for b:Button in [panel.start,panel.resume,panel.manual,panel.quit_button]:
+	for b:Button in [panel.story_tab,panel.daily_tab,panel.start,panel.resume,panel.manual,panel.quit_button]:
 		if b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(at):
 			return b
 	return null
@@ -97,11 +119,11 @@ func _enter(resume:bool,manual_only:=false)->void:
 	if not resume and not confirming_restart and game.autosave.has_auto():
 		confirming_restart=true
 		panel.start.text="确定重新开始"
-		panel.warning.text="新故事会更新自动档，手动档会保留。"
+		panel.alert(("新日常" if daily else "新故事")+"会更新这边的自动档，手动档会保留。")
 		panel.resume.grab_focus()
 		return
 	if resume and not game.autosave.read(game,manual_only):
-		panel.warning.text="这份存档暂时打不开，原文件还留着。"
+		panel.alert("这份存档暂时打不开，原文件还留着。")
 		panel.start.grab_focus()
 		return
 	cancel_touch()
@@ -118,7 +140,8 @@ func _enter(resume:bool,manual_only:=false)->void:
 	if resume:
 		game.resume_loaded()
 	else:
-		game.tale.begin()
+		if daily:game.tale.begin_daily()
+		else:game.tale.begin()
 		game.autosave.begin(game,true)
 		game._update_view()
 		game.ui.render()

@@ -16,6 +16,14 @@ func check(ok:bool,reason:String)->void:
 		failed=true
 		push_error(reason)
 
+## GLM 独立跑器用 --shot-dir 指定新目录；缺省仍写共享目录。
+func out_dir()->String:
+	var args:=OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i]=="--shot-dir" and i+1<args.size():
+			return args[i+1]+"/"
+	return "res://builds/verify/eve-hugs/"
+
 func run()->void:
 	var shots:bool="--shots" in OS.get_cmdline_user_args()
 	for i in 5:
@@ -29,6 +37,7 @@ func run()->void:
 	root.add_child(hugs)
 	hugs.hide()
 	if shots:
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir()))
 		camera=Camera3D.new()
 		root.add_child(camera)
 		camera.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -70,7 +79,7 @@ func run()->void:
 					await process_frame
 					await RenderingServer.frame_post_draw
 					var img:=root.get_texture().get_image()
-					img.save_png("res://builds/verify/eve-hugs/%s_%s%d.png"%[key,phase,k])
+					img.save_png(out_dir()+"%s_%s%d.png"%[key,phase,k])
 		actor.release(models)
 		for i in 2:check(models[i].surface.get_shader_parameter("cheek_plane")==Vector4.ZERO,"压痕未清除")
 		print("EVE ",key," sampled ",phases.size()*41)

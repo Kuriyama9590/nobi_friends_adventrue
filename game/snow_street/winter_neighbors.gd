@@ -1,14 +1,6 @@
 extends RefCounted
-## 街坊换班时沿用同一套花色。只拷贝实例缓冲，所有猫、熊等共用原有网格和表情图。
+## 街坊换班时复用同一套外观。批次在离线时关联 Blender 构件，运行时不再复制。
 ## 生活入口保留每位街坊的衣帽、脸部花纹和手持物。整身 GLB 仅供独立对照。
-const Walk=preload("res://snow_street/walker_hats.gd")
-const Trade=preload("res://snow_street/vendor_hats.gd")
-const Counter=preload("res://snow_street/counter_mitts.gd")
-const Knits=preload("res://snow_street/neighbor_knits.gd")
-const Hoof=preload("res://snow_street/orchard_paws.gd")
-const Paddle=preload("res://snow_street/riverside_paws.gd")
-const Orchard=preload("res://snow_street/orchard_folk.gd")
-const River=preload("res://snow_street/riverside_folk.gd")
 # 0..28 是沿原有路线出行的居民，29..39 摊主，40..62 对应各店。栗香记始终是同一位小熊。
 # 街口、长街、桥面、北街各留出新旧面孔。参照旧骨架保留交互位置、脚底和营业时间。
 # 常来信的六位必须取同一物种。6 和 11 号路人已经换成别的街坊，不能再用回信次序推算。
@@ -62,7 +54,6 @@ var counts:=[0,0,0,0,0,0,0,0,0,0,0,0]
 const PREVIEW_GLB := "winter/preview_neighbor_glb"
 const LOOKS := "res://art/creatures/winter_looks.res"
 const LOOK_VERSION := 2
-const BAKE_LOOKS := "winter/bake_neighbor_looks"
 var looks:Dictionary={}
 const GLBS:={
 	0:"res://art/creatures/neighbor_bear.glb",
@@ -122,10 +113,10 @@ static func _glb_bounds(species:int)->Dictionary:
 	return out
 
 func install(g,b)->void:
-	# 一次安装只复用本次场景的选择，避免换到预览或重新烘焙时沿用旧库。
-	looks={}
+	# 身份来自原街区。换班内外共用一份现成的衣帽与手持物。
 	counts.fill(0)
-	if not ProjectSettings.get_setting(PREVIEW_GLB,false) and not ProjectSettings.get_setting(BAKE_LOOKS,false) and ResourceLoader.exists(LOOKS):
+	looks={}
+	if not ProjectSettings.get_setting(PREVIEW_GLB,false):
 		var library:=load(LOOKS)
 		if library and library.get_meta("format",0)==LOOK_VERSION and library.get_meta("looks",false) is Dictionary:
 			looks=library.get_meta("looks")
@@ -135,82 +126,42 @@ func install(g,b)->void:
 	for i in g.strollers.size():_street(g,b,g.strollers[i],18+i)
 	for i in CART.size():
 		var clerk:Node3D=g.keepers[12+i]
-		var head:Node3D=clerk.get_node("Head")
 		var data:=_outfit(clerk,29+i,CART[i])
-		if _dressed(clerk,data,g.surface):continue
-		b.begin(head,g.surface)
-		if data.kind>=6:_wild(b,clerk,data,true)
-		b.parent=head
-		b.frame=data.pose
-		if data.kind in [6,7,11]:_pin(b,data.kind,i)
-		else:Trade.cart(b,i)
-		# 围裙绑在躯干，器具跟左爪，不受转头影响。
-		b.parent=clerk.get_node("Torso")
-		b.frame=Transform3D(data.pose.basis,Vector3.UP*.032)
-		if data.kind<6:_bib(b,i)
-		b.parent=clerk.get_node("PawL")
-		_tool(b,i)
-		b.finish()
+		_wear(g,b,clerk,data)
 	for zone in range(6,29):
 		if zone==19:continue
 		var clerk:Node3D=g.art.stores.get_node("Room%d/Clerk"%zone)
 		var data:=_outfit(clerk,40+zone-6,SHOPS[zone-6])
-		_crown(g,b,clerk,data,zone)
+		_wear(g,b,clerk,data)
 		# 窗口店员在换装之前就已经复制到街景中。晚班新实例会从室内直接继承。
 		if g.art.shift.on_street.has(zone):
 			var back:Node3D=g.art.shift.on_street[zone]
 			_outfit(back,40+zone-6,SHOPS[zone-6],data.which)
-			_crown(g,b,back,data,zone)
+			_wear(g,b,back,data)
 	for i in g.dining.size():
 		_outfit(g.dining[i],63+i,DINING[i])
 
 func _street(g,b,body:Node3D,index:int)->void:
 	var data:=_outfit(body,index,COATS[index])
 	preload("res://snow_street/neighbor_walk.gd").contact(body,data.pose.basis.x.x)
-	if _dressed(body,data,g.surface):return
-	b.begin(body.get_node("Head"),g.surface)
-	b.frame=data.pose
-	if data.kind>=6:
-		_wild(b,body,data,true)
-		b.parent=body.get_node("Head")
-		b.frame=data.pose
-		if index in [19,23,24,27]:_pin(b,data.kind,index)
-	elif index==28:_postman(b)
-	else:Walk.build(b,index)
-	if index in [1,4,7,10,13,16,20,22,25,27]:
-		b.parent=body.get_node("PawL")
-		b.frame=Transform3D(data.pose.basis,Vector3.UP*.032)
-		_parcel(b,index)
-	b.finish()
+	_wear(g,b,body,data)
 
-func _crown(g,b,body:Node3D,data:Dictionary,zone:int)->void:
-	if _dressed(body,data,g.surface):return
-	b.begin(body,g.surface)
-	if data.kind>=6:_wild(b,body,data,false)
-	b.parent=body
-	b.frame=data.pose
-	if data.kind in [6,7,11]:_pin(b,data.kind,zone)
-	else:
-		if data.kind>=6:
-			Knits.headband(b,zone,data.dye)
-			var offset:=Vector3(0.,-.135,-.014) if zone==25 else Vector3(0.,.0,.018)
-			b.frame=b.frame.translated_local(offset)
-		Trade.shop(b,zone)
-	b.finish()
+func _wear(g,_joinery,body:Node3D,data:Dictionary)->void:
+	if not _dressed(body,data,g.surface):
+		push_error("街坊 %d 的衣帽与原件或关节不符，请核对 Blender 导出。" % data.uid)
 
-# 离线生成的衣帽、手持物和冬季动物部件只挂到已有的关节上。
-# 身份、肤色或关节有变动就整套回退，避免上一版的帽子套在新头型上。
-func _dressed(body:Node3D,data:Dictionary,surface:ShaderMaterial)->bool:
+func _prepare_joints(body:Node3D,data:Dictionary)->void:
 	if data.kind>=6:
 		if not body.has_node("Tail"):
 			var tail:=Node3D.new()
 			tail.name="Tail"
 			body.add_child(tail)
 		if data.uid==61:body.set_meta("laundry_tail","Tail")
+
+# 材质、关节与批次全部对得上才装配，来源统一为离线导出的原件。
+func _dressed(body:Node3D,data:Dictionary,surface:ShaderMaterial)->bool:
+	_prepare_joints(body,data)
 	if body.has_meta(&"winter_glb"):return true
-	if ProjectSettings.get_setting(BAKE_LOOKS,false):
-		body.set_meta(&"winter_pattern",data)
-		return false
 	var look:Variant=looks.get(data.uid)
 	if not look is Dictionary or look.get("pattern")!=data:return false
 	var parts:Variant=look.get("parts")
@@ -268,8 +219,7 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 			break
 		if kind>=0:break
 	if kind<0:
-		# 批次既无本地缓冲也无实例数据（烘焙缺失/并行重烘焙半成品）时降级：
-		# 保持程序化模型原样，跳过冬装与标准模接入，不中断场景装载。
+		# 旧档或资源缺少实例数据时不做现场补模。
 		push_warning("winter_neighbors: %s 批次缺实例数据，跳过换装" % str(root.name))
 		return {"uid":uid,"dye":dye,"pose":Transform3D(),"which":which,"kind":0,"color":"","shade":""}
 	var species:int=TYPES.get(uid,kind)
@@ -390,7 +340,7 @@ func _outfit(root:Node3D,uid:int,dye:String,which:=-1)->Dictionary:
 	return {"uid":uid,"dye":dye,"pose":anchor,"which":which,"kind":species,"color":coat,"shade":ear}
 
 # 标准模挂到既有 body 下：外层 holder 只管缩放与贴地，内容与骨架由镜像驱动跟进。
-# 不动外层 body 的任何锚点、碰撞、排班引用；挂载失败自动保持原程序化批次可见。
+# 不动外层 body 的任何锚点、碰撞、排班引用；挂载失败保留原来的身体批次。
 func _mount_glb(body:Node3D,species:int,uid:int,anchor:Transform3D,coat:String)->void:
 	var packed:=_glb_pack(species)
 	var bounds:=_glb_bounds(species)
@@ -443,121 +393,6 @@ func _tint_glb(inst:Node3D,coat:String)->void:
 				bm.emission=bm.albedo_color
 				bm.emission_energy_multiplier=.34
 				mi.set_surface_override_material(s,bm)
-
-func _wild(b,body:Node3D,data:Dictionary,moving:bool)->void:
-	var species:int=data.kind
-	b.family=species
-	var detail=Orchard if species<9 else River
-	var frame:Transform3D=data.pose
-	var dye:String=data.dye
-	b.frame=frame
-	detail.head(b,species,data.which%5,data.color,data.shade)
-	b.parent=body.get_node("Tail")
-	b.frame=Transform3D(frame.basis,Vector3.UP*(.032 if moving else .002))
-	detail.tail(b,species,data.which%5,data.color,data.shade)
-	var limb=Hoof if species in [7,11] else (Paddle if species in [9,10] else Knits)
-	for side:int in [-1,1]:
-		b.parent=body.get_node("Left" if side<0 else "Right")
-		limb.foot(b,species,side,data.color,data.shade)
-		if moving:
-			b.parent=body.get_node("PawL" if side<0 else "PawR")
-			limb.arm(b,species,side,data.color,data.shade,dye.left(6),dye.right(6))
-	b.parent=body.get_node("Torso") if moving else body
-	if data.uid<29:
-		Knits.dress(b,species,dye,data.uid)
-	else:
-		Knits.uniform_coat(b,dye,data.uid)
-	if not moving:
-		# 掌心使用交易原有的绝对握点，衣袖在同一关节上转动，橱窗和室内一致。
-		b.parent=body.get_node("Sleeves")
-		b.frame=Transform3D.IDENTITY
-		Counter.present(b,species,data.color,data.shade,dye.left(6),dye.right(6))
-
-func _pin(b,species:int,i:int)->void:
-	# 蓬松的羊毛、角和刺不用硬帽圈压扁。胸针系在耳下，留出面颊。
-	var x:=.53 if i%2 else -.53
-	var y:=.277 if species!=7 else .212
-	var p:=Vector3(x,y,.545)
-	var col:String=["f805453","fc14a35","f467667","f598ba1","fc88b35"][i%5]
-	for side in [-1,1]:
-		b.oval(p+Vector3(side*.079,.024,.023),Vector3(.157,.115,.104),col,Basis(Vector3.FORWARD,side*.36))
-	b.oval(p+Vector3(0.,.01,.083),Vector3(.081,.076,.066),"me8bf63")
-
-func _bib(b,i:int)->void:
-	var hem:String="f"+CART[i].left(6)
-	var bias:String="f"+CART[i].right(6)
-	b.soft(Vector3(0.,.35,.397),Vector3(.72,.38,.067),hem)
-	b.soft(Vector3(-.12,.321,.435),Vector3(.281,.142,.038),bias)
-	b.soft(Vector3(-.12,.376,.455),Vector3(.292,.032,.029),"ffde9c8")
-	for s in [-1,1]:
-		b.rod(Vector3(s*.27,.5,.41),Vector3(s*.39,.62,.312),.038,bias)
-		b.ball(Vector3(s*.269,.485,.458),Vector3(.053,.054,.028),"me1ac52")
-
-func _postman(b)->void:
-	b.cyl(Vector3(0.,.594,.061),Vector3(1.25,.173,1.14),"f263858")
-	b.ball(Vector3(0.,.707,.051),Vector3(1.298,.24,1.183),"f3a5477")
-	b.ball(Vector3(0.,.516,.51),Vector3(1.232,.087,.618),"p28324a",Basis(Vector3.RIGHT,.068))
-	b.soft(Vector3(0.,.648,.645),Vector3(.223,.136,.021),"me9bb67")
-	for s in [-1,1]:
-		b.rod(Vector3(s*.102,.703,.662),Vector3(0.,.627,.668),.011,"964527")
-
-# 同行的人有的捧花，有的提点心盒，有的带着热饮。
-func _parcel(b,i:int)->void:
-	var p:=Vector3(-.614,.396,.196)
-	var col:String="f"+COATS[i].right(6)
-	match i:
-		1,13,20,25:
-			var bound:=p+Vector3(-.134,-.052,.027)
-			b.cone(bound+Vector3(-.013,.02,0.),Vector3(.206,.335,.168),"eed6b3",Basis(Vector3.FORWARD,-2.72))
-			b.rod(bound+Vector3(-.05,.092,.0),bound+Vector3(.028,-.056,.0),.053,col)
-			for j in 4:
-				var a:=j*2.4
-				var flower:=bound+Vector3(-.115+.078*cos(a),.209-.071*cos(a),.095*sin(a))
-				b.rod(bound,flower,.014,"3d734b")
-				b.ball(flower,Vector3(.111,.116,.101),"bb3437" if (i+j)%2 else "fff1cd")
-				b.ball(flower+Vector3(0.,.019,.047),Vector3.ONE*.041,"f9be5d")
-		10,16,27:
-			p+=Vector3(-.064,-.225,.031)
-			b.soft(p,Vector3(.361,.211,.254),col)
-			b.soft(p+Vector3.UP*.103,Vector3(.378,.05,.273),"ff7eacf")
-			b.soft(p+Vector3.FORWARD*-.138,Vector3(.044,.242,.015),"fff1d2")
-			for s in [-1,1]:
-				b.rod(p+Vector3(.081*s,.11,0.),p+Vector3(0.,.239,0.),.014,"f623f34")
-		_:
-			p+=Vector3(-.098,-.157,-.034)
-			b.cyl(p,Vector3(.28,.332,.29),"gfff4df")
-			b.cyl(p+Vector3.UP*.165,Vector3(.3,.044,.306),col)
-			b.cyl(p,Vector3(.284,.155,.298),col)
-			b.ball(p+Vector3(0.,.0,.15),Vector3(.082,.078,.021),"ffdd9e")
-
-func _tool(b,i:int)->void:
-	var grip:=Vector3(-.648,.397,.178)
-	var end:=grip+Vector3(-.15,.224,.131)
-	var tip:=end-grip
-	if i in [0,3,6]:
-		for s in [-1,1]:
-			var p:Vector3=end+Vector3(.039,.018,.017)*s
-			b.rod(grip,p,.019,"mb6b3a3")
-			b.soft(p,Vector3(.041,.068,.076),"ma8a4a1")
-	elif i in [2,4,5,10]:
-		b.rod(grip-tip*.24,end,.023,"w985d38")
-		b.rod(grip+tip*.67,end,.021,"md6cfaa")
-		if i==2:
-			b.soft(end,Vector3(.194,.109,.039),"wdda965",Basis(Vector3.FORWARD,.48))
-		else:
-			b.ball(end,Vector3(.186,.088,.144),"m798385")
-			b.ball(end+Vector3(0.,.026,.0),Vector3(.155,.042,.125),"mc3d3d3")
-	else:
-		b.rod(grip-tip*.46,end+tip*.121,.009,"wdbac6a")
-		if i==9:
-			b.ball(end,Vector3(.196,.203,.184),"gaa2a1a")
-			b.ball(end+Vector3(-.043,.041,.072),Vector3(.041,.051,.022),"gffeaba")
-		elif i==8:
-			b.ball(end,Vector3(.181,.133,.159),"fff1df")
-			b.cone(end+Vector3(0.,.076,0.),Vector3(.11,.111,.11),"ga92732")
-		else:
-			for j in 3:
-				b.ball(end-tip*(j*.33),Vector3.ONE*.1,["eb9e93","fff0ce","93af67"][j] if i==7 else "ga66239")
 
 # 轻量骨架/根部随步微摆：把烘焙骨骼锚点（Head/Torso/PawL/…）每帧的旋转与位移
 # 增量镜像到标准模骨架。行走步频、呼吸与打烊动作全部沿用现有系统，本类只做

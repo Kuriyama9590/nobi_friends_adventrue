@@ -40,6 +40,7 @@ extends SceneTree
 ##     --script res://tests/snow_counter_fit.gd -- --free-life
 
 const Winter := preload("res://snow_street/winter_neighbors.gd")
+const WardRef := preload("res://snow_street/wardrobe_reference.gd")
 const Shops := preload("res://snow_street/shop_plan.gd")
 const Orchard := preload("res://snow_street/orchard_folk.gd")
 const River := preload("res://snow_street/riverside_folk.gd")
@@ -146,7 +147,7 @@ func expect_for(zone: int, sp: int, style: int) -> Dictionary:
 	## 与 winter_neighbors._crown 现行帽子分支保持一致：
 	## species in [6,7,11] → _pin；否则先画 Knits.headband（柜台头带）再 Trade.shop。
 	if sp in [6, 7, 11]:
-		Winter.new()._pin(root, sp, zone)
+		WardRef.new()._pin(root, sp, zone)
 	else:
 		if sp >= 6:
 			Knits.headband(root, zone, dye)
@@ -430,12 +431,11 @@ func _run() -> void:
 	# 预制衣帽无需在游戏里重建曲面缓存。用单独的原工艺实例取得名称到 kind
 	# 的真实映射，再对默认入口实挂的部件逐个核对，不从待测件反推预期数量。
 	var scene:=load("res://snow_street/life.tscn") as PackedScene
-	ProjectSettings.set_setting(Winter.BAKE_LOOKS,true)
 	var source=scene.instantiate()
+	source.neighbor_wardrobe = preload("res://snow_street/wardrobe_reference.gd").new()
 	root.add_child(source)
 	real_joinery=source.winter_sun.joinery
 	source.free()
-	ProjectSettings.set_setting(Winter.BAKE_LOOKS,false)
 	app = scene.instantiate()
 	if app == null:
 		print("FATAL life.tscn 无法实例化")

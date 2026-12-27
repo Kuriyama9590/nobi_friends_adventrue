@@ -20,9 +20,10 @@ func check(ok:bool, what:String) -> void:
 		printerr("FAIL ",what)
 
 func capture(source:bool) -> Dictionary:
-	ProjectSettings.set_setting(Winter.BAKE_LOOKS,source)
 	var scene:=load("res://snow_street/life.tscn") as PackedScene
 	var game=scene.instantiate()
+	if source:
+		game.neighbor_wardrobe = preload("res://snow_street/wardrobe_reference.gd").new()
 	root.add_child(game)
 	game.set_process(false)
 	var actors:Array=game.folk.values()+game.strollers+game.keepers.slice(12)
@@ -87,7 +88,6 @@ func run() -> void:
 	var source:=capture(true)
 	check(actual.size()==source.size() and not actual.is_empty(),"实挂批次数")
 	for key in source:check(matches_batch(key,actual.get(key),source[key]),key)
-	ProjectSettings.set_setting(Winter.BAKE_LOOKS,false)
 	var body:=Node3D.new()
 	var winter:=Winter.new()
 	var data:={"kind":1,"uid":0}

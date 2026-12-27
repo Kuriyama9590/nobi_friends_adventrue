@@ -472,6 +472,7 @@ try {
             $tplFwd = $templateExe.Replace('\', '/')
             "custom_template/release=`"$tplFwd`""
         } else { 'custom_template/release=""' })
+    $displayName = if ($Version -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
     $presets = @"
 [preset.0]
 
@@ -498,8 +499,8 @@ application/modify_resources=true
 application/icon="$($icoFile.Replace('\','/'))"
 application/file_version="${Version}.0"
 application/product_version="${Version}.0"
-application/product_name="五小只过圣诞"
-application/file_description="五小只过圣诞"
+application/product_name="$displayName"
+application/file_description="$displayName"
 application/copyright=""
 application/trademarks=""
 "@

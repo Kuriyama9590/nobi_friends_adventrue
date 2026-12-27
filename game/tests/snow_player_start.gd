@@ -126,6 +126,16 @@ func btn_any(parent:Node,fragment:String)->Button:
 	return null
 
 
+func journal_entry()->Button:
+	## 时光页身份入口。长 ID 的按钮文本改为「玩家 ID」，完整 ID 与状态仍必须在 tooltip。
+	var identity:String=app.stats.local_id if app.stats.local_id!="" else "玩家 ID"
+	var title:String="玩家 ID" if identity.length()>(7 if app.ui.phone else 9) else identity
+	var b:=btn(app.ui,title)
+	var expected:String=identity+"　·　"+app.stats.status()
+	if b==null or b.tooltip_text!=expected:return null
+	return b
+
+
 func lbl(parent:Node,fragment:String)->Label:
 	for l in parent.find_children("*","Label",true,false):
 		if l is Label and not l.is_queued_for_deletion() and l.is_visible_in_tree() and l.text.contains(fragment):
@@ -420,7 +430,7 @@ func run()->void:
 	section("A7 · 时光入口再次设置：Esc 与取消都保留原选择")
 	app.ui.show_page("时光")
 	await frames(1)
-	var entry:=btn_any(app.ui,ID16)
+	var entry:=journal_entry()
 	if not check(entry!=null,"时光页出现「玩家 ID · 状态」入口"):
 		await shutdown()
 		bail()
@@ -547,7 +557,7 @@ func run()->void:
 		check(app.sim.days.tale.key=="paper","回访直接进入主线章节")
 	app.ui.show_page("时光")
 	await frames(1)
-	entry=btn_any(app.ui,"bobo_02")
+	entry=journal_entry()
 	check(entry!=null,"时光入口显示已保存 ID")
 	await uclick(entry)
 	c=card()
@@ -790,7 +800,7 @@ func reopen_journal_entry()->void:
 	if app.ui.page!="时光":
 		app.ui.show_page("时光")
 		await frames(1)
-	var entry:=btn_any(app.ui,app.stats.local_id if app.stats.local_id!="" else "玩家 ID")
+	var entry:=journal_entry()
 	if entry!=null:
 		await uclick(entry)
 	await frames(1)

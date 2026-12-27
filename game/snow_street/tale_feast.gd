@@ -4,6 +4,7 @@ extends RefCounted
 ## 镜头分组与 supper 的机位词汇一致（outside_spoon / whole_stove / chef / pot / five_stools / second_bowl / give），
 ## 并自带同参数的 _shot 回退（含慢跟随与字幕下沿偏移），宿主保留或省略后置 aim_at 时画面一致。
 
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const KitchenEcho = preload("res://snow_street/kitchen_echo.gd")
 const Props = preload("res://snow_street/tale_snacks.gd")
 const Motion = preload("res://snow_street/bath_motion.gd")
@@ -60,25 +61,6 @@ const EYE_GIVE = Vector3(7.31, 3.02, 8.25)
 const AIM_GIVE = Vector3(7.51, 1.3, 6.13)
 const LENS_GIVE = 44.0
 
-static var _box_mesh: BoxMesh
-static var _sphere_mesh: SphereMesh
-
-static func _box_m() -> BoxMesh:
-	if _box_mesh == null:
-		_box_mesh = BoxMesh.new()
-	return _box_mesh
-
-static func _sphere_m() -> SphereMesh:
-	if _sphere_mesh == null:
-		_sphere_mesh = SphereMesh.new()
-		_sphere_mesh.radial_segments = 16
-		_sphere_mesh.rings = 8
-	return _sphere_mesh
-
-# ---------------------------------------------------------------------------
-# 基础工具
-# ---------------------------------------------------------------------------
-
 static func _own(s, key: String) -> Node3D:
 	var handle := "feast_" + key
 	if key in ["soup", "toast_star"]:
@@ -89,24 +71,8 @@ static func _own(s, key: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = handle
 	s.props.add_child(root)
-	if key == "teaspoon":
-		s.art.mesh_at(root, _box_m(), Vector3(0, 0, 0.062), Vector3(0.017, 0.013, 0.125), "c98b52")
-		s.art.mesh_at(root, _box_m(), Vector3(0, 0, 0.006), Vector3(0.024, 0.018, 0.024), "a9683c")
-		s.art.mesh_at(root, _sphere_m(), Vector3(0, -0.004, 0.145), Vector3(0.044, 0.018, 0.058), "dcaa6b")
-	elif key == "star_or":
-		s.art.mesh_at(root, _sphere_m(), Vector3.ZERO, Vector3(0.095, 0.095, 0.045), "ffdf7d")
-		for k in 5:
-			var a := k * TAU / 5.0
-			var arm: MeshInstance3D = s.art.mesh_at(root, _box_m(), Vector3(sin(a) * 0.052, cos(a) * 0.052, 0.0), Vector3(0.042, 0.095, 0.034), "f3be3e")
-			arm.rotation.z = -a
-		s.art.mesh_at(root, _sphere_m(), Vector3(0, 0.118, 0), Vector3(0.026, 0.03, 0.022), "c83e3c")
-		s.art.mesh_at(root, _box_m(), Vector3(0, 0.085, 0), Vector3(0.009, 0.045, 0.009), "d9a648")
-	elif key == "twig":
-		s.art.mesh_at(root, _box_m(), Vector3(0, 0.02, -0.08), Vector3(0.018, 0.018, 0.18), "6b4228")
-		for k in 4:
-			var zz := -0.02 - k * 0.04
-			s.art.mesh_at(root, _sphere_m(), Vector3(-0.032, 0.012, zz), Vector3(0.082, 0.05, 0.072), "1d6a52" if k % 2 == 0 else "287a5e")
-			s.art.mesh_at(root, _sphere_m(), Vector3(0.032, 0.01, zz - 0.01), Vector3(0.082, 0.05, 0.072), "22735c" if k % 2 == 0 else "328664")
+	if key in ["teaspoon", "star_or", "twig"]:
+		Gifts.small(s.art, root, key)
 	root.hide()
 	s.props.cached[handle] = root
 	return root

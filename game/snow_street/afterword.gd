@@ -1,6 +1,8 @@
 extends RefCounted
 ## 饭后手帐只翻开一张便条。翻页不接单，赴约不合并分队，约好的事记在存档中。
 const Spoon=preload("res://snow_street/kitchen_echo.gd")
+const DuetHome=preload("res://snow_street/duet_home.gd")
+const Duet=preload("res://snow_street/duet_memory.gd")
 const Letters=preload("res://snow_street/journal_letters.gd")
 const TITLE:=["书里跑出来的小熊","别往窗外看","把最后一拍留给我","一把勺子不够用"]
 const INVITE:=[
@@ -21,6 +23,8 @@ var g
 var sim
 var purse:
 	get:return sim.days.purse
+var duet:Duet:
+	get:return sim.days.duet
 var echo:=Spoon.new()
 var page:=HOME
 var walking:=-1
@@ -32,8 +36,14 @@ func setup(app)->void:
 	sim=g.sim
 	echo.setup(g)
 	g.arcade.round_finished.connect(finished)
+	bind_duet()
+
+func bind_duet()->void:
+	duet.available=DuetHome.available.bind(g)
+	duet.recover_stub(sim)
 
 func reset()->void:
+	bind_duet()
 	g.outing.reset()
 	if echo.active:echo.leave()
 	walking=-1
@@ -88,6 +98,7 @@ func build(ui)->void:
 	elif not purse.ready:
 		var back:Button=ui.button(row,"先放回去",postpone,false)
 		back.size_flags_horizontal=Control.SIZE_SHRINK_END
+	duet_note(ui)
 	# 手帐来信 / 回信便签：纸纹、阴影、和纸胶带、头像圆贴与内容邮票
 	var margins:=Vector4(15,17,14,12) if not ui.phone else Vector4(16,16,15,10)
 	var card:PanelContainer=Letters.paper_card(
@@ -143,7 +154,7 @@ func build(ui)->void:
 		else:Letters.label(hrow,ui,["再抓到玩偶有 2 枚。","再赢一局有 4 枚。","合奏赢得奖券有 4 枚。"][id],15,"38695d")
 	if id!=HOME:ui.button(ui.content,GO[HOME]+"    ·    每回 4 枚",go.bind(HOME))
 	g.outing.invitation(ui)
-	ui.button(ui.content,"去后院"+g.yard.label()+"    ·    帮朋友完成心愿",g.yard.visit)
+	ui.button(ui.content,"去前院"+g.yard.label()+"    ·    帮朋友完成心愿",g.yard.visit)
 	if g.keepsake.installed():ui.button(ui.content,"翻翻 Banban 的小相册",g.keepsake.open)
 	row=ui.bar(ui.content)
 	row.add_theme_constant_override("separation",6)
@@ -151,6 +162,55 @@ func build(ui)->void:
 	ui.button(row,"卧室试衣间",g.fitting.visit.bind(1))
 	ui.button(row,"晚饭计划",ui.section.bind("心愿"))
 	line(ui,"每套专属冬装 12 枚。帮街坊办完一封来信也能拿 3 枚。","38695d",14)
+
+func duet_note(ui)->void:
+	if duet.state=="":return
+	var song:Dictionary=duet.invitation_song()
+	var date:=Duet.stamp(song.date)
+	var names:String=sim.HEROES[song.who]+" 和 "+sim.HEROES[song.mate]
+	var start:=date+"　"+names+"一起敲完了《"+duet.invitation_title()+"》。"
+	match duet.state:
+		"waiting":
+			line(ui,start+"改天回家，在「编队」里给两只都开启自由活动，看看它们一起闲下来会做什么。","38695d",15)
+		"invited":
+			var ask:String=sim.HEROES[duet.lead]+"　咚、咚……"+sim.HEROES[Duet.partner(duet.lead)]+"，最后这一下你来！"
+			line(ui,start+"\n"+ask,"a0433d",17)
+			var row:HBoxContainer=ui.bar(ui.content)
+			ui.button(row,"接上最后一拍",answer_duet.bind("answered"),true)
+			ui.button(row,"明天再约",answer_duet.bind("later"))
+			ui.button(row,"这次算啦",answer_duet.bind("declined"))
+		"later":line(ui,start+"约好改天再接最后一拍。","38695d",15)
+		"declined":line(ui,start+"这次先歇歇。","38695d",15)
+		"answered":
+			var who:String=sim.HEROES[duet.lead]
+			var mate:String=sim.HEROES[Duet.partner(duet.lead)]
+			line(ui,start+"\n"+Duet.stamp(duet.day)+"　"+who+"敲了两下，"+mate+"接上了最后一拍。","38695d",16)
+			if not purse.ready and purse.quest in [-1,2]:
+				ui.button(ui.content,"和老搭档再去双鼓舞台",replay_duet)
+
+func answer_duet(choice:String)->void:
+	if duet.state!="invited":return
+	if choice=="answered" and sim.pace<=0.:
+		g.ui.notice("先让时间继续走，再来接拍吧。")
+		return
+	if choice=="answered" and (g.art.table_zone>=0 or not duet.at_home(sim) or not DuetHome.in_view(g)):
+		g.ui.notice("给两只都开启自由活动，等它们在家里一起入镜、闲下来再接拍吧。")
+		return
+	if not duet.respond(sim,choice):return
+	if choice=="answered":g.ui.show_page("")
+	else:g.ui.section("约好了")
+
+func replay_duet()->void:
+	if duet.state!="answered" or purse.ready or purse.quest not in [-1,2]:return
+	if walking>=0 or g.art.table_zone>=0 or sim.meeting or sim.story>0. or sim.days.night.active>=0:
+		g.ui.notice("等手头这件事忙完再去吧。")
+		return
+	for i in sim.people.size():
+		var a:Dictionary=sim.people[i]
+		if (i in Duet.PARTY and not Duet.Choices.free_to_play(a)) or a.tasks.any(func(job):return job.label in GO):
+			g.ui.notice("等"+sim.HEROES[i]+"忙完再去吧。")
+			return
+	take(2)
 
 func put_bear()->void:
 	g.ui.show_page("房间布置")
@@ -268,6 +328,7 @@ func go(id:int)->void:
 
 func step()->void:
 	if g.arcade.active or g.eve.active or g.fitting.active or g.ui.page!="" or g.confirming_save() or g.snapping:return
+	if duet.action!="":DuetHome.paint(g,duet)
 	if walking<0:
 		# 切人、改事或手帐先收起步行后，若账本随后取消/达成，也清掉残留的赴约待办。
 		if not g.eve.active and not g.fitting.active and g.ui.page=="" and not g.confirming_save() and not g.snapping:
@@ -308,6 +369,8 @@ func step()->void:
 		echo.enter()
 	else:
 		g.arcade.enter(SPOT[id])
+		if id==0 and g.arcade.active and g.arcade.station==SPOT[id]:
+			sim.days.bonds.bear_party(sim,party)
 		pair(id)
 
 func pair(id:int)->void:

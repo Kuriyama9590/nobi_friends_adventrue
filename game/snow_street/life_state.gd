@@ -3,6 +3,8 @@ const Spacing=preload("res://snow_street/party_spacing.gd")
 const Plan=preload("res://snow_street/home_plan.gd")
 const Pantry=preload("res://snow_street/pantry.gd")
 const Days=preload("res://snow_street/winter_days.gd")
+const Swim=preload("res://snow_street/river_swim.gd")
+var swim:=Swim.new()
 const SaveStore=preload("res://snow_street/save_store.gd")
 var days:=Days.new()
 var month:=12
@@ -134,23 +136,37 @@ func lead(i:int)->void:
 func position_for(zone:int,goal:Vector2,rank:int)->Vector2:
 	# 按相同顺序预留前面几只的落脚点，避免在狭窄的门口选中同一空位。
 	var taken:=[goal]
+	# 岸钓时让同队伙伴在身后沿砂地站开，给鱼竿和浮漂留出正前方。
+	var offsets:Array=OFFSET
+	if zone==0 and goal.y>=7. and goal.y<=11. and goal.x>=75.:
+		offsets=Days.River.ANGLERS
+	elif zone==0 and goal.x>=53. and goal.y<7.:
+		# 只有两侧各半米的余地时，沿路排队，端头的队伍朝来路站。
+		if goal.x>=68. and absf(goal.x-Plan.Walk.River.path_x(goal.y))<=.5 and goal.y<=-49.:
+			offsets=[Vector2.ZERO]
+			for k in range(1,5):
+				var z:=goal.y+1.13*k
+				offsets.append(Vector2(Plan.Walk.River.path_x(z),z)-goal)
+		elif absf(goal.y-Plan.Walk.River.GARDEN_Z)<=.5 or absf(goal.y-Plan.Walk.River.STAIR_Z)<=.8:
+			offsets=LINE
 	for j in range(1,rank+1):
 		var best:=goal
 		var score:=-INF
 		# 成排的机器围住拐角时，队伍往过道方向多找几排，不挤在机门前。
-		var rings:=7 if zone==Plan.Shops.LAUNDRY else 3
+		var rings:=10 if zone==0 and goal.x>=53. else 7 if zone==Plan.Shops.LAUNDRY else 3
 		for n in 1+16*rings:
 			var r:float=1.17+floorf((n-1)/16.)*.38
-			var offset:Vector2=OFFSET[j] if n==0 else Vector2.RIGHT.rotated((n+j*4)*TAU/16.)*r
+			var offset:Vector2=offsets[j] if n==0 else Vector2.RIGHT.rotated((n+j*4)*TAU/16.)*r
 			var q:=goal+offset
 			if not nav.allows(zone,q) or not nav.clear(zone,goal,q):continue
 			var gap:=INF
 			for point in taken:gap=minf(gap,q.distance_to(point))
-			var value:=minf(gap,1.14)-.04*offset.distance_to(OFFSET[j])
+			var value:=minf(gap,1.14)-.04*offset.distance_to(offsets[j])
 			if value>score:
 				score=value
 				best=q
 			if n==0 and gap>1.08:break
+			if n>=48 and value>=1.06:break
 		taken.append(best)
 	return taken.back()
 
@@ -430,7 +446,10 @@ func complete(i:int)->void:
 				"街坊委托":ok=days.finish(self,i,task.item)
 				"摆热可可":ok=days.serve(self,i)
 				"家居":ok=days.use(self,task.item,i)
-			if ok:done[task.kind]=true
+			if ok:
+				done[task.kind]=true
+				if task.kind=="街坊委托":days.diary.record(self,"街坊",[i],result)
+				if task.kind=="摆热可可":days.diary.record(self,"来客",[i],"在家里摆好了热可可。")
 			a.busy=""
 			a.remaining=0.
 			a.next_idle=time+10.+i*2.
@@ -445,15 +464,19 @@ func complete(i:int)->void:
 				ok=false
 				say(bag.error)
 			else:
+				days.tea.bought(self,i,shop,task.item)
 				result=shop+" · "+task.item+" 已装进背包"
 			if not ok and task.has("supper"):
 				a.tasks=a.tasks.filter(func(step):return step.get("supper","")!=task.supper)
 			if not ok and task.has("delivery"):
 				a.tasks=a.tasks.filter(func(step):return step.kind!="街坊委托" or step.item!=task.delivery)
 		"烹饪":
-			ok=bag.cook(i,task.item)
+			var receipt:={}
+			ok=bag.cook(i,task.item,receipt)
 			if not ok:say(bag.error)
-			else:result="做了"+task.item+"，放上餐桌"
+			else:
+				result="做了"+task.item+"，放上餐桌"
+				if not receipt.is_empty():result+="，用上了"+Pantry.harvest_note(receipt)
 		"吃饭":
 			ok=bag.eat(7,task.item)
 			if ok:dirty_dishes+=1
@@ -477,6 +500,10 @@ func complete(i:int)->void:
 				result="把"+gift+"送给了"+HEROES[recipient]
 	if ok and task.kind!="" and (task.kind!="睡觉" or i==selected):
 		done[task.kind]=true
+		match task.kind:
+			"烹饪":days.diary.record(self,"厨房",[i],result+"。")
+			"送礼":days.diary.record(self,"送礼",[i,int(task.item)],result+"。")
+			"拉铃":days.diary.record(self,"散步",[i],"在听雪亭摇响了铃铛。")
 		note(HEROES[i]+" · "+result)
 	a.busy=""
 	a.remaining=0.
@@ -490,7 +517,9 @@ func clock_text()->String:return "%02d:%02d"%[int(minutes/60.)%24,int(minutes)%6
 func schedule(i:int)->void:
 	var a:Dictionary=people[i]
 	if not a.auto or i==selected or team(i).size()>1 or time<a.next_idle:return
+	if i in days.river.party or i==days.river.fisher:return
 	a.next_idle=time+25.
+	if days.habits.schedule(self,i):return
 	var k:=int(a.get("round",0))
 	a.round=k+1
 	if k%3==1 and not days.placed.is_empty():
@@ -584,7 +613,15 @@ func advance(i:int,dt:float,green:bool)->void:
 		return
 	if a.path.is_empty():plan_next(i)
 	if a.path.is_empty():return
-	var step:Vector2=a.p.move_toward(a.path[0],dt*3.35)
+	var step:Vector2=a.p.move_toward(a.path[0],dt*3.35*Swim.speed(a))
+	# 街角的旧存档路点和跟随时留下的折线也要按实际帧位移避障。
+	# 先沿墙滑出这一步，再从落脚点规划，避免反复撞向旧目标。
+	var reroute:bool=a.zone==0 and not nav.clear(0,a.p,step)
+	if reroute:
+		step=nav.step(0,a.p,step-a.p)
+		if step==a.p:
+			a.path=PackedVector2Array()
+			return
 	if crossing(a,step,green):
 		a.waiting=true
 		return
@@ -612,6 +649,9 @@ func advance(i:int,dt:float,green:bool)->void:
 	# 故事转场按实际前后和行进方向排队，不按队员编号决定谁让路。
 	elif story_follow_yield(i,a,step):return
 	move(a,step)
+	if reroute:
+		a.path=PackedVector2Array()
+		return
 	if a.p.distance_to(a.path[0])>.001:return
 	a.path.remove_at(0)
 	if a.path.size():return
@@ -654,7 +694,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 		manual=true
 		history=[a.p]
 	var before:Vector2=a.p
-	var step:=nav.step(a.zone,a.p,move_dir*dt)
+	var step:=nav.step(a.zone,a.p,move_dir*dt*Swim.speed(a))
 	a.moving=false
 	a.waiting=crossing(a,step,green)
 	if not a.waiting:move(a,step)
@@ -666,7 +706,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 		var f:Dictionary=people[id]
 		var lookback:=index*7
 		var slack:=1.5
-		if a.zone>=Plan.Shops.FIRST:
+		if a.zone==0 or a.zone>=Plan.Shops.FIRST:
 			# 不同帧率、步速下按路径长度排队，转角不会把队尾甩在门口。
 			slack=1.1
 			lookback=0
@@ -684,7 +724,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 		if f.zone==a.zone and (goal==f.p or nav.clear(a.zone,f.p,goal)):
 			clear(id)
 			followed.append(id)
-			var limit:=dt*(move_dir.length()+.54)
+			var limit:=dt*(move_dir.length()+.54)*Swim.speed(f)
 			var pos:Vector2=Spacing.step(self,group,id,goal,a.p-before,limit) if yield_space else f.p.move_toward(goal,limit)
 			f.waiting=crossing(f,pos,green)
 			if not f.waiting:move(f,pos)
@@ -695,7 +735,7 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 ## 各自步行到空位，避免队尾永远留在过道另一端。保留非跟随任务。
 func settle_aisle()->void:
 	var a:=actor()
-	if not Plan.Shops.walkable_room(a.zone):return
+	if a.zone!=0 and not Plan.Shops.walkable_room(a.zone):return
 	var group:=team(selected)
 	var behind:=[]
 	for i in group:
@@ -765,6 +805,17 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 		if (not motion or i!=selected) and i not in followed:advance(i,dt,green)
 	settle_beds()
 	days.night.tick(self,dt)
+	days.duet.update(self,dt)
+	days.habits.update(self,dt)
+	days.bonds.update(self,dt)
+	days.furniture.update(self,dt)
+	days.market.update(self,dt)
+	days.kitchen.update(self,dt)
+	swim.update(self,dt)
+	days.river.update(self,dt)
+	days.games.update(self,dt)
+	days.calendar.update(self,dt)
+	days.tea.update(self,dt)
 
 func _settle_eve_midnight()->void:
 	if midnight_settled:return
@@ -936,6 +987,7 @@ func read_at(path:String)->bool:
 		if v.people[i].busy==Days.Visits.WAIT and not attending:return false
 	if not bag.restore(v.bag):return false
 	days=coming
+	swim=Swim.new()
 	month=m
 	year=y
 	v.erase("bag")

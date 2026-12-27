@@ -36,6 +36,8 @@ func run() -> void:
 	_test_rewards_cap_and_progress()
 	_test_bad_purse_and_graduation()
 	_test_duplicate_cancel_and_stale()
+	_test_bare_and_daily()
+	_test_keepsake()
 	_test_purse_object_integration()
 	print("snow_wishes_check ", checks, " checks, ", failed, " failures")
 	quit(1 if failed else 0)
@@ -183,7 +185,7 @@ func _check_result(result: Variant, ok: bool, matched: bool, coins: int, unlocke
 func _fail_result(result: Variant, label: String) -> void:
 	_check_result(result, false, false, 0, -1, label)
 
-func _check_record(sim: Dictionary, scarf: int, face: int, hat: int, memo: int, rounds_n: int, label: String) -> void:
+func _check_record(sim: Dictionary, scarf: int, face: int, hat: int, memo: int, rounds_n: int, label: String, keepsake: Array = []) -> void:
 	check(sim.has("done") and sim["done"] is Dictionary, label + " done 字典")
 	if not sim.has("done") or not sim["done"] is Dictionary:
 		return
@@ -194,7 +196,8 @@ func _check_record(sim: Dictionary, scarf: int, face: int, hat: int, memo: int, 
 		return
 	var d: Dictionary = rec
 	var fields := ["v", "scarf", "face", "hat", "memory", "rounds"]
-	check(d.size() == fields.size() and d.has_all(fields), label + " 字段完整")
+	check(d.size() == fields.size() + (1 if not keepsake.is_empty() else 0) and d.has_all(fields),
+			label + " 字段完整")
 	if d.has_all(fields):
 		check(int(d["v"]) == Wishes.VERSION, label + " 版本")
 		check(int(d["scarf"]) == scarf, label + " 围巾")
@@ -202,6 +205,8 @@ func _check_record(sim: Dictionary, scarf: int, face: int, hat: int, memo: int, 
 		check(int(d["hat"]) == hat, label + " 帽子")
 		check(int(d["memory"]) == memo, label + " memory")
 		check(int(d["rounds"]) == rounds_n, label + " rounds")
+	if not keepsake.is_empty():
+		check(d.get("keepsake", []) == keepsake, label + " keepsake 一致 " + str(d.get("keepsake", [])))
 	check(Wishes.current(sim) == [scarf, face, hat], label + " current 一致")
 	check(Wishes.memory(sim) == memo, label + " memory 读取一致")
 	check(Wishes.rounds(sim) == rounds_n, label + " rounds 读取一致")
@@ -414,7 +419,7 @@ func _test_roll_stack_flow() -> void:
 	var wm: bool = _matches_look(sim, wlook)
 	var wres: Dictionary = w.commit(sim, int(wlook[0]), int(wlook[1]), int(wlook[2]))
 	_check_result(wres, true, wm, 0, -1, "主线提交成功且零奖励")
-	_check_record(sim, int(wlook[0]), int(wlook[1]), int(wlook[2]), int(wlook[0]), 0, "主线提交记录")
+	_check_record(sim, int(wlook[0]), int(wlook[1]), int(wlook[2]), int(wlook[0]), 0, "主线提交记录", [int(wlook[1]), int(wlook[2])])
 	check(_purse_coins(sim) == 3, "主线提交不动钱包")
 	var after := sim.duplicate(true)
 	check(not w.roll(0.9), "提交后 roll 拒绝")
@@ -460,7 +465,7 @@ func _test_story_and_remake() -> void:
 	var look1 := _mismatch_look(sim)
 	var res1 := _run_full(sim, true, 0.9, 0.5, look1)
 	_check_result(res1, true, false, 0, -1, "主线首堆未通关零奖励")
-	_check_record(sim, int(look1[0]), int(look1[1]), int(look1[2]), int(look1[0]), 0, "主线首堆记录")
+	_check_record(sim, int(look1[0]), int(look1[1]), int(look1[2]), int(look1[0]), 0, "主线首堆记录", [int(look1[1]), int(look1[2])])
 	check(Wishes.memory(sim) == int(look1[0]), "主线首堆 memory=围巾")
 	check(Wishes.rounds(sim) == 0 and _purse_coins(sim) == 5, "主线不推进任务/钱包")
 	check(sim["done"]["keep"] == {"nested": [1, 2, 3]} and sim["days"]["note"] == "keep" and sim["name"] == "sim", "主线成功只写约定字段")
@@ -471,7 +476,7 @@ func _test_story_and_remake() -> void:
 	var exp_g := _matches_look(sim_g, look_g)
 	var res_g := _run_full(sim_g, true, 0.8, 0.2, look_g)
 	_check_result(res_g, true, exp_g, 0, -1, "通关后主线仍零奖励")
-	_check_record(sim_g, int(look_g[0]), int(look_g[1]), int(look_g[2]), int(look_g[0]), 0, "通关后主线记录")
+	_check_record(sim_g, int(look_g[0]), int(look_g[1]), int(look_g[2]), int(look_g[0]), 0, "通关后主线记录", [int(look_g[1]), int(look_g[2])])
 	check(Wishes.rounds(sim_g) == 0 and _purse_coins(sim_g) == 10, "通关后主线不推进/不入账")
 
 	var first_mem := Wishes.memory(sim)
@@ -480,7 +485,7 @@ func _test_story_and_remake() -> void:
 	var exp2 := _matches_look(sim, look2)
 	var res2 := _run_full(sim, true, 0.9, 0.9, look2)
 	_check_result(res2, true, exp2, 0, -1, "再次主线零奖励")
-	_check_record(sim, int(look2[0]), int(look2[1]), int(look2[2]), first_mem, 0, "再次主线记录")
+	_check_record(sim, int(look2[0]), int(look2[1]), int(look2[2]), first_mem, 0, "再次主线记录", [int(look1[1]), int(look1[2])])
 	check(Wishes.memory(sim) == first_mem, "再次主线不覆盖 memory")
 
 	# 通关后的旧档没有雪人记录：自由完整重堆可完成第 0 轮心愿但不写 memory。
@@ -948,3 +953,154 @@ func _test_purse_object_integration() -> void:
 	_check_result(lres, true, lexp, 0, -1, "真实 Purse 未 unlock 零奖励")
 	check(locked.unlocked == false and locked.coins == 15 and Wishes.rounds(sim_l) == 0, "真实 Purse 未解锁不推进")
 	_check_record(sim_l, int(ll[0]), int(ll[1]), int(ll[2]), 1, 0, "真实 Purse 未解锁仍保存")
+
+
+func _test_bare_and_daily() -> void:
+	# 裸头提交：无帽子要求的心愿可正常匹配发币，记录写 bare=true 且帽位固定 0。
+	var sim := _sim_with(_valid_record(2, 1, 0, 1, 1), true, true, 0)
+	var target := Wishes.wish(sim)
+	check(int(target["scarf"]) == 2 and int(target["face"]) == 0 and int(target["hat"]) < 0,
+			"第 2 轮心愿为围巾+表情 无帽子要求 " + str(target))
+	var w := Wishes.new()
+	w.begin(sim, false, false)
+	w.roll(0.9)
+	w.roll(0.9)
+	w.stack()
+	var res := w.commit(sim, 2, 0, 0, true)
+	_check_result(res, true, true, 4, -1, "裸头匹配发币 4 枚")
+	var rec: Dictionary = sim["done"]["yard_snow"]
+	check(bool(rec.get("bare", false)) == true and int(rec["hat"]) == 0,
+			"裸头记录写 bare=true 帽位 0 " + str(rec))
+	check(Wishes.current(sim) == [2, 0, -1],
+			"裸头作品读回帽位 -1 " + str(Wishes.current(sim)))
+	check(Wishes.rounds(sim) == 3, "裸头匹配推进轮次")
+	# 第 3 轮心愿含帽子要求，裸头不可能匹配：保存但不发币不换题。
+	var target3 := Wishes.wish(sim)
+	check(int(target3["hat"]) >= 0, "第 3 轮心愿含帽子要求 " + str(target3))
+	var w3 := Wishes.new()
+	w3.begin(sim, false, false)
+	w3.roll(0.9)
+	w3.roll(0.9)
+	w3.stack()
+	var res3 := w3.commit(sim, int(target3["face"]), int(target3["face"]), 0, true)
+	_check_result(res3, true, false, 0, -1, "裸头遇帽子心愿只保存")
+	check(Wishes.rounds(sim) == 3, "帽子心愿未匹配不推进")
+	check(Wishes.current(sim) == [int(target3["face"]), int(target3["face"]), -1],
+			"帽子心愿裸头仍保存新造型")
+	# 裸头但帽位非 0：拒绝且会话仍在。
+	var wbad := Wishes.new()
+	wbad.begin(sim, false, false)
+	wbad.roll(0.9)
+	wbad.roll(0.9)
+	wbad.stack()
+	_fail_result(wbad.commit(sim, 0, 0, 2, true), "裸头帽位非 0 拒绝")
+	var wretry := wbad.commit(sim, int(target3["face"]), int(target3["face"]), 0, true)
+	_check_result(wretry, true, false, 0, -1, "裸头拒绝后原会话仍可正常提交")
+	check(Wishes.rounds(sim) == 3, "拒绝后重提仍不匹配不推进")
+	# bare=true 且 hat 非 0 的记录是坏档：只读不覆盖。
+	var broken := _record(0, 0, 0, -1, 0)
+	broken["bare"] = true
+	broken["hat"] = 2
+	var bsim := _base_sim(true, true, 5)
+	bsim["done"]["yard_snow"] = _clone(broken)
+	check(Wishes.current(bsim).is_empty() and Wishes.rounds(bsim) == 0, "坏 bare 记录按空档只读")
+	var bw := Wishes.new()
+	bw.begin(bsim, false, false)
+	bw.roll(0.9)
+	bw.roll(0.9)
+	bw.stack()
+	_fail_result(bw.commit(bsim, 0, 0, 0, true), "坏 bare 记录会话提交拒绝")
+	check(bsim["done"]["yard_snow"] == broken, "坏 bare 记录不被覆盖")
+	check(_purse_coins(bsim) == 5, "坏 bare 记录不发币")
+	# daily 通关键同样视为毕业后可发币；未通关键零奖励。
+	var dsim := _base_sim(false, true, 0)
+	dsim["days"]["tale"] = {"key": "daily"}
+	dsim["done"]["yard_snow"] = _valid_record(2, 0, 1, 0, -1)
+	var dtarget := Wishes.wish(dsim)
+	var dw := Wishes.new()
+	dw.begin(dsim, false, false)
+	dw.roll(0.9)
+	dw.roll(0.9)
+	dw.stack()
+	var d_scarf := int(dtarget["scarf"]) if int(dtarget["scarf"]) >= 0 else 0
+	var d_face := int(dtarget["face"]) if int(dtarget["face"]) >= 0 else 0
+	var dres := dw.commit(dsim, d_scarf, d_face, 0)
+	_check_result(dres, true, true, 4, -1, "daily 键裸头缺省提交发币")
+	check(Wishes.rounds(dsim) == 3, "daily 键推进轮次")
+	check(Wishes.current(dsim) == [d_scarf, d_face, 0], "daily 键作品读回帽位 0")
+	var qsim := _base_sim(false, true, 0)
+	qsim["done"]["yard_snow"] = _valid_record(2, 0, 1, 0, -1)
+	var qtarget := Wishes.wish(qsim)
+	var qw := Wishes.new()
+	qw.begin(qsim, false, false)
+	qw.roll(0.9)
+	qw.roll(0.9)
+	qw.stack()
+	var qres := qw.commit(qsim, int(qtarget["scarf"]) if int(qtarget["scarf"]) >= 0 else 0,
+			int(qtarget["face"]) if int(qtarget["face"]) >= 0 else 0, 0)
+	_check_result(qres, true, true, 0, -1, "未通关匹配仍零奖励")
+	check(Wishes.rounds(qsim) == 2, "未通关不推进")
+	# 裸头旧档只换装：不发币、轮次不变、帽位保持 -1。
+	var rsim := _sim_with(_valid_record(2, 0, 0, 0, 1), true, true, 3)
+	rsim["done"]["yard_snow"]["bare"] = true
+	var rw := Wishes.new()
+	rw.begin(rsim, false, true)
+	var rres := rw.commit(rsim, 3, 1, 0, true)
+	_check_result(rres, true, false, 0, -1, "裸头只换装零奖励")
+	check(Wishes.rounds(rsim) == 2, "只换装不推进")
+	check(_purse_coins(rsim) == 3, "只换装不动钱包")
+	check(Wishes.current(rsim) == [3, 1, -1], "裸头只换装读回 -1")
+	check(bool(rsim["done"]["yard_snow"].get("bare", false)) == true, "只换装保持 bare")
+
+func _test_keepsake() -> void:
+	# memory_look：无主线、memory<0、旧档无 keepsake、有 keepsake、裸头 keepsake。
+	check(Wishes.memory_look(_base_sim(true)) == [0, 0, 0], "无记录 memory_look 默认款")
+	check(Wishes.memory_look(_sim_with(_valid_record(1, 2, 1, 0, -1))) == [0, 0, 0], "memory<0 默认款")
+	check(Wishes.memory_look(_sim_with(_valid_record(1, 2, 1, 0, 2))) == [2, 0, 0], "旧档无 keepsake 用眯眼绒帽")
+	var with_keep := _record(1, 2, 1, 2, 2)
+	with_keep["keepsake"] = [2, 1]
+	check(Wishes.memory_look(_sim_with(with_keep)) == [2, 2, 1], "keepsake 读回表情帽子")
+	var bare_keep := _record(0, 0, 0, 3, 1)
+	bare_keep["bare"] = true
+	bare_keep["keepsake"] = [1, -1]
+	check(Wishes.memory_look(_sim_with(bare_keep)) == [3, 1, -1], "裸头 keepsake 帽位 -1")
+	# 坏 keepsake 整条拒绝，不覆盖坏值。
+	var bad_size := _record(0, 0, 0, 2, 1)
+	bad_size["keepsake"] = [1]
+	check(Wishes.current(_sim_with(bad_size)).is_empty(), "keepsake 长度 1 整条拒绝")
+	var bad_type := _record(0, 0, 0, 2, 1)
+	bad_type["keepsake"] = "1,1"
+	check(Wishes.current(_sim_with(bad_type)).is_empty(), "keepsake 非数组整条拒绝")
+	var bad_face := _record(0, 0, 0, 2, 1)
+	bad_face["keepsake"] = [3, 0]
+	check(Wishes.current(_sim_with(bad_face)).is_empty(), "keepsake 表情越界整条拒绝")
+	var bad_hat := _record(0, 0, 0, 2, 1)
+	bad_hat["keepsake"] = [0, 2]
+	check(Wishes.current(_sim_with(bad_hat)).is_empty(), "keepsake 帽子超出旧轮可选整条拒绝")
+	var bad_memo := _record(0, 0, 0, -1, 0)
+	bad_memo["keepsake"] = [0, 0]
+	check(Wishes.current(_sim_with(bad_memo)).is_empty(), "无主线不得带 keepsake")
+	var extra_key := _record(0, 0, 0, 2, 1)
+	extra_key["keepsake"] = [0, 0]
+	extra_key["junk"] = 1
+	check(Wishes.current(_sim_with(extra_key)).is_empty(), "未知字段整条拒绝")
+	var bad_snap := _sim_with(bad_hat)
+	check(bad_snap["done"]["yard_snow"] == bad_hat, "坏 keepsake 原样保留")
+	# 首个主线写入 keepsake；重走主线/重堆/只换装均不覆盖。
+	var sim := _base_sim(false, true, 5, true)
+	var look1 := _mismatch_look(sim)
+	var res1 := _run_full(sim, true, 0.9, 0.5, look1)
+	_check_result(res1, true, false, 0, -1, "keepsake 主线首堆")
+	check(sim["done"]["yard_snow"].get("keepsake", []) == [int(look1[1]), int(look1[2])], "首堆 keepsake=表情帽子")
+	check(Wishes.memory_look(sim) == [int(look1[0]), int(look1[1]), int(look1[2])], "memory_look 首晚留影")
+	var look2 := [(int(look1[0]) + 1) % 4, (int(look1[1]) + 1) % 3, int(look1[2])]
+	var res2 := _run_full(sim, true, 0.9, 0.9, look2)
+	_check_result(res2, true, false, 0, -1, "重走主线提交")
+	check(sim["done"]["yard_snow"].get("keepsake", []) == [int(look1[1]), int(look1[2])], "重走主线不覆盖 keepsake")
+	check(Wishes.memory_look(sim) == [int(look1[0]), int(look1[1]), int(look1[2])], "重走主线 memory_look 不变")
+	var w_remake = Wishes.new()
+	w_remake.begin(sim, false, true)
+	var rem_look := [(int(look2[0]) + 1) % 4, int(look2[1]), int(look2[2])]
+	_check_result(w_remake.commit(sim, rem_look[0], rem_look[1], rem_look[2]), true, false, 0, -1, "改装提交")
+	check(sim["done"]["yard_snow"].get("keepsake", []) == [int(look1[1]), int(look1[2])], "改装不覆盖 keepsake")
+	check(Wishes.memory_look(sim) == [int(look1[0]), int(look1[1]), int(look1[2])], "改装后 memory_look 不变")

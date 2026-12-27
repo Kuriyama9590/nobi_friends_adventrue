@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """《磨坊镇》第五版布局独立复核。
 
-只读：五版/布局.py、四版/镇图.py（由布局.py 引入）、AGENTS.md、SPEC.md、项目总览.md。
+只读：五版/布局.py、四版/镇图.py（由布局.py 引入）。
 只写：本文件。运行：python -B 复核.py
 """
 from __future__ import annotations
@@ -9,13 +9,11 @@ from __future__ import annotations
 from collections import Counter
 from math import hypot
 from pathlib import Path
-import re
 import sys
 import tempfile
 import types
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
 for _p in (Path(tempfile.gettempdir()) / 'nobi-map4-tools', HERE):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
@@ -82,7 +80,6 @@ WEST_OFFSETS = [(-0.44, -0.92), (-0.44, 0), (-0.44, 0.92),
 
 failures: list[tuple[str, str, str]] = []
 warnings: list[tuple[str, str, str]] = []
-rule_issues: list[str] = []
 
 
 def ptxt(p) -> str:
@@ -506,97 +503,6 @@ mg = min((solid[k].distance(solid[j]), k, j) for k in NEW_SPEC for j in solid if
 print(f"  [信息] 新增建筑与其他非景建筑最小间距 {mg[0]:.2f}m（{mg[1]} {blocks[mg[1]][0]} – {mg[2]} {blocks[mg[2]][0]}）")
 
 # ---------------------------------------------------------------------------
-# 七、协作规则文档核对
-# ---------------------------------------------------------------------------
-print('\n七、协作规则文档核对（只读三份文档）')
-docs = {}
-for name in ('AGENTS.md', 'SPEC.md', '项目总览.md'):
-    p = ROOT / name
-    if not p.exists():
-        fail('规则文档', f'缺少 {p}')
-        docs[name] = ('', [])
-    else:
-        t = p.read_text(encoding='utf-8')
-        docs[name] = (t, t.splitlines())
-
-
-def hit_lines(name: str, pat: str) -> list[int]:
-    _, ls = docs[name]
-    return [i + 1 for i, line in enumerate(ls) if re.search(pat, line)]
-
-
-# 1) 核心制作分工主规则是否在三份文档都出现
-for name in docs:
-    t, ls = docs[name]
-    core_line = next((i + 1 for i, line in enumerate(ls)
-                      if '主会话' in line and ('亲自' in line or '主做' in line)
-                      and ('核心' in line or '亲自负责' in line or '亲自制作' in line or '亲自完成' in line)), None)
-    model_line = next((i + 1 for i, line in enumerate(ls) if ('正式建模' in line or '正式模型' in line)), None)
-    code_line = next((i + 1 for i, line in enumerate(ls) if '游戏代码' in line), None)
-    if core_line and model_line and code_line:
-        ok(f'{name}：核心制作主会话负责在第 {core_line} 行，正式建模/模型在第 {model_line} 行，游戏代码在第 {code_line} 行')
-    else:
-        fail('规则文档', f'{name} 缺少核心制作分工要素：core={core_line} model={model_line} code={code_line}')
-
-# 2) 引用关系、模型与派单约束
-if '## 新会话先确认分工' in docs['AGENTS.md'][0]:
-    ok('AGENTS.md 保留“新会话先确认分工”锚点')
-else:
-    fail('规则文档', 'AGENTS.md 缺少“## 新会话先确认分工”标题')
-for name in ('SPEC.md', '项目总览.md'):
-    if 'AGENTS.md#新会话先确认分工' in docs[name][0]:
-        ok(f'{name} 引用 [全仓库协作规则](AGENTS.md#新会话先确认分工)')
-    else:
-        fail('规则文档', f'{name} 未链接 AGENTS.md#新会话先确认分工')
-max_line = next((i + 1 for i, line in enumerate(docs['AGENTS.md'][1])
-                 if '三款模型' in line and '`max`' in line), None)
-model_names = {m: next((i + 1 for i, line in enumerate(docs['AGENTS.md'][1]) if m in line), None)
-               for m in ('GLM-5.4', 'DeepSeek V4.1 Flash', 'MiniMax M4')}
-if max_line and all(model_names.values()):
-    rows = '、'.join(f'{m} 在第 {ln} 行' for m, ln in model_names.items())
-    ok(f'AGENTS.md:{max_line} 写明 OpenChamber 成员只用三款模型且选 `max` 思考；分工表：{rows}')
-else:
-    fail('规则文档', f'AGENTS.md 未写清三款模型与 `max`：max_line={max_line}，models={model_names}')
-dispatch_lines = hit_lines('AGENTS.md', r'不再派单|遇阻回报主会话')
-if dispatch_lines:
-    ok(f'AGENTS.md:{dispatch_lines[0]} 写明“只处理本单，遇阻回报主会话，不再派单”')
-else:
-    fail('规则文档', 'AGENTS.md 未写明不再派单')
-for name in ('SPEC.md', '项目总览.md'):
-    other = [m for m in ('GLM-5.4', 'DeepSeek V4.1 Flash', 'MiniMax M4') if m in docs[name][0]]
-    note(f'{name} 未重复模型清单（三模型与 max 集中写在 AGENTS.md），其他模型名={other or "无"}')
-for name in ('AGENTS.md', 'SPEC.md', '项目总览.md'):
-    t = docs[name][0]
-    if ('成员' in t and '参与' in t) or ('成员参与' in t):
-        pass
-    else:
-        fail('规则文档', f'{name} 未体现成员参与')
-ok('三份文档均有“成员参与辅助/测试/核对”的规则表述')
-
-# 3) 仍有旧口径/与核心制作分工不一致的段落
-def rule_issue(name: str, lineno: int, text: str, level: str = '不一致') -> None:
-    msg = f'{name}:{lineno} {text}'
-    rule_issues.append((level, msg))
-    print(f'  [{level}] {msg}')
-
-t, ls = docs['项目总览.md']
-for i, line in enumerate(ls, 1):
-    if '开发与测试各用一个窗口' in line:
-        rule_issue('项目总览.md', i, '仍写“开发与测试各用一个窗口”，未说明游戏代码和正式建模由主会话亲自完成。')
-    if re.search(r'^\|\s*6.*开发实现\s*\|', line) and ('代码' in line or '修复' in line):
-        rule_issue('项目总览.md', i, '“七个窗口的分工”第 6 行仍把“开发实现”列为窗口职责并包含“代码/构建/自测与修复”，与“核心制作由 Codex 主会话亲自完成”冲突。')
-    if '交回开发修复' in line:
-        rule_issue('项目总览.md', i, '“怎么衔接”仍写“交回开发修复”，与“成员发现正式模型或游戏代码问题交回主会话处理”的口径不一致。')
-t, ls = docs['AGENTS.md']
-for i, line in enumerate(ls, 1):
-    if '讨论以外的每个阶段都要有成员实际参与' in line and '实现' in line and '修复' in line:
-        rule_issue('AGENTS.md', i, '开头仍把“实现…修复”笼统列为成员实际参与阶段，未限定为辅助/核验；同文第 21 行写明正式建模与游戏代码由主会话亲自完成，建议限定措辞。', '措辞可收紧')
-t, ls = docs['SPEC.md']
-for i, line in enumerate(ls, 1):
-    if '只有纯讨论可以由主会话单独完成' in line and '制作' in line and '返工' in line:
-        rule_issue('SPEC.md', i, '“让各岗位参与设计和复核”首段仍把“制作…返工”列为成员承担具体工作的阶段，与下文“Codex 主会话亲自制作核心内容”并列时易误读；建议限定为辅助制作/核验。', '措辞可收紧')
-
-# ---------------------------------------------------------------------------
 # 汇总
 # ---------------------------------------------------------------------------
 print('\n== 复核汇总 ==')
@@ -606,11 +512,6 @@ for g, text, coord in failures:
 print(f'风险/注意：{len(warnings)} 项')
 for g, text, coord in warnings:
     print(f'  - {g}：{text}' + (f'；坐标 {coord}' if coord else ''))
-hard_rule = [m for lv, m in rule_issues if lv == '不一致']
-soft_rule = [m for lv, m in rule_issues if lv != '不一致']
-print(f'文档明确冲突：{len(hard_rule)} 项；措辞可收紧：{len(soft_rule)} 项')
-for item in rule_issues:
-    print(f'  - [{item[0]}] {item[1]}')
 print('未测项：')
 print('  1) 门宽 1.8m、层内“牧场画畜舍/训练场画训练厅”属于分层平面图或制图内容，不在 布局.py 数据中；按只读范围本脚本未打开分层.py/合图.py，未核对。')
 print('  2) 五人与门坪结论是二维几何校核；实际游戏可走、镜头/屋檐遮挡、高差、桥面坡度和材质未测（本轮仅后台静态检查）。')

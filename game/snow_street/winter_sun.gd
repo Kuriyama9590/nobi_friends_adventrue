@@ -5,6 +5,8 @@ const TOWN=preload("res://snow_street/town.gdshader")
 const Joinery=preload("res://snow_street/winter_joinery.gd")
 const Shops=preload("res://snow_street/shop_plan.gd")
 var joinery:Joinery
+var river:=preload("res://snow_street/river_furnish.gd").new()
+var grove:=preload("res://snow_street/spruce_grove.gd").new()
 var decorated:={}
 var key:DirectionalLight3D
 var ceiling:MeshInstance3D
@@ -13,61 +15,36 @@ var last_hour:=-1.
 var last_zone:=-1
 var last_dusk:=-1.
 
-const ROOM_PARTS:="res://snow_street/winter_layout.res"
-const Backyard=preload("res://snow_street/backyard_handmade.gd")
+const Fittings=preload("res://snow_street/winter_fittings.gd")
 var _parts:Dictionary={}
 var _loaded:Dictionary={}
 
-# 旧手作文件作为缺件回退。正常运行读取由 Blender 逐组复核的摆放数据，
-# 沿用原来的层级、暖光、隐藏规则、MultiMesh 和商店首次进门时机。
+# 只在首次进入时装配当前层的 Blender 摆位，保持原场景的楼层、暖光、着色和隐藏规则。
 func _place_parts(zone:int)->bool:
-	if _parts.is_empty() or not _parts.has(zone):return false
-	var items:Array=_parts[zone]
-	if items.is_empty():return false
-	var ready:={}
-	var total:=0
-	for row:Array in items:
-		if row.size()!=4 or not row[0] is NodePath or not row[1] is int or not row[2] is Vector2i or not row[3] is PackedFloat32Array:
-			return false
-		var layer:=joinery.root.get_node_or_null(row[0]) as Node3D
-		var kind:int=row[1]
-		var positions:PackedFloat32Array=row[3]
-		var k:=[layer,kind,row[2]]
-		if layer==null or kind<0 or kind>10 or (kind==10 and zone!=0) or ready.has(k) or positions.is_empty() or positions.size()%16!=0:
-			return false
-		ready[k]=positions
-		total+=positions.size()/16
+	var parts:=Fittings.read_layer(_parts,zone,joinery.root)
+	if parts.is_empty():
+		push_error("冬日摆位读取失败，分区 %d，请核对 winter_layout.res 与场景层级。"%zone)
+		return false
 	if zone==0:
-		# 柴架和雪铲已经是独立的可编辑场景，不能再用静态零件画一次。
-		if not Backyard._mount_woodpile_glb(joinery.root.get_node("Garden"),Backyard.RACK_ORIGIN):
-			return false
 		if joinery.meshes.size()==10:
-			joinery.meshes.append(preload("res://snow_street/listening_booth.gd")._cyl_mesh())
-	joinery.groups=ready
-	joinery.pieces=total
-	_loaded[zone]=total
+			joinery.meshes.append(Joinery.unit("黑胶圆盘"))
+		# 独立场景损坏时只影响这两件道具，街上其余摆位照常加载。
+		if not Fittings.mount_woodpile(joinery.root.get_node_or_null("Garden") as Node3D):
+			push_warning("后院柴架和雪铲不完整，已跳过这两件。")
+	joinery.groups=parts.groups
+	joinery.pieces=parts.pieces
+	_loaded[zone]=parts.pieces
 	return true
-
-func _read_parts()->void:
-	_parts={}
-	_loaded.clear()
-	if not ResourceLoader.exists(ROOM_PARTS):return
-	var bundle:=ResourceLoader.load(ROOM_PARTS)
-	if bundle and bundle.get_meta("format",0)==1 and bundle.get_meta("layers",{}) is Dictionary:
-		_parts=bundle.get_meta("layers",{})
 
 func install(game)->void:
 	install_street(game)
 	game.interior.set_shader_parameter("winter_surfaces",SURFACE_ATLAS)
 	joinery.begin(game.get_node("Rooms"),game.interior)
-	if not _place_parts(1):
-		preload("res://snow_street/home_handmade.gd").build(joinery)
+	_place_parts(1)
 	joinery.finish()
 	casters(game.get_node("Rooms"))
 	casters(game.art.stores)
-	var panel:=PlaneMesh.new()
-	panel.size=Vector2(20.,14.)
-	panel.flip_faces=true
+	var panel:=Joinery.unit("客厅顶面")
 	plaster=ShaderMaterial.new()
 	plaster.shader=preload("res://snow_street/home_ceiling.gdshader")
 	ceiling=MeshInstance3D.new()
@@ -83,22 +60,24 @@ func install_street(game)->void:
 	game.surface.set_shader_parameter("winter_surfaces",SURFACE_ATLAS)
 	joinery=Joinery.new(game.district)
 	joinery.begin(game.district,game.surface,true)
-	_read_parts()
-	if not _place_parts(0):
-		preload("res://snow_street/snow_architecture.gd").build(joinery)
-		preload("res://snow_street/toy_shopfront.gd").build(joinery)
-		preload("res://snow_street/winter_shopfronts.gd").build(joinery)
-		preload("res://snow_street/winter_stalls.gd").build(joinery)
-		joinery.use("Horizon")
-		preload("res://snow_street/river_handmade.gd").build(joinery)
-		joinery.use("Horizon")
-		preload("res://snow_street/bridge_handmade.gd").build(joinery)
-		joinery.use("Garden")
-		preload("res://snow_street/backyard_handmade.gd").build(joinery, game.district.get_node("Garden"))
-		preload("res://snow_street/yard_stage.gd").snowbank(joinery)
-		joinery.use("Music")
-		preload("res://snow_street/arcade_gallery.gd").build(joinery)
-		preload("res://snow_street/listening_booth.gd").build(joinery)
+	_parts=Fittings.layers()
+	_loaded.clear()
+	decorated.clear()
+	_place_parts(0)
+	joinery.finish()
+	var failure:=preload("res://snow_street/river_cut.gd").apply(game.district)
+	var plant:=false
+	if failure!="":
+		push_error(failure)
+	else:
+		var cleared:=preload("res://snow_street/tree_patch.gd").apply(game.district)
+		plant=cleared.is_empty()
+		if not plant:push_error(cleared)
+		preload("res://snow_street/river_terrain.gd").install(game)
+		river.install(game,joinery)
+	joinery.begin(game.district,game.surface,true)
+	joinery.use("House")
+	preload("res://snow_street/yard_stage.gd").snowbank(joinery)
 	joinery.finish()
 	key=DirectionalLight3D.new()
 	key.name="WinterSun"
@@ -113,6 +92,8 @@ func install_street(game)->void:
 	game.add_child(key)
 	casters(game.district,game.district.get_node("Horizon"))
 	merge_static_batches(game.district)
+	# 同一片林子的两档网格必须共用裁剪边界，不能混进无距离分档的街景合批。
+	if plant:grove.install(game.district,game.surface)
 
 ## 将纯静态外景层中按 16m 切碎的同网格/同材质/同阴影 MultiMesh 按大格合并，显著压降移动端 DrawCall，实例缓冲逐字节保持一致。
 func merge_static_batches(district:Node3D)->void:
@@ -180,19 +161,20 @@ func casters(root:Node,horizon:Node=null)->void:
 func photo(street,dusk:float)->void:
 	street.set_night(dusk>.5)
 	var ray:=orient(0,dusk,0.,false)
+	grove.light(ray)
 	street.surface.set_shader_parameter("sun_ray",ray)
 
 func update(game,zone:int,dusk:float)->void:
+	river.update(game,zone)
 	var hour:float=clampf((game.sim.minutes-780.)/433.,-1.,1.)*(1.-dusk)
 	if last_zone==zone and absf(dusk-last_dusk)<.0001 and absf(hour-last_hour)<.0004:return
 	# 同一店的细部随楼层保留。只在首次进门时布置，不在开场生成整条街的室内。
 	if last_zone!=zone and Shops.interior(zone) and not decorated.has(zone):
 		var store:Node3D=game.art.stores.get_node("Room%d"%zone)
 		joinery.begin(store,game.surface)
-		if not _place_parts(zone):
-			preload("res://snow_street/shop_handmade.gd").build(joinery,zone)
+		var mounted:=_place_parts(zone)
 		joinery.finish()
-		decorated[zone]=true
+		if mounted:decorated[zone]=true
 	last_hour=hour
 	last_dusk=dusk
 	last_zone=zone
@@ -202,6 +184,7 @@ func update(game,zone:int,dusk:float)->void:
 		plaster.set_shader_parameter("dusk",dusk)
 		ceiling.position=Vector3(10.,3.87 if zone==1 else 7.47,7.)
 	var ray:=orient(zone,dusk,hour,game.ui.phone)
+	grove.light(ray)
 	for mat:ShaderMaterial in [game.surface,game.interior]:
 		mat.set_shader_parameter("sun_ray",ray)
 

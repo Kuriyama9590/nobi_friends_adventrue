@@ -16,7 +16,8 @@ const PLUSH_CABINET_SCALE:=2.35
 const PLUSH_SHELF_SCALE:=2.15
 var shared:Node3D
 var joined:=false
-var block:=BoxMesh.new()
+const Library=preload("res://snow_street/winter_library.gd")
+const HomeProps=preload("res://snow_street/library/home_props.res")
 
 static func owned(a:Dictionary,id:int)->int:
 	if id<0 or id>=13:return 0
@@ -136,36 +137,23 @@ func decorate(app,r:int)->void:
 	for old in root.get_children():
 		root.remove_child(old)
 		old.queue_free()
-	var length:float=1.44 if r<5 else (2.46 if r==5 else 1.99)
 	var hue:String=TONES[style(a,r)]
-	var step:float=.673 if r<5 else (.476 if r==5 else .644)
 	var k:float=.71 if r<5 else (.656 if r==5 else .8)
-	var art=app.art
 	var count:int=FIRST[r+1]-FIRST[r]
-	if r<5 and joined:
-		# 每一对陈列钉仍标示各自的颜色，背板和床架则连成一体。
-		for s in [-1.,1.]:
-			art.mesh_at(root,art.unit,Vector3(s*.592,-.041,.303),Vector3(.042,.043,.024),hue)
-	else:
-		art.mesh_at(root,block,Vector3(0,-.048,0),Vector3(length,.09,.543),"8c4e34")
-		art.mesh_at(root,block,Vector3(0,-.04,.277),Vector3(length,.073,.024),hue)
-		art.mesh_at(root,block,Vector3(0,-.018,0),Vector3(length-.087,.033,.51),hue)
-		if r<5:
-			art.mesh_at(root,block,Vector3(0,-.438,-.103),Vector3(length-.08,.704,.122),"734433")
-			art.mesh_at(root,block,Vector3(0,-.426,-.022),Vector3(length-.168,.584,.055),hue)
-			for j in 3:
-				art.mesh_at(root,art.unit,Vector3((j-1)*.365,-.42,.017),Vector3(.066,.066,.045),"f7d790")
+	var rack:String=("拼床陈列钉" if joined else "分床床头架") if r<5 else ("客厅矮柜" if r==5 else "游戏室展示板")
+	Library.mount(root,HomeProps,rack,app.art.mats,{"Dye":Library.swatch(app.art.mats,hue)})
 	for i in count:
 		var s:int=FIRST[r]+i
-		var x:float=step*(i-(count-1)*.5)
+		var pin:Node3D=root.get_node("Slot%d"%i)
+		# 陈列面在标钉上方 4.2 厘米，向里 29.4 厘米。
+		var at_pin:=pin.position+Vector3(0.,.042,-.294)
 		var id:=at(a,s)
-		art.mesh_at(root,art.unit,Vector3(x,-.042,.294),Vector3(.036,.036,.024),"ffe0a4")
 		var turn:float=read(a,"turns",s,8,0)*PI/4.
 		if id<0:
 			var n:=item(a,s)
 			if n>=0:
 				var obj:Node3D=app.art.rooms.get_node("Tableware/"+OBJECTS[n]).duplicate()
-				obj.position.x=x
+				obj.position=Vector3(0.,obj.position.y,obj.position.z)+at_pin
 				obj.rotation.y=turn
 				obj.scale=Vector3.ONE*(.81 if r==5 else 1.)
 				root.add_child(obj)
@@ -173,7 +161,7 @@ func decorate(app,r:int)->void:
 		var glb_plush:Node3D=Assets.instantiate(PLUSH_GLB_FMT%(id+1))
 		if glb_plush!=null:
 			glb_plush.name="PlushShelf_%d"%id
-			glb_plush.position=Vector3(x,0.,0.)
+			glb_plush.position=at_pin
 			glb_plush.rotation.y=turn
 			glb_plush.scale=Vector3.ONE*(k*PLUSH_SHELF_SCALE)
 			root.add_child(glb_plush)
@@ -182,7 +170,7 @@ func decorate(app,r:int)->void:
 		var normal:Vector3=app.arcade.facing(id)
 		var pivot:Vector3=app.arcade.cabinet(id)-.086*normal+.825*Vector3.UP
 		var basis:=Basis(Vector3.UP,turn-atan2(normal.x,normal.z)).scaled(Vector3.ONE*k)
-		plush.transform=Transform3D(basis,Vector3(x,0,0)-basis*pivot)
+		plush.transform=Transform3D(basis,at_pin-basis*pivot)
 		for part in plush.find_children("*","MultiMeshInstance3D",true,false):part.material_override=app.interior
 		root.add_child(plush)
 

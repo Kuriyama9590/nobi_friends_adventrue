@@ -1,9 +1,7 @@
 extends Node3D
 ## 运行时家居单独挂在生活场景。已有桌几和坐垫继续由 Rooms 管理。
-const GOLD="f3bd62"
-const RED="ba3743"
-const PINE="227361"
-const MILK="fff4d4"
+const Library=preload("res://snow_street/winter_library.gd")
+const Pieces=preload("res://snow_street/library/room_details.res")
 var globe:=Node3D.new()
 var garland:=Node3D.new()
 var tea:=Node3D.new()
@@ -12,171 +10,73 @@ var vapors:=Node3D.new()
 var flakes:Array=[]
 var stars:Array=[]
 var steam:Array=[]
+var outlets:Array[Vector3]=[]
 var materials:={}
-var sphere:=SphereMesh.new()
 var cups:Array=[]
 var keepsakes:Array=[]
 const Visits=preload("res://snow_street/winter_visits.gd")
 
-func part(parent:Node3D,m:Mesh,p:Vector3,d:Vector3,c:String)->MeshInstance3D:
-	var n:=MeshInstance3D.new()
-	n.mesh=m
-	n.position=p
-	n.scale=d
-	if not materials.has(c):
-		var mat:=StandardMaterial3D.new()
-		mat.albedo_color=Color(c)
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		if c.length()==8:
-			mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		materials[c]=mat
-	n.material_override=materials[c]
-	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(n)
-	return n
+const Friend=preload("res://snow_street/snow_friend.gd")
+const Wishes=preload("res://snow_street/snow_wishes.gd")
+var snowman:Friend
+var _shown:Dictionary={}
 
-func bead(parent:Node3D,p:Vector3,d:float,c:String):
-	return part(parent,sphere,p,Vector3.ONE*d,c)
+## 夜市、圣诞午饭和客厅用同一片有 UV 的薄雾。先做全屏景深，再叠半透明水汽。
+static func warm_mist()->MeshInstance3D:
+	var mist:=ShaderMaterial.new()
+	mist.shader=preload("res://snow_street/tale_steam.gdshader")
+	mist.render_priority=4
+	return Library.single(Pieces,"茶桌热气",{},{"Warmth":mist})
 
-func disk(parent:Node3D,p:Vector3,r:float,h:float,c:String,taper:=1.):
-	var m:=CylinderMesh.new()
-	m.top_radius=.5*taper
-	m.bottom_radius=.5
-	m.radial_segments=28
-	m.height=1.
-	return part(parent,m,p,Vector3(r*2.,h,r*2.),c)
-
-func hoop(parent:Node3D,p:Vector3,r:float,w:float,c:String):
-	var m:=TorusMesh.new()
-	m.inner_radius=r-w
-	m.outer_radius=r+w
-	m.rings=24
-	m.ring_segments=8
-	return part(parent,m,p,Vector3.ONE,c)
-
-func branch(parent:Node3D,a:Vector3,b:Vector3,r:float,c:String):
-	var s:MeshInstance3D=disk(parent,(a+b)*.5,r,a.distance_to(b),c)
-	s.basis=Basis(Quaternion(Vector3.UP,(b-a).normalized())).scaled_local(s.scale)
-
-func make_globe():
+func _ready()->void:
 	add_child(globe)
 	globe.position=Vector3(4.904,1.087,7.302)
-	for layer in [[.029,.365,.058,"733526"],[.068,.34,.024,GOLD],[.122,.309,.102,RED],[.171,.326,.026,GOLD],[.195,.298,.034,MILK]]:
-		disk(globe,Vector3.UP*layer[0],layer[1],layer[2],layer[3])
-	var center:=Vector3.UP*.455
-	var shell:=bead(globe,center,.753,"bffbff40") as MeshInstance3D
 	var glass:=ShaderMaterial.new()
 	glass.shader=preload("res://snow_street/globe.gdshader")
-	shell.material_override=glass
-	hoop(globe,center,.377,.006,"ccffff93").rotation.x=PI*.5
-	for j in 13:
-		var t:=j*TAU/13.
-		bead(globe,Vector3(.306*sin(t),.12,.306*cos(t)),.036,GOLD)
-	for k in 3:
-		disk(globe,Vector3(-.122,.337+k*.104,-.045),.168-k*.031,.239,PINE if k%2==0 else "449577",0.)
-		disk(globe,Vector3(-.122,.385+k*.104,-.045),.114-k*.018,.155,"f5f9fa",0.)
-	bead(globe,Vector3(-.122,.683,-.045),.067,"ffda66")
-	bead(globe,Vector3(.091,.316,.107),.248,"def0f3")
-	bead(globe,Vector3(.091,.465,.107),.182,"fffdf5")
-	hoop(globe,Vector3(.091,.397,.107),.085,.017,RED)
-	for x in [-.033,.033]:bead(globe,Vector3(.091+x,.478,.188),.021,"352420")
-	bead(globe,Vector3(.091,.455,.2),.028,"ef8324")
-	disk(globe,Vector3(.088,.58,.104),.096,.131,RED,0.)
-	bead(globe,Vector3(.088,.646,.104),.043,MILK)
-	for j in 44:flakes.append(bead(globe,center,.013+j%3*.004,"fffcf1"))
-	part(globe,sphere,Vector3(.203,.65,.229),Vector3(.055,.122,.017),"ffffffce").rotation.z=.5
-
-func make_stars():
+	glass.render_priority=6
+	Library.mount(globe,Pieces,"雪夜水晶球",materials,{"Glass":glass})
+	for i in 44:flakes.append(globe.get_node("Flake%02d"%i))
 	add_child(garland)
-	var prev:=Vector3(3.,3.48,1.18)
-	for j in 33:
-		var v:=Vector3(3.+j*.18,3.48-.68*absf(sin(j*PI/16.)),1.18)
-		if j:branch(garland,prev,v,.015,"674430")
-		prev=v
-		if j%3==1:
-			var p:=v-Vector3.UP*(.18+.14*(j%2))
-			branch(garland,v,p,.008,GOLD)
-			var star:=Node3D.new()
-			garland.add_child(star)
-			star.position=p
-			stars.append(star)
-			for k in 5:
-				var m:MeshInstance3D=disk(star,Vector3.UP.rotated(Vector3.BACK,k*TAU/5.)*.087,.089,.193,"ffce5e",0.)
-				m.rotation.z=k*TAU/5.
-			bead(star,Vector3(0,0,.026),.161,"fff4ba")
-		elif j%3==2:bead(garland,v,.075,RED)
-
-func make_table():
+	Library.mount(garland,Pieces,"客厅星星灯串",materials)
+	for i in 11:stars.append(garland.get_node("Star%02d"%i))
 	for node in [tea,mugs,vapors]:
 		add_child(node)
 		node.position=Vector3(7.72,1.064,6.46)
-	part(tea,sphere,Vector3(0,.14,0),Vector3(.376,.31,.34),PINE)
-	hoop(tea,Vector3(0,.154,0),.185,.009,GOLD)
-	hoop(tea,Vector3(.182,.14,0),.094,.021,RED).rotation.x=PI*.5
-	branch(tea,Vector3(-.124,.145,0),Vector3(-.298,.282,0),.04,PINE)
-	disk(tea,Vector3.UP*.286,.12,.045,RED,.79)
-	bead(tea,Vector3.UP*.333,.063,GOLD)
+	Library.mount(tea,Pieces,"冬青茶壶",materials)
+	Library.mount(mugs,Pieces,"热可可与棉花糖",materials)
 	for i in 5:
-		var t:=i*TAU/5.
-		var cup:=Node3D.new()
-		mugs.add_child(cup)
+		var cup:Node3D=mugs.get_node("Mug%d"%i)
 		cups.append(cup)
-		cup.position=Vector3(sin(t)*.429,-.143,cos(t)*.429)
-		cup.rotation.y=t
-		var color:String=[RED,PINE,"406ca8","b06477","d07a31"][i]
-		disk(cup,Vector3.UP*.077,.068,.146,color,1.34)
-		hoop(cup,Vector3.UP*.148,.092,.008,MILK)
-		hoop(cup,Vector3(.096,.086,0),.041,.012,color).rotation.x=PI*.5
-		disk(cup,Vector3.UP*.14,.084,.009,"744126")
-		for j in 3:bead(cup,Vector3(-.034+j*.031,.149,.026*cos(j*3.)),.036,MILK)
-		for j in 3:steam.append(bead(vapors,Vector3.ZERO,.03,"fff8e694"))
-
-func make_keepsakes()->void:
-	# 五个挂点在原客厅北墙内侧，不占走道。每位伙伴两款，第二款带花边。
-	for id in Visits.CARDS.size():
-		var token:=Node3D.new()
+		outlets.append(cup.transform*cup.get_node("Lip").position)
+	var spout:Node3D=tea.get_node("Spout")
+	outlets.append(spout.transform*(Vector3.UP*.5))
+	var veil:=warm_mist()
+	for i in outlets.size():
+		var strand:MeshInstance3D=veil if i==0 else veil.duplicate()
+		strand.name="Steam%02d"%i
+		vapors.add_child(strand)
+		strand.scale=Vector3(.151,.234,1.) if i<cups.size() else Vector3(.087,.193,1.)
+		steam.append(strand)
+	for card in Visits.CARDS:
+		var token:=Library.colored(Pieces,"纪念挂件·"+card[3],materials)
 		add_child(token)
 		keepsakes.append(token)
-		var dye:String=Visits.COLORS[id%5]
-		branch(token,Vector3.UP*.53,Vector3.UP*.2,.012,GOLD)
-		bead(token,Vector3.UP*.52,.081,GOLD)
-		part(token,sphere,Vector3.ZERO,Vector3(.53,.53,.105),GOLD)
-		part(token,sphere,Vector3(0,0,.039),Vector3(.47,.47,.086),dye)
-		if id>=5:
-			for j in 14:
-				var a:=j*TAU/14.
-				bead(token,Vector3(cos(a)*.236,sin(a)*.236,.062),.046,MILK)
-		match id%5:
-			0:
-				disk(token,Vector3(0,.012,.104),.128,.19,MILK,.43)
-				bead(token,Vector3(0,-.109,.11),.069,GOLD)
-			1:
-				for j in 5:
-					var a:=j*TAU/5.
-					var ray:=part(token,sphere,Vector3(.062*sin(a),.062*cos(a),.092),Vector3(.108,.219,.054),MILK)
-					ray.rotation.z=-a
-			2:
-				for j in 5:
-					bead(token,Vector3(.104*sin(j*TAU/5.),.104*cos(j*TAU/5.),.091),.124,MILK)
-				bead(token,Vector3(0,0,.125),.104,RED)
-			3:
-				bead(token,Vector3(0,-.023,.104),.252,"ff922d")
-				part(token,sphere,Vector3(.05,.112,.14),Vector3(.142,.064,.04),PINE).rotation.z=.4
-			4:
-				for j in [-1.,1.]:
-					part(token,sphere,Vector3(j*.129,0,.1),Vector3(.135,.118,.06),MILK)
-				bead(token,Vector3(0,0,.118),.212,RED)
-				branch(token,Vector3(-.044,-.05,.216),Vector3(.044,.05,.216),.018,MILK)
 
-func _ready()->void:
-	sphere.radial_segments=20
-	sphere.rings=12
-	make_globe()
-	make_stars()
-	make_table()
-	make_keepsakes()
+# 商店水晶球跟着前院的成品。壁炉礼物单独记住平安夜，两个摆件互不换衣。
+func _show_friend(sim)->void:
+	var raw:Variant=sim.done.get(Wishes.KEY)
+	var record:Dictionary=raw if raw is Dictionary else {}
+	if is_instance_valid(snowman) and _shown==record:return
+	if not is_instance_valid(snowman):
+		snowman=Friend.new()
+		snowman.name="Snowman"
+		globe.get_node("SnowSeat").add_child(snowman)
+	_shown=record.duplicate(true)
+	var look:=Wishes.current(sim)
+	if look.is_empty():look=[0,1,-1]
+	snowman.dress(look[0],look[1],look[2])
 
-func paint(sim,zone:int)->void:
+func paint(sim,zone:int,calm:=false)->void:
 	visible=zone==1
 	if not visible:return
 	var d=sim.days
@@ -202,6 +102,7 @@ func paint(sim,zone:int)->void:
 	var served:bool=serving=="胡萝卜浓汤"
 	vapors.visible=served or mugs.visible or tea.visible
 	if globe.visible:
+		_show_friend(sim)
 		globe.rotation.y=.6*sin(t*5.) if active=="globe" else 0.
 		for j in flakes.size():
 			var u:=fposmod(t*(.86 if active=="globe" else [.16,.39,.68][n.settings.globe])+j*.217,1.)
@@ -212,9 +113,18 @@ func paint(sim,zone:int)->void:
 			var twinkle:=sin(4.*t-j*.94)
 			stars[j].rotation.z=.16*twinkle
 			stars[j].scale=Vector3.ONE*(1.+(.46 if active=="lamps" else .088)*twinkle)
-	if vapors.visible:
-		for j in steam.size():
-			var h:=fposmod(.61*t+.32*j,1.)
-			var v:Vector3=cups[j%5].position if served or mugs.visible else Vector3(-.298,.15,0.)
-			steam[j].position=v+Vector3(.028*sin(t*2.+j),.17+.21*h,.016*cos(t+j))
-			steam[j].scale=Vector3.ONE*(.033*sin(PI*h))
+	if vapors.visible:_steam(.32 if calm else t,served or mugs.visible)
+
+func _steam(t:float,filled:bool)->void:
+	var lens:=get_viewport().get_camera_3d()
+	for j in steam.size():
+		var strand:MeshInstance3D=steam[j]
+		var pot:=j==cups.size()
+		strand.visible=tea.visible if pot else filled
+		if not strand.visible:continue
+		var source:=tea.basis*outlets[j] if pot else outlets[j]
+		strand.position=source+Vector3.UP*strand.scale.y*.51
+		if lens:
+			var facing:=lens.global_position-strand.global_position
+			strand.rotation.y=atan2(facing.x,facing.z)
+		strand.set_instance_shader_parameter("moment",t+j*.41)

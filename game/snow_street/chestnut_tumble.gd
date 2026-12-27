@@ -29,7 +29,7 @@ func setup(rack:Node3D,barrel:Node3D)->void:
 	drum=barrel
 	fruit.transform_format=MultiMesh.TRANSFORM_3D
 	fruit.use_custom_data=true
-	fruit.mesh=_nutshell()
+	fruit.mesh=preload("res://snow_street/winter_joinery.gd").unit("炒栗子")
 	fruit.instance_count=COUNT
 	for i in COUNT:
 		var seed:=fposmod((i+1)*.381966,.999)
@@ -49,6 +49,7 @@ func setup(rack:Node3D,barrel:Node3D)->void:
 	var kernels:=MultiMeshInstance3D.new()
 	kernels.name="Chestnuts"
 	kernels.multimesh=fruit
+	kernels.material_override=_roast_glaze()
 	kernels.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	kernels.custom_aabb=AABB(Vector3(-.5,-.5,-.35),Vector3(1.,1.,.7))
 	rack.add_child(kernels)
@@ -111,28 +112,6 @@ func _advance()->void:
 		vel[i]=v*.993
 		var roll:=v.x*.489+v.y*(seeds[i]-.5)*.871
 		angles[i]+=clampf(roll*STEP/radius[i],-.212,.212)
-
-func _nutshell()->ArrayMesh:
-	# 略扁的底、圆肩和尖嘴，底部浅色疤痕与一道炒开的浅口跟着果子一起滚。
-	var mesh:=SurfaceTool.new()
-	mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var slices:=[Vector2(-.81,.001),Vector2(-.803,.363),Vector2(-.695,.692),
-		Vector2(-.46,.907),Vector2(-.146,1.),Vector2(.162,.959),Vector2(.459,.769),
-		Vector2(.671,.523),Vector2(.818,.246),Vector2(.989,.079),Vector2(1.012,.001)]
-	const N:=16
-	for j in slices.size():
-		var xy:Vector2=slices[j]
-		for k in N:
-			var a:=TAU*k/N
-			mesh.add_vertex(Vector3(cos(a)*xy.y+.079*xy.x,xy.x,sin(a)*xy.y*.943))
-	for j in slices.size()-1:
-		for k in N:
-			var a:=j*N+k
-			var b:=j*N+(k+1)%N
-			for index:int in [a,b,a+N,b,b+N,a+N]:mesh.add_index(index)
-	mesh.generate_normals()
-	mesh.set_material(_roast_glaze())
-	return mesh.commit()
 
 func _roast_glaze()->ShaderMaterial:
 	var shell:=ShaderMaterial.new()

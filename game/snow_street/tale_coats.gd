@@ -1,12 +1,11 @@
 extends RefCounted
 ## coats 六句「多出来的那顶帽子」客厅调度。只摆角色、软衣袋与多出来的圣诞帽；
 ## 不碰 sim.people.look、art.clothes 或衣橱换装，不接管输入与进度。手爪一律走模型 IK 或原姿态。
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const P=preload("res://snow_street/tale_presents.gd")
 const Cast=preload("res://nobi_study/friend_models.gd")
 
-const TOP_REST_Y:=0.157
-const MOUTH_X:=-0.07
 const BAG_EARLY_OFF:=Vector3(-0.22,0.,0.44)
 const BAG_LATE_OFF:=Vector3(0.96,0.,0.09)
 const BAG_EARLY_YAW:=-0.28
@@ -16,58 +15,7 @@ const BAG_LATE_YAW:=-0.12
 # 软抽绳衣袋：所有软体、褶皱、袋口圈、提手和抽绳都放在 Squash 子节点里，压扁只缩放该子节点。
 static func _ensure_bag(s,bag:Node3D)->void:
 	if bag.get_child_count()>0:return
-	s.props.kit=s.art
-	var sq:=Node3D.new()
-	sq.name="Squash"
-	bag.add_child(sq)
-	# 袋身层次与圆鼓下袋，避免白盘感
-	s.props.bead(sq,Vector3(0.,.09,0.),Vector3(.56,.18,.34),"cbb895")
-	s.props.bead(sq,Vector3(0.,.105,0.),Vector3(.54,.19,.32),"e7d6b8")
-	s.props.bead(sq,Vector3(0.,.175,.025),Vector3(.44,.16,.28),"f1e5cd")
-	for side in [-1.,1.]:
-		s.props.bead(sq,Vector3(side*.155,.172,-.005),Vector3(.22,.15,.29),"e2d1b3" if side>0 else "f5ebd6")
-	# 两侧小提手圈（略高于脚面）
-	for side in [-1.,1.]:
-		var ht:=TorusMesh.new()
-		ht.inner_radius=.032
-		ht.outer_radius=.048
-		ht.rings=16
-		ht.ring_segments=8
-		var handle:MeshInstance3D=s.art.mesh_at(sq,ht,Vector3(side*.255,.2,0.),Vector3(.85,1.,.72),"f7ecd4")
-		handle.rotation=Vector3(0.,0.,PI*.5)
-	# 袋口抽褶、内口与小绒圈（位置全部在 Squash 内随压扁走）
-	for k in 12:
-		var a:=TAU*float(k)/12.
-		var px:float=MOUTH_X+cos(a)*.145
-		var pz:float=sin(a)*.11
-		s.props.bead(sq,Vector3(px,.222,pz),Vector3(.044,.082,.042),"f7eedb" if k%2==0 else "d9c6a5")
-	s.props.bead(sq,Vector3(MOUTH_X,.244,0.),Vector3(.19,.022,.155),"5a4148")
-	var tm:=TorusMesh.new()
-	tm.inner_radius=.095
-	tm.outer_radius=.128
-	tm.rings=24
-	tm.ring_segments=10
-	s.art.mesh_at(sq,tm,Vector3(MOUTH_X,.252,0.),Vector3(1.15,.62,.95),"fff2d8")
-	# 袋口前侧红色抽绳蝴蝶结与垂带
-	s.props.bead(sq,Vector3(MOUTH_X+.045,.245,.118),Vector3(.045,.035,.038),"c93b43")
-	for side in [-1.,1.]:
-		s.props.bead(sq,Vector3(MOUTH_X+.045+side*.034,.256,.122),Vector3(.068,.034,.036),"d8484f",side*.46)
-		var tail:MeshInstance3D=s.props.block(sq,Vector3(MOUTH_X+.045+side*.026,.19,.142),Vector3(.02,.08,.012),"c93b43")
-		tail.rotation=Vector3(-.12,0.,side*-.22)
-	s.props.bead(sq,Vector3(MOUTH_X+.1,.158,.146),Vector3(.028,.03,.026),"f0bd4e")
-	# 朝镜头正面的小松枝布贴
-	s.props.block(sq,Vector3(.1,.082,.162),Vector3(.14,.07,.016),"337a63")
-	s.props.bead(sq,Vector3(.1,.09,.172),Vector3(.02,.022,.012),"fff1d2")
-	s.props.bead(sq,Vector3(.068,.074,.172),Vector3(.016,.018,.012),"d9484f")
-	s.props.bead(sq,Vector3(.132,.074,.172),Vector3(.016,.018,.012),"d9484f")
-	# 前四句袋内还露着衣服叠角，第 4 句起收掉
-	var peek:=Node3D.new()
-	peek.name="MouthCloth"
-	sq.add_child(peek)
-	var c0:MeshInstance3D=s.props.block(peek,Vector3(MOUTH_X-.035,.27,-.025),Vector3(.13,.045,.11),"c93b43")
-	c0.rotation=Vector3(.18,-.12,.14)
-	var c1:MeshInstance3D=s.props.block(peek,Vector3(MOUTH_X+.03,.282,.018),Vector3(.12,.04,.10),"2c7a62")
-	c1.rotation=Vector3(-.14,.16,-.1)
+	Gifts.small(s.art,bag,"carrying")
 
 
 # 试戴和手持共用同一顶圣诞帽的版型。试戴跟着右耳，选好衣服就交还衣橱接管。
@@ -99,19 +47,7 @@ static func _ensure_hat(s,hat:Node3D,on_ear:=false)->void:
 # 五套折好的衣服从局部 y=0 往上叠，方便整叠由 Bibi 双手托在臂弯里。
 static func _ensure_stack(s,stack:Node3D)->void:
 	if stack.get_child_count()>0:return
-	s.props.kit=s.art
-	var colors:=["b84a52","466e8c","3b8a70","c98b4b"]
-	for i in 4:
-		var y:float=.017+i*.035
-		s.props.block(stack,Vector3(0.,y,0.),Vector3(.32,.032,.24),colors[i])
-		s.props.block(stack,Vector3(0.,y+.01,.1),Vector3(.32,.01,.024),"f7e8cc")
-	var top:=Node3D.new()
-	top.name="TopFold"
-	top.position=Vector3(0.,TOP_REST_Y,0.)
-	stack.add_child(top)
-	s.props.block(top,Vector3.ZERO,Vector3(.32,.034,.24),"d63e48")
-	s.props.block(top,Vector3(0.,.012,.1),Vector3(.32,.012,.026),"fff0d2")
-	s.props.bead(top,Vector3(.1,.02,0.),Vector3(.038,.016,.038),"f2c14e")
+	Gifts.small(s.art,stack,"garments")
 
 
 static func _hat_basis(yaw:float,pitch:float,roll:float)->Basis:

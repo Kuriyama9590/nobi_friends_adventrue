@@ -3,6 +3,14 @@ extends SceneTree
 const SetArt=preload("res://snow_street/eve_dressing.gd")
 const Shot=preload("res://snow_street/eve_camera.gd")
 const DIR:="res://builds/verify/eve-dressing/"
+
+## GLM 独立跑器用 --shot-dir 指定新目录；缺省仍写共享目录。
+func out_dir()->String:
+	var args:=OS.get_cmdline_user_args()
+	for i in args.size():
+		if args[i]=="--shot-dir" and i+1<args.size():
+			return args[i+1]+"/"
+	return DIR
 const FRAMES:={
 	"scarf":[["wait",.38],["tuck",.8,"shared"]],
 	"star":[["choose",.42],["big",.80,"big"]],
@@ -20,7 +28,7 @@ func go():
 		if not "--isolated" in OS.get_cmdline_user_args():
 			quit(3)
 			return
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(out_dir()))
 		app=load("res://snow_street/life.tscn").instantiate()
 		root.add_child(app)
 		app.set_process(false)
@@ -62,7 +70,7 @@ func go():
 				app.eve.redraw()
 				for f in 4:await RenderingServer.frame_post_draw
 				var im=root.get_texture().get_image()
-				if im.save_png(DIR+key+"-"+row[0]+s.result+".png")!=OK:
+				if im.save_png(out_dir()+key+"-"+row[0]+s.result+".png")!=OK:
 					quit(6)
 					return
 			app.eve.leave()

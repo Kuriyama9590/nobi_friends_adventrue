@@ -3,6 +3,9 @@ extends Node3D
 const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 const Bath=preload("res://snow_street/bath_motion.gd")
 var wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
+var river_wake:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
+var river_on:=false
+var outside_day:=preload("res://snow_street/river_outing_art.gd").new()
 var drops:=[]
 const Cast=preload("res://nobi_study/friend_models.gd")
 const RigAdapter=preload("res://nobi_study/rig_adapter.gd")
@@ -43,49 +46,34 @@ var preview:=-1
 var visitors:={}
 var hearth_seat:=-1
 var plaza_pose:=-1
+const WinterLibrary=preload("res://snow_street/winter_library.gd")
 var mats:={}
-var unit:=SphereMesh.new()
+const HomeProps=preload("res://snow_street/library/home_props.res")
 var fur_materials:=[]
 var illumination:=Vector3.ZERO
 var outfit_changed:=false
 var ear_weight:=[.0,.0,.0,.0]
 
-func mesh_at(root:Node3D,mesh:Mesh,p:Vector3,scale_by:Vector3,hex:String)->MeshInstance3D:
-	var m:=MeshInstance3D.new()
-	m.mesh=mesh
-	if not mats.has(hex):
-		var mat:=StandardMaterial3D.new()
-		mat.albedo_color=Color(hex)
-		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		if hex.length()==8:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-		mats[hex]=mat
-	m.material_override=mats[hex]
-	m.position=p
-	m.scale=scale_by
-	m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(m)
-	return m
-
-func ring_at(r:float,color:String)->MeshInstance3D:
-	var band:=TorusMesh.new()
-	band.inner_radius=r-.025
-	band.outer_radius=r+.025
-	band.rings=36
-	band.ring_segments=6
-	return mesh_at(self,band,Vector3.ZERO,Vector3.ONE,color)
+# 同一批灯和碎屑的相对位置随 Blender 原件保存，移入街坊后各自仍能亮起或收起。
+func _arrange(label:String,origin:Vector3,items:Array)->void:
+	var group:=WinterLibrary.colored(HomeProps,label,mats)
+	for piece:MeshInstance3D in group.get_children():
+		group.remove_child(piece)
+		piece.position+=origin
+		add_child(piece)
+		items.append(piece)
+	group.free()
 
 func make_tools(i:int)->void:
 	var beads:=Node3D.new()
 	add_child(beads)
 	drops.append(beads)
-	for j in 12:mesh_at(beads,unit,Vector3.ZERO,Vector3.ONE*.03,"cfffffd9")
-	var broom:=Node3D.new()
+	var splash:=WinterLibrary.single(HomeProps,"甩下的水滴",mats)
+	beads.add_child(splash)
+	for j in 11:beads.add_child(splash.duplicate())
+	var broom:=WinterLibrary.colored(HomeProps,"木柄扫帚",mats)
 	add_child(broom)
 	brooms.append(broom)
-	mesh_at(broom,BoxMesh.new(),Vector3(0,.47,0),Vector3(.033,.93,.034),"925030")
-	for j in 11:
-		mesh_at(broom,BoxMesh.new(),Vector3((j-5)*.03,.082,0),Vector3(.026,.16,.079),"f3c275" if j%2 else "e3aa51")
-	mesh_at(broom,BoxMesh.new(),Vector3(0,.17,0),Vector3(.38,.06,.10),"ab4841")
 	var tote:Node3D=rooms.get_node("Tableware/Satchel%d"%i).duplicate()
 	for batch in tote.find_children("*","MultiMeshInstance3D",true,false):
 		batch.material_override=get_parent().surface
@@ -116,9 +104,7 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	add_child(supper)
 	supper.setup(decor)
 	add_child(bridge)
-	bridge.setup(decor)
-	unit.radial_segments=16
-	unit.rings=8
+	bridge.setup()
 	# 出包时会给同一份顶点附加远景索引。开发工程保留原始网格。
 	var cast_path:String=get_script().resource_path.get_base_dir().path_join("winter_cast.res")
 	var cast_meshes:Dictionary=load(cast_path).get_meta("meshes") if ResourceLoader.exists(cast_path) else {}
@@ -139,27 +125,24 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 				if cast_meshes.has(id):part.mesh=cast_meshes[id]
 			var mat:Material=part.material_override
 			if mat is ShaderMaterial and mat.shader==Rabbit.Fur:fur_materials.append(mat)
-		shadows.append(mesh_at(self,unit,Vector3.ZERO,Vector3(.82,.017,.56)*RATIO[i],"39233a66"))
+		var shade:=WinterLibrary.single(HomeProps,"脚下软影",mats)
+		shade.scale*=RATIO[i]
+		add_child(shade)
+		shadows.append(shade)
 		make_tools(i)
-	ring=ring_at(.475,"ffe190")
-	for j in 70:dots.append(mesh_at(self,unit,Vector3.ZERO,Vector3.ONE*.092,"ffc457"))
-	for j in 14:
-		var a:=TAU*j/14.
-		crumbs.append(mesh_at(self,unit,Vector3(4.58+.6*sin(a),.558,5.23+.37*cos(a*3.)),Vector3(.072,.028,.063),"be7344"))
-	for j in 36:
-		var h:=j*.062
-		var r0:=1.14-h*.39
-		lights.append(mesh_at(self,unit,Vector3(10.38+r0*sin(j*2.4),1.04+h,1.79+r0*cos(j*2.4)),Vector3.ONE*.095,["ffd072","ff7265","fffeda"][j%3]))
-	water=MeshInstance3D.new()
-	var plane:=PlaneMesh.new()
-	plane.size=Vector2(2.924,1.716) # 内壁净宽 2.904 × 1.696，四周各嵌入 1 厘米
-	plane.subdivide_width=42
-	plane.subdivide_depth=26
-	water.mesh=plane
-	water.position=Vector3(18,4.762,2.44)
+	ring=WinterLibrary.single(HomeProps,"脚下光圈",mats)
+	add_child(ring)
+	var spark:=WinterLibrary.single(HomeProps,"带路光点",mats)
+	for i in 70:
+		var dot:MeshInstance3D=spark if i==0 else spark.duplicate()
+		add_child(dot)
+		dots.append(dot)
+	_arrange("餐桌旁的碎屑",Vector3(4.58,.558,5.23),crumbs)
+	_arrange("树上的三色灯",Vector3(10.38,1.04,1.79),lights)
 	var liquid:=ShaderMaterial.new()
 	liquid.shader=preload("res://snow_street/spring.gdshader")
-	water.material_override=liquid
+	water=WinterLibrary.single(HomeProps,"温泉水面",mats,{"HotPool":liquid})
+	water.position=Vector3(18,4.762,2.44)
 	add_child(water)
 
 func outfit(i:int,set_id:int)->Array:
@@ -208,6 +191,7 @@ func splash(i:int,bath:Dictionary,y:float)->void:
 	if not beads.visible:return
 	var center:Vector3=bath.p
 	beads.position=Vector3(center.x,y,center.z)
+	beads.rotation.y=0.
 	var age:float=(bath.phase-2.59 if bath.phase<6. else maxf(0.,(y-center.y)+.15))
 	for j in 12:
 		var angle:=TAU*j/12.
@@ -230,6 +214,8 @@ func ready_to_share(id:int)->bool:
 func serve(item:String)->void:
 	sim.done.erase("tale_terrace")
 	meal.set_table(self,item,diners.keys(),sim.time)
+	if meal.since>=0. and diners.values().all(func(t):return t>=0.):
+		sim.days.bonds.meal(sim,diners.keys(),item)
 
 
 func leave_table(cancel_steps:=true)->void:
@@ -453,6 +439,8 @@ func animate(i:int,loc:Vector3)->void:
 			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.56),Vector3(0,6,19))
 			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(0,9.+sin(3.*t),22))
 	var idle:=moments.frame(get_parent(),i)
+	if idle.is_empty():idle=sim.days.habits.pose(get_parent(),i)
+	if idle.is_empty():idle=sim.days.bonds.pose(get_parent(),i)
 	if not idle.is_empty():
 		pose=idle.pose
 		cel=idle.cel
@@ -460,10 +448,33 @@ func animate(i:int,loc:Vector3)->void:
 		angle=idle.rot.y
 		pitch=idle.rot.x
 		roll=idle.rot.z
-	wear(i,0 if bathing or sleeping else preview if preview>=0 and i==sim.selected else a.look)
+	var outdoors:bool=zone==0 and (i==sim.days.river.fisher or i in sim.days.river.party) and get_parent().ui.page!="衣橱"
+	if outdoors:
+		var leisure:=outside_day.pose(sim,i,loc)
+		pose=leisure.pose
+		cel=leisure.cel
+		center=leisure.center
+		angle=leisure.angle
+		pitch=leisure.pitch
+		roll=0.
+	var swimming:bool=Sim.Swim.wet(a) and get_parent().ui.page!="衣橱"
+	var floating:=false
+	if swimming:
+		var f:=sim.swim.frame(i,a,sim.time,loc,get_parent().ui.motion_off)
+		floating=f.floating>.1 or f.splash>=0. and f.splash<1.32
+		if floating:
+			pose=f.pose
+			cel=f.cel
+			center=f.root
+			pitch=f.pitch
+			roll=f.roll
+			angle=f.turn
+		Sim.Swim.fountain(drops[i],i,f,get_parent().ui.motion_off)
+		river_wake[i]=Vector4(a.p.x,a.p.y,f.ripples,RATIO[i])
+	wear(i,0 if bathing or sleeping or swimming else preview if preview>=0 and i==sim.selected else a.look)
 	m.position=center
 	m.rotation=Vector3(-1.41 if sleeping else pitch,angle,roll)
-	m.animate(pose,cel,t,a.moving and not bathing and not cooking and not sipping)
+	m.animate(pose,cel,t,a.moving and not bathing and not cooking and not sipping and not floating)
 	if i<4:
 		var press:float=idle.get("press",.0)
 		if not is_equal_approx(ear_weight[i],press):
@@ -479,12 +490,12 @@ func animate(i:int,loc:Vector3)->void:
 		for mat in [m.surface,m.outline]:mat.set_shader_parameter("cheek_plane",cheek)
 	if sipping:supper.sip(m,i,u_food,drink,dish,sim.time)
 	if cooking:supper.stir(m,u_food,sim.time)
-	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending else loc)+Vector3.UP*.016
-	shadows[i].visible=not sleeping and not bathing and i!=hearth_seat and not at_table
+	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending else center if outdoors else loc)+Vector3.UP*.016
+	shadows[i].visible=not swimming and not sleeping and not bathing and i!=hearth_seat and not at_table
 	brooms[i].visible=scrubbing
 	if scrubbing:brooms[i].position=center+Vector3(.42+.19*wave,.02,-.29 if sweeping else .18)
 	bags[i].visible=not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
-	if i==hearth_seat or at_table:bags[i].hide()
+	if i==hearth_seat or at_table or swimming or outdoors:bags[i].hide()
 	if bags[i].visible:
 		var stride:float=sin(a.stride*8.4) if a.moving else .0
 		var base:=m.basis.orthonormalized()
@@ -496,7 +507,7 @@ func animate(i:int,loc:Vector3)->void:
 	icons[i].position=center+Vector3.UP*(1.25*RATIO[i]+.22)
 	icons[i].text=sim.current(i) if task!="" or a.waiting else ("◆  "+Sim.HEROES[i] if i==sim.selected else "")
 	if i==sim.selected:
-		ring.visible=not sleeping and not bathing and not cooking and not sipping and not at_table
+		ring.visible=not swimming and not outdoors and not sleeping and not bathing and not cooking and not sipping and not at_table
 		ring.position=loc+Vector3.UP*.038
 
 var hidden_street:Array[Node3D]=[]
@@ -637,7 +648,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	rooms.get_node("Lounge").visible=inside
 	var upper_landing:bool=zone==2 or (zone==1 and (stairs or sim.people.any(func(p):return p.zone in [1,2] and p.stair>=0.)))
 	rooms.get_node("Upper").visible=upper_landing
-	decor.paint(sim,zone)
+	decor.paint(sim,zone,get_parent().ui.motion_off)
 	var meal:=sim.days.shared if sim.story>0. else sim.days.party_food(sim)
 	rooms.get_node("Served").visible=zone==1 and (meal=="胡萝卜浓汤" or (meal=="" and not sim.bag.items(7).is_empty()))
 	rooms.get_node("Table").visible=zone==1 and not rooms.get_node("Served").visible
@@ -680,6 +691,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	for c in crumbs:c.visible=zone==1 and sim.dirt
 	for i in 5:
 		wake[i]=Vector4.ZERO
+		river_wake[i]=Vector4.ZERO
 		drops[i].hide()
 		var same:bool=sim.people[i].zone==zone or (sim.people[i].stair>=0. and ((inside and sim.people[i].zone in [1,2]) or (gaming and sim.people[i].zone>=4))) or (zone in [0,3] and sim.people[i].zone in [0,3])
 		# 镜头还在折返梯上时，先到的人仍应站在可见的落脚平台上。
@@ -695,6 +707,10 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 				for n in [models[i],shadows[i],bags[i],brooms[i],icons[i],drops[i]]:n.hide()
 				if sim.selected==i:ring.hide()
 	if zone==2:water.material_override.set_shader_parameter("wakes",wake)
+	outside_day.paint(self,zone,dressing)
+	var rippling:bool=zone==0 and river_wake.count(Vector4.ZERO)<5
+	if rippling or river_on:game.surface.set_shader_parameter("river_wakes",river_wake)
+	river_on=rippling
 	moments.after_paint(get_parent())
 	show_client(zone,dressing)
 	if dressing:
@@ -707,7 +723,9 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 		for j in range(1,ceili(length/.42)+1):
 			if used>=dots.size():break
 			var v:=p.move_toward(goal,j*.42)
-			dots[used].position=Vector3(v.x,sim.nav.ground(zone,v)+.057,v.y)
+			var floor_y:=sim.nav.ground(zone,v)
+			if zone==0:floor_y=maxf(Sim.Plan.Walk.River.WATER_Y,floor_y)
+			dots[used].position=Vector3(v.x,floor_y+.057,v.y)
 			used+=1
 		p=goal
 	for j in dots.size():dots[j].visible=j<used and not dressing

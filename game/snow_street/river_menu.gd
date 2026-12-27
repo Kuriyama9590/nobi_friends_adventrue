@@ -1,0 +1,214 @@
+extends RefCounted
+const Records=preload("res://snow_street/river_days.gd")
+const Recipes=preload("res://snow_street/kitchen_recipes.gd")
+const Letters=preload("res://snow_street/journal_letters.gd")
+const PAGE:="河畔时光"
+const INK:="2b565c"
+var tab:=0
+var chosen:={}
+var _ui
+var _owner:=0
+var _sim
+var _log:Records
+
+func _tab(n:int)->void:
+	tab=n
+	chosen={}
+	_ui.content.get_parent().scroll_vertical=0
+	_ui.rebuild()
+
+func open(ui,which:int)->void:
+	tab=which
+	chosen={}
+	if ui.page!=PAGE:ui.show_page(PAGE)
+	else:ui.rebuild()
+
+func local(ui)->bool:
+	var sim=ui.game.sim
+	var river:Records=sim.days.river
+	if not river.active(sim):return false
+	if river.fisher>=0:
+		if river.reel(sim):open(ui,0)
+		else:ui.notice(river.error)
+		return true
+	if Records.on_bank(sim.actor()):
+		open(ui,0)
+		return true
+	if Records.at_shelter(sim.actor()):
+		open(ui,2)
+		return true
+	return false
+
+func _text(words:String,heavy:=false)->void:
+	Letters.label(_ui.content,_ui,words,17 if heavy else 16,INK if heavy else "685745",heavy)
+
+func _finish(ok:bool,shut:=false)->void:
+	if not ok:_ui.notice(_log.error)
+	if shut and ok:_ui.show_page("")
+	else:_ui.rebuild()
+
+func _cast(which:int)->void:
+	_finish(_log.cast(_sim,which),true)
+
+func _keep(yes:bool)->void:
+	_finish(_log.decide(_sim,yes))
+
+func _lunch(cloth:int,plate:int)->void:
+	_finish(_log.set_out(_sim,cloth,plate))
+
+func _pack_up()->void:
+	_log.clear_mat(_sim)
+	chosen={}
+	_ui.show_page("")
+
+func _invite()->void:
+	_sim.gather()
+	_ui.show_page("")
+	_sim.say("等大家到齐了，一起打开便当盒吧。")
+
+func _serve(parcel:Dictionary,guest:int)->void:
+	var ok:=_log.eat(_sim,parcel,guest)
+	chosen={}
+	_finish(ok,ok)
+
+func _pic()->void:
+	_ui.show_page("")
+	_ui.game.take_photo()
+
+func _select(packet:Dictionary)->void:
+	chosen=packet
+	_ui.rebuild()
+
+func _angler()->void:
+	if not _log.caught.is_empty():
+		var fish:=_log.caught
+		var kind:Array=Records.FISH[fish.species]
+		_card(fish.species)
+		_text("%s 钓到了 %s　·　%d 厘米"%[_sim.HEROES[fish.who],kind[0],fish.cm],true)
+		_text(kind[3])
+		_text("两种选择都会记进鱼册。带回家的鲜鱼可以煎一煎，也可以煮奶香鱼汤。")
+		var pick=_ui.bar(_ui.content)
+		_ui.button(pick,"放回河里",_keep.bind(false),true)
+		_ui.button(pick,"带回厨房",_keep.bind(true))
+		return
+	if _log.fisher>=0:
+		_text("留意红白浮漂。等它被拉下去，再提竿。")
+		_ui.button(_ui.content,"回到水边",_ui.show_page.bind(""),true)
+		_ui.button(_ui.content,"收起鱼竿",func():_log.stop(_sim);_ui.rebuild())
+		return
+	_text("河湾北岸",true)
+	if not Records.on_bank(_sim.actor()):
+		_text("从草坡下来，走到砂岸北边。站在水线前就可以抛竿。")
+		_ui.button(_ui.content,"去河边钓鱼",_ui.travel.bind("河边钓鱼"),true)
+	else:
+		_text("挑一份鱼饵抛竿。浮漂先轻轻晃，等它往下沉，再"+("点「提竿」。" if _ui.phone else "按 F 提竿。"))
+		for i in Records.BAIT.size():
+			_ui.button(_ui.content,Records.BAIT[i]+"　·　抛竿",_cast.bind(i),i==0)
+			_text(Records.NOTE[i])
+	_text("湿漉漉的脚印往南走，水浅的那一段可以游泳。")
+	_ui.button(_ui.content,"去浅水湾",_ui.travel.bind("浅水湾"))
+
+func _card(k:int)->void:
+	var art:=FishCard.new()
+	art.fish=k
+	art.custom_minimum_size.y=155. if _ui.phone else 126.
+	art.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_ui.content.add_child(art)
+
+func _album()->void:
+	_text("河里的邻居　%d / %d"%[_log.book.size(),Records.FISH.size()],true)
+	for i in Records.FISH.size():
+		if not _log.book.has(i):
+			_text("还没遇见　·　"+(["试试小麦粒","试试米香团","在浅湾北边守一会儿","换上叶片钩","天黑再来","留意大雪天和灯影"][i]))
+			continue
+		var record:Dictionary=_log.book[i]
+		var tag:String=Records.FISH[i][0]
+		_card(i)
+		_text("%s　最长 %d 厘米"%[tag,record.max],true)
+		_text("%s 初次遇见　·　%s\n放生 %d 条　带回 %d 条"%[_sim.HEROES[record.who],_sim.days.Diary.calendar(record.first),record.released,record.kept])
+
+func _picnic()->void:
+	if not Records.at_shelter(_sim.actor()):
+		_text("河畔野餐亭",true)
+		_text("厨房里做好饭，挑几样装进便当。木亭里铺上野餐布，和身边的伙伴分着吃。")
+		_ui.button(_ui.content,"去河畔野餐亭",_ui.travel.bind("河畔野餐亭"),true)
+		_ui.button(_ui.content,"翻开家庭厨房",_ui.show_page.bind("家庭厨房"))
+		return
+	if _log.host<0:
+		_text("今天把哪块布带出来了？",true)
+		for i in Records.MATS.size():
+			_ui.button(_ui.content,"铺开"+Records.MATS[i],_lunch.bind(i,_log.dishes),i==_log.mat)
+		_ui.button(_ui.content,"等大家一起",_invite)
+		return
+	_text("野餐布与餐具",true)
+	var mats=_ui.bar(_ui.content)
+	var plates=_ui.bar(_ui.content)
+	for i in Records.MATS.size():
+		_ui.button(mats,Records.MATS[i],_lunch.bind(i,_log.dishes),i==_log.mat)
+		_ui.button(plates,Records.DISHES[i],_lunch.bind(_log.mat,i),i==_log.dishes)
+	var portable:Array=_sim.days.kitchen.packs.filter(func(packet):return packet.box!="留饭" and packet.who==_sim.selected)
+	if portable.is_empty():
+		_text("这一只手边没有便当。坐着看一会儿河，也很好呀。")
+	else:
+		_text("带来的便当",true)
+		for item in portable:
+			var e:Dictionary=_sim.days.kitchen.entries[item.id]
+			var dish:String=Recipes.resolve(e.plan).dish if e.title=="" else e.title
+			_ui.button(_ui.content,item.box+"　"+dish,_select.bind(item),is_same(chosen,item))
+		if not chosen.is_empty():
+			_text("这一格给谁？")
+			var people=HFlowContainer.new()
+			_ui.content.add_child(people)
+			for i in _log.party:
+				_ui.button(people,"自己吃" if _sim.selected==i else "给 "+_sim.HEROES[i],_serve.bind(chosen,i),i==_sim.selected)
+	var row=_ui.bar(_ui.content)
+	_ui.button(row,"合影",_pic,true)
+	_ui.button(row,"坐一会儿",_ui.show_page.bind(""))
+	_ui.button(row,"收起野餐布",_pack_up)
+
+func page(ui)->void:
+	_ui=ui
+	_sim=ui.game.sim
+	_log=_sim.days.river
+	if _owner!=_log.get_instance_id():
+		_owner=_log.get_instance_id()
+		chosen={}
+	ui.dress_page(INK)
+	ui.badge.text="河畔时光    ·    "+_sim.HEROES[_sim.selected]
+	var row=ui.bar(ui.content)
+	for i in 3:
+		ui.button(row,["岸边钓鱼","鱼册","野餐"][i],_tab.bind(i),i==tab)
+	match tab:
+		0:_angler()
+		1:_album()
+		2:_picnic()
+
+class FishCard extends Control:
+	var fish:=0
+	func _draw()->void:
+		var c:=size*.5
+		var s:=minf(size.x/300.,size.y/110.)
+		draw_set_transform(c,0.,Vector2.ONE*s)
+		var teal:=Color("386e76")
+		var palette:=[Color("95b6b4"),Color("bac3b4"),Color("e89848"),Color("619fa0"),Color("697da3"),Color("e1b1a4")]
+		var base:Color=palette[fish]
+		var thick:float=[.64,1.,.95,.84,.77,.97][fish]
+		draw_circle(Vector2(0.,0.),51.,Color("d9eee6"))
+		for i in 3:
+			draw_arc(Vector2(0.,0.),39.+i*6.,.15+i*.46,2.5+i*.25,28,Color("ffffff"),1.4,true)
+			draw_circle(Vector2(62.+10.*i,-i*9.),5.-i,Color("8cbcaf"),false,1.4,true)
+		var tail:=PackedVector2Array([Vector2(-22,0),Vector2(-69,-23),Vector2(-61,0),Vector2(-73,19)])
+		draw_colored_polygon(tail,base.darkened(.16))
+		draw_colored_polygon(PackedVector2Array([Vector2(-26,-9),Vector2(-16,-31),Vector2(8,-18)]),teal)
+		draw_set_transform(c,0.,Vector2(1.,.54*thick)*s)
+		draw_circle(Vector2.ZERO,45.,base.darkened(.29))
+		draw_circle(Vector2.UP*1.6,43.,base)
+		draw_set_transform(c,0.,Vector2.ONE*s)
+		draw_arc(Vector2(36,0),19.*thick,2.26,3.96,18,base.darkened(.27),1.7,true)
+		draw_circle(Vector2(29.,-4.),4.8,Color("fff9e6"))
+		draw_circle(Vector2(30.,-4.),3.,Color("243941"))
+		draw_circle(Vector2(31.,-5.),.9,Color.WHITE)
+		for i in 4:
+			for j in 2:draw_arc(Vector2(8.-i*10.,-6.+11.*j),5.5,-.84,.85,10,base.lightened(.44),1.6,true)
+		if fish==4:
+			for sign_y in [-1,1]:draw_line(Vector2(40.,4.),Vector2(64.,sign_y*14.),teal,1.5,true)

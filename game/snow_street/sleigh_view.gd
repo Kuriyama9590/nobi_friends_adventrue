@@ -53,15 +53,11 @@ func build()->void:
 	cam.cull_mask=SCOPE
 	cam.name="ChristmasCamera"
 	add_child(cam)
-	var back:=MeshInstance3D.new()
-	var plane:=QuadMesh.new()
-	plane.size=Vector2(2.,2.)
 	sky=ShaderMaterial.new()
 	sky.shader=preload("res://snow_street/sleigh_sky.gdshader")
 	sky.render_priority=-40
 	sky.set_shader_parameter("curve",Flight.ARC)
-	plane.material=sky
-	back.mesh=plane
+	var back:=Gift.film("夜空画面",sky)
 	back.extra_cull_margin=64.
 	back.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	back.layers=SCOPE
@@ -99,57 +95,11 @@ func build()->void:
 
 func make_roof(mats:Dictionary)->void:
 	roof=Gift.at(self,"LastRoof")
-	var b=Shop.Builder.new({})
-	b.box(Vector3(.2,-1.89,-.315),Vector3(8.9,2.4,3.5),"754234")
-	b.box(Vector3(.2,-.644,-.315),Vector3(9.1,.14,3.66),"462836")
-	b.box(Vector3(.2,-.519,-.315),Vector3(9.,.239,3.64),"92b4dc")
-	for i in 29:
-		var x:=i*.31-4.11
-		b.ball(Vector3(x,-.567,1.489),Vector3(.54,.279+.098*sin(i*3.),.37),"bbd7ea","solid",true)
-		var wire:=Vector3(x,-.908-.076*sin(i*1.12),1.562)
-		if i%2==0:
-			b.ball(wire,Vector3(.091,.144,.091),"ffac5c" if i%4 else "ffefd4","glow",true)
-			b.halo(wire,Vector3.BACK,.305,.305,"ffe492",.48)
-		if i>0:b.rod(wire,Vector3(x-.31,-.908-.076*sin((i-1)*1.12),1.562),.018,"3d4145")
-	for i in 4:
-		var x:=i*2.004-2.73
-		b.box(Vector3(x,-2.,1.495),Vector3(1.38,1.637,.183),"572131")
-		b.box(Vector3(x,-2.,1.608),Vector3(1.222,1.446,.062),"ffc271",Basis.IDENTITY,"glow")
-		b.box(Vector3(x,-2.,1.648),Vector3(.063,1.534,.046),"632736")
-		b.box(Vector3(x,-1.807,1.648),Vector3(1.258,.063,.046),"632736")
-	b.finish(roof,mats,[])
-	chimney=Gift.at(roof,"Chimney",Vector3(-3.082,-.404,-1.08))
-	b=Shop.Builder.new({})
-	# 烟道一直空到炉膛的暗处，绿盒从两道覆雪砖沿中间落下。
-	b.box(Vector3(0,.472,0),Vector3(.912,.96,.857),"723b3b")
-	b.box(Vector3(0,.953,0),Vector3(.79,.014,.709),"261a28")
-	for s:float in [-1.,1.]:
-		b.box(Vector3(.399*s,1.43,0),Vector3(.114,.967,.857),"583238")
-		b.box(Vector3(0,1.43,.378*s),Vector3(.684,.967,.101),"442535")
-	for i in 9:
-		for s in 2:
-			var x:float=(s-.5)*.472
-			b.box(Vector3(x,.099+i*.212,.436),Vector3(.451,.191,.044),"b86451" if (i+s)%2 else "ab5652")
-	for side:float in [-1.,1.]:
-		b.box(Vector3(.469*side,1.946,0),Vector3(.251,.191,1.068),"9c5248")
-		b.box(Vector3(0,1.946,.432*side),Vector3(.688,.191,.204),"ac5b47")
-		b.box(Vector3(0,2.031,.449*side),Vector3(1.189,.035,.218),"c57757")
-		b.ball(Vector3(0,2.056,.485*side),Vector3(1.266,.213,.281),"d4dff3")
-		b.ball(Vector3(.489*side,2.057,.0),Vector3(.311,.214,.99),"c8dded")
-		for j in 6:
-			var x:=.211*j-.53
-			b.ball(Vector3(x,2.064,.55*side),Vector3(.277,.125+.08*cos(j*2.9),.114),"e7efff","solid",true)
-			if j%2==0:b.cyl(Vector3(x,1.954,.564*side),Vector3(.057,.16+.039*j,.053),"c1e0f6",.09,Basis(Vector3.BACK,PI))
-	b.finish(chimney,mats,[])
-	handbell=Gift.at(santa,"SleeveBell",Vector3(.68,.832,.443))
-	b=Shop.Builder.new({})
-	b.rod(Vector3(0,.022,0),Vector3(0,-.106,0),.022,"aa5a28")
-	b.cyl(Vector3(0,-.15,0),Vector3(.167,.131,.167),"ed9429",.52)
-	b.torus(Vector3(0,-.214,0),.183,.024,"ffcf55")
-	b.ball(Vector3(0,-.224,0),Vector3.ONE*.046,"b05d2d")
-	b.finish(handbell,mats,[])
+	Gift.attach(roof,"屋顶和烟囱",mats)
+	chimney=roof.get_node("Chimney")
+	handbell=santa.get_node("SleeveBell")
 
-# 窗台的红盒留在睡房，绿盒由同一只手套捏着蝴蝶结从烟囱口放下。
+# 窗台留下红盒，烟囱口放下绿盒。
 func prepare_drop(mats:Dictionary)->void:
 	parcel=Globe.new()
 	parcel.name="GreenParcel"
@@ -158,7 +108,7 @@ func prepare_drop(mats:Dictionary)->void:
 	parcel.show_gift(0.,-1.,true)
 	parcel.scale=Vector3.ONE*.82
 	glove=Gift.at(chimney,"ChimneyMitten")
-	sleeps.create_mitten(glove,{},mats)
+	Gift.attach(glove,"烟囱边的手套",mats)
 	glove.rotation.y=-1.07
 	parcel.hide()
 	glove.hide()
@@ -188,20 +138,10 @@ func make_tracks(mats:Dictionary)->void:
 			var bottom:Vector3=leg.position+leg.get_node("Shin").position+leg.get_node("Shin/Sole").position
 			var offset:=Vector3(Flight.PARK_X+3.61-1.38*i,SNOW_Y+.003,.771*(1.-2.*i))
 			var print_node:=Gift.at(roof,"Print%d_%d"%[i,j],offset+bottom)
-			var b=Shop.Builder.new({})
-			for s:float in [-1.,1.]:
-				var toe:=Vector3(.009,0.,.022*s)
-				b.ball(toe-Vector3.RIGHT*.008,Vector3(.122,.009,.054),"d3e4fe","solid",true)
-				b.ball(toe+Vector3.UP*.003,Vector3(.105,.008,.039),"7894bd","solid",true,Basis(Vector3.UP,.106*s))
-			b.finish(print_node,mats,[])
+			Gift.attach(print_node,"屋顶蹄印",mats)
 			prints.append(print_node)
 	ruts=Gift.at(roof,"RunnerMarks",Vector3(Flight.PARK_X-.72-Flight.distance_left(Flight.RUNNERS),SNOW_Y+.003,0.))
-	var b=Shop.Builder.new({})
-	for side:float in [-1.,1.]:
-		b.box(Vector3(.5,0.,side*.42),Vector3(1.,.003,.074),"789ac6")
-		for ridge:float in [-1.,1.]:
-			b.ball(Vector3(.5,.002,side*.42+.047*ridge),Vector3(1.015,.023,.034),"c7dffc","solid",true)
-	b.finish(ruts,mats,[])
+	Gift.attach(ruts,"雪橇滑痕",mats)
 
 func track_time(t:float)->void:
 	for i in 2:
@@ -214,20 +154,16 @@ func track_time(t:float)->void:
 func make_reins(root:Node3D)->MultiMesh:
 	var m:=MultiMesh.new()
 	m.transform_format=MultiMesh.TRANSFORM_3D
-	var path:=CylinderMesh.new()
-	path.radial_segments=7
-	path.rings=0
-	path.top_radius=.011
-	path.bottom_radius=.011
-	path.height=1.
 	var mat:=StandardMaterial3D.new()
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.albedo_color=Color("93523a")
-	path.material=mat
-	m.mesh=path
+	var segment:=Gift.film("皮缰一节",mat)
+	m.mesh=segment.mesh
+	segment.free()
 	m.instance_count=14
 	var inst:=MultiMeshInstance3D.new()
 	inst.multimesh=m
+	inst.material_override=mat
 	root.add_child(inst)
 	return m
 
@@ -240,16 +176,11 @@ func make_shadows()->void:
 	tex.gradient=Gradient.new()
 	tex.gradient.colors=PackedColorArray([Color("253368"),Color("25336800")])
 	for i in 3:
-		var sm:=MeshInstance3D.new()
-		var plane:=PlaneMesh.new()
-		plane.size=Vector2(1.89,.84) if i<2 else Vector2(2.9,1.72)
 		var mat:=StandardMaterial3D.new()
 		mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_texture=tex
-		plane.material=mat
-		sm.mesh=plane
-		sm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var sm:=Gift.film("伙伴的软影" if i<2 else "雪橇的软影",mat)
 		roof.add_child(sm)
 		shadows.append(sm)
 

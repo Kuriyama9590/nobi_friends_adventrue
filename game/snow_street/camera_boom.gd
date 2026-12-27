@@ -1,6 +1,7 @@
 extends RefCounted
 ## 每个区域分格查询烘焙时保留的建筑、树冠和家具外包盒。
 const CELL:=6.
+const River=preload("res://snow_street/river_park.gd")
 var grids:={}
 var length_m:=-1.
 var rise:=0.
@@ -16,6 +17,19 @@ class Obstacle:
 	var tiny:=false
 	var worktop:=false
 
+# 西岸老宅原在步行区外，向下走到草坡后，镜头会从地板下穿进空屋。
+# 按邻里庭院的河岸偏距和原宅尺寸给镜头留边。只进入视线查询，不改变场景或行走边界。
+func _bank_houses(rows:PackedVector3Array)->void:
+	for z:float in River.WEST_HOUSES:
+		var x:=River.shore_x(z)-6.4
+		var bottom:=River.WATER_Y
+		rows.append_array(PackedVector3Array([
+			# 墙与挡土台，临河一面的木廊，向两侧伸出的雪檐。
+			Vector3(x,(3.6+bottom)*.5,z),Vector3(2.76,(3.6-bottom)*.5,3.26),Vector3.ZERO,
+			Vector3(x+3.08,1.35,z),Vector3(.5,1.5,2.96),Vector3.ZERO,
+			Vector3(x,3.62,z),Vector3(3.02,.56,3.54),Vector3.ZERO,
+			Vector3(x,4.65,z),Vector3(1.92,.99,3.48),Vector3.ZERO]))
+
 func index_scene(scene:Node3D)->void:
 	var shapes:Dictionary=scene.get_meta("occluders")
 	for group in shapes:
@@ -23,6 +37,7 @@ func index_scene(scene:Node3D)->void:
 		# 进门由切换楼层处理。街上转镜时不让机位从敞开的入口钻进建筑。
 		if group=="street":
 			rows=rows.duplicate()
+			_bank_houses(rows)
 			rows.append_array(PackedVector3Array([
 				Vector3(-64.1,2.37,42.92),Vector3(2.37,2.45,3.34),Vector3.ZERO,
 				Vector3(-49,5.,-51.1),Vector3(15.,5.,.82),Vector3.ZERO,

@@ -85,7 +85,7 @@ def remap(read, key, suffix):
     return paths[0]
 
 
-def validate_game(files, read, src, report, android):
+def validate_game(files, read, src, report, android, version="0.5.0"):
     compare(report["payload"], files, "与独立数据包相比")
     expected = {"project.binary", ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
                 "winter_arrival.png", "winter_icon.png", CAST}
@@ -131,8 +131,14 @@ def validate_game(files, read, src, report, android):
     for icon in ("winter_arrival.png", "winter_icon.png"):
         require(files[icon] == src["project/" + icon], "图标不符")
     models = [item["glb_path"].removeprefix("game/") for item in json.loads(read(INDEX))["items"]]
-    require(len(scripts) == 211 and len(textures) == 512 and len(scenes) == len(models) == 226 and
-            set(models) == set(scenes), "模型、脚本或贴图数目异常")
+    require(version in ("0.5.0", "0.6.0"), "未登记的圣诞篇版本")
+    # 0.6.0 改用 Blender 原件。退役 1 份缝纫机与 11 份场景脚本，新增 88 份。
+    # 实际脚本基数 279 = 211 - 20 + 88，0.5.0 原口径 211 保留。
+    scripts_needed = 211 if version == "0.5.0" else 279
+    require(len(scripts) == scripts_needed and len(textures) == 512 and len(scenes) == len(models) == 226 and
+            set(models) == set(scenes),
+            "模型、脚本或贴图数目异常 实际 scripts={} textures={} scenes={} models={} 期望脚本基数={}".format(
+                len(scripts), len(textures), len(scenes), len(models), scripts_needed))
     # 与 snow_pack_art.gd 同序，从返回件重新计算，不调用返回的 EXE。
     sums = [(k, files[k]) for k in JSONS] + sorted(textures.items())
     sums.extend((k, scenes[k]) for k in models)
@@ -182,12 +188,12 @@ def validate_android_layout(z, stock, expected):
     return files, read
 
 
-def local_check(package, template, baseline, src, content):
+def local_check(package, template, baseline, src, content, version="0.5.0"):
     with zipfile.ZipFile(baseline) as source, zipfile.ZipFile(package) as z, zipfile.ZipFile(template) as stock:
         expected = {key: sha(source.read(key)) for key in archive_names(source)}
         files, read = validate_android_layout(z, stock, expected)
         # 两次导出可能同时漏掉同一份脚本或场景，必须回到已审核的依赖清单逐项检查。
-        validate_game(files, read, src, {"payload": expected, "content": content}, True)
+        validate_game(files, read, src, {"payload": expected, "content": content}, True, version)
         for name in ("snow_street/district.scn", "snow_street/rooms.scn"):
             require(files[name] == src["project/" + name], "本机重烘场景与暂存不符 " + name)
         for name in ("Godot-NOTICES.txt", *("snow_street/diary/" + f for f in FONTS)):

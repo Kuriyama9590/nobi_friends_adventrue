@@ -13,20 +13,24 @@ const FRIDGE_BOX := 6
 const TABLE_BOX := 7
 const SAVE_VERSION := 1
 const INITIAL_MONEY := 150
+const HARVEST := ["胡萝卜","草莓","鲜鱼","苹果","茶叶"]
+const MAX_AMOUNT := 9223372036854775807
 
 const Catalog=preload("res://snow_street/shop_catalog.gd")
 const PRICES=Catalog.BASICS
 
 const RECIPES := {
-	"胡萝卜浓汤": {"胡萝卜": 2, "牛奶": 1},
-	"姜饼": {"面粉": 2, "鸡蛋": 1, "牛奶": 1},
-	"草莓牛奶": {"草莓": 1, "牛奶": 1},
+	"胡萝卜浓汤": Catalog.Kitchen.SOUP,
+	"姜饼": Catalog.Kitchen.GINGER,
+	"草莓牛奶": Catalog.Kitchen.BERRY,
 }
 
 
 var money: int = INITIAL_MONEY
 var error: String = ""
 var _boxes: Array[Dictionary] = []
+# 收成是容器内已有食材的子集。取物仍按原有容器顺序，同一格优先用自家收成。
+var _harvest: Dictionary = {}
 
 
 func _init() -> void:
@@ -50,6 +54,40 @@ func quantity(box: int, item: String) -> int:
 	return _count(box, item) if _valid_box(box) else 0
 
 
+func harvested(box:int,item:String)->int:
+	return int(_harvest.get(box,{}).get(item,0))
+
+
+func _mark(box:int,item:String,n:int)->void:
+	if n<=0:
+		if _harvest.has(box):
+			_harvest[box].erase(item)
+			if _harvest[box].is_empty():_harvest.erase(box)
+		return
+	if not _harvest.has(box):_harvest[box]={}
+	_harvest[box][item]=n
+
+
+static func valid_harvest(mark:Variant,stock:Dictionary)->bool:
+	if not mark is Dictionary or mark.is_empty() or mark.size()>HARVEST.size():return false
+	for item in mark:
+		if not item is String or item not in HARVEST or not mark[item] is int or mark[item]<=0 or mark[item]>stock.get(item,0):return false
+	return true
+
+
+static func harvest_note(used:Dictionary)->String:
+	var text:=PackedStringArray()
+	for item in HARVEST:
+		if used.has(item):text.append("%s%s ×%d"%["岸钓的" if item=="鲜鱼" else "后院的",item,used[item]])
+	return "、".join(text)
+
+
+func _room(box:int,item:String)->bool:
+	if _count(box,item)<MAX_AMOUNT:return true
+	error="这里放不下更多"+item+"了"
+	return false
+
+
 func buy(who: int, item: String, shop: String = "") -> bool:
 	if not _valid_person(who):
 		error = "人物编号无效：%d（应为 0～4）" % who
@@ -61,6 +99,7 @@ func buy(who: int, item: String, shop: String = "") -> bool:
 	if money < price:
 		error = "钱不够：购买「%s」需要 %d 元，现有 %d 元" % [item, price, money]
 		return false
+	if not _room(who,item):return false
 	error = ""
 	money -= price
 	_add(who, item, 1)
@@ -78,44 +117,163 @@ func transfer(src: int, dst: int, item: String) -> bool:
 	if _count(src, item) <= 0:
 		error = "来源容器 %d 中没有「%s」" % [src, item]
 		return false
+	if not _room(dst,item):return false
+	var local:=harvested(src,item)>0
 	error = ""
 	_remove(src, item, 1)
 	_add(dst, item, 1)
+	if local:_mark(dst,item,harvested(dst,item)+1)
 	return true
 
 
 ## 只从厨师本人、公共包和冰箱取材料，按「本人 → 公共包 → 冰箱」顺序消耗。
 ## 材料不足时不扣任何材料，也不往餐桌放成品。
-func cook(who: int, recipe: String) -> bool:
+func cook(who: int, recipe: String, receipt:Dictionary={}) -> bool:
 	if not _valid_person(who):
 		error = "人物编号无效：%d（应为 0～4）" % who
 		return false
 	if not RECIPES.has(recipe):
 		error = "没有「%s」这道菜谱" % recipe
 		return false
-	var needs: Dictionary = RECIPES[recipe]
-	var sources: Array[int] = [who, PUBLIC_BOX, FRIDGE_BOX]
+	if not _room(TABLE_BOX,recipe) or not take_ingredients(who, RECIPES[recipe],receipt):
+		return false
+	_add(TABLE_BOX, recipe, 1)
+	return true
+
+
+func kitchen_stock(who:int, item:String) -> int:
+	if not _valid_person(who):
+		return 0
+	var count:=0
+	for box:int in [who,PUBLIC_BOX,FRIDGE_BOX]:
+		var amount:=_count(box,item)
+		if amount>MAX_AMOUNT-count:return MAX_AMOUNT
+		count+=amount
+	return count
+
+
+## 订货与查看食谱都按本人、公共包、冰箱合计。其他队员的背包不会被挪用。
+func kitchen_shortfall(who:int,needs:Dictionary)->Dictionary:
+	var missing:={}
+	for item in needs:
+		var amount:int=needs[item]-kitchen_stock(who,item)
+		if amount>0:missing[item]=amount
+	return missing
+
+
+## 只报价散装订货。商店、菜园和岸钓的货源不能混进这张单。
+static func kitchen_price(pack:Dictionary)->int:
+	var total:=0
+	for item in pack:
+		if not item is String or not Catalog.KITCHEN_ORDER.has(item):return -1
+		if not pack[item] is int or pack[item]<1:return -1
+		var unit:int=Catalog.KITCHEN_ORDER[item]
+		if pack[item]>(MAX_AMOUNT-total)/unit:return -1
+		total+=unit*int(pack[item])
+	return total
+
+## 菜园与钓鱼共用。仅在确已收获时调用，不触发商店购买信号。
+func store_harvest(crop:String, amount:int) -> bool:
+	if crop not in HARVEST or amount<=0:
+		error = "请核对本次收成的种类和数量"
+		return false
+	if _count(FRIDGE_BOX,crop)>9223372036854775807-amount:
+		error = "冰箱里放不下这么多食材"
+		return false
+	_add(FRIDGE_BOX,crop,amount)
+	_mark(FRIDGE_BOX,crop,harvested(FRIDGE_BOX,crop)+amount)
+	error = ""
+	return true
+
+
+## 一次验完整包再放进冰箱，坏单据和溢出不能留下半件货。
+func receive_parcel(pack:Dictionary) -> bool:
+	if pack.is_empty():
+		error="包裹里没有物品"
+		return false
+	for item in pack:
+		if not item is String or (item not in Catalog.BASICS and item not in Catalog.KITCHEN_ORDER) or not pack[item] is int or pack[item]<=0:
+			error="包裹清单有误"
+			return false
+		if _count(FRIDGE_BOX,item)>9223372036854775807-pack[item]:
+			error="这件包裹在冰箱里放不下了"
+			return false
+	for item in pack:_add(FRIDGE_BOX,item,pack[item])
+	error=""
+	return true
+
+
+func kitchen_order(who:int, item:String) -> bool:
+	return deliver_kitchen_order(who,{item:1})
+
+
+func deliver_kitchen_order(who:int,pack:Dictionary)->bool:
+	var price:=kitchen_price(pack)
+	if not _valid_person(who) or price<=0:
+		error = "订货单上没有这项原料"
+		return false
+	if money < price:
+		error = "零钱不够，还差 %d 元" % (price-money)
+		return false
+	if pack.size()==1 and not _room(FRIDGE_BOX,pack.keys()[0]):return false
+	# receive_parcel 会在写入前核完整张单。余额不足或任一样放不下，整单原样退回。
+	if not receive_parcel(pack):return false
+	money-=price
+	return true
+
+
+## 看配方和实际取料走同一条路径，原料不足时不改变背包或成品。
+func _take(who:int,needs:Dictionary,consume:bool)->Dictionary:
+	var local:={}
+	for ingredient:String in needs:
+		var left:int=needs[ingredient]
+		for box:int in [who,PUBLIC_BOX,FRIDGE_BOX]:
+			if left<=0:break
+			var amount:=mini(left,_count(box,ingredient))
+			if amount<=0:continue
+			var picked:=mini(amount,harvested(box,ingredient))
+			if picked>0:local[ingredient]=int(local.get(ingredient,0))+picked
+			if consume:_remove(box,ingredient,amount)
+			left-=amount
+	return local
+
+
+func preview_harvest(who:int,needs:Dictionary)->Dictionary:
+	if not _valid_person(who):return {}
+	for item in needs:
+		if not item is String or not needs[item] is int or needs[item]<=0 or kitchen_stock(who,item)<needs[item]:return {}
+	return _take(who,needs,false)
+
+
+func take_ingredients(who:int, needs:Dictionary, receipt:Dictionary={}) -> bool:
+	if not _valid_person(who) or needs.is_empty():
+		error = "先选厨师和原料"
+		return false
 	for key in needs:
+		if not key is String or key not in Catalog.Kitchen.MATERIALS or not needs[key] is int or needs[key] <= 0:
+			error = "请核对食材和份量"
+			return false
 		var ingredient: String = String(key)
 		var need: int = int(needs[key])
-		var have: int = 0
-		for box in sources:
-			have += _count(box, ingredient)
+		var have := kitchen_stock(who,ingredient)
 		if have < need:
 			error = "材料不足：%s 需要 %d 份，现有 %d 份" % [ingredient, need, have]
 			return false
-	for key in needs:
-		var ingredient: String = String(key)
-		var left: int = int(needs[key])
-		for box in sources:
-			if left <= 0:
-				break
-			var take: int = mini(left, _count(box, ingredient))
-			if take > 0:
-				_remove(box, ingredient, take)
-				left -= take
+	var used:=_take(who,needs,true)
+	receipt.clear()
+	receipt.merge(used)
 	error = ""
-	_add(TABLE_BOX, recipe, 1)
+	return true
+
+
+## 只接收厨房转出的单份成品。自取名、黑暗料理均不可充作菜名。
+func plate_kitchen_dish(dish:String) -> bool:
+	if not Catalog.Kitchen.table_food(dish):
+		error = "这道菜不能上桌"
+		return false
+	if not _room(TABLE_BOX,dish):return false
+	_add(TABLE_BOX,dish,1)
+	error = ""
 	return true
 
 
@@ -139,6 +297,7 @@ func share_meal(dish: String, gift: String) -> bool:
 	if gift!="" and gift not in PRICES:
 		error="没有这种回礼"
 		return false
+	if gift!="" and not _room(PUBLIC_BOX,gift):return false
 	if not eat(TABLE_BOX,dish):return false
 	if gift!="":_add(PUBLIC_BOX,gift,1)
 	return true
@@ -149,11 +308,13 @@ func dump() -> Dictionary:
 	var boxes: Array = []
 	for box in BOX_COUNT:
 		boxes.append(_boxes[box].duplicate(true))
-	return {
+	var data:={
 		"version": SAVE_VERSION,
 		"money": money,
 		"boxes": boxes,
 	}
+	if not _harvest.is_empty():data.harvest=_harvest.duplicate(true)
+	return data
 
 
 ## 严格校验后才整体替换当前状态；损坏的存档不会改动已有金钱和物品。
@@ -162,7 +323,7 @@ func restore(data: Dictionary) -> bool:
 			or int(data["version"]) != SAVE_VERSION:
 		error = "读档失败：存档版本损坏或不受支持"
 		return false
-	if data.size() != 3 or not data.has("money") or not data.has("boxes"):
+	if data.size() != 3+int(data.has("harvest")) or not data.has("money") or not data.has("boxes"):
 		error = "读档失败：存档字段缺失或包含多余字段"
 		return false
 	if typeof(data["money"]) != TYPE_INT:
@@ -203,6 +364,15 @@ func restore(data: Dictionary) -> bool:
 				return false
 			clean_box[item] = amount
 		new_boxes.append(clean_box)
+	var marks:Variant=data.get("harvest",{})
+	if not marks is Dictionary or marks.size()>BOX_COUNT:
+		error="读档失败：收成记录损坏"
+		return false
+	for box in marks:
+		if not box is int or not _valid_box(box) or not valid_harvest(marks[box],new_boxes[box]):
+			error="读档失败：收成与容器里的数量不符"
+			return false
+	_harvest=marks.duplicate(true)
 	money = new_money
 	_boxes = new_boxes
 	error = ""
@@ -230,6 +400,8 @@ func _add(box: int, item: String, amount: int) -> void:
 
 
 func _remove(box: int, item: String, amount: int) -> void:
+	var local:=harvested(box,item)
+	if local>0:_mark(box,item,local-amount)
 	var left: int = _count(box, item) - amount
 	if left <= 0:
 		_boxes[box].erase(item)

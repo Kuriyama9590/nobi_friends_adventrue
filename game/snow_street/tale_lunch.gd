@@ -3,6 +3,7 @@ extends RefCounted
 const Plates=preload("res://snow_street/terrace_lunch.scn")
 const Shops=preload("res://snow_street/shop_plan.gd")
 const P=preload("res://snow_street/tale_presents.gd")
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const E=preload("res://snow_street/tale_errands.gd")
 const F=preload("res://snow_street/tale_feast.gd")
@@ -69,12 +70,7 @@ static func _pad(s,i:int,height:float)->void:
 	var pad:Node3D=s.props.item(s.art,"pad","seat_pad%d"%i)
 	var p:Vector2=Shops.STOOLS[i]
 	if not pad.get_child_count():
-		var main:="29665d" if i==4 else "a45137"
-		var edge:="357b68" if i==4 else "be6d48"
-		P._cyl(s.art,pad,Vector3.UP*height*.5,.221,.236,height-.007,main)
-		P._cyl(s.art,pad,Vector3.UP*(height-.033),.232,.234,.018,"ecc572")
-		P._cyl(s.art,pad,Vector3.UP*(height-.015),.214,.231,.028,edge)
-		if height>.185:P._cyl(s.art,pad,Vector3.UP*.053,.239,.24,.011,"f6d8a7")
+		Gifts.add_prop(s.art,pad,"pad"+str(0 if i==1 else i))
 	pad.global_position=_p(p.x,CHAIR,p.y)
 
 static func _seat(s,i:int,yaw:float,face:String,nod:=.0,tilt:=.0,turn:=.0,side:=.0)->Node3D:
@@ -115,10 +111,10 @@ static func _pair(s)->void:
 	if n==9:P._ik1(s,3,-1,cat.to_global(Vector3(-51.,59.,17.)))
 
 # 细面不是一根固定长条。筷子升起时面条垂下，吃进嘴里时，两头先荡一下再缩短。
-static func _thread(s,key:String,start:Vector3,end:Vector3,sag:Vector3,wide:float)->void:
+static func _thread(s,key:String,start:Vector3,end:Vector3,sag:Vector3)->void:
 	var root:Node3D=s.props.item(s.art,"thread",key)
 	if not root.get_child_count():
-		for i in 12:P._cyl(s.art,root,Vector3.ZERO,wide,wide,1.,"ffda7b" if i%3 else "ffe698")
+		Gifts.add_prop(s.art,root,"whiskers" if key.begins_with("whisker") else "thread")
 	var prev:=start
 	for k in 12:
 		var t:=(k+1.)/12.
@@ -135,15 +131,13 @@ static func _whiskers(s,mouth:Vector3,lean:float)->void:
 	for sign_n in [-1,1]:
 		var side:=float(sign_n)
 		var edge:=mouth+Vector3(side*(.102+.012*lean),-.041-.009*side,-.068)
-		_thread(s,"whisker"+str(sign_n),mouth,edge,Vector3(.018*side,.021,-.045),.006)
+		_thread(s,"whisker"+str(sign_n),mouth,edge,Vector3(.018*side,.021,-.045))
 
 static func _sticks(s,at:Vector3,tip:Vector3)->void:
 	for i in [-1,1]:
 		var n:Node3D=s.props.item(s.art,"chop","sticks"+str(i))
 		if not n.get_child_count():
-			P._cyl(s.art,n,Vector3.UP*.5,.009,.005,1.,"874836")
-			P._cyl(s.art,n,Vector3.UP*.93,.0129,.0128,.021,"efb754")
-			P._cyl(s.art,n,Vector3.UP*.837,.0129,.0127,.021,"f2c767")
+			Gifts.add_prop(s.art,n,"chop")
 		var v:=at-tip
 		var axis:=Vector3.UP.slide(v.normalized()).normalized()*float(i)
 		P._put(n,tip+.007*axis,Basis(Quaternion(Vector3.UP,(v+.016*axis).normalized())))
@@ -160,7 +154,7 @@ static func _offer(s,yes:Node3D,cat:Node3D,up:float,eaten:float)->void:
 		for i in [-1,1]:
 			var dir:=float(i)
 			var edge:=tip+Vector3(.037*dir*f,-.141*f,-.038)*maxf(.0,1.-eaten*1.72)
-			_thread(s,"hanging"+str(i),tip,edge,Vector3(.018*dir,-.025,.017*f),.0061)
+			_thread(s,"hanging"+str(i),tip,edge,Vector3(.018*dir,-.025,.017*f))
 
 func _little_bowl(s)->void:
 	var n:int=s.line
@@ -310,9 +304,7 @@ static func order(s)->void:
 			P._ik1(s,1,1,companion.to_global(Vector3(37.,38.+17.*bo,47.)))
 			var pay:Node3D=s.props.item(s.art,"coin","paying")
 			if not pay.get_child_count():
-				P._cyl(s.art,pay,Vector3.ZERO,.041,.041,.015,"bd681e")
-				P._cyl(s.art,pay,Vector3.UP*.008,.035,.035,.006,"ffd96a")
-				P._cyl(s.art,pay,Vector3.UP*.012,.014,.014,.006,"ec9429")
+				Gifts.add_prop(s.art,pay,"coin")
 			P._put(pay,P._paw(companion,1)+Vector3(.043,.044,.031),Basis(Vector3.RIGHT,1.31))
 	else:
 		s.line_color="order"

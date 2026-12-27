@@ -5,7 +5,7 @@ extends RefCounted
 ## 节点与坐标依据：
 ##   - TailorStreetShop（fitting.gd 在 winter_sun.install 之前挂到 district，SHELL=(-64.1,0,42.92)、yaw=+PI/2）：
 ##     使用节点自身局部坐标（place(0,0,0)），局部 +Z 朝街，世界映射 (-64.1+z, y, 42.92-x)。
-##     源几何见 fitting_room.gd:849-1185（前墙 z=1.98，门净洞 x[-0.13,1.37]、高至 2.30，窗洞 y[0.62,2.42]）。
+##     源几何见 tailor.blend 的「口袋裁缝铺门面」（前墙 z=1.98，门净洞 x[-0.13,1.37]、高至 2.30，窗洞 y[0.62,2.42]）。
 ##   - Shop（雪灯便利店，雪灯商店街.js:146-200 konbini）与 Store3/4/5（同文件 shopFront 的 i=3/4/5）：
 ##     节点本身零位姿，j.place(世界x, 世界z, PI) 后局部 (u,y,v) 对应世界 (x-u, y, z-v)，+v 朝街。
 ##   - Store2 咔嗒玩具屋已由 toy_shopfront.gd 与 winter_stalls.gd 做满门头小火车，本文件不碰 Store2。

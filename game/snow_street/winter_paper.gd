@@ -167,8 +167,11 @@ func _draw():
 				draw_line(Vector2(rx+wid*.5-2.6,top+2.5),Vector2(rx+wid*.5-2.6,top+ln-cut-.4),Color(spec[3],.52),1.1,true)
 		"letter":
 			draw_texture_rect(fleece,rect,true)
-			draw_line(Vector2(0,95),Vector2(size.x,95),Color("85533478"),1.)
-			draw_line(Vector2(0,99),Vector2(size.x,99),Color("85533452"),1.)
+			# 两条细线只画在页头和滚动正文之间。键鼠与触屏的页头高度不同。
+			if is_instance_valid(title_row):
+				var y:=roundf(title_row.get_global_rect().end.y-global_position.y)+5.
+				draw_line(Vector2(0,y),Vector2(size.x,y),Color("85533478"),1.)
+				draw_line(Vector2(0,y+3.),Vector2(size.x,y+3.),Color("85533452"),1.)
 		"book":
 			rect=rect.grow_individual(24.,15.,19.,25.)
 			plate(rect,"f0c78a",23,"94513b",2)

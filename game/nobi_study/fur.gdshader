@@ -24,16 +24,18 @@ void fragment(){
 	float ear=marking==2 ? UV.x : 0.;
 	float root=smoothstep(27.,62.,p.y);
 	if(feature==1){
-		float hairline=13.0*exp(-pow(abs(p.x)*0.052,1.73))-2.0+0.00048*p.x*p.x;
-		hairline -= (1.0-smoothstep(-28.0,28.0,p.z))*9.0;
-		fur=mix(vec3(1.0),vec3(0.729,0.723,0.751),smoothstep(hairline-0.65,hairline+0.65,p.y));
 		vec3 forward=normalize(mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*vec3(0.,0.,1.));
-		// 诺比的灰色毛尖、耳缝和嘴沿头模的 x=0 对齐，不能再随镜头平移。
-		// 其余角色沿用各自眼斑、口鼻和眼罩对应的画稿投影。
-		float turn=marking==0 ? 0. : forward.x*(.38-.63*(1.-smoothstep(.0,.76,forward.z)));
+		// 眼口和腮红共用 Bobo 的转头投影。
+		float turn=forward.x*(.38-.63*(1.-smoothstep(.0,.76,forward.z)));
 		vec2 surface=vec2(p.x/90.,p.z/69.);
 		float ink_x=(surface.x*cos(turn)+surface.y*sin(turn))*90.;
 		float ink_z=surface.y*cos(turn)-surface.x*sin(turn);
+		// Nobi 正脸的灰毛尖对准画稿中线上的额缝，绕到后脑时保留原来的分色。
+		float front=smoothstep(-28.0,28.0,p.z);
+		float hair_x=marking==0 ? mix(p.x,ink_x,front) : p.x;
+		float hairline=13.0*exp(-pow(abs(hair_x)*0.052,1.73))-2.0+0.00048*hair_x*hair_x;
+		hairline -= (1.0-front)*9.0;
+		fur=mix(vec3(1.0),vec3(0.729,0.723,0.751),smoothstep(hairline-0.65,hairline+0.65,p.y));
 		if(marking==1){
 			vec2 base=vec2(p.x-66.,p.y-42.);
 			float lobe=1.-length(base/vec2(66.,49.));
@@ -73,7 +75,7 @@ void fragment(){
 			float split=6.-.067*p.y;
 			fur=mix(vec3(.557,.551,.565),vec3(1.),smoothstep(split-.6,split+.6,p.x));
 		}
-		float pink_angle=marking==0 ? 0. : forward.x*.27*smoothstep(-.52,.54,forward.z);
+		float pink_angle=forward.x*.27*smoothstep(-.52,.54,forward.z);
 		float cheek_x=(surface.x*cos(pink_angle)+surface.y*sin(pink_angle))*90.;
 		vec2 cheek=vec2(abs(cheek_x)-72.0,p.y+23.0);
 		float blush=1.0-smoothstep(3.0,19.0,length(cheek*vec2(0.94,1.06)));

@@ -1,6 +1,6 @@
 """圣诞篇 0.5.0 独立无头回归。Windows 或 Linux / Python 3.10+ / Godot 4.8 / FFmpeg。
 从仓库根运行 python -X utf8 game/tests/verify_snow_suite.py [--jobs 2] [snow_life ...]。
-每轮独立工程副本和日志保留在 game/builds/verify/suite050，不会清理历史。
+每轮独立工程副本和日志保留在 game/builds/verify/glm-suite，不会清理历史。
 """
 import argparse
 import hashlib
@@ -16,48 +16,87 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 GAME = Path(__file__).resolve().parents[1]
-ROOT = GAME / "builds/verify/suite050"
+ROOT = GAME / "builds/verify/glm-suite"
 HIDDEN = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+LOW_PRIORITY = getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
+LAUNCH_FLAGS = HIDDEN | LOW_PRIORITY
 HEADLESS = ["--headless", "--audio-driver", "Dummy"]
 
 # 仅运行已复核启动条件、输出和写入范围的脚本。新入口需要先审阅。
 CASES = """
-actions afterword arcade arcade_challenge arcade_floor arcade_trip art_loader bear_pages
+actions afterword arcade arcade_challenge arcade_floor arcade_trip art_loader bank_review bear_pages evening_invite
 buildings_walk camera carrot_purse chatter checkpoint_guard chestnut citrus companions contact_flow
-costume_audit counter_fit craft cycle day_cycle district_walk errands eve_biscuit eve_dressing
-eve_flow eve_holiday eve_hugs eve_keepsakes eve_picture eve_reading eve_sound eve_spots eve_story
-fitting font_bounds gift_contact gift_facing globe goods_registry hearth hills_camera hockey_pair
-home_stairs invite_walk journal_layout kitchen_window layers life lighting menu_dining menu_heading
-mouse neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb night_bites north_edges north_route
+costume_audit counter_fit craft cycle daily_month daily_nav daily_start day_cycle days_review district_walk drum_requests
+duet_home duet_memory duet_round errands eve_biscuit eve_dressing eve_flow eve_holiday eve_hugs eve_keepsakes
+eve_picture eve_reading eve_sound eve_spots eve_story face_align_ink face_hair family_bonds family_bonds_ui
+family_calendar family_craft family_diary family_furniture family_harvest family_mail family_puzzle family_reading
+family_savings family_decor
+fitting font_bounds friend_habits
+friend_habits_ui gift_contact gift_facing globe goods_registry hearth hills_camera hockey_pair home_games
+home_review home_review_new home_stairs invite_walk journal_layout kitchen kitchen_bento kitchen_finds kitchen_life kitchen_menu
+kitchen_courses market_prep kitchen_window layers life lighting menu_dining menu_heading mouse neighbor_alias neighbor_cast
+neighbor_fit neighbor_looks neighbors_glb night_bites north_edges north_route kitchen_homecoming
 north_traffic north_walk notebook ogv open_shop open_views open_walk orbit ornament_clearance outing
-outing_note pace pack_outfits pack_title pantry phone photo_reply planter_walk player_start
+outing_note pace pack_outfits pack_title pantry patch_garden patch_garden_clearance patch_garden_library
+patch_garden_scene phone photo_reply planter_walk player_start
 plush_home pose_continuity print_cache print_pairs printbook rehearsal reindeer returns rig_adapter
-room_music routes save_guard share_choice shop_errands shop_glass shop_legacy shop_save_guard
-shop_shifts shop_walk shops sign_walk sleep sleigh song_review square story_return story_spacing
-street_check subtitle_flow subtitle_input supper tale_guide tale_routes tale_run tale_state
-tale_supper terrace_lunch theme_music transit visits wardrobe_84_glb wardrobe_fit wash wishes workshop yard
-yard_paths yard_props
+river_outings river_paths river_swim river_terrain room_music routes save_guard share_choice shop_errands
+shop_glass shop_legacy shop_save_guard shop_shifts shop_walk shops sign_walk sleep sleigh song_review
+square story_return story_spacing street_check subtitle_flow subtitle_input supper tale_guide tale_routes
+tale_run tale_state tale_supper tea_neighbours tea_neighbours_scene terrace_lunch theme_music transit
+travel_post
+visits wardrobe_84_glb wardrobe_fit wash weekend_market weekend_market_assets weekend_market_life wishes
+glm_days_regression spruce_check workshop yard yard_paths yard_props yard_stamp
 """.split()
 SKIP = dict.fromkeys("""
 actions_view arcade_touch arcade_view badges cards detail_view drum_touch evening_tour evening_view
 first_night follow_view indoor_light lens_reel life_view lookbook memory_shots menu_cake motion_reel
-north_detail north_view street_view yard_view
+north_detail north_view street_view yard_view family_puzzle_view
 """.split(), "依赖真实视口、绘制帧或截图，交隔离渲染专项")
 SKIP.update(dict.fromkeys("linen rocks surface".split(), "网格生成辅助类，无独立 SceneTree 入口"))
+SKIP.update(dict.fromkeys("daily_view face_align".split(),
+                          "需 RenderingServer 绘制帧并保存截图，交隔离渲染专项"))
+SKIP.update(dict.fromkeys("eve_views fair_views fair_food".split(),
+                          "需专用隔离桌面取景器；fair_food 冻结源码无脚本，定稿后另行登记"))
+SKIP.update(patch_garden_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项")
+SKIP.update(glm_library="需要成对回导资源清单，交素材回导专项",
+            daily_small_home="仍由原成员验证；本套件不接管",
+            market_recipes="仍由原成员验证；本套件不接管",
+            lane_river_audit="只打印河面批次审计，无失败判据",
+            lane_shop_corner="只打印转角网格与失败弦，无失败判据",
+            lane_shop_follow="复现诊断，无论是否复现都退出零",
+            a5_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项",
+            spruce_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项",
+            winter_library="需要外部工具目录、capture/verify 与输出包，交资源库专项")
 SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项",
             save_concurrency="会启动多个持锁工作进程，交存档并发专项",
             save_repair="需要隔离的锁与冲突样本，交 verify_snow_save_repair.ps1 专项",
             upgrade_040="依赖旧包样本和多次启动，交升级专项",
             resume_process="依赖多次启动共享存档，交跨进程恢复专项",
             share_roundtrip="依赖 test_playtest_roundtrip.py 的 HTTP 服务，无独立入口")
+SKIP.update(craft_notes="作品册留言仍由其他成员开发，冻结源码单列为待定稿附加项")
 
 # 单进程存档断言用合成档，不启动配对进程。pack_title / pack_outfits 只跑开发工程分支。
 FREE = set("""arcade_floor bear_pages chatter chestnut counter_fit journal_layout menu_heading
-neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb outing pack_outfits room_music shop_errands
-subtitle_input tale_guide tale_supper terrace_lunch theme_music wash yard yard_props""".split())
-ISOLATED = set("""arcade_floor bear_pages chatter checkpoint_guard font_bounds journal_layout menu_heading
-neighbor_alias night_bites pack_outfits pack_title story_spacing subtitle_input tale_guide tale_supper theme_music""".split())
-TOUCH = set("afterword contact_flow eve_spots globe journal_layout menu_heading".split())
+daily_nav neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb outing pack_outfits
+room_music shop_errands subtitle_input tale_guide tale_supper terrace_lunch theme_music wash yard
+yard_props
+kitchen_life weekend_market_life""".split())
+ISOLATED = set("""arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+kitchen_life menu_heading neighbor_alias night_bites pack_outfits pack_title story_spacing
+subtitle_input tale_guide tale_supper theme_music weekend_market_life""".split())
+TOUCH = set("""afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
+friend_habits_ui globe journal_layout kitchen_life menu_heading patch_garden_scene
+home_review_new tea_neighbours_scene weekend_market_life""".split())
+ARGS = {
+    "daily_start": ["--batch", "full"],
+    "family_harvest": ["--mode=logic"],
+    "home_review": ["--memory", "--offline", "--week", "--all"],
+    "home_review_new": ["--all"],
+}
+DRUM_MODES = ("logic", "ui", "ui-touch")
+TRAVEL_MODES = ("logic", "ui", "ui-touch")
+SCRIPT_MODES = {"drum_requests": DRUM_MODES, "travel_post": TRAVEL_MODES}
 FOLDERS = {
     "wardrobe_fit": "wardrobe050/fit", "checkpoint_guard": "checkpoint-guard26", "companions": "friend-proof23",
     "font_bounds": "overnight25/font-test", "home_stairs": "evening23/deer24/stairGLM",
@@ -66,7 +105,37 @@ FOLDERS = {
     "player_start": "evening23/player-start", "share_choice": "evening23/snow-shareqa24",
     "sign_walk": "glm-wall", "story_spacing": "spacingverify25", "subtitle_flow": "letters25",
     "tale_guide": "evening23/guide25glm", "tale_routes": "evening23/walkStory",
-    "wash": "evening23/snow-whale-flow24", "yard": "overnight25/yardT",
+    "wash": "evening23/snow-whale-flow24", "yard": "agent-front-yard/yardT",
+    "family_bonds_ui": "agent-family-bonds/ui", "family_bonds": "glm-days/bonds",
+    "friend_habits": "agent-friend-habits/base", "friend_habits_ui": "agent-friend-habits/ui",
+    "bank_review": "agent-review-map", "daily_month": "agent-daily-month",
+    "daily_start": "daily-start/full",
+    "daily_nav": "glm-ui/nav-daily", "days_review": "glm-a5",
+    "drum_requests": "glm-days/drum-requests",
+    "home_review": "agent-review-home/full", "home_review_new": "agent-review-home/games",
+    "kitchen_life": "agent-kitchen-life/base", "weekend_market_life": "agent-weekend-market/life",
+    "glm_days_regression": "agent-glm-days", "spruce_check": "glm-trees",
+    "travel_post": "glm-days/travel-post",
+    "face_align_ink": "agent-face/ink", "face_hair": "agent-face/hair",
+    "family_calendar": "agent-family-calendar", "family_craft": "agent-family-craft",
+    "family_diary": "agent-family-diary", "family_furniture": "agent-family-furniture",
+    "family_harvest": "glm-days/harvest",
+    "family_mail": "agent-family-mail", "family_reading": "glm-reading",
+    "family_puzzle": "agent-family-puzzle",
+    "family_savings": "glm-days/c5-savings", "home_games": "agent-home-games",
+    "kitchen_homecoming": "glm-kitchen-homecoming",
+    "kitchen_courses": "glm-kitchen-courses",
+    "evening_invite": "agent-evening-invite",
+    "market_prep": "glm-days/market-prep",
+    "yard_stamp": "glm-yard-stamp",
+    "kitchen": "agent-kitchen", "kitchen_menu": "agent-kitchen-menu",
+    "kitchen_bento": "agent-kitchen-bento", "kitchen_finds": "agent-kitchen-finds",
+    "patch_garden": "agent-patch-garden", "patch_garden_clearance": "agent-patch-garden/clearance",
+    "patch_garden_library": "agent-patch-garden/library", "patch_garden_scene": "agent-patch-garden/scene",
+    "river_outings": "agent-river/outings", "river_paths": "agent-river/paths",
+    "river_swim": "agent-river/swim", "river_terrain": "agent-river/terrain",
+    "tea_neighbours": "agent-tea/base", "tea_neighbours_scene": "agent-tea/scene",
+    "weekend_market": "agent-weekend-market/base", "weekend_market_assets": "agent-weekend-market/assets",
     "yard_paths": "overnight25/pathsT",
 }
 
@@ -85,12 +154,14 @@ def snapshot(target):
     for rel in (*icons, *(name + ".import" for name in icons), "project.godot", "play_menu.gd", "play_menu.gd.uid", "play_menu.tscn",
                 ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
                 "builds/verify/street-bake/scene.json", "builds/art-work/menu_items/index.json",
+                "builds/verify/agent-mapdata/report.json",
                 "builds/verify/gate-walk23/walk_head.gd", "builds/verify/gate-walk23/district_head.scn",
                 "../tools/pack_snow_street.gd"):
         if (GAME / rel).is_file():
             (target / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(GAME / rel, target / rel)
     (target / "builds/verify").mkdir(parents=True, exist_ok=True)
+    (target / "builds/verify/agent-review-map/2026-12-26").mkdir(parents=True, exist_ok=True)
     (target / "builds/.gdignore").touch()
 
 
@@ -121,7 +192,7 @@ def fixtures(folder):
     ]:
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", source,
                         "-t", "1.5", "-c", codec, "-f", "ogg", str(folder / (name + ".ogv"))],
-                       cwd=folder, env=env, creationflags=HIDDEN, check=True, timeout=30)
+                       cwd=folder, env=env, creationflags=LAUNCH_FLAGS, check=True, timeout=30)
 
 
 def execute(engine, project, run, key, timeout):
@@ -131,10 +202,13 @@ def execute(engine, project, run, key, timeout):
         args.append("--free-life")
     if name in ISOLATED:
         args.append("--isolated")
-    if variant == "touch" or name in ("phone", "wash"):
+    if variant == "touch" or variant.endswith("-touch") or name in ("phone", "wash"):
         args.append("--touch-preview")
     if variant == "missing":
         args.append("--expect-missing")
+    if name in SCRIPT_MODES and variant in SCRIPT_MODES[name]:
+        args.append("--mode=" + variant)
+    args.extend(ARGS.get(name, []))
     if name in ("kitchen_window", "ornament_clearance"):
         args.append("run")
     if name == "sign_walk":
@@ -154,7 +228,7 @@ def execute(engine, project, run, key, timeout):
     with log.open("xb") as out:
         try:
             with subprocess.Popen(cmd, cwd=project, env=env, stdout=out, stderr=subprocess.STDOUT,
-                                  stdin=subprocess.DEVNULL, creationflags=HIDDEN) as proc:
+                                  stdin=subprocess.DEVNULL, creationflags=LAUNCH_FLAGS) as proc:
                 record["pid"] = proc.pid
                 deadline = start + timeout
                 with log.open("rb") as reader:
@@ -163,17 +237,37 @@ def execute(engine, project, run, key, timeout):
                             proc.wait(timeout=0.5)
                         except subprocess.TimeoutExpired:
                             # SceneTree 协程报错后可能永远等不到 quit。先留出写堆栈和正常退出时间。
-                            if b"SCRIPT ERROR:" in reader.read():
+                            fresh = reader.read()
+                            # family_decor 完整打印零失败汇总但脚本缺少 quit()。只有精确匹配
+                            # 非空检查且零失败才允许套件代为收尾；异常仍交给原有门禁。
+                            if name == "family_decor" and re.search(
+                                    rb"^SNOW_FAMILY_DECOR [1-9]\d* checks 0 failures(?:\r?\n|\Z)", fresh, re.M):
+                                record["summary_exit"] = True
+                                proc.kill()
+                                proc.wait()
+                                record["code"] = 0
+                                break
+                            if b"SCRIPT ERROR:" in fresh:
                                 deadline = min(deadline, time.monotonic() + 8)
                             if time.monotonic() >= deadline:
                                 record["error"] = "脚本异常后未退出" if deadline < start + timeout else "运行超时"
                                 proc.kill()
                                 proc.wait()
                 record["code"] = proc.returncode
+                if record.get("summary_exit"):
+                    record["code"] = 0
         except OSError as error:
             record["error"] = str(error)
     record["seconds"] = round(time.monotonic() - start, 2)
     return record
+
+
+def project_for(run: Path, key: str) -> Path:
+    name, _, variant = key.partition(".")
+    if variant in SCRIPT_MODES.get(name, ()):
+        # 不同脚本的同名模式不能共享副本；普通 touch/missing 仍保持原目录名。
+        return run / (name + "-" + variant) / "game"
+    return run / variant / "game"
 
 
 def dump(path, data):
@@ -182,7 +276,7 @@ def dump(path, data):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--jobs", type=int, choices=range(1, 9), default=1)
+    parser.add_argument("--jobs", type=int, choices=range(1, 3), default=2)
     parser.add_argument("--timeout", type=int, default=600)
     parser.add_argument("--godot", default=os.getenv("GODOT_EXE") or
                         Path(os.getenv("LOCALAPPDATA", "")) / "Godot/4.8-stable/Godot_v4.8-stable_win64.exe")
@@ -201,7 +295,7 @@ def main():
     run = Path(tempfile.mkdtemp(prefix=time.strftime("%m%d-%H%M%S-"), dir=ROOT))
     print(run, flush=True)
     version = subprocess.check_output([str(engine), *HEADLESS, "--version"], env=environment(run / "version"),
-                                      cwd=run, creationflags=HIDDEN, timeout=20, text=True).strip()
+                                      cwd=run, creationflags=LAUNCH_FLAGS, timeout=20, text=True).strip()
     if not re.match(r"4\.8[.-]", version):
         parser.error("需要 Godot 4.8，实际 " + version)
     project = run / "game"
@@ -210,9 +304,15 @@ def main():
     selected = set(CASES) if not requested else requested
     keys = sorted(selected & found)
     variants = sorted(name + ".touch" for name in TOUCH & set(keys))
-    if variants:
+    if TOUCH & set(keys):
         # 触屏复测中的固定报告路径也不能覆盖桌面记录。
         shutil.copytree(project, run / "touch/game")
+    for name in [x for x in keys if x in SCRIPT_MODES]:
+        # 多模式脚本分别复制工程，保证报告、缓存和用户目录互不覆盖。
+        for mode in SCRIPT_MODES[name]:
+            shutil.copytree(project, project_for(run, name + "." + mode))
+            variants.append(name + "." + mode)
+        keys.remove(name)
     if "yard_props" in keys:
         # 不移动、删除或覆盖已有资源，独立缺件副本仅少复制雪铲场景。
         def omit_shovel(directory, names):
@@ -223,7 +323,7 @@ def main():
     if "ogv" in keys:
         try:
             media["ffmpeg"] = subprocess.check_output(
-                ["ffmpeg", "-version"], cwd=run, creationflags=HIDDEN, timeout=10,
+                ["ffmpeg", "-version"], cwd=run, creationflags=LAUNCH_FLAGS, timeout=10,
                 text=True, encoding="utf8", errors="replace").splitlines()[0]
             fixtures(run / "fixtures")
             files = [run / "fixtures" / (s + ".ogv") for s in ("A", "B", "audio_only")]
@@ -245,7 +345,7 @@ def main():
     dump(run / "manifest.json", manifest)
     results = []
     with ThreadPoolExecutor(options.jobs) as pool, (run / "raw.jsonl").open("x", encoding="utf8") as stream:
-        tasks = [pool.submit(execute, engine, run / key.partition(".")[2] / "game",
+        tasks = [pool.submit(execute, engine, project_for(run, key),
                              run, key, options.timeout) for key in keys + variants]
         for task in as_completed(tasks):
             record = task.result()
@@ -262,9 +362,19 @@ def main():
 COUNT = r"(?:\b[1-9]\d* checks,? 0 (?:failures|errors|failed)\b|\bchecks=[1-9]\d* (?:errors|failures|fails|failed)=0\b)"
 SPECIAL = {
     "arcade_trip": r"^Arcade trip [1-9]\d* steps, 0 failures$",
+    "bank_review": r"^BANK checks=[1-9]\d* failures=0 routes=\d+ frames=[1-9]\d* samples=\d+ fixtures=\d+ close_routes=\d+$",
     "camera": r"^RESULT: PASS \| failures=0 \| frames=[1-9]\d*$",
+    "daily_month": r"^SNOW_DAILY_MONTH checks=[1-9]\d* failures=0 restores=[1-9]\d* ticks=[1-9]\d* complete=true ",
+    "daily_nav": r"^DAILY_NAV (?:desktop|touch-preview) [1-9]\d* checks, 0 failures$",
+    "days_review": r"^A5 checks=[1-9]\d* failures=0 keyboard=[1-9]\d* mouse=\d+ touch=\d+$",
+    "duet_home": r"^snow_duet_home checks=[1-9]\d* failures=0$",
+    "duet_memory": r"^snow_duet_memory checks=[1-9]\d* failures=0$",
+    "duet_round": r"^snow_duet_round checks=[1-9]\d* failures=0 rounds=[1-9]\d*$",
+    "drum_requests": r"^DRUM_REQUESTS mode=(?:logic|ui|ui-touch) checks=[1-9]\d* failures=0 "
+                     r"keys=\d+ mouse=\d+ touch=\d+ report=",
     "citrus": r"^Citrus [1-9]\d* samples, .+ failures 0$",
     "costume_audit": r"^检查 ([1-9]\d*) 款，PASS \1，FAIL 0。",
+    "daily_start": r"^DAILY_START [1-9]\d* checks, 0 failures$",
     "eve_biscuit": r"^FAILURES 0$",
     "eve_dressing": r"^midnight vertices=[1-9]\d* ",
     "eve_flow": r"^EVE FLOW [1-9]\d* checks, 0 errors, photos 0$",
@@ -277,8 +387,19 @@ SPECIAL = {
     "eve_story": r"汇总 检查 [1-9]\d* 失败 0",
     "gift_contact": r"^CONTACT_SUMMARY red states=[1-9]\d* ",
     "goods_registry": r"^GoodsRegistry: 营业商品 [1-9]\d* 种，.*；[1-9]\d* 项检查，0 项失败",
+    "glm_days_regression": r"^SNOW_GLM_DAYS checks=[1-9]\d* failures=0$",
     "kitchen_window": r"检查=[1-9]\d* 失败=0 违规=0",
+    "kitchen": r"^snow_kitchen [1-9]\d* checks, 0 failures$",
+    "kitchen_courses": r"^snow_kitchen_courses [1-9]\d* checks, 0 failures, ",
+    "evening_invite": r"^SNOW_EVENING_INVITE checks=[1-9]\d* failures=0$",
+    "market_prep": r"^MARKET_PREP mode=[a-z-]+ checks=[1-9]\d* failures=0 findings=\d+ ticks=[1-9]\d*$",
+    "yard_stamp": r"^SNOW_STAMP checks=[1-9]\d* failures=0$",
+    "kitchen_life": r"^snow_kitchen_life [1-9]\d* checks, 0 failures$",
+    "kitchen_menu": r"^snow_kitchen_menu [1-9]\d* checks, 0 failures$",
+    "kitchen_bento": r"^snow_kitchen_bento [1-9]\d* checks, 0 failures$",
+    "kitchen_finds": r"^snow_kitchen_finds [1-9]\d* checks, 0 failures$",
     "life": r"^Life checks [1-9]\d* errors 0$",
+    "kitchen_homecoming": r"^snow_kitchen_homecoming [1-9]\d* checks, 0 failures$",
     "north_edges": r"^North edges 1x tried 32 restricted 16 windows 5 errors 0$",
     "north_route": r"^North routes OK 13 x 5, [1-9]\d* ticks, 10 s hold$",
     "north_traffic": r"^Traffic scene frames 1801 visible [1-9]\d* .* errors 0$",
@@ -286,16 +407,53 @@ SPECIAL = {
     "orbit": r"^Orbit [1-9]\d* positions, .+ failures 0$",
     "ornament_clearance": r"^=== 汇总：检查区=[1-9]\d* 风险=0 贴边=\d+ 受阻=0 通行数据不一致=0 ===",
     "pace": r"^Snow pace 6 cases, errors 0$",
+    "patch_garden": r"^snow_patch_garden checks=[1-9]\d* failures=0$",
+    "patch_garden_clearance": (r"^snow_patch_garden_clearance checks=[1-9]\d* failures=0 "
+                               r"samples=[1-9]\d* hits=\[(?:\d+(?:, \d+){5})?\]$"),
+    "patch_garden_library": r"^GARDEN LIBRARY checks=[1-9]\d* failed=0 states=[1-9]\d* props=[1-9]\d*$",
+    "patch_garden_scene": r"^snow_patch_garden_scene checks=[1-9]\d* failures=0$",
     "pack_title": r"^PACK_TITLE_OK$",
     "plush_home": r"^== 结果：通过 [1-9]\d*，失败 0 ==",
     "rehearsal": r"^Rehearsal .+ [1-9]\d* notes, [1-9]\d* taps, .* 0 failures$",
+    "river_outings": r"^RIVER_OUTINGS [1-9]\d* checks 0 failures$",
+    "river_paths": r"^RIVER_PATHS checks=[1-9]\d* failed=0 walkable_samples=[1-9]\d*$",
+    "river_swim": r"^RIVER_SWIM [1-9]\d* checks 0 failures$",
+    "river_terrain": r"^RIVER_TERRAIN checks=[1-9]\d* failed=0 triangles=[1-9]\d* ",
     "shop_legacy": r"^RESULT total=[1-9]\d* fail=0$",
     "shops": r"^Shop checks [1-9]\d* failures 0 pend \d+$",
     "sign_walk": r"^SIGN_WALK tag=suite050 people_hits=0/[1-9]\d* fatal=0 ",
     "sleep": r"^Sleep checks [1-9]\d* errors 0$",
+    "spruce_check": (r"^SPRUCE_CHECK checks=[1-9]\d* failed=0 region=[1-9]\d* "
+                     r"overlaps=0 nearest=-?\d+(?:\.\d+)? seconds=\d+(?:\.\d+)?$"),
     "terrace_lunch": r"^TERRACE_LUNCH PASS checks=[1-9]\d* ticks=[1-9]\d*$",
     "wardrobe_fit": r"^WARDROBE_FIT \{.+\} failures=0$",
     "wardrobe_84_glb": r"^WARDROBE_84_GLB ok=84/84 checks=[1-9]\d* failures=0$",
+    "face_align_ink": r"^INK expressions=[1-9]\d* modes=[1-9]\d* checks=[1-9]\d* failed=0$",
+    "face_hair": r"^HAIR checks=[1-9]\d* photos=\d+ failed=0$",
+    "family_bonds": r"^FAMILY_BONDS checks=[1-9]\d* failures=0$",
+    "family_bonds_ui": r"^FAMILY_BONDS_UI phone=(?:true|false) checks=[1-9]\d* failures=0$",
+    "family_calendar": r"^FAMILY_CALENDAR checks=[1-9]\d* failed=0$",
+    "family_craft": r"^FAMILY_CRAFT checks=[1-9]\d* failed=0$",
+    "family_decor": r"^SNOW_FAMILY_DECOR [1-9]\d* checks 0 failures$",
+    "family_diary": r"^FAMILY_DIARY [1-9]\d* checks 0 failures$",
+    "family_furniture": r"^snow_family_furniture cases=[1-9]\d* failures=0$",
+    "family_mail": r"^FAMILY_MAIL touch=(?:true|false) checks=[1-9]\d* errors=0$",
+    "family_harvest": r"^HARVEST_SOURCE mode=logic checks=[1-9]\d* failures=0 report=",
+    "family_puzzle": r"^SNOW_FAMILY_PUZZLE [1-9]\d* checks 0 failures$",
+    "family_reading": r"^SNOW_FAMILY_READING [1-9]\d* checks 0 failures$",
+    "family_savings": r"^C5_FAMILY_SAVINGS mode=logic checks=[1-9]\d* failures=0 report=",
+    "travel_post": r"^TRAVEL_POST mode=(?:logic|ui|ui-touch) checks=[1-9]\d* failures=0 "
+                   r"keys=\d+ mouse=\d+ touch=\d+ report=",
+    "friend_habits": r"^SNOW_FRIEND_HABITS checks=[1-9]\d* failures=0$",
+    "friend_habits_ui": r"^SNOW_FRIEND_HABITS_UI phone=(?:true|false) checks=[1-9]\d* failures=0$",
+    "home_games": r"^snow_home_games cases=[1-9]\d* failures=0$",
+    "home_review": r"^HOME checks=[1-9]\d* failures=0 keyboard=[1-9]\d* mouse=\d+ touch=\d+$",
+    "home_review_new": r"^HOME checks=[1-9]\d* failures=0 keyboard=[1-9]\d* mouse=\d+ touch=\d+$",
+    "tea_neighbours": r"^TEA checks=[1-9]\d* failed=0$",
+    "tea_neighbours_scene": r"^TEA SCENE checks=[1-9]\d* failed=0$",
+    "weekend_market": r"^snow_weekend_market [1-9]\d* checks, 0 failures$",
+    "weekend_market_assets": r"^snow_weekend_market_assets [1-9]\d* checks, 0 failures$",
+    "weekend_market_life": r"^snow_weekend_market_life [1-9]\d* checks, 0 failures$",
 }
 EXTRA = {
     "eve_dressing": [rf"^{k} vertices=[1-9]\d* " for k in ("scarf", "star", "book", "photo")],
@@ -317,6 +475,9 @@ EXTRA = {
     "district_walk": ["ready=true"],
     "neighbor_looks": [r"^NEIGHBOR_LOOKS batches=[1-9]\d* "],
     "shop_walk": ["pass_shops=23/23", "cycle_pass_shops=23/23", "solo_ok_total=115/115"],
+    # 当前版本只在失败时逐条打印；58 项汇总包含头像、触控区与五只肖像断言。
+    "friend_habits_ui": [r"^SNOW_FRIEND_HABITS_UI phone=(?:true|false) checks=58 failures=0$"],
+    "spruce_check": [r"^SPRUCE layers=", r"^SPRUCE_REGION id="],
 }
 ERROR = re.compile(r"^\s*(?:SCRIPT ERROR:|SHADER ERROR:|ERROR:|FATAL\b|FAIL(?:ED)?\b|ABORT\b|RESULT:? FAIL\b|"
                    r"Assertion failed|\[FAIL\]|Parse Error:|Unable to open|WARN cannot write|PACK_TITLE_FAIL\b)")
@@ -335,6 +496,7 @@ DETAIL = {
     "shop_glass": "snow_shop_glass/report.json",
     "shop_walk": "street-walk23/shop-walk/report.json",
     "wash": "evening23/snow-whale-flow24/report.json",
+    "family_savings": "glm-days/c5-savings/logic.json",
     "chestnut": "snow_chestnut/report.json",
     "open_shop": "snow_open_shop/appdata/**/snow_open_shop_report/report.json",
     "workshop": "snow_workshop/appdata/**/snow_workshop_report.json",
@@ -368,7 +530,8 @@ def check_detail(run, name, source, reasons, notes):
             count = int(result["checks"])
             counters = [part[k] for part in (obj, result) for k in ("errors", "failures", "failed", "fails")
                         if k in part]
-            if (count <= 0 or count != result["checks"] or "errors" not in result or
+            if (count <= 0 or count != result["checks"] or
+                    not ("errors" in result or "failures" in result) or
                     any(v not in (0, []) for v in counters)):
                 reasons.append("明细存在失败或检查为空")
             if not re.search(rf'checks(?:=|":\s*){count}\b', source):
@@ -436,6 +599,8 @@ def judge(run, record):
             reasons.append("缺少证据 " + proof)
     gaps = [line.strip() for line in lines if GAP.search(line)]
     notes = [line.strip() for line in lines if re.search(r"UNTESTED|未测|^WARNING:|^WARN |^\[DIFF\]", line)]
+    if name == "lighting" and "RENDER_READBACK_UNVERIFIED" in source:
+        gaps.append("RENDER_READBACK_UNVERIFIED Dummy 实际 GPU 未核")
     detail = check_detail(run, name, source, reasons, notes)
     gaps.extend(x for x in notes if "UNTESTED" in x or "未测" in x or x.startswith("[DIFF]"))
     gaps = list(dict.fromkeys(gaps))

@@ -5,6 +5,7 @@ extends SceneTree
 const Cast=preload("res://nobi_study/friend_models.gd")
 const Globe=preload("res://snow_street/sleigh_globe.gd")
 const Shelf=preload("res://snow_street/sleigh_hearth.gd")
+const Snow=preload("res://snow_street/snow_wishes.gd")
 var g
 var d
 var h:Shelf
@@ -60,6 +61,7 @@ func run()->void:
 	_friends()
 	_orbit()
 	_replay()
+	_looks()
 	g.queue_free()
 	await process_frame
 	print("SNOW_GLOBE ",checks," checks ",failures," failures")
@@ -128,7 +130,28 @@ func _open()->void:
 
 func _friends()->void:
 	var body:=h.box._globe_body
-	check(body.has_node("Snowman/Smile"),"雪人笑脸")
+	check(body.has_node("Snowman/Head/Pebbles"),"雪人石子脸 Pebbles")
+	check(body.has_node("Snowman/Belly/TwigLeft") and body.has_node("Snowman/Belly/TwigRight"),"雪人双树枝挂点")
+	check(body.has_node("Snowman/Head/Carrot") and body.has_node("Snowman/Belly/BodyTrim"),"雪人鼻子与石扣挂点")
+	for i in 4:check(body.has_node("Snowman/Belly/Scarf%d"%i),"围巾挂点 Scarf%d"%i)
+	for i in 3:check(body.has_node("Snowman/Head/Face%d"%i),"表情挂点 Face%d"%i)
+	for i in 4:check(body.has_node("Snowman/Head/Hat%d"%i),"帽子挂点 Hat%d"%i)
+	var sm=body.get_node("Snowman")
+	var yard_sm=g.yard.stage.snowman
+	check(sm.get_script()==load("res://snow_street/snow_friend.gd"),"球内雪人为前院同款 SnowFriend 脚本")
+	check(str(sm.get_meta("wardrobe_source",""))=="blender","球内雪人来自 Blender 围巾雪人库")
+	var lft=sm.get_node("Belly/TwigLeft")
+	var rgt=sm.get_node("Belly/TwigRight")
+	var pbl=sm.get_node("Head/Pebbles")
+	var f0=sm.get_node("Head/Face0")
+	var f1=sm.get_node("Head/Face1")
+	var h0=sm.get_node("Head/Hat0")
+	var h1=sm.get_node("Head/Hat1")
+	var s0=sm.get_node("Belly/Scarf0")
+	check(lft.visible and rgt.visible,"默认款双树枝可见")
+	check(pbl.visible and f0.visible and not f1.visible,"默认眯眼石脸可见")
+	check(h0.visible and not h1.visible,"默认绒线帽 Hat0")
+	check(s0.visible,"默认 Scarf0 围巾可见")
 	var kids:=body.get_node("Friends")
 	check(kids.get_child_count()==5,"球里恰好五小只")
 	for i in 5:
@@ -228,3 +251,41 @@ func _replay()->void:
 	check(h.spin<0.,"菜单收起近景")
 	g.ui.expanded=false
 	check(sim.done==done and sim.people.map(func(a):return a.look)==old_look,"不改进度和角色穿搭")
+
+func _looks()->void:
+	# 壁炉雪景球各状态：无主线默认款、旧档眯眼绒帽、昨晚裸头留影、昨晚帽子留影。
+	var body:=h.box._globe_body
+	var sm=body.get_node("Snowman")
+	var cases:=[
+		{"done":null,"look":[0,0,0],"label":"无主线默认款"},
+		{"done":{"v":1,"scarf":2,"face":0,"hat":1,"memory":-1,"rounds":0},"look":[0,0,0],"label":"未堆主线默认款"},
+		{"done":{"v":1,"scarf":2,"face":0,"hat":1,"memory":2,"rounds":1},"look":[2,0,0],"label":"旧档眯眼绒帽"},
+		{"done":{"v":1,"scarf":3,"face":2,"hat":0,"memory":2,"rounds":2,"keepsake":[2,-1]},"look":[2,2,-1],"label":"昨晚裸头留影"},
+		{"done":{"v":1,"scarf":1,"face":1,"hat":0,"memory":2,"rounds":2,"keepsake":[1,2]},"look":[2,1,2],"label":"昨晚小橘子帽留影"},
+	]
+	for c in cases:
+		if c["done"]==null:
+			sim.done.erase("yard_snow")
+		else:
+			sim.done["yard_snow"]=c["done"]
+		var look:Array=Snow.memory_look(sim)
+		check(look==c["look"],"memory_look "+c["label"]+" 实际="+str(look))
+		h.box.remember_snowman(look)
+		check(sm.get_node("Belly/Scarf%d"%look[0]).visible,"球内围巾 "+c["label"])
+		check(sm.get_node("Head/Face%d"%look[1]).visible,"球内表情 "+c["label"])
+		if look[2]>=0:
+			check(sm.get_node("Head/Hat%d"%look[2]).visible,"球内帽子 "+c["label"])
+		else:
+			var any_hat:=false
+			for i in 4:
+				any_hat=any_hat or sm.get_node("Head/Hat%d"%i).visible
+			check(not any_hat,"球内裸头 "+c["label"])
+	# 院子换装不改昨晚留影：改当前记录后 memory_look 仍取 keepsake。
+	var keep_case:Dictionary=cases[4]["done"].duplicate()
+	keep_case["scarf"]=0
+	keep_case["face"]=0
+	keep_case["hat"]=1
+	sim.done["yard_snow"]=keep_case
+	check(Snow.memory_look(sim)==[2,1,2],"院子换装后 memory_look 仍是昨晚留影")
+	sim.done.erase("yard_snow")
+	h.box.remember_snowman([0,0,0])

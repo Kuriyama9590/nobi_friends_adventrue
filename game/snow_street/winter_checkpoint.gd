@@ -13,6 +13,7 @@ const REV_BASE:=10000000000000
 const MAX_SAVE_REV:=1000000000000
 const AWAIT_RESUME_MESSAGE:="手动档已保存；自动档有未确认的外来进度，已保留原档。请重新继续上次后再自动保存。"
 var slot:=""
+var _daily_slot:=false
 var active:=false
 var auto_paths:Array[String]=[]
 var _store:=SaveStore.new()
@@ -35,9 +36,19 @@ var _elapsed:=0.
 var _last:=""
 var _fresh:=false
 
-func bind(path:String)->void:
+static func paths_for(path:String)->Array[String]:
+	return [path.get_basename()+".auto_a.cfg",path.get_basename()+".auto_b.cfg"]
+
+func last_activity(path:String)->int:
+	# 两个家庭的修订号分别递增。跨家庭只按最后真实保存的时间选封面，不加载或改写存档。
+	var latest:=_wall_date(path)
+	for p in paths_for(path):latest=maxi(latest,_wall_date(p))
+	return latest
+
+func bind(path:String,daily_slot:=false)->void:
 	slot=path
-	auto_paths.assign([slot.get_basename()+".auto_a.cfg",slot.get_basename()+".auto_b.cfg"])
+	_daily_slot=daily_slot
+	auto_paths=paths_for(slot)
 	_revision_floor=0
 	_stamp=0
 	_watch()
@@ -121,13 +132,14 @@ func _substantial(cfg:ConfigFile)->bool:
 	return found>=4
 
 ## 读档成功后，用独立状态验证其余自动槽，避免改变已经选中的生活进度。
-## 缺 saved_ms 的极小旧残件仍允许原位修复；较完整或带可信毫秒的坏档留作排查。
+## 圣诞故事允许在另一份完整旧档保护下修复缺时间的极小残件。
+## 日常小家没有 0.4.0 旧档，读不出的自动档即使只剩一行也保留原件。
 func _damaged_auto(game,path:String)->bool:
 	if not FileAccess.file_exists(path):return false
 	var cfg:=ConfigFile.new()
 	if cfg.load(path)!=OK:return true
 	var modified:=FileAccess.get_modified_time(path)*1000
-	if _saved_ms(cfg,modified)<=0 and not _substantial(cfg):return false
+	if _saved_ms(cfg,modified)<=0 and not _substantial(cfg):return _daily_slot
 	var sim:Variant=game.sim
 	if sim is LifeState:
 		var probe:=LifeState.new(sim.nav.street.paths)

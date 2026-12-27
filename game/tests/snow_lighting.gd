@@ -5,6 +5,10 @@ var failures:=0
 var checks:=0
 func _initialize()->void:run.call_deferred()
 
+func gpu_isolated()->bool:
+	return DisplayServer.get_name()!="headless" and "--isolated" in OS.get_cmdline_user_args() \
+		and OS.get_user_data_dir().replace("\\","/").to_lower().contains("/builds/verify/glm-suite/lighting-gpu/")
+
 func expect(ok:bool,label:String)->void:
 	checks+=1
 	if not ok:
@@ -12,9 +16,14 @@ func expect(ok:bool,label:String)->void:
 		printerr("FAIL ",label)
 
 func night_materials()->Array:
-	return [app.surface,app.sky_shader,app.pool_shader,app.spray.mesh.material]
+	return [app.surface,app.sky_shader,app.pool_shader,app.drops.material_override]
+
 
 func run()->void:
+	if DisplayServer.get_name()!="headless" and not gpu_isolated():
+		printerr("SNOW_LIGHTING_GPU 隔离失败")
+		quit(2)
+		return
 	app=load("res://snow_street/street.tscn").instantiate()
 	# 不读写玩家进度：用不存在的工程内路径，load_default 直接跳过。
 	app.camera_file="res://builds/verify/snow_lighting-unused.cfg"
@@ -36,6 +45,30 @@ func run()->void:
 		return
 	expect(lower.material_override.shader==curtain and lower.material_override.render_priority>0
 		and lower.multimesh.instance_count>0 and upper.multimesh.instance_count>0,"幕墙材质")
+	var bead_mesh:Mesh=app.spray.mesh
+	var bead_box:=bead_mesh.get_aabb()
+	var bead_mat:ShaderMaterial=app.drops.material_override
+	var bead_vertices:PackedVector3Array=bead_mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var bead_radius:=0.
+	for v in bead_vertices:bead_radius=maxf(bead_radius,v.length())
+	expect(app.drops.multimesh==app.spray and app.spray.instance_count==43 and app.spray.use_colors,"温泉水珠实例")
+	expect(bead_mat!=null and bead_mat.shader==preload("res://snow_street/stream.gdshader")
+		and bead_mat!=app.surface and bead_mat!=app.pool_shader,"水珠材质独立挂载")
+	expect(bead_mesh.get_surface_count()>0 and bead_vertices.size()>0
+		and is_equal_approx(bead_radius,.5) and is_equal_approx(absf(bead_box.position.y),.5)
+		and is_equal_approx(bead_box.size.y,1.) and bead_box.size.x>.98 and bead_box.size.x<=1.
+		and bead_box.size.z>.98 and bead_box.size.z<=1.,"共用圆珠直径一米")
+	app.flow()
+	print("DIAG t18=",app.spray.get_instance_transform(18)," t31=",app.spray.get_instance_transform(31)," t32=",app.spray.get_instance_transform(32)," has_swimmers=",app.has_swimmers)
+	if DisplayServer.get_name()!="headless":
+		expect(app.spray.get_instance_transform(18).basis.get_scale().is_equal_approx(Vector3(.06,.048,.06))
+			and app.spray.get_instance_transform(30).basis.get_scale().is_equal_approx(Vector3(.06,.048,.06)),"水花尺度")
+		expect(app.spray.get_instance_transform(31).basis.get_scale().is_equal_approx(Vector3(.21,.186,.21))
+			and app.spray.get_instance_transform(32).basis.get_scale().is_equal_approx(Vector3(.084,.034,.046))
+			and app.spray.get_instance_transform(41).basis.get_scale().is_equal_approx(Vector3(.21,.186,.21))
+			and app.spray.get_instance_transform(42).basis.get_scale().is_equal_approx(Vector3(.084,.034,.046)),"浮橘尺度")
+	else:
+		print("RENDER_READBACK_UNVERIFIED Dummy MultiMesh 服务端读回为单位矩阵/空，实际 GPU 未核")
 	expect(not app.night and app.clock>0. and app.state.has("light") and app.state.walkers.size()==19,"初始时段状态")
 	app.walk_at(Vector2(-49,-41),0.)
 	var spot:Array=[app.pose[0],app.pose[2]]
@@ -68,5 +101,6 @@ func run()->void:
 		and app.camera.transform.is_equal_approx(eye),"机位切换保留步行位置")
 	expect(app.surface==street_mat and street_mat.shader==preload("res://snow_street/town.gdshader")
 		and lower.material_override.shader==curtain and is_instance_valid(app.district.get_node("House")),"街景与幕墙未替换")
-	print("snow_lighting ",checks," checks, ",failures," failures")
+	print("SNOW_LIGHTING_GPU " if DisplayServer.get_name()!="headless" else "snow_lighting ",
+		checks," checks, ",failures," failures")
 	quit(1 if failures else 0)

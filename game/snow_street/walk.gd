@@ -1,4 +1,6 @@
 extends RefCounted
+const River=preload("res://snow_street/river_park.gd")
+const Front=preload("res://snow_street/front_yard.gd")
 ## 世界坐标采用米制。把通行规则与相机分开，键盘和双击共用同一判断。
 # 商店的原步道止于门槛。两处开放小院和北口三组机台前另接人行地面。
 const COURTS:=[
@@ -210,7 +212,13 @@ static func on_threshold(p:Vector2)->bool:
 func allows(p:Vector2)->bool:
 	var x:=p.x
 	var z:=p.y
-	if x< -77.7 or x>96.8:return false
+	if x< -77.7 or x>96.8 or not p.is_finite():return false
+	# 南侧两根亭柱与东灯位于草地两条接缝。把最宽的 Bibi 也算进净距。
+	if x>53. and x<63. and z>-.9 and z<2.7:
+		if p.distance_squared_to(Vector2(53.96,.03))<.81*.81 or p.distance_squared_to(Vector2(62.04,.03))<.81*.81:return false
+		if p.distance_squared_to(Vector2(61.63,1.9))<.77*.77:return false
+	if x>=46.5 and River.allows(p):return true
+	if z>=15.5 and z<=18.6 and Front.allows(p):return true
 	var inside:=false
 	for r in paths:
 		if x>=r[0] and x<=r[2] and z>=r[1] and z<=r[3]:
@@ -269,5 +277,6 @@ func nearest(p:Vector2)->Vector2:
 	return picked
 
 func floor_at(p:Vector2)->float:
+	if p.x>53. and p.y<21. and River.allows(p):return River.height_at(p)
 	if absf(p.x-6.)<1.2 and p.y>57.:return .36*minf(1.,(p.y-57.)/.99)
 	return 0.

@@ -611,6 +611,8 @@ func build(ui)->void:
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	filters.add_child(spacer)
 
+	if shop=="青岚茶行" and sim.days.Tea.enabled(sim):
+		ui.button(ui.content,"青岚常客    ·    和店主聊聊",ui.show_page.bind("青岚常客"))
 	# 席间分享或商品小笺列表（分组、顺序、条件与原文一致）
 	if seated and group=="":
 		_section_title(ui,"送到桌边    /    %d 位已入座"%art.diners.size())

@@ -90,6 +90,32 @@ func begin()->void:
 	settle_controls()
 	go_to(true)
 
+# 日常存档从第一个周六的厨房开始。沿用 Pantry 的初始材料，不结算圣诞的任何章节。
+func begin_daily()->void:
+	if not running or st.key!="":return
+	st.key=Story.DAILY
+	sim.date=26
+	sim.minutes=9.*60.
+	sim.days.purse.unlock()
+	sim.days.first_christmas=false
+	var room:Array=sim.Plan.PLACES["厨房"]
+	var at:=Vector2(room[1],room[2])
+	for i in sim.people.size():
+		sim.clear(i)
+		var person:Dictionary=sim.people[i]
+		person.zone=room[0]
+		person.p=sim.position_for(room[0],at,i)
+		person.face=0.
+		person.look=12
+	prior_save=false
+	settle_controls()
+	game.reset_camera()
+	game.dusk=-1.
+	game.flurries=-1.
+	game.last_zone=-1
+	game.after.reset()
+	game.ui.notice("冰箱里有两根胡萝卜和牛奶。来煮锅浓汤吧。")
+
 func settle_controls()->void:
 	game.ui.expanded=false
 	game.ui.sync_tray()
@@ -108,6 +134,7 @@ func settle_controls()->void:
 	sim.pace=1.
 
 func reset()->void:
+	game.yard.interrupt()
 	sleigh.stop()
 	sleigh.bells.stop()
 	timer=0.
@@ -142,6 +169,7 @@ func loaded()->void:
 	prior_save=false
 	var pending:bool=sim.restore_arrival
 	sim.restore_arrival=false
+	game.yard.loaded()
 	if not guiding():return
 	settle_controls()
 	if pending:
@@ -151,6 +179,11 @@ func loaded()->void:
 		sleigh.play()
 		return
 	if Routes.travelling(sim):
+		# 旧版合影后直接往温泉走，续档时将这一段的目的地改为前院。
+		if station()=="front_yard" and sim.people.any(func(a):return not a.tasks.is_empty() and a.tasks[0].get("tale_route","")=="spring"):
+			Routes.cancel(sim)
+			go_to(false)
+			return
 		moving=true
 		return
 	if st.key in ["spring","quilt"] and sim.people.all(func(a):return not a.tasks.is_empty() and a.tasks[0].get("tale_pose","")==st.key):
@@ -165,7 +198,13 @@ func resume_page()->void:
 	# 等候中的读档和空闲读档走同一路。午餐只补座位，晚餐在分汤成功后才翻到第一句。
 	if st.key=="lunch":sit_again()
 	elif dinner_pending():go_to(true)
+	elif station()=="front_yard" and not Routes.arrived(sim,"front_yard"):go_to(false)
 	else:read()
+
+# 仍沿用 spring:0 的选择和存档标记。选择泡汤后，原有浴池任务负责进门和入水。
+func station()->String:
+	if st.key=="spring" and st.line==0 and sim.done.get("tale_cue","")!="spring:0":return "front_yard"
+	return Book.spot(st)
 
 func dinner_pending()->bool:
 	# tale_served 在喊大家集合时就写入了。有人中途离开，不能把集合当成已经喝过汤。
@@ -244,7 +283,7 @@ func go_to(instant:bool)->void:
 		game.celebrate()
 		return
 	if not instant and not game.ui.motion_off:
-		if st.key in Book.STEPS and not Routes.arrived(sim,Book.spot(st)) and Routes.go(sim,Book.spot(st),false):
+		if st.key in Book.STEPS and not Routes.arrived(sim,station()) and Routes.go(sim,station(),false):
 			moving=true
 			return
 		# 同一处的动作和反应连在一起，不做空转场。
@@ -262,7 +301,7 @@ func arrive()->void:
 	if busy() and not Routes.travelling(sim):
 		wait_for="loaded"
 		return
-	if not Routes.go(sim,Book.spot(st),true):
+	if not Routes.go(sim,station(),true):
 		wait_for="blocked"
 		return
 	game.last_zone=-1
@@ -339,7 +378,7 @@ func read()->void:
 		talking=false
 		current=[cue[1],cue[2]]
 		if action=="bath":
-			current=[4,"雪人戴好围巾啦。我的手也凉了，快去泡一泡吧！"] if Snow.memory(sim)>=0 else [4,"还有这么多雪呢！先陪我堆个雪人再去泡汤，好不好？"]
+			current=[4,"雪人戴好围巾啦。咱们穿过客厅，去后院泡温泉吧！"] if Snow.memory(sim)>=0 else [4,"前院的雪还这么厚！先陪我堆个雪人再去泡汤，好不好？"]
 		if action=="beat":beats.start(sim,3,false)
 		return
 	action=""
@@ -659,9 +698,13 @@ func point(e:InputEvent)->bool:
 
 func frame(dt:float)->void:
 	dawn.sync(game,dt)
-	if not running:return
+	if not running or game.yard.active:return
 	if not guiding() or game.ui.page!="" or game.eve.active or episode!="" or game.arcade.active:
 		stage.clear()
+		return
+	if action=="bath" and sim.actor().zone==0:
+		stage.clear()
+		game.yard.stage.invitation(game)
 		return
 	stage.paint(self,dt)
 
@@ -683,8 +726,11 @@ func options()->Dictionary:
 				d.text="还有人没到齐呢。"
 				d.primary="先逛逛" if busy() else "再走一次"
 			"":
-				var station:Array=Routes.target(Book.spot(st))
-				d.text=Guide.GOALS.get(st.key,"跟着大家走") if station.size()>=3 else "跟着大家走"
+				var destination:Array=Routes.target(station())
+				d.text=Guide.GOALS.get(st.key,"跟着大家走") if destination.size()>=3 else "跟着大家走"
+				if station()=="front_yard":
+					d.chapter="一起去前院"
+					d.text="从玄关出去，往左走就能看见雪堆。"
 				if st.key=="hearth":d.text="下楼看看，壁炉旁好像有东西。"
 				d.primary="直接过去"
 			_:d.text="等大家忙完手上这一点。"
@@ -699,7 +745,7 @@ func options()->Dictionary:
 		d.primary=cue[3]
 		d.secondary=cue[4] if cue.size()>4 else ""
 		if action=="bath" and Snow.memory(sim)<0:
-			d.chapter="在后院玩雪，或直接去泡温泉"
+			d.chapter="在前院玩雪，或直接去泡温泉"
 			d.primary="直接泡温泉"
 			d.secondary="先堆个雪人"
 		if action in ["buy","snack","order"]:d.primary=Meals.payment(sim,action)

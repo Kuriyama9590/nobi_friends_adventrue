@@ -24,21 +24,7 @@ func install(game)->void:
 	present.build()
 	ledge=Gift.at(g.art.rooms,"AdventSill")
 	ledge.position=SILL
-	var b=Shop.Builder.new({})
-	b.box(Vector3(0,-.04,-.02),Vector3(1.69,.073,.534),"895037")
-	b.box(Vector3(0,-.016,-.02),Vector3(1.72,.032,.55),"d69b63")
-	b.ball(Vector3(.54,.005,.008),Vector3(.564,.047,.296),"eef3f6")
-	# 一前一后两枚分趾蹄印。下缘留一线亮雪，和压实的冷色印底分开。
-	for j in 2:
-		var step:=Vector3(.453+.171*j,.026,.044-.079*j)
-		for side:float in [-1.,1.]:
-			var tilt:=Basis(Vector3.UP,-.79+side*.24)
-			var toe:=step+Basis(Vector3.UP,-.79)*Vector3(side*.021,0,0)
-			b.ball(toe,Vector3(.036,.005,.078),"96aabd","solid",false,tilt)
-			b.ball(toe+Vector3(0,.001,-.003),Vector3(.031,.006,.065),"b3c6d2","solid",false,tilt)
-	for i in 5:
-		Shop._holly(b,Vector3(-.72+.079*i,.026,-.032+i*.023),.71,Basis(Vector3.RIGHT,-.87)*Basis(Vector3.BACK,.56))
-	b.finish(ledge,Shop._make_mats(.78),[])
+	Gift.attach(ledge,"清晨的窗台",Shop._make_mats(.78))
 
 func hide()->void:
 	if present:present.hide()

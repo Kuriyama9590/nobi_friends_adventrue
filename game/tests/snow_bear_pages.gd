@@ -102,6 +102,42 @@ func edge_ratio(book, paw: MeshInstance3D) -> float:
 		nearest = minf(nearest, p.length())
 	return nearest / paw.mesh.radius
 
+## 弯后纸边（每帧实际送给 surface_update_vertex_region 的 page_pose）到爪球距离。
+## Dummy 下 surface_get_arrays 读不到上传后的顶点，必须用 page_pose。
+## 半径用爪网格原点到 AABB 外沿（比内置 radius 更接近实际视觉边界）。
+func page_edge_ratio(book, paw: MeshInstance3D) -> float:
+	if book.page_pose.is_empty():
+		return INF
+	var strip: PackedVector3Array = book.page_pose[book.page_pose.size() - 1]
+	var box := paw.mesh.get_aabb()
+	var radius: float = maxf(Vector3(box.position).length(), Vector3(box.end).length())
+	var local: Transform3D = paw.global_transform.affine_inverse() * book.leaf.global_transform
+	var nearest := INF
+	for i in range(3, strip.size(), 2):
+		var p := Geometry3D.get_closest_point_to_segment(
+			Vector3.ZERO, local * strip[i - 2], local * strip[i])
+		nearest = minf(nearest, p.length())
+	return nearest / radius
+
+## 每条纸带弯后弧长必须与原始静态条带一致（弯而不伸）。原始弧长取 Dummy 下的静态网格。
+func page_arc(book, tag: String) -> void:
+	var mesh: Mesh = book.leaf.mesh
+	var n := mesh.get_surface_count()
+	check(book.page_pose.size() == n, tag + " 姿势条带数")
+	for j in n:
+		if j >= book.page_pose.size():
+			check(false, tag + " 姿势缺失 %d" % j)
+			continue
+		var rest: PackedVector3Array = mesh.surface_get_arrays(j)[Mesh.ARRAY_VERTEX]
+		var bent: PackedVector3Array = book.page_pose[j]
+		check(bent.size() == rest.size(), tag + " 姿势顶点数 %d" % j)
+		var arc0 := 0.
+		var arc1 := 0.
+		for k in range(2, rest.size(), 2):
+			arc0 += rest[k].distance_to(rest[k - 2])
+			arc1 += bent[k].distance_to(bent[k - 2])
+		check(absf(arc1 - arc0) < .001, tag + " 弯后弧长守恒 %d" % j)
+
 func street(low: bool) -> void:
 	enter("street", 2, low)
 	var book = current_book()
@@ -142,15 +178,16 @@ func street(low: bool) -> void:
 		last_paw = paw.global_position
 		check(paw.is_visible_in_tree() and step < .04, "翻页爪位移 %d %.5f" % [frame, step])
 		var corner := Vector3(-.201, .065, -.1145) if book.progress >= .999 else Vector3(.201, .065, -.1145)
-		if book.leaf.visible:
-			corner = book.leaf.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX][0]
+		if book.leaf.visible and book.page_pose.size() > 0 and book.page_pose[0].size() > 0:
+			corner = book.page_pose[0][0]
 			if book.progress < .5:
-				var ratio := edge_ratio(book, paw)
+				var ratio := page_edge_ratio(book, paw)
 				samples += 1
 				max_ratio = maxf(max_ratio, ratio)
 				check(ratio <= 1., "纸边脱爪 %d 距离/半径 %.4f" % [frame, ratio])
-			if frame in [19, 41, 60]:
-				surface_pair(book, 0, 1, "翻页 %d" % frame)
+		if frame in [19, 41, 60]:
+			surface_pair(book, 0, 1, "翻页 %d" % frame)
+			page_arc(book, "翻页 %d" % frame)
 		check(book.progress >= prior and book.progress <= 1., "进度单调 %d" % frame)
 		prior = book.progress
 		jump = maxf(jump, previous.distance_to(corner))

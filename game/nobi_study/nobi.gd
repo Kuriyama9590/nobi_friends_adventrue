@@ -96,7 +96,7 @@ func _loft(profile:Array,is_head:bool,fruit:=false) -> ArrayMesh:
 					v.y+=3.8*rear*rear*(1.-smoothstep(-24.,-6.,v.y))
 			if is_head and hero=="Banban":
 				v.x*=1.-.079*smoothstep(-19.,21.,v.y)
-			if is_head and hero!="Nobi" and v.z>0.:
+			if is_head and v.z>0.:
 				# 正面宽度不变，侧面沿鼻梁内收，到口鼻再柔和地鼓起。
 				var brow:=exp(-pow((v.y-16.)/24.,2.))
 				var muzzle:=exp(-pow((v.y+24.)/22.,2.))

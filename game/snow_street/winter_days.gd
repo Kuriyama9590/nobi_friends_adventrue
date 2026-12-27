@@ -8,6 +8,43 @@ const HOT=["胡萝卜浓汤","热可可"]
 const Visits=preload("res://snow_street/winter_visits.gd")
 const EveMemory=preload("res://snow_street/eve_memory.gd")
 const Tale=preload("res://snow_street/tale_state.gd")
+const Diary=preload("res://snow_street/family_diary.gd")
+const Duet=preload("res://snow_street/duet_memory.gd")
+const Kitchen=preload("res://snow_street/kitchen_book.gd")
+const Garden=preload("res://snow_street/patch_garden.gd")
+const Habits=preload("res://snow_street/friend_habits.gd")
+const River=preload("res://snow_street/river_days.gd")
+const Bonds=preload("res://snow_street/family_bonds.gd")
+const Market=preload("res://snow_street/weekend_market.gd")
+const Craft=preload("res://snow_street/family_craft.gd")
+const Furniture=preload("res://snow_street/family_furniture.gd")
+const Mail=preload("res://snow_street/family_mail.gd")
+const Games=preload("res://snow_street/home_games.gd")
+const Calendar=preload("res://snow_street/family_calendar.gd")
+const Tea=preload("res://snow_street/tea_neighbours.gd")
+const Savings=preload("res://snow_street/family_savings.gd")
+const Puzzle=preload("res://snow_street/family_puzzle.gd")
+const FAMILY={
+	"diary":Diary,"duet":Duet,"kitchen":Kitchen,"garden":Garden,"habits":Habits,"river":River,
+	"bonds":Bonds,"market":Market,"craft":Craft,"furniture":Furniture,"mail":Mail,
+	"games":Games,"calendar":Calendar,"tea":Tea,"savings":Savings,"puzzle":Puzzle,
+}
+var savings:=Savings.new()
+var puzzle:=Puzzle.new()
+var calendar:=Calendar.new()
+var tea:=Tea.new()
+var games:=Games.new()
+var mail:=Mail.new()
+var furniture:=Furniture.new()
+var craft:=Craft.new()
+var market:=Market.new()
+var bonds:=Bonds.new()
+var river:=River.new()
+var habits:=Habits.new()
+var garden:=Garden.new()
+var diary:=Diary.new()
+var duet:=Duet.new()
+var kitchen:=Kitchen.new()
 var night:=Visits.new()
 var eve:=EveMemory.new()
 var tale:=Tale.new()
@@ -236,6 +273,7 @@ func finish(sim,i:int,token:String)->bool:
 		return false
 	if job.place=="雪灯桥" and job.who=="花栗鼠":sim.done.bridge_lights=true
 	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
+	mail.thanks(sim,i,job)
 	var again:bool=ledger.history.get(job.who,0)>1
 	var extra:=purse.errand() if purse.unlocked else 0
 	sim.note(Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  +¥"+str(job.pay)+("   萝卜币 +%d"%extra if extra else ""))
@@ -315,8 +353,10 @@ func use(sim,key:String,who:=-1)->bool:
 	return true
 
 func save()->Dictionary:
-	return {"night":night.save(),"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
+	var data:={"night":night.save(),"treats":treats.duplicate(),"stamps":stamps,"tracking":tracking,"guest":guest,"visiting":visiting,"ledger":ledger.dump(),"placed":placed.duplicate(),"favorite":favorite.duplicate(),"shared":shared,
 		"visits":visits,"wishes":wishes,"last_moment":last_moment,"photos":photos.duplicate(true),"eve":eve.save(),"tale":tale.save(),"purse":purse.save(),"first_christmas":first_christmas}
+	for key in FAMILY:data[key]=get(key).save()
+	return data
 
 func restore(data:Dictionary)->bool:
 	if data.is_empty():return true
@@ -326,6 +366,12 @@ func restore(data:Dictionary)->bool:
 	example.erase("eve")
 	example.erase("tale")
 	example.erase("purse")
+	# 旧存档缺少新玩法时从空白开始。整份账本通过校验后才替换生活中的对象。
+	var family:={}
+	for key in FAMILY:
+		example.erase(key)
+		family[key]=FAMILY[key].new()
+		if source.has(key) and (not source[key] is Dictionary or not family[key].restore(source[key])):return false
 	if not source.has("first_christmas"):source.first_christmas=false
 	var loaded:=Visits.new()
 	if source.has("night") and not loaded.restore(source.night):return false
@@ -335,7 +381,8 @@ func restore(data:Dictionary)->bool:
 	if source.has("tale") and not loaded_tale.restore(source.tale):return false
 	var wallet:=Purse.new()
 	if source.has("purse") and not wallet.restore(source.purse):return false
-	if source.has("purse") and wallet.unlocked!=(loaded_tale.key=="end"):return false
+	if source.has("purse") and wallet.unlocked!=loaded_tale.at_leisure():return false
+	if loaded_tale.key==Tale.DAILY and (not source.has("purse") or source.first_christmas):return false
 	if loaded_tale.key=="end" and not source.has("purse"):wallet.unlock()
 	if not source.has("treats"):source.treats={}
 	if not source.has("stamps"):source.stamps=0
@@ -346,6 +393,9 @@ func restore(data:Dictionary)->bool:
 		if not source.has(key) or typeof(source[key])!=typeof(example[key]):return false
 	var loaded_ledger:=Ledger.new()
 	if not loaded_ledger.restore(source.ledger):return false
+	if not Mail.Travel.valid_receipts(family.mail,family.kitchen,wallet.unlocked):return false
+	for row in family.mail.letters:
+		if row.type=="neighbour" and row.sender not in loaded_ledger.history:return false
 	if source.stamps<0 or source.stamps>source.photos.size():return false
 	for key in ["guest","visiting"]:
 		if source[key]!="" and not loaded_ledger.history.has(source[key]):return false
@@ -369,10 +419,28 @@ func restore(data:Dictionary)->bool:
 		if index==10:
 			if not wallet.has(who):return false
 		elif index>=7 and (index>=10 or CLOTHES[index-7] not in loaded_ledger.owned):return false
+	var prints:={}
 	for pic in source.photos:
 		if not pic is Dictionary or not pic.has_all(["id","label"]):return false
 		if pic.has("snow") and (not pic.snow is int or pic.snow not in range(SNOW_CARDS.size())):return false
 		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
+		prints[pic.id]=true
+	if not family.puzzle.board.is_empty():
+		var board:Dictionary=family.puzzle.board
+		var picture:String=board.photo
+		if board.has("work"):
+			var original:Dictionary=family.craft.entry(board.work)
+			if original.is_empty():return false
+			picture=original.design.photo
+		# 底图编号与相册记录一起存读。换机暂缺的照片文件只影响显示。
+		if picture!="" and not prints.has(picture):return false
+		if not Puzzle.unlocked(family.mail,board.scene):return false
+	for side in Furniture.PRINTS:
+		if family.furniture.details.has(side) and not prints.has(family.furniture.details[side]):return false
+	for page in family.diary.pages.values():
+		for id in page.photos:
+			if not prints.has(id):return false
+	for key in family:set(key,family[key])
 	for key in example:
 		if key!="ledger":set(key,source[key])
 	ledger=loaded_ledger

@@ -10,6 +10,7 @@ var sky_shader:=ShaderMaterial.new()
 var pool_shader:=ShaderMaterial.new()
 var prize_glass:=ShaderMaterial.new()
 var spray:=MultiMesh.new()
+var drops:MultiMeshInstance3D
 var citrus:=preload("res://snow_street/citrus.gd").new()
 var has_swimmers:=false
 var last_time:=-INF
@@ -113,6 +114,8 @@ func on_north_crossing()->bool:
 const CART_X=[-19.35,-16.65,-9.2,-6.55,5.,8.2,11.4,26.5,29.2,31.9,34.6]
 
 func _make_north()->void:
+	# 运营线路统一到北口高架的两条轨道，原河岸列车只保留原始场景资源。
+	district.get_node("Tram").hide()
 	_steam()
 	north_beams.resize(6)
 	for id in [0,11,2,10,1,3,11,2,0,1]:
@@ -287,32 +290,24 @@ func _ready()->void:
 	get_viewport().msaa_3d=Viewport.MSAA_2X
 	_make_spring()
 	_make_snow()
-	_make_glints()
+	# 生活场景完成街区布局后再根据新的灯点生成光晕。
+	if not has_swimmers:_make_glints()
 	tick(0.)
 
 func _make_spring()->void:
 	pool_shader.shader=preload("res://snow_street/spring.gdshader")
 	var water:=MeshInstance3D.new()
-	var plane:=PlaneMesh.new()
-	plane.size=Vector2(5.65,4.16)
-	plane.subdivide_width=62
-	plane.subdivide_depth=44
-	water.mesh=plane
+	water.mesh=preload("res://snow_street/winter_joinery.gd").unit("温泉水面原片")
 	water.material_override=pool_shader
 	water.position=Vector3(17.45,.506,-5.07)
 	outdoors.add_child(water)
-	var drops:=MultiMeshInstance3D.new()
+	drops=MultiMeshInstance3D.new()
 	spray.transform_format=MultiMesh.TRANSFORM_3D
 	spray.use_colors=true
-	var bead:=SphereMesh.new()
-	bead.radial_segments=16
-	bead.rings=8
-	bead.radius=1.
-	bead.height=2.
 	var tint:=ShaderMaterial.new()
 	tint.shader=preload("res://snow_street/stream.gdshader")
-	bead.material=tint
-	spray.mesh=bead
+	drops.material_override=tint
+	spray.mesh=preload("res://snow_street/winter_joinery.gd").unit("街坊细圆珠")
 	spray.instance_count=43
 	drops.multimesh=spray
 	drops.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -324,7 +319,8 @@ func _make_spring()->void:
 		spray.set_instance_color(i,c.srgb_to_linear())
 
 func bead_at(i:int,pos:Vector3,size3:Vector3)->void:
-	spray.set_instance_transform(i,Transform3D(Basis.from_scale(size3),pos))
+	# 动画给出各轴半径，Blender 共用圆珠的直径是一米。
+	spray.set_instance_transform(i,Transform3D(Basis.from_scale(size3*2.),pos))
 
 func flow()->void:
 	var feed:=Vector3(19.22,.506,-6.03)
@@ -403,7 +399,7 @@ func set_night(value:bool)->void:
 func set_twilight(weight:float)->void:
 	if district.has_node("House/Stones"):district.get_node("House/Stones").material_override.set_shader_parameter("night",weight)
 	district.get_node("UpperFront/Glass").material_override.set_shader_parameter("night",weight)
-	for mat in [surface,sky_shader,glint_mat,pool_shader,prize_glass,spray.mesh.material,snow.multimesh.mesh.material]:
+	for mat in [surface,sky_shader,glint_mat,pool_shader,prize_glass,drops.material_override,snow.multimesh.mesh.material]:
 		mat.set_shader_parameter("night",weight)
 
 # 只记录亮过的地砖。所有角色共用，单次上传，不把短暂的光效写入存档。
@@ -463,9 +459,6 @@ func tick(dt:float)->void:
 		headlamps[posmod(v.id,4)]=Vector4(car.position.x,car.position.z,bend,1. if v.speed<.24 else .23)
 	surface.set_shader_parameter("headlamps",headlamps)
 	_move_north()
-	var tram:Node3D=district.get_node("Tram")
-	# 两节共约 13.3 米，车头中心后方还有 10 米。整列进洞后才回到西洞内。
-	tram.position.x=66.+fposmod(clock*3.6+6.,56.)
 	for i in dining.size():
 		var person:=dining[i]
 		var t:=clock*(3.8+i*.41 if i<2 else 1.4+i*.065)+i*2.51

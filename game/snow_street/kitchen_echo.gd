@@ -239,13 +239,10 @@ func ui()->void:
 
 func props()->void:
 	var pot=g.art.supper
-	var k=pot.kit
-	dishes=Node3D.new()
+	dishes=pot.piece("餐桌茶巾")
 	g.add_child(dishes)
 	dishes.position=pot.POT
-	# 锅盖倒扣在茶巾上，小碗里还留着一点汤。
-	k.part(dishes,BoxMesh.new(),Vector3(.61,.012,.036),Vector3(.82,.026,.51),"ac3c35")
-	for x in [.28,.91]:k.part(dishes,BoxMesh.new(),Vector3(x,.027,.036),Vector3(.016,.004,.5),"fff0b8")
+	# 倒扣的锅盖与圣诞午饭使用同一个枢轴。
 	var lid:=make_lid(pot,dishes)
 	lid.position=Vector3(.447,.034,.116)
 	lid.scale=Vector3.ONE*.62
@@ -265,10 +262,8 @@ func props()->void:
 	staff=pot.ladle.duplicate()
 	dishes.add_child(staff)
 	staff.show()
-	glow=Node3D.new()
+	glow=pot.piece("敲击亮点")
 	dishes.add_child(glow)
-	for i in 3:
-		k.bead(glow,Vector3(.076*(i-1),.022+sin(PI*.5*i)*.045,0.),.052,"fff4a1")
 	g.art.ring.hide()
 	for group in [g.art.icons,g.art.bags,g.art.dots]:
 		for n in group:n.hide()
@@ -277,13 +272,8 @@ func props()->void:
 		g.art.shadows[i].hide()
 
 static func make_lid(pot,parent:Node3D)->Node3D:
-	var cap:=Node3D.new()
+	var cap:Node3D=pot.piece("珐琅锅盖")
 	parent.add_child(cap)
-	var k=pot.kit
-	pot.glazed(cap,[Vector2(0,.112),Vector2(.1,.109),Vector2(.24,.068),Vector2(.318,.024),Vector2(.319,.006),Vector2(.294,0.)],"2a8575")
-	k.hoop(cap,Vector3.UP*.016,.317,.013,"f6d997")
-	k.disk(cap,Vector3.UP*.117,.059,.031,"fac375")
-	k.part(cap,k.sphere,Vector3.UP*.158,Vector3(.157,.087,.142),"763b23")
 	return cap
 
 func pose(dt:float)->void:

@@ -1,5 +1,6 @@
 extends RefCounted
 ## 邀约只占两位伙伴各一个待办。先到的会等，玩家可以随时改行程。
+const Diary=preload("res://snow_street/family_diary.gd")
 const CARDS=[
 	[0,1,"听雪亭","小银铃","我们一人拉一下，看谁的回声长！","你拉太快啦，把我的那声都盖过去了。","一起拉铃"],
 	[1,0,"雪灯桥","桥上的星","走我后面，这边风小一点。","你步子迈小一点嘛，我都要跳着追啦！","并肩走"],
@@ -118,11 +119,35 @@ func tick(sim,dt:float)->void:
 	var free:=slots.find(-1)
 	if free>=0 and not slots.has(last) and counts[last]==1:slots[free]=last
 	var label:String=card()[3]
+	sim.days.diary.record(sim,"冬日邀约",actors,memory_line(last))
 	cursor=(last+1)%CARDS.size()
 	if collected()<CARDS.size():
 		while counts[cursor]>0:cursor=(cursor+1)%CARDS.size()
 	cancel(sim)
 	sim.note(("收到了「"+label+"」 · 手帐里可以摆出来" if counts[last]==1 else "又见面了 · "+label+"  ×"+str(counts[last])))
+
+static func memory_line(id:int)->String:
+	return "在"+CARDS[id][2]+"一起度过了「"+CARDS[id][3]+"」这段时光。"
+
+static func memory_on(leaf:Dictionary,id:int)->Dictionary:
+	var detail:=memory_line(id)
+	var actors:Array=CARDS[id].slice(0,2)
+	for line:Dictionary in leaf.get("lines",[]):
+		if line.kind=="冬日邀约" and line.who==actors and line.detail==detail:return line
+	return {}
+
+# 赴约次数与留下日记的天数不同。一次没有写进日记时，不从相邻照片猜日期。
+func dates_for(sim,id:int)->Array[int]:
+	var dates:Array[int]=[]
+	if id not in range(CARDS.size()) or counts[id]<=0:return dates
+	var diary:Diary=sim.days.diary
+	var today:=Diary.day(sim)
+	for date:int in diary.dates():
+		if date>today:continue
+		if not memory_on(diary.pages[date],id).is_empty():
+			dates.append(date)
+			if dates.size()>=counts[id]:break
+	return dates
 
 func arrange(id:int,spot:int)->void:
 	if id not in range(CARDS.size()) or counts[id]<=0 or spot not in range(-1,5):return

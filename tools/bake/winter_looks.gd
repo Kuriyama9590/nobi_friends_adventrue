@@ -1,5 +1,5 @@
 extends SceneTree
-## 在独立目录烘出圣诞街坊外观。只输出候选文件，复核后再放入 art/creatures。
+## 0.5 历史对照用。当前衣帽只从 Blender 原件经 build_daily.py wardrobe 回导。
 ## Godot --headless --audio-driver Dummy --path game --script <本脚本绝对路径> -- --free-life --isolated
 
 const Winter = preload("res://snow_street/winter_neighbors.gd")
@@ -21,8 +21,8 @@ func check(condition:bool, detail:String) -> void:
 		printerr("FAIL ",detail)
 
 func run() -> void:
-	ProjectSettings.set_setting(Winter.BAKE_LOOKS,true)
 	var game := (load("res://snow_street/life.tscn") as PackedScene).instantiate()
+	game.neighbor_wardrobe = preload("res://snow_street/wardrobe_reference.gd").new()
 	root.add_child(game)
 	game.set_process(false)
 	var looks := {}

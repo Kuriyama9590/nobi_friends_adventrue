@@ -143,6 +143,8 @@ func select_machine(i:int)->void:
 var played:=0
 var intro:=AudioStreamPlayer.new()
 const Drum=preload("res://snow_street/drum_song.gd")
+const Songs=preload("res://snow_street/drum_repertoire.gd")
+var picker:=preload("res://snow_street/drum_picker.gd").new()
 var worker:=Thread.new()
 var request_id:=0
 var building:=-1
@@ -158,9 +160,9 @@ var cheer_time:=0.
 var cheer_ix:=0
 
 # 创建一次新曲约需一秒。街口预听和机台使用同一个工作线程，保证合成缓存只由一方写入。
-static func synthesize(style:int,simple:bool):
+static func synthesize(style:int,simple:bool,piece:int=Songs.SNOW):
 	var tune:=Drum.new()
-	tune.start(style,simple)
+	tune.start(style,simple,piece)
 	tune.strike(true)
 	tune.strike(false)
 	return tune
@@ -178,10 +180,13 @@ func prepare_music()->void:
 	if waiting:
 		waiting=false
 		building=request_id
-		if worker.start(synthesize.bind(mode,easy))!=OK:play_track(synthesize(mode,easy))
+		var piece:=picker.selected
+		if worker.start(synthesize.bind(mode,easy,piece))!=OK:play_track(synthesize(mode,easy,piece))
 
 func play_track(tune)->void:
 	song=tune
+	for player:AudioStreamPlayer in clicks:
+		player.max_polyphony=4 if song.song_id==Songs.SNOW else 1
 	track.stream=song.track
 	latency=AudioServer.get_output_latency()
 	track.stream_paused=false
@@ -189,6 +194,9 @@ func play_track(tune)->void:
 	phase="play"
 	queue_redraw()
 
+
+const Library=preload("res://snow_street/winter_library.gd")
+const HomeProps=preload("res://snow_street/library/home_props.res")
 
 func setup(game)->void:
 	app=game
@@ -198,6 +206,7 @@ func setup(game)->void:
 	select_machine(2)
 	size=Vector2(1280,800)
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
+	picker.mount(self)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	hide()
 	add_child(track)
@@ -213,21 +222,13 @@ func setup(game)->void:
 		var stick:=Node3D.new()
 		app.art.add_child(stick)
 		stick.hide()
-		var wood:=CylinderMesh.new()
-		wood.radial_segments=12
-		app.art.mesh_at(stick,wood,Vector3.UP*.386,Vector3(.054,.435,.054),"edb97a")
-		app.art.mesh_at(stick,app.art.unit,Vector3.UP*.809,Vector3(.132,.141,.13),"fff0c2")
-		app.art.mesh_at(stick,wood,Vector3.UP*.139,Vector3(.064,.109,.064),"b62e3c" if i<2 else "368e91")
+		var grip:=Library.swatch(app.art.mats,"b62e3c" if i<2 else "368e91")
+		Library.mount(stick,HomeProps,"双鼓小槌",app.art.mats,{"Handle":grip})
 		sticks.append(stick)
 	app.art.add_child(souvenir)
 	souvenir.position=LAMP
 	souvenir.rotation.y=-PI*.5
 	souvenir.scale=Vector3.ONE*.91
-	app.art.mesh_at(souvenir,BoxMesh.new(),Vector3(0,-.035,-.03),Vector3(.56,.083,.636),"7b402e")
-	for q in [-1.,1.]:
-		app.art.mesh_at(souvenir,BoxMesh.new(),Vector3(.181*q,-.225,-.14),Vector3(.077,.165,.53),"b37646").rotation.x=-.51
-	app.art.mesh_at(souvenir,CylinderMesh.new(),Vector3(0,.06,0),Vector3(.39,.056,.39),"923f31")
-	lantern=app.art.mesh_at(souvenir,app.art.unit,Vector3(0,.32,0),Vector3(.482,.512,.49),"ffc667")
 	var glass:=ShaderMaterial.new()
 	glass.shader=Shader.new()
 	glass.shader.code="""shader_type spatial;
@@ -242,21 +243,9 @@ void fragment(){
 	float glint = pow(max(dot(NORMAL,normalize(vec3(-.46,.55,.69))),0.),60.);
 	ALBEDO = (lit ? honey : amber)+.59*glint;
 }"""
-	lantern.material_override=glass
-	halo=app.art.mesh_at(souvenir,app.art.unit,Vector3(0,.33,-.163),Vector3(1.96,1.96,.27),"ffcc641b")
-	for h in [.142,.52]:
-		app.art.mesh_at(souvenir,CylinderMesh.new(),Vector3.UP*h,Vector3(.337,.018,.338),"ba7b38")
-	app.art.mesh_at(souvenir,app.art.unit,Vector3.UP*.602,Vector3(.124,.127,.125),"cf933a")
-	for i in 6:
-		var arm:=Node3D.new()
-		souvenir.add_child(arm)
-		arm.position=Vector3(0,.32,0)
-		arm.rotation.z=i*PI/3.
-		app.art.mesh_at(arm,BoxMesh.new(),Vector3(0,.078,.214),Vector3(.017,.16,.071),"fff8da")
-		for q in [-1.,1.]:
-			app.art.mesh_at(arm,BoxMesh.new(),Vector3(.022*q,.106,.217),Vector3(.014,.07,.05),"fff8da").rotation.z=-.719*q
-		app.art.mesh_at(arm,app.art.unit,Vector3(0,.161,.185),Vector3.ONE*.035,"fff8da")
-	app.art.mesh_at(souvenir,app.art.unit,Vector3(0,.32,.25),Vector3.ONE*.052,"fff8da")
+	Library.mount(souvenir,HomeProps,"雪花纪念灯",app.art.mats,{"Lantern":glass})
+	lantern=souvenir.get_node("Lantern")
+	halo=souvenir.get_node("Halo")
 	souvenir.hide()
 	app.art.add_child(hockey_stage)
 	hockey_stage.build()
@@ -290,6 +279,7 @@ func nearby()->void:
 
 func enter(place:String)->void:
 	if active or sim.actor().stair>=0:return
+	sim.days.bonds.bear_party(sim,[])
 	if place=="抓娃娃":
 		var index:=machine_at(sim.actor().p)
 		if index<0 or sim.actor().zone!=4:return
@@ -314,6 +304,7 @@ func enter(place:String)->void:
 	partner=1 if cast.size()>1 else 0
 	mode=1 if partner and station!="练习鼓" else 0
 	easy=station=="练习鼓"
+	picker.enter(self)
 	offset=clampi(balance("delay"),-200,200)
 	grade=""
 	reward=0
@@ -379,6 +370,7 @@ func aim(p:Vector3,to:Vector3)->void:
 	app.camera.look_at(to)
 
 func leave()->void:
+	sim.days.bonds.bear_party(sim,[])
 	track.stop()
 	track.stream=null
 	for player in clicks:
@@ -465,10 +457,30 @@ func finish(won:int,description:String)->void:
 	finish_cheer=""
 	cheer_text=""
 	cheer_time=0.
+	var remembered:=false
+	var piece:=Songs.SNOW
+	var played_mode:=mode
+	var played_easy:=easy
 	if is_music():
+		if song is Drum:
+			piece=song.song_id
+			played_mode=song._mode
+			played_easy=song._easy
+		if piece!=Songs.SNOW:
+			grade="《%s》　%s"%[Songs.title(piece),description]
 		sim.arcade.record=maxi(song.score,balance("record"))
-		if won>0 and mode>0 and not sim.arcade.has("stub"):
-			sim.arcade.stub="%02d/%02d  %s × %s"%[sim.month,sim.date,Sim.HEROES[sim.selected],Sim.HEROES[cast[partner]]]
+		if played_mode in [1,2] and partner>0 and partner<cast.size():
+			var who:int=cast[0]
+			var mate:int=cast[partner]
+			# 在写首张票根之前读取旧证据。结算页预览、独奏和中退都不是完曲。
+			var first_ticket:bool=song.ended and won>0 and not sim.arcade.has("stub")
+			remembered=song.ended and sim.days.duet.remember(sim,who,mate,station,played_mode,song._variant,played_easy,piece,first_ticket)
+			if remembered:
+				var detail:="一起敲完了《%s》"%Songs.title(piece)
+				if piece!=Songs.SNOW:detail+="（%s）"%Songs.difficulty(played_easy)
+				sim.days.diary.record(sim,"合奏",[who,mate],detail)
+			if first_ticket:
+				sim.arcade.stub="%02d/%02d  %s × %s"%[sim.month,sim.date,Sim.HEROES[who],Sim.HEROES[mate]]
 	elif station=="抓娃娃" and challenge:
 		if claw_hits>0:
 			last_record=not sim.arcade.has("claw_score") or claw_score>balance("claw_score")
@@ -489,11 +501,19 @@ func finish(won:int,description:String)->void:
 		finish_cheer=cheer("win" if victory else "lose")
 	# 只在真实一局从 play 转进 end 时结算。重画、重开和离场都不补发。
 	var prize:=machine_id if station=="抓娃娃" and won>0 else -1
+	if prize==sim.days.purse.HONEY_BEAR:sim.days.bonds.bear_won(sim,prize)
 	if sim.days.purse.unlocked:
 		var other:=-1
 		if station=="气垫球" and hockey_opp_present():other=hockey_right_hero()
-		elif is_music() and mode>0 and partner>0 and partner<cast.size():other=cast[partner]
+		elif is_music() and played_mode>0 and partner>0 and partner<cast.size():other=cast[partner]
+		if station=="气垫球" and other>=0 and maxi(points.x,points.y)>=hockey_target():
+			sim.days.diary.record(sim,"气垫球",[cast[0],other],"一起打完了气垫球，比分 %d 比 %d。"%[points.x,points.y])
+		var promised:bool=remembered and sim.days.purse.quest==2 and not sim.days.purse.ready
 		coin_gain=sim.days.purse.game_finished(station,won,sim.selected,other,prize)
+		if promised and sim.days.purse.ready:
+			var stage:="在双鼓舞台"
+			if piece!=Songs.SNOW:stage+="合奏《%s》"%Songs.title(piece)
+			sim.days.diary.record(sim,"合奏",[cast[0],other],stage+"拿到奖券，完成了「把最后一拍留给我」的约定")
 		if coin_gain:sim.days.wave+=1
 	round_finished.emit(station,won,prize)
 	queue_redraw()
@@ -657,7 +677,9 @@ func strike(lane:int,rim:bool,auto:=false)->void:
 	reports[lane]="应和" if auto else song.hit(maxf(t,beat_time()),lane,rim)
 	lifted[lane]=1.
 	clicks[lane].stream=song.strike(rim)
-	clicks[lane].volume_db=-6. if auto else -2.
+	# 新曲的伴奏峰值为 .82，播放器 -5 dB。两只鼓各限一声，实时鼓响另留余量。
+	if song.song_id==Songs.SNOW:clicks[lane].volume_db=-6. if auto else -2.
+	else:clicks[lane].volume_db=-12. if auto else -9.
 	clicks[lane].play()
 
 func update_game(delta:float)->void:
@@ -1028,6 +1050,7 @@ func command(e:InputEvent)->void:
 			return
 		directions[key]=true
 	else:return
+	if picker.command(self,key):return
 	if key==KEY_ESCAPE:leave();return
 	if phase=="loading":return
 	if key==KEY_P and phase!="play":app.take_photo();return
@@ -1278,6 +1301,14 @@ func ticket()->void:
 		tag(640,704,257,"空格   "+verb,KEY_SPACE,true)
 
 func lanes()->void:
+	if song.song_id!=Songs.SNOW:
+		var cue:="准备"
+		if t>=24.:cue="轮流接拍" if song.song_id==Songs.RIVER else "留心错拍"
+		elif t>=14.4:cue="听回应" if mode!=2 else "二号鼓领奏"
+		elif t>=4.8:cue="一号鼓领奏"
+		if t>=36.6:cue="一起收尾"
+		box(426,51,428,60,INK,10.)
+		ink(640,81,"《%s》　·　%s"%[Songs.title(song.song_id),cue],22,GOLD,true)
 	box(398,643,484,79,Color("112d3aed"),11)
 	ink(502,678,"%06d"%song.score,30,GOLD,true)
 	ink(765,678,"%d  连击"%song.combo,25,PAPER,true)
@@ -1322,6 +1353,7 @@ func lanes()->void:
 func _draw()->void:
 	buttons.clear()
 	if not active:return
+	if picker.draw(self):return
 	if phase=="loading":
 		box(425,668,430,68,INK)
 		ink(640,702,"调鼓中"+" ·".repeat(1+int(elapsed*5.)%3),22,GOLD,true)

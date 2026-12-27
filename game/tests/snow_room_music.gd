@@ -71,10 +71,22 @@ func settle(m:Node,frames:=40)->void:
 func find_button(txt:String)->Button:
 	var b:Button=null
 	for c in app.ui.content.find_children("*","Button",true,false):
-		if txt in (c as Button).text:
+		if (c as Button).text==txt:
 			b=c
 			break
 	return b
+
+func open_sound_tab()->bool:
+	var tab:=find_button("声音与操作")
+	if tab==null:return false
+	tab.pressed.emit()
+	return app.ui.daily.clock_tab=="声音与操作"
+
+func line_summary(b:Button)->String:
+	## 新版纸页把行状态放在同一热区内的 Summary 子标签，不再拼进按钮文本。
+	for c in b.find_children("Summary","Label",true,false):
+		return (c as Label).text
+	return ""
 
 func find_eve_button(txt:String)->Button:
 	for c in app.ui.content.find_children("*","Button",true,false):
@@ -212,6 +224,7 @@ func run()->void:
 	var before_eve:bool=app.eve.audio
 	app.ui.show_page("时光")
 	ck(app.ui.page=="时光","进入时光页")
+	ck(open_sound_tab(),"时光页进入声音与操作分区")
 	var music_btn:=find_button("背景音乐")
 	var foley_btn:=find_button("互动音效")
 	ck(music_btn!=null and foley_btn!=null,"时光页有背景音乐与互动音效开关")
@@ -229,7 +242,7 @@ func run()->void:
 	ck(bool(prefs.get_value("sound","foley",true))==app.eve.audio,"互动音效配置未被背景音乐开关改写")
 	app.ui.rebuild()
 	var music_btn2:=find_button("背景音乐")
-	ck(music_btn2!=null and ("关" in music_btn2.text)==(not app.music.enabled),"重绘后按钮文字跟随开关")
+	ck(music_btn2!=null and line_summary(music_btn2)=="关","重绘后按钮状态跟随开关",line_summary(music_btn2) if music_btn2!=null else null)
 	music_btn2.pressed.emit()
 	ck(app.music.enabled==saved_music,"时光页可再次打开背景音乐")
 	prefs.load(app.PREFS)
@@ -281,8 +294,9 @@ func run()->void:
 			j_foley2.pressed.emit()
 		ck(app.eve.audio==j_foley_was,"手帐页可恢复互动音效")
 	app.ui.show_page("时光")
+	ck(open_sound_tab(),"时光页声音与操作分区可复用")
 	var sync_music:=find_button("背景音乐")
-	ck(sync_music!=null and ("开" in sync_music.text)==app.music.enabled,"时光页显示与手帐一致的背景音乐状态")
+	ck(sync_music!=null and line_summary(sync_music)=="开","时光页显示与手帐一致的背景音乐状态",line_summary(sync_music) if sync_music!=null else null)
 	if sync_music:
 		sync_music.pressed.emit()
 		ck(app.music.enabled==not saved_music,"手帐之后在时光页切换背景音乐仍生效")

@@ -12,38 +12,11 @@ static func open_quilt(sim)->bool:
 
 static func build(parent:Node3D)->Node3D:
 	var root:=Ornament.at(parent,"SharedBedFrame",Vector3(6,4.05,0))
-	var b=Room.Builder.new({})
-	# 床脚退到床垫内侧，床尾留给五只排队和自由走动。
-	b.box(Vector3(0,.034,2.74),Vector3(7.55,.068,2.48),"633423")
-	b.box(Vector3(0,.096,2.74),Vector3(7.742,.087,2.589),"9d593b")
-	b.box(Vector3(0,.103,4.038),Vector3(7.696,.014,.009),"d59d62")
-	# 床褥挡圈：略出床沿板外缘 7.5mm、底面沉入板面 3.5mm，接住床垫侧缘与床沿之间的露缝，
-	# 让 |x-6|≤3.86、z∈[1.44,4.035] 床褥外的一圈窄环也有实体可落。
-	for side:float in [-1.,1.]:
-		b.box(Vector3(3.846*side,.1625,2.74),Vector3(.065,.053,2.649),"efe2ca")
-	b.box(Vector3(0,.1625,4.037),Vector3(7.64,.053,.045),"efe2ca")
-	b.box(Vector3(0,.1625,1.438),Vector3(7.64,.053,.045),"efe2ca")
-	b.box(Vector3(0,.637,1.36),Vector3(7.766,1.006,.174),"743d2e")
-	b.box(Vector3(0,.863,1.452),Vector3(7.68,.417,.062),"378075")
-	b.box(Vector3(0,.797,1.488),Vector3(7.686,.239,.038),"2b6c63")
-	for side:float in [-1.,1.]:
-		b.box(Vector3(3.819*side,.563,1.465),Vector3(.082,1.09,.152),"965132")
-		b.box(Vector3(3.82*side,.081,2.764),Vector3(.094,.084,2.55),"7c4234")
-	for i in 27:
-		var x:=float(i-13)*.28
-		var p:=Vector3(x,.797,1.512)
-		if i%2==1:Ornament.star(b,p,.057,"e8b862")
-		else:b.ball(p,Vector3(.034,.036,.022),"ffe2a0","solid",true)
-	b.box(Vector3(0,.969,1.491),Vector3(7.673,.028,.032),"f3cd88")
-	b.box(Vector3(0,1.118,1.49),Vector3(7.786,.097,.544),"955638")
-	b.box(Vector3(0,1.117,1.77),Vector3(7.8,.073,.035),"773b2e")
-	b.box(Vector3(0,1.166,1.49),Vector3(7.79,.019,.55),"c58958")
-	b.box(Vector3(0,1.128,1.79),Vector3(7.772,.011,.012),"efb868")
-	b.finish(root,Room._make_mats(.72),[])
+	Room.Display.mount(root,"五人通铺床架",Room._make_mats(.72))
 	return root
 
 # 和 snow_linen.gd 同一床褥的铺开高度。表面有接缝、绗缝和枕头，不能统一垫高。
-# 域外先查 build() 的床褥挡圈：窄环按挡圈顶 4.239 接住床褥边，再往外回落地面 4.05，
+# 域外先查 tailor.blend 中的床褥挡圈：窄环按挡圈顶 4.239 接住床褥边，再往外回落地面 4.05，
 # 边界一圈不再出现突兀台阶或床缝悬空。
 static func top(x:float,z:float)->float:
 	var a:=x-6.

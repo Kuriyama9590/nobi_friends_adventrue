@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import zipfile
 
 from build import APK, BANNED, FONTS, VERSION, archive_names, digest, require
@@ -14,6 +14,45 @@ from payload_guard import (compare_aligned, local_check, validate_android_layout
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from winter_source_bundle import read_source, regular, sources
 
+
+DAILY_DIGEST = "0f2dc0e7ad18dac927e3ea8932b09226bb8e00e38ca89421c7f0e08a68fef893"
+
+
+def check_daily_digest(version):
+    """0.6.0 新增名单按内容摘要固定，原 112 项加雪人绘本与街区摆位读取入口。
+    共 114 项（88 .gd + 23 .res + 3 .gdshader）。
+    名单变动须测试岗显式复核并更新摘要；历史复核记录与快照锚点见
+    game/builds/verify/glm-pack-060/daily_digest_review.md。0.5.0 不看此表。"""
+    if version == "0.5.0":
+        return
+    root = Path(__file__).resolve().parents[2]
+    rows = sorted(x.strip() for x in (root / "tools/winter_daily_files.txt").read_text(encoding="utf8").splitlines()
+                  if x.strip())
+    require(len(rows) == len(set(rows)), "0.6.0 新增名单出现重复条目")
+    profile = {}
+    for row in rows:
+        profile[PurePosixPath(row).suffix] = profile.get(PurePosixPath(row).suffix, 0) + 1
+    require(profile == {".gd": 88, ".res": 23, ".gdshader": 3},
+            "0.6.0 新增名单类型画像变动，须显式复核 " + str(sorted(profile.items())))
+    require(not any(row.endswith(".uid") for row in rows), "0.6.0 新增名单不得直接列 .uid 侧车")
+    require("snow_street/library/front_yard.res" in rows, "0.6.0 前院资源须显式在册")
+    require("snow_street/family_snow_book.gd" in rows, "0.6.0 雪人绘本须显式在册")
+    require("snow_street/library/hearth_globe.res" in rows, "0.6.0 壁炉礼物资源须显式在册")
+    require("snow_street/library/tableware.res" in rows, "0.6.0 餐具资源须显式在册")
+    require("snow_street/library/fair_food.res" in rows, "0.6.0 夜市资源须显式在册")
+    require("snow_street/library/handgifts.res" in rows, "0.6.0 手礼资源须显式在册")
+    require("snow_street/library/notions.res" in rows, "0.6.0 针线包资源须显式在册")
+    require("snow_street/library/home_props.res" in rows, "0.6.0 家居资源须显式在册")
+    require("snow_street/library/tailor.res" in rows, "0.6.0 裁缝资源须显式在册")
+    require("snow_street/library/sleigh_props.res" in rows, "0.6.0 雪橇资源须显式在册")
+    require("snow_street/library/eve_props.res" in rows, "0.6.0 平安夜资源须显式在册")
+    require("snow_street/library/room_details.res" in rows, "0.6.0 房间细节资源须显式在册")
+    require("snow_street/library/street_parts.res" in rows, "0.6.0 街景构件资源须显式在册")
+    require("snow_street/winter_fittings.gd" in rows, "0.6.0 街区摆位入口须显式在册")
+    missing = [row for row in rows if not (root / "game" / row).exists()]
+    require(not missing, "0.6.0 新增名单缺少源文件 " + str(missing[:5]))
+    s = ("\n".join(rows) + "\n").encode("utf8")
+    require(hashlib.sha256(s).hexdigest() == DAILY_DIGEST, "0.6.0 日常版新增名单变动，须显式复核并更新摘要")
 
 def payload(z, name):
     with z.open(name) as fp:
@@ -75,15 +114,16 @@ def check_windows(portable, report, src):
     print("WINDOWS_RETURN_OK")
 
 
-def local_sources(stage, project):
+def local_sources(stage, project, version="0.5.0"):
     """取独立的开发源清单，逐项核实实际送入 Android 导出器的副本。"""
+    check_daily_digest(version)
     current = {}
-    for key, source in sources(stage):
+    for key, source in sources(stage, version=version):
         if key == "project/export_presets.cfg":
             continue  # Windows 的导出预设不进 APK，Android 单独写入预设。
         if key in {"project/snow_street/district.scn", "project/snow_street/rooms.scn"}:
             source = regular(stage, key)  # 这两处场景在 Windows 暂存时已经重烘。
-        current[key] = hashlib.sha256(read_source(key, source)).hexdigest()
+        current[key] = hashlib.sha256(read_source(key, source, version=version)).hexdigest()
         if key.startswith("project/") and key != "project/project.godot":
             require(digest(regular(project, key[8:])) == current[key], "安卓暂存与当前源文件不符 " + key)
     for name in FONTS:
@@ -105,19 +145,24 @@ def main():
     p.add_argument("--portable", type=Path)
     p.add_argument("--unsigned", type=Path)
     p.add_argument("--template", type=Path)
+    p.add_argument("--local-version", choices=("0.5.0", "0.6.0"),
+                   help="本机校验的圣诞篇版本，默认 0.5.0；远端与对齐/签名路径不可用")
     a = p.parse_args()
     local = (a.local_baseline, a.local_project, a.pack_content)
+    if a.local_version and not all(local):
+        p.error("--local-version 仅限本机校验路径")
     if a.aligned or a.signed:
         if (not a.unsigned or bool(a.signed) == bool(a.aligned) or a.template or any(local) or a.receipt
-                or a.stage or a.receipt_sha256 or a.portable):
+                or a.stage or a.receipt_sha256 or a.portable or a.local_version):
             p.error("对齐与签名前后内容检查只应指定两份 APK")
         return compare_aligned(a.unsigned, a.aligned or a.signed, bool(a.signed))
     if any(local):
         if (not all(local) or not a.stage or not a.unsigned or not a.template or a.receipt or a.receipt_sha256
                 or a.portable or not re.fullmatch(r"[a-f0-9]{64}", a.pack_content) or digest(a.template) != APK):
             p.error("本机校验需要原暂存目录、安卓工程、PACK_CONTENT、发行模板和独立导出数据包")
-        src = local_sources(a.stage, a.local_project)
-        return local_check(a.unsigned, a.template, a.local_baseline, src, a.pack_content)
+        version = a.local_version or "0.5.0"
+        src = local_sources(a.stage, a.local_project, version)
+        return local_check(a.unsigned, a.template, a.local_baseline, src, a.pack_content, version)
     if not a.stage or not a.receipt or not a.receipt_sha256:
         p.error("远端复核需要暂存目录、回执与独立回传摘要")
     if not a.portable and not a.unsigned or bool(a.unsigned) != bool(a.template):

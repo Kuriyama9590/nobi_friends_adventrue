@@ -4,6 +4,7 @@ const B=preload("res://snow_street/bear_book.gd")
 const E=preload("res://snow_street/tale_errands.gd")
 const Talk=preload("res://snow_street/conversation.gd")
 const P=preload("res://snow_street/tale_presents.gd")
+const Gifts=preload("res://snow_street/christmas_gifts.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const F=preload("res://snow_street/tale_feast.gd")
 const BENCH:=.417
@@ -16,27 +17,7 @@ static func _sit(s,i:int,x:float,z:float,yaw:float,face:String,nod:=.0,tilt:=.0,
 static func _bench(s)->void:
 	var seat:Node3D=s.props.item(s.art,"seat","drum_bench")
 	if not seat.get_child_count():
-		for sign_n in [-1,1]:
-			var u:float=sign_n*1.32
-			for f in [-1,1]:
-				P._box(s.art,seat,Vector3(u,.177,.131*f),Vector3(.063,.368,.068),"3b524a",Vector3(.26*f,0,0))
-				P._box(s.art,seat,Vector3(u,.025,.174*f),Vector3(.086,.048,.081),"b08a52")
-			P._box(s.art,seat,Vector3(u,.342,0.),Vector3(.089,.052,.482),"35473e")
-			P._box(s.art,seat,Vector3(u,.506,.179),Vector3(.054,.671,.053),"304a45",Vector3(.111,.0,.0))
-		P._box(s.art,seat,Vector3(.0,.198,.0),Vector3(2.678,.055,.054),"36524a")
-		for i in 4:
-			var color:="a74e39" if i%2 else "b25737"
-			P._box(s.art,seat,Vector3(0.,.395,(i-1.5)*.128),Vector3(3.371,.044,.118),color)
-			P._box(s.art,seat,Vector3(.0,.409,(i-1.5)*.128-.059),Vector3(3.37,.013,.003),"e99156")
-		for i in 3:
-			var pos:=Vector3(.0,.532+.13*i,.234+.016*i)
-			P._box(s.art,seat,pos,Vector3(3.37,.113,.057),"a54a36" if i%2 else "b35737",Vector3(.111,0.,0.))
-			P._box(s.art,seat,pos+Vector3(.0,.043,-.031),Vector3(3.37,.007,.004),"e48345")
-			for j in [-1,1]:
-				P._cyl(s.art,seat,pos+Vector3(j*1.322,.0,-.031),.011,.012,.009,"dbb475",Vector3(PI*.5,.0,.0))
-		P._box(s.art,seat,Vector3(.0,.854,.266),Vector3(3.385,.022,.075),"e3eaff")
-		for j in [-1.,1.]:
-			s.props.bead(seat,Vector3(1.487*j,.871,.255),Vector3(.39,.056,.093),"eef3ff")
+		Gifts.add_prop(s.art,seat,"bench")
 	seat.global_position=s.base
 
 # 按风掀纸角的镜头放在实际膝盖的高度。手心压在纸上，翻页时只让开右侧。

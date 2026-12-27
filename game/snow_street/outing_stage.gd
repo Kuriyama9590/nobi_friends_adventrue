@@ -1,5 +1,7 @@
 extends RefCounted
 ## 复用街上的两间店和小屋的五位演员。演出借镜头与衣架，不改队伍的生活坐标。
+const Library=preload("res://snow_street/winter_library.gd")
+const HomeProps=preload("res://snow_street/library/home_props.res")
 const Train=preload("res://snow_street/outing_train.gd")
 const M=preload("res://snow_street/tale_market.gd")
 const P=preload("res://snow_street/tale_presents.gd")
@@ -45,14 +47,8 @@ func start(game)->void:
 	ticket=Node3D.new()
 	g.add_child(ticket)
 	ticket.hide()
-	# 半张车票有个啃出来的小角，另一半正好够 Nobi 上车。
-	for u in 18:
-		if u in [3,4,5,6]:continue
-		var a:=TAU*u/18.
-		g.art.mesh_at(ticket,SphereMesh.new(),Vector3(.055*cos(a),.055*sin(a),0.),Vector3(.052,.052,.034),"dc8b43")
-	g.art.mesh_at(ticket,SphereMesh.new(),Vector3.ZERO,Vector3(.131,.131,.038),"f9bf65")
-	for p in [Vector2(-.027,.009),Vector2(.017,-.028),Vector2(-.018,-.032)]:
-		g.art.mesh_at(ticket,SphereMesh.new(),Vector3(p.x,p.y,.017),Vector3(.016,.016,.012),"9a5232")
+	# 饼干车票上啃下的小角随整张票一起复用。
+	Library.mount(ticket,HomeProps,"半张饼干车票",g.art.mats)
 
 func shop(id:int)->void:
 	zone=Shops.TAILOR if id==0 else TOYS

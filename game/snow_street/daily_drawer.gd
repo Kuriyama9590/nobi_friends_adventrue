@@ -1,0 +1,252 @@
+extends RefCounted
+## 桌面和触屏共用一张入口页。左边选主角和眼下的活动，右边按用途翻页。
+const Paper=preload("res://snow_street/winter_paper.gd")
+const Icon=preload("res://snow_street/daily_icons.gd")
+const Folio=preload("res://snow_street/journal_folio.gd")
+const PINE:="28594c"
+const Focus=preload("res://snow_street/daily_focus.gd")
+const INK:="443b34"
+const ACCENT:="a44b3b"
+const LIGHT:="fffaf0"
+var drawer:=PanelContainer.new()
+var shade:=ColorRect.new()
+var main:=Control.new()
+var options:=Control.new()
+var change:Button
+var status:Label
+var person:Label
+var heading:Label
+var life_card:Button
+var today_line:Label
+var _stamp:Array=[]
+var active:StyleBoxFlat
+var resting:StyleBoxEmpty
+var selected:=-1
+var shop_button:Button
+var unit:=1.
+var menu
+
+func _at(host:Control,x:float,y:float,w:float,h:float)->void:
+	host.position=Vector2(x,y)*unit
+	host.size=Vector2(w,h)*unit
+
+func _style(color:String,r:int,pad:=0)->StyleBoxFlat:
+	var panel:=StyleBoxFlat.new()
+	panel.bg_color=Color(color)
+	panel.set_corner_radius_all(r)
+	panel.set_content_margin_all(pad)
+	return panel
+
+func _label(parent:Control,text:String,x:float,y:float,w:float,h:float,points:int,color:String,em:=false)->Label:
+	var field:Label=menu.label(parent,text,points,color)
+	field.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	field.add_theme_font_size_override("font_size",roundi(points*unit))
+	if em:field.add_theme_font_override("font",Folio.Marker)
+	field.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	field.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	_at(field,x,y,w,h)
+	return field
+
+func _link(parent:Control,text:String,x:float,y:float,w:float,h:float,fn:Callable,first:=false,points:=21)->Button:
+	var b:Button=menu.button(parent,text,fn,false,points)
+	b.custom_minimum_size=Vector2.ZERO
+	b.add_theme_font_size_override("font_size",roundi(points*unit))
+	b.add_theme_font_override("font",Folio.Marker if first else menu.bold)
+	b.add_theme_color_override("font_color",Color(LIGHT if first else INK))
+	b.add_theme_color_override("font_hover_color",Color(LIGHT if first else PINE))
+	b.add_theme_color_override("font_pressed_color",Color(LIGHT))
+	b.add_theme_stylebox_override("normal",_style(PINE,13,5) if first else resting)
+	b.add_theme_stylebox_override("hover",_style("3b7463" if first else "f8edd7",13,5))
+	b.add_theme_stylebox_override("pressed",_style("275449",13,5))
+	b.add_theme_constant_override("h_separation",roundi(14.*unit))
+	_at(b,x,y,w,h)
+	return b
+
+func _icon(b:Button,word:String,width:float)->void:
+	Icon.new().attach(b,word,width*unit,9.*unit)
+	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	for state in ["normal","hover","pressed","disabled"]:
+		var card:=_style({"normal":"00000000","hover":"f7edda","pressed":PINE,"disabled":"eee6d7"}[state],12,4)
+		card.content_margin_left=(width+26.)*unit
+		b.add_theme_stylebox_override(state,card)
+
+func _rule(parent:Control,y:float,x:=0.,w:=472.)->void:
+	var stroke:=ColorRect.new()
+	stroke.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	stroke.color=Color("dfd3bd")
+	parent.add_child(stroke)
+	_at(stroke,x,y,w,1.)
+
+func _select(i:int)->void:
+	menu.game.set_hero(i)
+	if menu.phone:menu.toggle_menu()
+	else:refresh()
+
+func _settings()->void:
+	options.visible=not options.visible
+	main.visible=not options.visible
+	change.text="返回菜单" if options.visible else "存档与设置"
+
+func open()->void:
+	_stamp=[]
+	options.hide()
+	main.show()
+	change.text="存档与设置"
+	refresh()
+
+func _hide_ui()->void:
+	menu.toggle_menu()
+	menu.hide()
+
+func _outside(event:InputEvent)->void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		shade.accept_event()
+		menu.toggle_menu()
+
+func install(ui)->void:
+	menu=ui
+	unit=1.155 if ui.phone else 1.
+	active=_style("e7d5ad",32)
+	resting=StyleBoxEmpty.new()
+	shade.color=Color("18272391")
+	shade.gui_input.connect(_outside)
+	ui.tray.add_child(shade)
+	ui.tray.add_child(drawer)
+	drawer.name="EverydayMenu"
+	var frame:=_style(LIGHT,22)
+	frame.shadow_color=Color("0c231f56")
+	frame.shadow_size=18
+	frame.shadow_offset=Vector2(0,7)
+	drawer.add_theme_stylebox_override("panel",frame)
+	_at(drawer,0,0,984,588)
+	drawer.position=(Vector2(1280,800)-drawer.size)*.5
+	var body:=Control.new()
+	body.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	drawer.add_child(body)
+	heading=_label(body,"雪灯街坊",36,16,222,65,32,PINE,true)
+	ui.clock_label=_label(body,"",250,19,388,62,20,INK)
+	change=_link(body,"存档与设置",654,12,160,70,_settings,false,19)
+	_link(body,"收起",839,16,110,59,ui.toggle_menu,true)
+	_rule(body,90,36,912)
+	var card:=_link(body,"生活",36,117,367,301,ui.show_page.bind("生活"),true,32)
+	life_card=card
+	for state in ["normal","hover","pressed"]:
+		var tile:=_style({"normal":PINE,"hover":"397663","pressed":"214940"}[state],20,5)
+		tile.content_margin_top=193.*unit
+		tile.content_margin_bottom=22.*unit
+		card.add_theme_stylebox_override(state,tile)
+	Icon.new().attach(card,"生活",165.*unit,101.*unit,.368,true)
+	today_line=_label(card,"",10,240,347,44,18,"ffe4ac")
+	today_line.name="TodayHint"
+	today_line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	today_line.visible=false
+	var title=_label(body,"今天想跟谁玩？",38,431,362,39,18,ACCENT,true)
+	title.name="ChooseSomeone"
+	for i in 5:
+		var face:=AtlasTexture.new()
+		face.atlas=Paper.FACE
+		face.region=Rect2(192*i,0,192,192)
+		var b:=_link(body,"",35+75*i,478,67,67,_select.bind(i))
+		b.icon=face
+		b.expand_icon=true
+		b.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_constant_override("icon_max_width",roundi(63.*unit))
+		ui.roster.append(b)
+	person=_label(body,"",37,546,366,32,15,PINE)
+	person.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	for pane in [main,options]:
+		body.add_child(pane)
+		_at(pane,448,117,501,442)
+	_label(main,"去哪里",0,0,219,41,21,ACCENT,true)
+	_label(main,"和谁一起",254,0,213,41,21,ACCENT,true)
+	var anchors:=[Vector2(0,53),Vector2(254,53),Vector2(254,142),Vector2(254,231),Vector2(0,231),Vector2(0,142),Vector2.ZERO,Vector2(0,320)]
+	for i in ui.PAGES.size():
+		if ui.PAGES[i]=="生活":
+			ui.tools.append(card)
+			continue
+		var entry:=_link(main,ui.PAGES[i],anchors[i].x,anchors[i].y,233,77,ui.show_page.bind(ui.PAGES[i]),false,22)
+		_icon(entry,ui.PAGES[i],43)
+		ui.tools.append(entry)
+		if ui.PAGES[i]=="采买":shop_button=entry
+	for y in [136.,225.,314.]:_rule(main,y,0.,475.)
+	ui.post=_link(main,"冬日手帐",254,320,238,77,ui.open_mail.bind("心愿"),false,21)
+	_icon(ui.post,"冬日手帐",43)
+	status=_label(main,"",0,402,480,44,16,PINE)
+	_settings_page(ui)
+	open()
+
+func _settings_page(ui)->void:
+	var game=ui.game
+	_label(options,"我的进度",0,0,486,44,22,ACCENT,true)
+	_link(options,"保存",0,57,148,66,game.save_game,true,20)
+	_link(options,"继续上次",161,57,168,66,game.load_game,false,19)
+	ui.pause_button=_link(options,"暂停",340,57,139,66,game.pause_game,false,20)
+	_rule(options,145)
+	_label(options,"镜头",0,158,129,54,22,ACCENT,true)
+	ui.height=_label(options,"",174,159,201,52,20,INK)
+	_link(options,"复位",356,152,120,68,game.reset_camera,false,19)
+	var slider:HSlider=ui.slider
+	slider.min_value=.48
+	slider.max_value=10.
+	slider.step=.01
+	slider.focus_mode=Control.FOCUS_NONE
+	slider.scrollable=false
+	slider.add_theme_stylebox_override("slider",_style("e6d9c3",5,5))
+	slider.add_theme_stylebox_override("grabber_area",_style(PINE,5,5))
+	slider.add_theme_stylebox_override("grabber_area_highlight",_style("cc8555",5,5))
+	slider.value_changed.connect(game.slide_height)
+	options.add_child(slider)
+	_at(slider,70,235,330,56)
+	_link(options,"－",0,227,60,67,game.lift.bind(-.25))
+	_link(options,"＋",415,227,60,67,game.lift.bind(.25))
+	_link(options,"切换俯视",0,301,211,66,func():game.bird=not game.bird)
+	_link(options,"隐藏界面",235,301,216,66,_hide_ui)
+	_rule(options,371)
+	_link(options,"全员集合",0,380,213,64,func():ui.sim.gather();ui.rebuild())
+	_link(options,"停止本队",233,380,219,64,func():ui.sim.cancel();ui.rebuild())
+
+func _refresh_invitation()->void:
+	if life_card.is_pressed():return
+	var now:=Focus.stamp(menu)
+	if _stamp==now:return
+	_stamp=now
+	var words:String=Focus.read(menu).focus.line
+	if today_line.text==words:return
+	today_line.text=words
+	today_line.visible=words!=""
+	life_card.accessibility_description=words
+	var mark:=life_card.get_node("DailyIcon") as Control
+	var middle:=.34 if words!="" else .368
+	mark.anchor_top=middle
+	mark.anchor_bottom=middle
+	mark.position.y=life_card.size.y*middle-mark.size.y*.5
+	for key in ["normal","hover","pressed"]:
+		var tile:=life_card.get_theme_stylebox(key)
+		tile.content_margin_top=(178. if words!="" else 193.)*unit
+		tile.content_margin_bottom=(52. if words!="" else 22.)*unit
+
+func refresh()->void:
+	_refresh_invitation()
+	var ui=menu
+	var sim=ui.sim
+	shade.position=-ui.offset
+	shade.size=ui.get_viewport().get_visible_rect().size
+	var season:bool=sim.month==12 and sim.date in [24,25]
+	heading.text=("平安夜" if sim.date==24 else "圣诞节") if season else "雪灯街坊"
+	ui.clock_label.text="%d 月 %d 日     %s    ·    ¥ %d"%[sim.month,sim.date,ui.scene_clock() if sim.pace>0. else "暂停中",sim.bag.money]
+	var i:int=sim.selected
+	if selected!=i:
+		selected=i
+		for j in ui.roster.size():
+			ui.roster[j].add_theme_stylebox_override("normal",active if j==i else resting)
+			ui.roster[j].add_theme_stylebox_override("hover",active if j==i else _style("efe5cc",32))
+		for j in ui.roster.size():ui.roster[j].tooltip_text=ui.Sim.HEROES[j]
+	person.text=sim.HEROES[i]+"     ·     "+ui.Sim.area_name(sim.actor().zone)+"     ·     "+sim.current(i)
+	shop_button.text="去店铺" if ui.local_counter()=="" else "采买"
+	if sim.days.purse.unlocked:
+		var n:int=sim.days.mail.unread(sim)
+		status.text="玄关有 %d 件新信和包裹"%n if n>0 else "萝卜币  %d    ·    %s"%( [sim.days.purse.coins, "有新邀请" if not sim.days.habits.invite.is_empty() else "去手帐看看约定吧"] )
+	else:status.text=sim.days.promise(sim) if sim.days.wishes else "接着过圣诞"
+	ui.pause_button.text="继续" if sim.pace==0 else "暂停"
+	ui.height.text="鸟瞰" if ui.game.bird else "俯角 %.0f°"%rad_to_deg(ui.game.map_pitch) if ui.game.oblique else "%.2f 米"%ui.game.height_m
+	ui.slider.set_value_no_signal(remap(ui.game.map_pitch,.36,1.33,.48,10.) if ui.game.oblique else ui.game.height_m)

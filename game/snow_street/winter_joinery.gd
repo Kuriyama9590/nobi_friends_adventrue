@@ -15,31 +15,34 @@ var street:=false
 var family:=0
 var pieces:=0
 
+# 摆位表里的编号不能重排。编号 1 始终直接复用街区的圆角件。
+const Library=preload("res://snow_street/winter_library.gd")
+const Parts=preload("res://snow_street/library/street_parts.res")
+const MODULES:=["街坊方木","","街坊圆珠","街坊圆柱","街坊锥头","屋檐积雪甲","屋檐积雪乙","屋檐积雪丙","半圆筒瓦","街坊细圆珠"]
+const SOURCE_TYPES:={"街坊方木":&"BoxMesh","街坊圆珠":&"SphereMesh","街坊细圆珠":&"SphereMesh",
+	"街坊圆柱":&"CylinderMesh","街坊锥头":&"CylinderMesh","黑胶圆盘":&"CylinderMesh"}
+
+# 河岸和植被的剪裁表来自原街区。只为这六件同一份资源还原原来的类型名。
+# 任意同尺寸的其他 ArrayMesh 都不能冒充它们。顶点与实例数量仍按原始记录核对。
+static func source_type(mesh:Mesh)->StringName:
+	if mesh is ArrayMesh:
+		var stock:Dictionary=Parts.get_meta("models")
+		for label:String in SOURCE_TYPES:
+			var records:Array=stock[label]
+			if records.size()==2 and records[1].parts.size()==1 and is_same(mesh,records[1].parts[0][0]):
+				return SOURCE_TYPES[label]
+	return mesh.get_class()
+
+static func unit(label:String)->ArrayMesh:
+	var original:=Library.single(Parts,label,{})
+	var mesh:ArrayMesh=original.mesh
+	original.free()
+	return mesh
+
 func _init(district:Node3D)->void:
-	var cube:=BoxMesh.new()
-	cube.size=Vector3.ONE
-	# 原有圆角方块在顶点着色器按实际尺寸倒角，共用烘焙过的单位网格。
 	var rounded:=district.find_child("Batch4",true,false) as MultiMeshInstance3D
-	var bead:=SphereMesh.new()
-	bead.radial_segments=10
-	bead.rings=4
-	bead.height=1.
-	bead.radius=.5
-	var peg:=CylinderMesh.new()
-	peg.radial_segments=10
-	peg.rings=0
-	peg.height=1.
-	peg.top_radius=.5
-	peg.bottom_radius=.5
-	var peak:=peg.duplicate() as CylinderMesh
-	peak.top_radius=0.
-	meshes=[cube,rounded.multimesh.mesh,bead,peg,peak]
-	for i in 3:meshes.append(_cornice(i))
-	meshes.append(_pantile())
-	var oval_mesh:=bead.duplicate() as SphereMesh
-	oval_mesh.radial_segments=20
-	oval_mesh.rings=10
-	meshes.append(oval_mesh)
+	for i in MODULES.size():
+		meshes.append(rounded.multimesh.mesh if i==1 else unit(MODULES[i]))
 
 func begin(branch:Node3D,material:ShaderMaterial,outside:=false)->void:
 	root=branch
@@ -191,34 +194,3 @@ func _skin(points:PackedVector3Array,rings:int,count:int)->ArrayMesh:
 				st.add_index(edge+j+sign_i)
 	st.generate_normals()
 	return st.commit()
-
-func _cornice(variant:int)->ArrayMesh:
-	var points:=PackedVector3Array()
-	const N:=24
-	for i in N+1:
-		var t:=float(i)/N
-		var f:=t*TAU
-		var heft:=sin(f*3.+variant)*.077+sin(f*6.-variant*.5)*.036
-		var drip:=pow(.5+.5*cos(f*(4+variant)+1.8+cos(3.*f)),5.)*.25
-		var weight:=0. if i in [0,N] else 1.
-		var h:float=heft*weight
-		var low:float=drip*weight
-		var z:float=(cos(f*2.+variant)*.038+heft*.31)*weight
-		for yz:Vector2 in [Vector2(.02,-.5),Vector2(.264+h,-.31),Vector2(.371+h,.01),
-				Vector2(.326+h,.29+z),Vector2(.152+h,.437+z),Vector2(-.045-low*.56,.46+z),
-				Vector2(-.182-low,.38+z),Vector2(-.234-low,.21),Vector2(-.157,-.03),Vector2(-.112,-.5)]:
-			points.append(Vector3(t-.5,yz.x,yz.y))
-	return _skin(points,N,10)
-
-func _pantile()->ArrayMesh:
-	# 只露在雪线外的半圆筒瓦，瓦头翻边比身子厚，后段收窄。
-	var points:=PackedVector3Array()
-	for row:Vector3 in [Vector3(-.5,.371,.242),Vector3(.313,.417,.296),
-			Vector3(.331,.456,.291),Vector3(.417,.49,.267),Vector3(.5,.451,.259)]:
-		for i in 9:
-			var a:=PI*i/8.
-			points.append(Vector3(cos(a)*row.y,sin(a)*row.y*1.57-.285,row.x))
-		for i in 9:
-			var a:=PI*(8-i)/8.
-			points.append(Vector3(cos(a)*row.z,sin(a)*row.z*1.57-.285,row.x))
-	return _skin(points,4,18)

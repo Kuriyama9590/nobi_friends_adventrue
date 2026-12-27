@@ -16,6 +16,7 @@ const QUEST_MASK:=7
 const SIDE_REWARD:=8
 const ERRAND_REWARD:=3
 const SPOON_REWARD:=4
+const COURSE_REWARD:=2
 const PRIZE_COUNT:=13
 const HONEY_BEAR:=1
 ## 气垫球一局获胜时奖券至少 3 张（经典 3、进阶 5）；输球只拿 0～2 张慰劳券。
@@ -192,6 +193,13 @@ func claim()->int:
 	quest=-1
 	ready=false
 	error=""
+	return added
+
+func first_course()->int:
+	if not unlocked:return 0
+	error=""
+	var added:=mini(COURSE_REWARD,maxi(0,MAX_COINS-coins))
+	coins+=added
 	return added
 
 func kitchen_round()->int:

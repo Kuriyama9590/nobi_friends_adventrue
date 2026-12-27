@@ -2,6 +2,8 @@ extends RefCounted
 ## 两天故事的独立进度与买菜账本。不读写文件，不碰时钟、路径或界面。
 
 const ORDER:=["paper","menu","scarf","market","milk","poster","kitchen","cook","pot","meal","bowl","star","coats","night","octopus","sweet","fish","candy","frame","photo","spring","pages","book","sewing","clock","midnight","quilt","morning","hearth","parcels","breakfast","stockings","prints","parcel","album","mantel","street","answer","encore","walk","lunch","end"]
+# 独立日常不是故事章节。它没有通关记录，不参与 ORDER 推进或旧档的礼物补发。
+const DAILY:="daily"
 const FIELDS:=["key","line","away","auto_read","bear","puck","bowl"]
 const RECIPE={"胡萝卜":2,"牛奶":1}
 const SHOPS={"胡萝卜":"田野集","牛奶":"雪灯便利店"}
@@ -25,10 +27,13 @@ func has_christmas_clothes()->bool:
 	return ORDER.find(key)>ORDER.find("coats") or (key=="coats" and line>=4)
 
 func active()->bool:
-	return key!="" and key!="end"
+	return key!="" and not at_leisure()
+
+func at_leisure()->bool:
+	return key=="end" or key==DAILY
 
 func advance()->void:
-	if key=="" or key=="end":return
+	if not active():return
 	var at:=ORDER.find(key)
 	if at<0 or at+1>=ORDER.size():return
 	key=ORDER[at+1]
@@ -46,7 +51,7 @@ func restore(data:Variant)->bool:
 	if typeof(source["key"])!=TYPE_STRING:
 		return _bad("读档失败：故事节点不是字符串")
 	var next_key:String=source["key"]
-	if next_key!="" and next_key not in ORDER:
+	if next_key!="" and next_key!=DAILY and next_key not in ORDER:
 		return _bad("读档失败：未知故事节点「%s」"%next_key)
 	if typeof(source["line"])!=TYPE_INT:
 		return _bad("读档失败：故事行号不是整数")
@@ -62,6 +67,8 @@ func restore(data:Variant)->bool:
 	var next_bowl:int=int(source["bowl"])
 	if next_bear not in [-1,0,1] or next_puck not in [-1,0,1] or next_bowl not in [-1,0,1]:
 		return _bad("读档失败：故事结果越界")
+	if next_key==DAILY and (next_line!=0 or source.away or next_bear!=-1 or next_puck!=-1 or next_bowl!=-1):
+		return _bad("读档失败：独立日常里含有故事进度")
 	key=next_key
 	line=next_line
 	away=bool(source["away"])

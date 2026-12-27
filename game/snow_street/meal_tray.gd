@@ -12,16 +12,6 @@ func set_table(art,item:String,ids:Array,now:float)->void:
 	drinking=item in DRINKS
 	var key:String={"鹿角奶茶":"Tea","珍珠奶茶":"Tea","草莓奶昔":"Berry","灯下砂锅":"Pot","栗子糕":"Cake","草莓夹心蛋糕":"Strawberry"}.get(item,"")
 	var source:Node3D=art.rooms.get_node("Tableware/"+key) if key!="" else null
-	var shell:=CylinderMesh.new()
-	shell.radial_segments=20
-	shell.top_radius=.5
-	shell.bottom_radius=.38 if drinking else .3
-	shell.height=1.
-	var rim:=TorusMesh.new()
-	rim.inner_radius=.451
-	rim.outer_radius=.5
-	rim.rings=20
-	rim.ring_segments=6
 	var berry:=item.contains("草莓")
 	var colour:="ee7875" if berry else ("ffdfa6" if item.contains("奶") else "935333")
 	for i in 5:
@@ -40,21 +30,18 @@ func set_table(art,item:String,ids:Array,now:float)->void:
 				batch.material_override=art.get_parent().surface
 			prop.add_child(model)
 			continue
-		var width:=.207 if drinking else .284
-		var h:=.208 if drinking else (.126 if item in SOUPS else .044)
-		var ceramic:String=["b8463e","458493","306153","e59833","f47d43"][i]
-		art.mesh_at(prop,shell,Vector3.ZERO,Vector3(width,h,width),ceramic)
-		art.mesh_at(prop,rim,Vector3.UP*h*.5,Vector3.ONE*width,"ffe4b4")
-		if drinking or item in SOUPS:
-			art.mesh_at(prop,art.unit,Vector3.UP*h*.47,Vector3(width*.91,.025,width*.91),colour if drinking else "df8236")
-			for j in 3:
-				art.mesh_at(prop,art.unit,Vector3(.042*cos(j*2.),h*.53,.044*sin(j*2.)),Vector3(.053,.035,.043),"fff4dd" if drinking else "78a94c")
-			if drinking:
-				art.mesh_at(prop,rim,Vector3(.099,0,0),Vector3.ONE*.11,ceramic).rotation.x=PI/2.
-		else:
-			var tint:="d84637" if item in ["苹果","草莓","红枣干","糖葫芦","苹果糖"] else ("fff2d4" if item in ["饭团","草莓大福","月兔团子","三色团子","嫩豆腐"] else "e59e51")
-			art.mesh_at(prop,art.unit,Vector3.UP*.076,Vector3(.185,.14,.168),tint)
-			art.mesh_at(prop,art.unit,Vector3(.023,.148,0),Vector3(.075,.035,.042),"83b651" if tint=="d84637" else "ed6550")
+		var colors:={"Ceramic":["b8463e","458493","306153","e59833","f47d43"][i]}
+		var label:="随身小汤碗"
+		if drinking:
+			label="随身马克杯"
+			colors.Drink=colour
+		elif item not in SOUPS:
+			label="随身点心碟"
+			var fruit:=item in ["苹果","草莓","红枣干","糖葫芦","苹果糖"]
+			var pale:=item in ["饭团","草莓大福","月兔团子","三色团子","嫩豆腐"]
+			colors.Snack="d84637" if fruit else ("fff2d4" if pale else "e59e51")
+			colors.Garnish="83b651" if fruit else "ed6550"
+		prop.add_child(art.supper.piece(label,colors))
 
 func clear()->void:
 	for tray in cups:tray.queue_free()

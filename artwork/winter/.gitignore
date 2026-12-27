@@ -5,3 +5,8 @@
 /index.html
 /SHA256SUMS.txt
 /edits/
+/library/*.blend
+/library/*.blend[0-9]*
+/library/shelf/*.blend
+/library/shelf/*.blend[0-9]*
+/library/shelf/blender_assets.cats.txt~

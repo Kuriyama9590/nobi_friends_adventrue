@@ -26,7 +26,7 @@
   `target` 是解析后的库内路径。
 - `references` 记录校验成功的引用：目标相对路径 -> 排序去重的来源路径列表；
   排除 `.import` 对其源资产的伴生自引用。缺失引用只在 `missing` 中。
-- 跳过隐藏目录（.git/.godot/.wx_sticker_tools/.asset-local 等）、工具依赖与缓存
+- 跳过隐藏目录（.git/.godot/.wx_sticker_tools/.asset-local 等）、根目录的本机模型环境 local_ai、工具依赖与缓存
   （node_modules、venv/site-packages、__pycache__、*.pyc/*.cache 等）、凭据类文件、
   符号链接与 Windows 重解析点。引用检查不跟进目录重解析点，不采纳解码越界的路径。
 - `game/builds` 内的文件照常盘点（媒体、安装包、截图、日志），但不做引用校验：
@@ -249,6 +249,9 @@ def _walk(root: Path, warnings: list[str]):
                 warnings.append(f"跳过链接或重解析点: {_rel(root, path)}")
                 continue
             if stat.S_ISDIR(st.st_mode):
+                # 本机音频服务自带模型和第三方文档。游戏的音频成品仍按 music/ 和 game/ 盘点。
+                if directory == root and entry.name == "local_ai":
+                    continue
                 if not _skip_dir(path, entry.name):
                     stack.append(path)
                 continue
@@ -404,6 +407,10 @@ def _godot_refs(text: str, suffix: str):
         if not value.startswith("res://") or _is_dynamic(value):
             continue
         if style == "gd":
+            # GDScript 的补零格式（如 plush_%02d.glb）不是 URL 转义。
+            # 编码空格 %20 和普通 Markdown 链接仍按静态引用检查。
+            if re.search(r"%0[1-9][0-9]*[diouxX](?=[._/-]|$)", value):
+                continue
             before = clean[:match.start()].rstrip()
             after = clean[match.end():].lstrip()
             if before and before[-1] in "+%":
@@ -421,6 +428,16 @@ def _strip_godot_annotation(value: str) -> str:
     if cut <= len("res://"):
         return value
     return value[:cut].rstrip()
+
+
+# 独立工程的烘焙产物。在暂存副本中产生并由打包脚本复读，开发工程没有这些文件。
+# 只匹配对应的生成器和消费该副本的导出预设，游戏脚本引用同名文件仍须报缺。
+_WINTER_ICONS = frozenset(f"res://winter_{part}.png" for part in ("icon", "adaptive", "monochrome"))
+_STAGE_OUTPUTS = {
+    "tools/render_winter_icon.gd": _WINTER_ICONS | {"res://winter_arrival.png"},
+    "tools/build_winter_android.ps1": _WINTER_ICONS,
+    "tools/prepare_winter_cast.gd": {"res://snow_street/winter_cast.res"},
+}
 
 
 def _is_test_output_ref(source: str, clean: str, start: int, end: int, ref: str) -> bool:
@@ -936,6 +953,8 @@ def scan(root: Path) -> dict:
             continue
         if suffix == ".ps1":
             for ref in _ps1_refs(text):
+                if ref in _STAGE_OUTPUTS.get(rel, ()):
+                    continue
                 result = _check_godot_ref(root, project, rel, ref, warnings, dir_cache)
                 if not result:
                     continue
@@ -945,7 +964,7 @@ def scan(root: Path) -> dict:
                     missing_set.add((rel, result[0]))
             continue
         for ref, start, end, clean in _godot_refs(text, suffix):
-            if _is_test_output_ref(rel, clean, start, end, ref):
+            if ref in _STAGE_OUTPUTS.get(rel, ()) or _is_test_output_ref(rel, clean, start, end, ref):
                 continue
             result = _check_godot_ref(root, project, rel, ref, warnings, dir_cache)
             if not result:

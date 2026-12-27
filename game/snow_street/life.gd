@@ -7,7 +7,15 @@ const SAVE="user://winter_life_1.cfg"
 var sim:Sim
 var art:=Art.new()
 var chestnuts:=preload("res://snow_street/chestnut_stall.gd").new()
+var neighbor_wardrobe:=preload("res://snow_street/winter_neighbors.gd").new()
 var winter_sun:=preload("res://snow_street/winter_sun.gd").new()
+var garden_art:=preload("res://snow_street/patch_garden_art.gd").new()
+var craft_art:=preload("res://snow_street/family_craft_art.gd").new()
+var market_art:=preload("res://snow_street/weekend_market_art.gd").new()
+var tea_art:=preload("res://snow_street/tea_neighbours_art.gd").new()
+var furniture_art:=preload("res://snow_street/family_furniture_art.gd").new()
+var games_art:=preload("res://snow_street/home_games_art.gd").new()
+var night_crowd:=preload("res://snow_street/street_yield.gd").new()
 var tale:=preload("res://snow_street/tale.gd").new()
 var fitting:=preload("res://snow_street/fitting.gd").new()
 var outing:=preload("res://snow_street/outing.gd").new()
@@ -91,8 +99,6 @@ func _ready()->void:
 	add_child(art)
 	art.setup(sim,district,$Rooms)
 	interior=$Rooms.find_children("*","MultiMeshInstance3D")[0].material_override
-	boom.index_scene(district)
-	boom.index_scene($Rooms)
 	var inside_grid:=load_light_grid($Rooms,interior,true)
 	art.water.material_override.set_shader_parameter("radiance_grid",inside_grid)
 	art.water.material_override.set_shader_parameter("house_grid",true)
@@ -135,7 +141,16 @@ func _ready()->void:
 	fitting.setup(self)
 	preload("res://snow_street/kitchen_steps.gd").install($Rooms,art.supper.booster)
 	winter_sun.install(self)
-	preload("res://snow_street/winter_neighbors.gd").new().install(self,winter_sun.joinery)
+	boom.index_scene(district)
+	boom.index_scene($Rooms)
+	_make_glints()
+	garden_art.install(self)
+	craft_art.install(self)
+	market_art.install(self)
+	tea_art.install(self)
+	furniture_art.install(self)
+	games_art.install(self)
+	neighbor_wardrobe.install(self,winter_sun.joinery)
 	chestnuts.setup(self,winter_sun.joinery)
 	outing.setup(self)
 	after.setup(self)
@@ -216,6 +231,11 @@ func bath_blend(a:Dictionary)->float:
 func focus()->Vector3:
 	var p:=sim.at(sim.selected)
 	var a:=sim.actor()
+	if sim.days.river.host>=0 and sim.selected in sim.days.river.party:
+		p=Vector3(Sim.Days.River.PAVILION.x,.05,Sim.Days.River.PAVILION.y)
+	elif sim.days.river.fisher==sim.selected:
+		p.x=lerpf(p.x,Sim.Plan.Walk.River.shore_x(p.z)+1.5,.41)
+		p.y=lerpf(p.y,Sim.Plan.Walk.River.WATER_Y,.41)
 	if a.busy.begins_with("泡澡"):
 		var f:=bath_blend(a)
 		var target:=Vector3(18,4.65,2.44) if a.zone==2 else Vector3(17.45,.34,-5.07)
@@ -243,6 +263,27 @@ var dusk:=-1.
 var flurries:=-1.
 var wash:=preload("res://snow_street/laundry_view.gd").new()
 var shop_lighting:=preload("res://snow_street/shop_light.gd").new()
+
+# 沙发的位置不变。翻绘本时让一位或两位读者的中点落在纸页左侧的空位。
+# 用相机本体计算，不把上一帧的水平偏移叠到下一帧上。
+func _reading_shift(normal:float)->float:
+	var room=sim.days.furniture
+	var readers:Array=room.reading.readers
+	if not room.reading.active() or sim.selected not in readers or readers.is_empty():return normal
+	var focus:=Vector3.ZERO
+	for who:int in readers:
+		var slot:int=room.seated(sim,who)
+		if slot not in [0,1]:return normal
+		focus+=room.SEATS[slot]
+	focus=focus/readers.size()+Vector3.UP*.52
+	var screen:=get_viewport().get_visible_rect().size
+	var edge:=ui.panel.get_global_transform_with_canvas().origin.x
+	if screen.y<=0. or edge<=0. or edge>=screen.x:return normal
+	var toward:=focus-camera.global_position
+	var depth:float=-toward.dot(camera.global_basis.z)
+	if depth<=camera.near:return normal
+	var half_height:=depth*tan(deg_to_rad(camera.fov)*.5)
+	return toward.dot(camera.global_basis.x)+(screen.x-edge)*half_height/screen.y
 
 func _update_view(dt:float=0.)->void:
 	tale.stage.release_visitors()
@@ -485,6 +526,39 @@ func _update_view(dt:float=0.)->void:
 			center+=group
 			target+=group
 		target=tale.stage.travel_camera(tale.st.key,zone,center,target)
+	var book_view:=false
+	if walking and not overhead and not tale.moving and not (arcade.active or yard.active or eve.active or workshop.active or fitting.active):
+		# 避开夜市前排的高灯箱。合影和游玩都沿用当前朝向和缩放。
+		var m:=sim.days.market
+		var opening:=ui.page=="周末集市" and m.destination>=0 and m.traveler==sim.selected
+		var stall:int=m.destination if opening else m.cart
+		if zone==0 and stall>=0 and (opening or m.owner==sim.selected) and Sim.Days.Market.spot(sim)==stall:
+			center=Vector3(Sim.Days.Market.X[stall],.96,-45.19)
+			var angle:=yaw+.24
+			target=center+Vector3(sin(angle),0.,cos(angle))*clampf(look*.82,2.65,5.45)+Vector3.UP*clampf(height-.33,1.,3.95)
+			camera.fov=57.
+			tilt=0.
+		elif zone==0 and sim.days.river.host>=0 and sim.selected in sim.days.river.party:
+			target=center+offset*clampf(look*.78,2.5,4.45)+Vector3.UP*clampf(height-.85,.72,4.1)
+			camera.fov=51.
+			tilt=0.
+		elif zone==1 and sim.days.furniture.seated(sim,sim.selected)>=0:
+			book_view=ui.page=="家居布置" and ui.visible and not snapping and sim.days.furniture.reading.active()
+			center=Vector3(2.43,1.39,10.42)
+			target=center+offset*clampf(look*.64,1.72,2.8)+Vector3.UP*clampf(height-.9,.8,2.1)
+			target.z=clampf(target.z,9.31,13.29)
+			target.x=clampf(target.x,.62,5.48)
+			camera.fov=63.
+			if book_view:
+				# 阅读时仍使用沙发前面的取景区，避开背后柜体。留出帽檐和书页两侧的空隙。
+				var duo:bool=sim.days.furniture.reading.readers.size()>1
+				var radius:=clampf(look*.66,2.76 if duo else 2.32,2.82)
+				camera.fov=68. if duo else 64.
+				target=center+offset*radius+Vector3.UP*clampf(height-1.21,1.02,1.52)
+				target.z=clampf(target.z,9.31,13.24)
+				target.x=clampf(target.x,.62,5.48)
+			tilt=0.
+			special=true
 	if special or zone>=Shops.FIRST:
 		boom.length_m=-1.
 		camera.position=target
@@ -494,7 +568,9 @@ func _update_view(dt:float=0.)->void:
 	camera.look_at(center+Vector3.UP*tilt*minf(1.,reach/3.))
 	var shift:=(.21 if dressing else .55 if ui.page!="" and not bird else .0)*minf(1.,reach/3.)
 	if zone>=Shops.FIRST:shift=0.
-	camera.h_offset=lerpf(camera.h_offset,shift,1.-exp(-dt*24.)) if changing>0. and not ui.motion_off else shift
+	if book_view:shift=_reading_shift(shift)
+	var ease_shift:=changing>0. and not ui.motion_off and (not book_view or dt>0.)
+	camera.h_offset=lerpf(camera.h_offset,shift,1.-exp(-dt*24.)) if ease_shift else shift
 	display_home.sync(self)
 	if ui.page=="房间布置":display_home.camera_view(camera,zone)
 	if north.active!="":north.camera_shot(camera,CART_X)
@@ -522,17 +598,7 @@ func _update_view(dt:float=0.)->void:
 	if ui.motion_off:pool_shader.set_shader_parameter("seconds",0.)
 	ambience.set_shader_parameter("halo_strength",lerpf(.26,.365,dusk) if indoors else lerpf(.43,.73,dusk))
 	interior.set_shader_parameter("night",.17*dusk)
-	if not indoors:
-		for index in strollers.size():
-			var guest:=strollers[index]
-			guest.position=stroller_origins[index]
-			guest.visible=north.active=="" or guest.position.distance_to(camera.position)>6.
-			var shift_z:=0.
-			for visitor in sim.people:
-				if visitor.zone!=0 or absf(visitor.p.x-guest.position.x)>1.54:continue
-				var gap:=Vector2(guest.position.x,guest.position.z).distance_to(visitor.p)
-				shift_z=maxf(shift_z,1.13*(1.-smoothstep(.14,1.45,gap)))
-			guest.position.z+=shift_z
+	if not indoors:night_crowd.update(self,dt)
 	art.paint(camera.position,zone,dressing)
 	if zone in [1,2]:winter_sun.ceiling.visible=a.stair<0. and not (zone==1 and $Rooms/Upper.visible)
 	fitting.sync(dt)
@@ -547,7 +613,13 @@ func _update_view(dt:float=0.)->void:
 	art.fill_light(Vector3.ONE if dressing else tint)
 	tale.stage.lunch.sync(self)
 	tale.frame(dt)
-	if zone==3:yard.stage.display(self)
+	if zone==0:yard.stage.display(self)
+	garden_art.update(self)
+	craft_art.update(self)
+	market_art.update(self)
+	tea_art.update(self)
+	furniture_art.update(self)
+	games_art.update(self)
 	art.windows.reflect_friends(self,zone==1)
 	chestnuts.update(self,dt,zone)
 	if north.active in north.STALLS or north.active in north.SHOPS or north.active in ["桥北看台","高架电车"]:
@@ -919,9 +991,9 @@ func _notification(what:int)->void:
 
 func _input(e:InputEvent)->void:
 	if yard.active:
-		if e is InputEventKey:
+		if e is InputEventKey or e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouse:
 			get_viewport().set_input_as_handled()
-			yard.keypress(e)
+			yard.command(e)
 		return
 	if title.active:
 		title.touch(e)
@@ -1069,6 +1141,8 @@ func _unhandled_input(e:InputEvent)->void:
 				if not ui.visible:ui.show()
 				elif ui.page!="":ui.show_page("")
 				elif ui.expanded:ui.toggle_menu()
+				elif sim.days.river.fisher>=0:sim.days.river.stop(sim)
+				elif sim.days.river.host>=0:sim.days.river.clear_mat(sim)
 				elif sim.days.using!="" and sim.time<sim.days.until:sim.days.using=""
 				elif sim.story>0:
 					sim.story=0.
@@ -1155,6 +1229,11 @@ func direct(screen:Vector2,append:bool,last:bool)->bool:
 	if ray.y>=-.018:return false
 	var p:=camera.project_ray_origin(screen)
 	var hit:Vector3=p+ray*(((.06 if zone>=Shops.FIRST else [0.,.49,4.1,0.,.06,5.06][zone])-p.y)/ray.y)
+	if zone==0:
+		hit=Sim.Swim.pick(p,ray,hit)
+		if hit.z>7. and hit.z<17. and hit.x>Sim.Plan.Walk.River.shore_x(hit.z)+Sim.Plan.Walk.River.wade_width(hit.z)+.012:
+			if last:sim.say("留在浅水湾吧，这里就能游一圈。")
+			return false
 	if camera.projection==Camera3D.PROJECTION_PERSPECTIVE and not touch_drag and not bird and hit.distance_to(p)>maxf(24.,distance*2.):return false
 	var dest:=sim.nav.point(zone,Vector2(hit.x,hit.z),1.35 if touch_drag else .42)
 	if not dest.is_finite():
@@ -1254,8 +1333,23 @@ func interact()->void:
 	if tale.visible():
 		tale.advance_dialogue()
 		return
+	if sim.days.duet.state=="invited" and sim.days.duet.action=="invite" and sim.days.duet.at_home(sim):
+		after.answer_duet("answered")
+		return
+	if ui.games_menu.local(ui):return
 	if yard.nearby():
 		yard.visit()
+		return
+	if sim.swim.play(sim):return
+	if ui.river_menu.local(ui):return
+	if Sim.Days.Mail.near(sim):
+		ui.show_page("家门信箱")
+		return
+	if north.active=="" and Sim.Days.Market.shortcut(sim):
+		ui.show_page("周末集市")
+		return
+	if Sim.Days.Garden.near(sim.actor()) and sim.days.purse.unlocked:
+		ui.show_page("后院菜园")
 		return
 	if fitting.nearby()!=-1:
 		fitting.use()
@@ -1300,6 +1394,7 @@ func interact()->void:
 	elif a.zone==1 and a.p.distance_to(Vector2(17,8.85))<1.85:sim.visit("游戏室")
 	elif a.zone==2 and a.p.distance_to(Vector2(18.8,8.85))<1.85:sim.visit("楼梯")
 	elif near_name in ["街角歇脚处","静雪花园"]:arcade.enter(near_name)
+	elif near_name=="厨房" and (not sim.days.tale.active() or sim.days.tale.away):ui.show_page("家庭厨房")
 	elif near_name=="听雪亭":sim.visit("听雪亭",false,"拉铃","",.4,true)
 	else:ui.show_page("生活")
 
@@ -1322,17 +1417,21 @@ func celebrate()->void:
 func photo_path(id:String)->String:
 	return "user://winter_album/"+id+".png"
 
-func snow_subjects()->int:
-	if not snow.visible or ui.page=="衣橱" or arcade.active:return 0
+func photo_subjects()->int:
+	if ui.page=="衣橱" or arcade.active:return 0
 	var framed:=0
 	for i in 5:
 		if not art.models[i].visible:continue
 		var face:Vector3=art.models[i].position+Vector3.UP*.75*Art.RATIO[i]
 		var arm:=camera.position-face
 		if not camera.is_position_in_frustum(face) or arm.length()>16.:continue
-		if boom.available(boom.grids.street,face,arm)<arm.length()-.05:continue
+		if sim.people[i].zone!=sim.actor().zone:continue
+		if sim.actor().zone==0 and boom.available(boom.grids.street,face,arm)<arm.length()-.05:continue
 		framed|=1<<i
 	return framed
+
+func snow_subjects()->int:
+	return photo_subjects() if snow.visible else 0
 
 func take_photo()->void:
 	if eve.active:
@@ -1364,9 +1463,15 @@ func take_photo()->void:
 	var id:=str(int(Time.get_unix_time_from_system()*1000.))
 	var hit:=sim.days.in_frame(sim) and ui.page!="衣橱"
 	var album:=sim.days
-	var card:=album.earned_card(sim.minutes,snow_subjects())
-	var label:String="%02d/%02d  %s   %s · %s"%[sim.month,sim.date,sim.clock_text(),Sim.HEROES[sim.selected],near_name if near_name!="" else Sim.area_name(sim.actor().zone)]
-	if yard.active:label="后院   ·   "+ui.scene_clock()+"   ·   我们有六个啦"
+	var framed:=photo_subjects()
+	album.bonds.prepare_photo(self,framed)
+	var card:=album.earned_card(sim.minutes,framed if snow.visible else 0)
+	var subject:String=near_name if near_name!="" else Sim.area_name(place)
+	if everyday and place==3:
+		var portrait:String=garden_art.portrait_title(sim,framed,camera)
+		if portrait!="":subject=portrait
+	var label:String="%02d/%02d  %s   %s · %s"%[sim.month,sim.date,sim.clock_text(),Sim.HEROES[photographer],subject]
+	if yard.active:label="前院   ·   "+ui.scene_clock()+"   ·   我们有六个啦"
 	if sim.story>0. and sim.days.night.ending:label="围炉   ·   "+ui.scene_clock()+"   "+Sim.HEROES[sim.selected]+" · 平安夜"
 	await RenderingServer.frame_post_draw
 	var frame:=get_viewport().get_texture().get_image()
@@ -1379,6 +1484,8 @@ func take_photo()->void:
 	var saved:=frame!=null and frame.save_png(photo_path(id))==OK
 	if saved:
 		album.add_print(id,label,hit,card)
+		album.diary.add_photo(sim,id)
+		album.bonds.photo(sim,id,framed)
 		if everyday and photographer==sim.selected and place==sim.actor().zone:art.moments.notice_photo(self)
 		ui.photo_ix=0
 		if card>=0:ui.notice(("★  " if hit else "")+"收下这场雪    ·    "+album.SNOW_CARDS[card])

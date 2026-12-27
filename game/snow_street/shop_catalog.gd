@@ -1,4 +1,11 @@
 extends RefCounted
+const Kitchen = preload("res://snow_street/kitchen_recipes.gd")
+## 家里单独订购的散装原料，不占街坊店面和货架插画的货号。
+const KITCHEN_ORDER := {
+	"玉米":3,"蘑菇":5,"番茄":3,"南瓜":5,"柚子":4,"糯米粉":4,"意面":5,
+	"燕麦":4,"米饭":3,"海苔":2,"黄油":4,"奶油":5,"奶酪":5,"浓可可":5,
+	"肉桂":3,"咖喱块":4,"气泡水":3
+}
 ## 雪灯街坊各店独立货架、价格、介绍与营业时间。
 ## 三间旧采买点保留原商品与原价；每间实体店另有自己的专属商品，互不串货。
 ## 自动贩卖机沿用售货机独立货道，只能走到机台前当场购买。
@@ -253,10 +260,12 @@ static func intro(shop: String) -> String:
 
 
 static func is_food(item: String) -> bool:
-	return item in FOOD or item in CART_ITEMS
+	return item in FOOD or item in CART_ITEMS or Kitchen.table_food(item)
 
 
 static func knows_item(item: String) -> bool:
+	if KITCHEN_ORDER.has(item) or Kitchen.table_food(item):
+		return true
 	if item in CART_ITEMS or VENDING["items"].has(item):
 		return true
 	for legacy in LEGACY_ITEMS:
