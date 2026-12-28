@@ -1,0 +1,36 @@
+<style>
+html,body,#canvas { touch-action:none; overscroll-behavior:none; -webkit-user-select:none; }
+#winter-note { position:fixed; z-index:10; left:0; right:0; bottom:max(6%,env(safe-area-inset-bottom));
+ text-align:center; color:#fff9ea; font: 16px/1.6 system-ui,sans-serif; text-shadow:0 1px 4px #142833; pointer-events:none; }
+</style>
+<script>
+function winterReady() { document.getElementById("winter-note")?.remove(); }
+function winterPickSave(done) {
+ const input=document.createElement("input");
+ input.type="file";
+ input.accept=".cfg,application/octet-stream";
+ input.onchange=async()=>{
+   const file=input.files[0];
+   if (!file || file.size>2097152) return done(null);
+   try { done(await file.arrayBuffer()); } catch { done(null); }
+ };
+ input.click();
+}
+function winterProgress(current,total) {
+ const el=document.getElementById("winter-note");
+ if(el) el.textContent = (current>=total ? "正在布置小屋" : "正在下载 " + Math.floor(100*current/total) + "%") + "　·　建议横屏游玩";
+}
+function winterStart(start,fail) {
+ const el=document.createElement("div");
+ el.id="winter-note";
+ el.textContent="初次加载请使用 Wi-Fi　·　清理网站数据前请备份存档";
+ document.body.appendChild(el);
+ if (!navigator.locks) return start();
+ navigator.locks.request("winter-save",{ifAvailable:true},lock=>{
+   if(!lock) return fail("另一页正在使用存档。请先关闭那一页，再刷新。");
+   start().catch(fail);
+   return new Promise(resolve=>window.addEventListener("pagehide",resolve,{once:true}));
+ }).catch(fail);
+}
+window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+</script>

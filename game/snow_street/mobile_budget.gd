@@ -3,7 +3,7 @@ extends RefCounted
 const TRACE:="user://winter_street.log"
 const PREVIOUS:="user://winter_street.previous.log"
 const TRACE_LIMIT:=32768
-var active := OS.has_feature("android") or "--mobile-budget" in OS.get_cmdline_user_args()
+var active := OS.has_feature("android") or OS.has_feature("web") or "--mobile-budget" in OS.get_cmdline_user_args()
 var light:=false
 var _trace:FileAccess
 var _pending:=""
@@ -48,7 +48,9 @@ func start(game)->void:
 	var prefs:=ConfigFile.new()
 	prefs.load(game.PREFS)
 	var ram:=int(OS.get_memory_info().get("physical",-1))
-	light=prefs.get_value("graphics","light",ram>0 and ram<=4096*1048576)==true or "--light-street" in OS.get_cmdline_user_args()
+	light=prefs.get_value("graphics","light",OS.has_feature("web") or (ram>0 and ram<=4096*1048576))==true or "--light-street" in OS.get_cmdline_user_args()
+	# 网页的 user:// 持久化到 IndexedDB，不持续写入诊断日志。
+	if OS.has_feature("web"):return
 	_open_trace(false)
 	game.autosave.writing.connect(_writing)
 	game.autosave.written.connect(_written)

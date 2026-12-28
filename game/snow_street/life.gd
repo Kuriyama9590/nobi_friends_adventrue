@@ -35,6 +35,7 @@ var chatter:=preload("res://snow_street/chatter.gd").new()
 var music:=preload("res://snow_street/winter_music.gd").new()
 var eve:=preload("res://snow_street/eve_stage.gd").new()
 var ui:=PanelUI.new()
+var touch_walk:=preload("res://snow_street/touch_walk.gd").new()
 var camera:=Camera3D.new()
 var yaw:=0.
 var shop_return_yaw:=0.
@@ -138,6 +139,7 @@ func _ready()->void:
 	add_child(ui)
 	eve.invite.install(ui)
 	ui.setup(self)
+	touch_walk.install(self)
 	add_child(skiing)
 	mobile_budget.install(self,finish)
 	art.moments.setup(self)
@@ -191,6 +193,7 @@ func _ready()->void:
 		else:shop_door()
 	_update_view()
 	ui.render()
+	touch_walk.sync_view(self)
 
 	welcome.setup(self,false)
 	if regular_start and not fast:
@@ -706,6 +709,7 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
+	touch_walk.frame(self,delta)
 	if story_log.opened:return
 	mobile_budget.frame(self,delta)
 	if skiing.visible:
@@ -757,8 +761,13 @@ func _play_frame(delta:float)->void:
 	var dt:=minf(delta,.08)
 	var dir:=Vector2.ZERO
 	if not stop_motion and ui.page=="" and not album_viewing() and sim.story<=0.:
-		dir=Vector2(pressed(KEY_D,KEY_RIGHT)-pressed(KEY_A,KEY_LEFT),pressed(KEY_S,KEY_DOWN)-pressed(KEY_W,KEY_UP))
-		dir=dir.normalized().rotated(-yaw)*(5.35 if held.has(KEY_SHIFT) else 2.75)
+		var keys:=Vector2(pressed(KEY_D,KEY_RIGHT)-pressed(KEY_A,KEY_LEFT),pressed(KEY_S,KEY_DOWN)-pressed(KEY_W,KEY_UP))
+		if keys.length_squared()>0.:
+			dir=keys.normalized().rotated(-yaw)*(5.35 if held.has(KEY_SHIFT) else 2.75)
+		else:
+			var touch_dir:Vector2=touch_walk.move_axis()
+			if touch_dir!=Vector2.ZERO:
+				dir=touch_dir.rotated(-yaw)*(5.35 if touch_walk.running else 2.75)
 		yaw+=dt*1.6*(pressed(KEY_Q)-pressed(KEY_E))
 		lift(dt*2.4*(pressed(KEY_X)-pressed(KEY_Z)))
 	if quiet_neighbors!=ui.motion_off:
@@ -799,6 +808,7 @@ func _play_frame(delta:float)->void:
 	else:art.moments.step(self,dt)
 	_update_view(dt)
 	ui.render()
+	touch_walk.sync_view(self)
 	ui.tick_subtitle(0. if paused else dt)
 	Conversation.paint(self)
 	fitting.arrived()
@@ -1004,6 +1014,7 @@ func pause_game()->void:
 	else:sim.pace=previous_time
 
 func clear_gesture()->void:
+	touch_walk.cancel(self)
 	contact.fingers.clear()
 	contact.multiple=false
 	dragged=false
@@ -1036,6 +1047,8 @@ func _notification(what:int)->void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and tale and tale.sleigh.active:
 		tale.sleigh.cancel_hold()
 		if not tale.sleigh.paused:tale.sleigh.freeze()
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and touch_walk:
+		touch_walk.cancel(self)
 	if skiing and skiing.visible:
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 			skiing.back()
@@ -1064,6 +1077,10 @@ func _notification(what:int)->void:
 		navigating=false
 
 func _input(e:InputEvent)->void:
+	if e is InputEventScreenTouch or e is InputEventScreenDrag:
+		if touch_walk.handle(self,e):
+			get_viewport().set_input_as_handled()
+			return
 	if confirming_save():return
 	if story_log.intercept(e):
 		get_viewport().set_input_as_handled()
@@ -1123,7 +1140,7 @@ func _input(e:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		arcade.command(e)
 		return
-	if e is InputEventMouse and contact.simulated(e):return
+	if e is InputEventMouse and (touch_walk.suppresses_mouse(e) or contact.simulated(e)):return
 	if e is InputEventKey and not e.pressed:held.erase(e.keycode)
 	if e is InputEventMouseButton and not e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT:navigating=false
@@ -1176,7 +1193,7 @@ func _unhandled_input(e:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		return
 	if workshop.active:return
-	if e is InputEventMouse and contact.simulated(e):return
+	if e is InputEventMouse and (touch_walk.suppresses_mouse(e) or contact.simulated(e)):return
 	if not e is InputEventKey and tale.point(e):return
 	if e is InputEventScreenTouch:
 		if contact.multiple or e.canceled:return

@@ -11,6 +11,17 @@ import handoff
 
 
 class HandoffTests(unittest.TestCase):
+    def test_refresh_does_not_mask_restore_failure(self):
+        def fake(*args):
+            return {"branch": handoff.BRANCH, "remote": "https://github.com/" + handoff.REPO,
+                    "status": "", "merge-base": "local", "rev-parse": "local"}.get(args[0], "")
+        with patch.object(handoff, "git", fake), patch.object(handoff, "incoming_updates", return_value=[]), \
+                patch.object(handoff.subprocess, "run", side_effect=handoff.subprocess.CalledProcessError(
+                    1, "restore")), patch.object(handoff, "refresh_index") as refresh:
+            with self.assertRaises(handoff.subprocess.CalledProcessError):
+                handoff.sync("pull")
+            refresh.assert_called_once_with()
+
     def test_only_pinned_replacement_retires_an_approved_original(self):
         source = "game/builds/五小只样角-17/group.png"
         target = "game/builds/五小只定稿/group.png"

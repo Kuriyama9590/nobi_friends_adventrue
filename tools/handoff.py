@@ -236,6 +236,15 @@ def publish(entries):
     PACKS.write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
 
+def refresh_index():
+    """交接完成后另报本机索引状态，不覆盖原来的交接结果。"""
+    try:
+        subprocess.run([sys.executable, "-X", "utf8", "tools/project_index/main.py", "update"],
+                       cwd=ROOT, check=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        print(f"项目索引或 Excel 未刷新，请单独重试。{exc}", file=sys.stderr)
+
+
 def sync(command):
     if git("branch", "--show-current") != BRANCH:
         raise ValueError("请在开发分支操作 " + BRANCH)
@@ -262,7 +271,10 @@ def sync(command):
                 path.rename(dest)
             print("已保留交接前的旧素材", backup)
         # 用拉取后的工具与清单恢复。
-        subprocess.run([sys.executable, "-X", "utf8", "tools/handoff.py", "restore"], cwd=ROOT, check=True)
+        try:
+            subprocess.run([sys.executable, "-X", "utf8", "tools/handoff.py", "restore"], cwd=ROOT, check=True)
+        finally:
+            refresh_index()
         return
     if git("merge-base", "HEAD", "FETCH_HEAD") != git("rev-parse", "FETCH_HEAD"):
         raise ValueError("另一台电脑已更新，请保留本地工作并合并后重试")
@@ -317,6 +329,7 @@ def sync(command):
         git("commit", "-m", datetime.now().strftime("双机交接 %Y-%m-%d %H:%M"))
     try:
         git("push", "origin", "HEAD:refs/heads/" + BRANCH)
+        refresh_index()
     except ValueError as exc:
         raise ValueError(f"本机提交已保留。请核对网络和远端分支，若有分叉先合并，勿强制推送。{exc}") from exc
 

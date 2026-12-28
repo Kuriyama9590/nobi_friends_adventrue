@@ -132,11 +132,13 @@ func _preferences()->void:
 	_line("界面动效","花草",_toggle_motion,"精简" if ui.motion_off else "柔和")
 	if game.mobile_budget.active:
 		_line("手机画面","雪人",game.mobile_budget.toggle.bind(game),"轻量" if game.mobile_budget.light else "标准")
-		_line("复制诊断记录","日记",game.mobile_budget.copy_trace.bind(game),"仅限本机")
-		paper._note("出门卡顿时可切换轻量画面。诊断只记场景步骤、耗时与资源用量，不会自动发送。")
+		if not OS.has_feature("web"):
+			_line("复制诊断记录","日记",game.mobile_budget.copy_trace.bind(game),"仅限本机")
+			paper._note("出门卡顿时可切换轻量画面。诊断只记场景步骤、耗时与资源用量，不会自动发送。")
 	_line("记住跟随镜头","照片",game.remember_view)
 	_line("街景 / 斜俯视","出发",game.toggle_view,"" if ui.phone else "C")
 	if ui.phone:
+		paper._note("左下摇杆控制方向，右下按住跑步。靠近伙伴或物件后，点右下出现的互动键。")
 		paper._note("轻点空地走过去，拖动手指画路线。点伙伴换人，按住轻揉能摸摸它。")
 		paper._note("点「俯看」看清周围，点「复位」回到跟随镜头。")
 	else:

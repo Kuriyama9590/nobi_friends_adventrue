@@ -181,7 +181,7 @@ func prepare_music()->void:
 		waiting=false
 		building=request_id
 		var piece:=picker.selected
-		if worker.start(synthesize.bind(mode,easy,piece))!=OK:play_track(synthesize(mode,easy,piece))
+		if OS.has_feature("web") or worker.start(synthesize.bind(mode,easy,piece))!=OK:play_track(synthesize(mode,easy,piece))
 
 func play_track(tune)->void:
 	song=tune
@@ -272,7 +272,7 @@ func nearby()->void:
 	if not intro.stream:
 		if not worker.is_started():
 			building=0
-			if worker.start(synthesize.bind(1,false))!=OK:intro.stream=synthesize(1,false).track
+			if OS.has_feature("web") or worker.start(synthesize.bind(1,false))!=OK:intro.stream=synthesize(1,false).track
 		return
 	if not intro.playing:intro.play()
 	intro.volume_db=linear_to_db(.28*clampf(1.-r/10.,.001,1.))
