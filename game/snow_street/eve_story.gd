@@ -31,6 +31,14 @@ const TIMES:={
 	"photo":{"invite":2.5,"frame":3.5,"turn":2.8,"pick":4.5,"rush":2.5,"snap":1.55,"after":2.5},
 	"midnight":{"invite":2.4,"first":4.85,"apart":2.3,"ready":4.6,"second":4.85,"next":3.2,"group":4.4,"finish":2.2}
 }
+## 这五处会改变收尾。手动游玩必须等玩家主动选择；自动观看保留原默认收尾。
+const BRANCHES:={
+	"scarf/wait":"wrist",
+	"star/choose":"big",
+	"book/listen":"turn",
+	"photo/pick":"sit",
+	"midnight/ready":"cheek"
+}
 var scene:=""
 var phase:=""
 var clock:=0.
@@ -43,8 +51,9 @@ var holding:=false
 var again:=false
 var finished:=false
 var pending:=""
+var auto_play:=false
 
-func begin(which:String,encore:=false)->void:
+func begin(which:String,encore:=false,automatic:=false)->void:
 	scene=which
 	result=""
 	joined=false
@@ -52,6 +61,7 @@ func begin(which:String,encore:=false)->void:
 	pull=0.
 	clock=0.
 	again=encore
+	auto_play=automatic
 	finished=false
 	change(TIMES[scene].keys()[0])
 
@@ -64,10 +74,17 @@ func change(next:String)->void:
 func u()->float:
 	return clampf(elapsed/float(TIMES[scene][phase]),0.,1.)
 
+func waiting_for_choice()->bool:
+	return not auto_play and BRANCHES.has(scene+"/"+phase)
+
 func step(dt:float)->void:
 	if finished:return
 	var span:=maxf(0.,dt)
 	clock+=span
+	if waiting_for_choice():
+		# 对白与动作演到这一拍的末尾后继续走环境时钟，但绝不替玩家收尾。
+		elapsed=minf(elapsed+span,float(TIMES[scene][phase]))
+		return
 	if holding and not choices().is_empty():
 		# 只要在回应结束前按下就等到松手，别在按下和松开之间替玩家做选择。
 		elapsed=maxf(elapsed,minf(elapsed+span,float(TIMES[scene][phase])*.97))
@@ -142,17 +159,17 @@ func advance()->void:
 func choices()->Array:
 	if finished:return []
 	match scene+"/"+phase:
-		"scarf/wait":return [["tassel","拆开一圈"]]
+		"scarf/wait":return [["tassel","拆开一圈"],["bobo","让 Bobo 自己戴"]]
 		"star/follow":return [["bobo","尝一小口"],["biscuit","挪动饼干"]]
 		"star/choose":return [["nobi","咬一大口"],["bobo","推回去"]]
 		"book/read":return [["ear","托起耳尖"]]
 		"book/hold":return [["ear","轻轻放下"]]
-		"book/listen":return [["leaf","点点叶尖"]]
+		"book/listen":return [["leaf","点点叶尖"],["bibi","让 Bibi 翻页"]]
 		"photo/invite":return [["camera","看取景框"]]
 		"photo/frame":return [["reflection","喊它过来"]]
-		"photo/pick":return [["gap","把中间让出来"],["yesbi","接住它"]]
+		"photo/pick":return [["gap","把中间让出来"],["yesbi","接住它"],["banban","等 Banban 自己来"]]
 		"midnight/invite":return [["bobo","抱一下"]]
-		"midnight/ready":return [["bobo","再抱紧一点"],["nobi","往后拉，助跑"]]
+		"midnight/ready":return [["bobo","再抱紧一点"],["nobi","往后拉，助跑"],["cheek","等一等，轻轻蹭一下"]]
 		"midnight/next":return [["banban","轮到 Banban"]]
 	return []
 
@@ -160,19 +177,19 @@ func choose(target:String)->bool:
 	if not choices().any(func(item):return item[0]==target):return false
 	match scene+"/"+phase:
 		"scarf/wait":
-			result="shared"
-			change("unwrap")
+			result="shared" if target=="tassel" else "wrist"
+			change("unwrap" if result=="shared" else "wrist")
 		"star/choose":
 			result="push" if target=="bobo" else "big"
 			change(result)
 		"book/listen":
-			result="peek"
-			change("peek")
+			result="peek" if target=="leaf" else "turn"
+			change(result)
 		"photo/pick":
-			result="center" if target=="gap" else "catch"
+			result="center" if target=="gap" else "catch" if target=="yesbi" else "sit"
 			change("rush")
 		"midnight/ready":
-			result="run" if target=="nobi" else "hug"
+			result="run" if target=="nobi" else "hug" if target=="bobo" else "cheek"
 			if result=="run" and pull<.08:pull=.72
 			if result!="run":pull=0.
 			change("second")

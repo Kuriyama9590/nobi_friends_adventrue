@@ -18,6 +18,7 @@ const STAR_FILL := Color("ffdc78")
 const STAR_EDGE := Color("995439")
 const BERRY := Color("d44843")
 const INNER_RATIOS := [0.5, 0.46, 0.51, 0.45, 0.49]
+const MAX_CHOICES := 3
 
 class RibbonArt extends Control:
 	var host = null
@@ -66,6 +67,7 @@ var _cids: Array[String] = []
 var _ctexts: Array[String] = []
 var _anchors_map: Dictionary = {}
 var _phone := false
+var _safe := Vector3.ZERO  # 画布上的侧边留白、顶部状态栏、底部手势区
 var _paused := false
 var _reduced := false
 var _remaining := 1.0
@@ -165,7 +167,7 @@ func paint(state: Dictionary) -> void:
 	var raw_c = state.get("choices", [])
 	if raw_c is Array:
 		for item in raw_c:
-			if _cids.size() >= 2:
+			if _cids.size() >= MAX_CHOICES:
 				break
 			var cid := ""
 			var ctxt := ""
@@ -186,8 +188,10 @@ func paint(state: Dictionary) -> void:
 			elif item is String:
 				cid = item
 				ctxt = item
-			if cid == "":
+			if cid == "" or cid in _cids:
 				continue
+			if ctxt.strip_edges() == "":
+				ctxt = cid
 			_cids.append(cid)
 			_ctexts.append(ctxt)
 
@@ -202,6 +206,7 @@ func paint(state: Dictionary) -> void:
 				_anchors_map[str(k)] = Vector2(v)
 
 	_phone = bool(state.get("phone", false))
+	_safe = state.get("safe", Vector3.ZERO) if _phone else Vector3.ZERO
 	_paused = bool(state.get("paused", false))
 	_reduced = bool(state.get("reduced", false))
 	_remaining = float(state.get("remaining", 1.0))
@@ -292,7 +297,7 @@ func _ensure_ready() -> void:
 	_pause_btn = _new_button(_bold)
 	_return_btn.text = "返回"
 	_pause_btn.text = "暂停"
-	for i in 2:
+	for i in MAX_CHOICES:
 		_choice_btns.append(_new_button(_bold))
 
 	_build_pine_geometry()
@@ -448,17 +453,17 @@ func _relayout() -> void:
 	areas.clear()
 
 	# ---------- 顶部 9%：极简一行 ----------
-	var top_limit := h * 0.09
-	var top_margin := clampf(h * 0.016, 3.0, 13.0)
+	var top_limit := h * 0.09 + _safe.y
+	var top_margin := clampf(h * 0.016, 3.0, 13.0) + _safe.y
 	_top_limit = top_limit
 	var u := clampf(minf(h / 800.0, w / 800.0), 0.4, 1.6)
 	var u_wide := maxf(u, 0.62)
 	var top_h_cap := maxf(10.0, top_limit - top_margin - maxf(1.5, 2.0 * u))
-	var top_btn_h := minf((50.0 if _phone else 40.0) * u_wide, top_h_cap)
-	var side_margin := clampf(w * 0.022, 10.0, 32.0)
+	var top_btn_h := minf((58.0 if _phone else 40.0) * u_wide, top_h_cap)
+	var side_margin := maxf(_safe.x, clampf(w * 0.022, 10.0, 32.0))
 	var top_gap := clampf(w * 0.01, 7.0, 14.0)
 
-	var top_fs := clampi(roundi((18.0 if _phone else 16.0) * maxf(u, 0.68)), 12, 21)
+	var top_fs := clampi(roundi((21.0 if _phone else 16.0) * maxf(u, 0.68)), 12, 23)
 	var top_pad_min := 16.0 if _phone else 12.0
 	var top_pad := maxf(top_pad_min, (20.0 if _phone else 15.0) * u)
 	var ret_text_w := _measure(_bold, "返回", top_fs)
@@ -504,7 +509,8 @@ func _relayout() -> void:
 
 	# 左上章节小纸签（星标 + 章节名 + 五幕小星进度）。
 	var chapter_text := "第 %d 幕 · %s" % [_num, _title] if _title != "" else "第 %d 幕" % _num
-	var tag_max_w := maxf(0.0, return_x - top_gap - side_margin)
+	# 完整演出在返回键左侧还有「演出总览」。标题过长时先给右侧操作留位置。
+	var tag_max_w := maxf(0.0, return_x - top_gap - side_margin - (172.0 if _phone else 136.0))
 	var tag_star_r := maxf(3.2, minf(7.0, top_btn_h * 0.2))
 	var tag_lpad := maxf(6.0, 12.0 * u)
 	var tag_rpad := maxf(6.0, 12.0 * u)
@@ -542,12 +548,12 @@ func _relayout() -> void:
 		_vis(_chapter_label, false)
 
 	# ---------- 底部 17%：手帐纸签 + 小巧选择签 ----------
-	var zone_top := h * 0.83
+	var zone_top := h * 0.83 - _safe.z
 	_zone_top = zone_top
-	var bottom_margin := clampf(h * 0.012, 3.0, 10.0)
+	var bottom_margin := clampf(h * 0.012, 3.0, 10.0) + _safe.z
 	var zone_bottom := h - bottom_margin
 	var budget := maxf(10.0, zone_bottom - zone_top)
-	var n_c := mini(_cids.size(), 2)
+	var n_c := mini(_cids.size(), MAX_CHOICES)
 	var has_c := n_c > 0
 
 	var line_fs := clampi(roundi(22.0 * u), 13, 26)
@@ -560,27 +566,18 @@ func _relayout() -> void:
 	var bmin := spk_fs * 1.45
 	var bmax := maxf(bmin, 31.0 * maxf(u, 0.6))
 
-	var gap := 0.0
-	var slip_h := 0.0
+	# 正文纸签只随画布与文字尺寸计算，与选项数量无关；选择签固定在纸签上方，不推挤纸签。
+	var slip_h := minf(clampf(56.0 * u, 28.0, 60.0), maxf(12.0, budget * 0.58))
+	var slip_y := zone_bottom - slip_h
 	var ch_h := 0.0
-	var slip_y := 0.0
 	var ch_y := 0.0
 	if has_c:
-		gap = clampf(budget * 0.07, 2.5, 9.0)
-		var avail := budget - gap
-		var ch_ideal := (50.0 if _phone else 44.0) * clampf(u, 0.56, 1.25)
-		ch_h = minf(ch_ideal, maxf(minf(18.0, avail * 0.4), avail * 0.47))
-		slip_h = minf(clampf(60.0 * u, 24.0, 62.0), maxf(12.0, avail - ch_h))
-		# 若极端高度下两者相加超出预算，按比例压缩，确保仍在底部 17% 内。
-		if slip_h + ch_h > avail:
-			var ratio := avail / maxf(slip_h + ch_h, 0.01)
-			slip_h *= ratio
-			ch_h *= ratio
-		slip_y = zone_bottom - slip_h
+		var row_room := maxf(0.0, slip_y - zone_top)
+		var gap := minf(clampf(row_room * 0.13, 2.5, 8.0), maxf(0.0, row_room - 1.0))
+		var ch_avail := maxf(1.0, row_room - gap)
+		var ch_ideal := (62.0 if _phone else 46.0) * clampf(u, 0.88, 1.25)
+		ch_h = minf(ch_ideal, ch_avail)
 		ch_y = maxf(zone_top, slip_y - gap - ch_h)
-	else:
-		slip_h = minf(clampf(62.0 * u, 28.0, 64.0), budget)
-		slip_y = zone_bottom - slip_h
 	bmax = maxf(bmin, minf(bmax, maxf(bmin, slip_h - 4.0)))
 	var badge_h := minf(clampf(28.0 * u, bmin, bmax), maxf(8.0, slip_h - 2.0))
 
@@ -706,45 +703,49 @@ func _relayout() -> void:
 	var max_row_w := minf(w - 2.0 * side_margin, minf(920.0, maxf(300.0, w * 0.86)))
 	max_row_w = maxf(30.0, max_row_w)
 	var ch_gap_x := clampf(w * 0.016, 10.0, 24.0)
-	var pad_c := maxf(11.0, (26.0 if _phone else 22.0) * u)
+	var pad_c := maxf(11.0, (24.0 if _phone else 20.0) * u)
 	var min_btn_w := maxf(58.0, (132.0 if _phone else 110.0) * u)
 
 	var cw: Array[float] = []
 	var text_ws: Array[float] = []
-	for i in 2:
+	for i in MAX_CHOICES:
 		text_ws.append(0.0)
 		cw.append(0.0)
-	for i in n_c:
-		text_ws[i] = _measure(_bold, _ctexts[i], ch_fs)
-		cw[i] = maxf(text_ws[i] + 2.0 * pad_c, min_btn_w)
 
 	if n_c > 0:
-		while ch_fs > 11:
-			var tot := (cw[0] if n_c == 1 else cw[0] + cw[1] + ch_gap_x)
-			if tot <= max_row_w:
-				break
-			ch_fs -= 1
+		var min_w_now := min_btn_w
+		var tot := 0.0
+		for pass_i in 30:
+			tot = float(n_c - 1) * ch_gap_x
 			for i in n_c:
 				text_ws[i] = _measure(_bold, _ctexts[i], ch_fs)
-				cw[i] = maxf(text_ws[i] + 2.0 * pad_c, min_btn_w)
-		if n_c == 2 and cw[0] + cw[1] + ch_gap_x > max_row_w:
-			var room := maxf(8.0, max_row_w - ch_gap_x)
-			var sum_w := maxf(cw[0] + cw[1], 0.01)
-			cw[0] = maxf(4.0, room * cw[0] / sum_w)
-			cw[1] = maxf(4.0, room - cw[0])
-		elif n_c == 1:
-			cw[0] = minf(cw[0], max_row_w)
+				cw[i] = maxf(text_ws[i] + 2.0 * pad_c + 4.0, min_w_now)
+				tot += cw[i]
+			if tot <= max_row_w or pass_i == 29:
+				break
+			if ch_fs > 11:
+				ch_fs -= 1
+			elif min_w_now > 36.0:
+				min_w_now = maxf(36.0, min_w_now * 0.88)
+			pad_c = maxf(6.0, pad_c * 0.94)
+		if tot > max_row_w and tot > 0.0:
+			var ratio := maxf(float(n_c) * 4.0, max_row_w) / tot
+			ch_gap_x *= ratio
+			for i in n_c:
+				cw[i] *= ratio
 
 	_radius(_sb_choice, roundi(ch_h * 0.44))
 	_radius(_sb_choice_hover, roundi(ch_h * 0.44))
 	_radius(_sb_choice_press, roundi(ch_h * 0.44))
-	_pad_h(_sb_choice, minf(pad_c, 18.0))
-	_pad_h(_sb_choice_hover, minf(pad_c, 18.0))
-	_pad_h(_sb_choice_press, minf(pad_c, 18.0))
+	_pad_h(_sb_choice, minf(pad_c, 14.0))
+	_pad_h(_sb_choice_hover, minf(pad_c, 14.0))
+	_pad_h(_sb_choice_press, minf(pad_c, 14.0))
 
-	var pair_w := (cw[0] + (cw[1] + ch_gap_x if n_c == 2 else 0.0)) if n_c > 0 else 0.0
-	var x_cursor := maxf(0.0, (w - pair_w) * 0.5)
-	for i in 2:
+	var row_w := float(n_c - 1) * ch_gap_x if n_c > 0 else 0.0
+	for i in n_c:
+		row_w += cw[i]
+	var x_cursor := maxf(0.0, (w - row_w) * 0.5)
+	for i in MAX_CHOICES:
 		var b: Button = _choice_btns[i]
 		if i < n_c:
 			var cr := Rect2(Vector2(x_cursor, ch_y), Vector2(cw[i], ch_h))

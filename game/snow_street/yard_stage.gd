@@ -31,6 +31,7 @@ static func snowbank(j)->void:
 
 func ensure(g)->void:
 	if is_instance_valid(snowman):return
+	g.mobile_budget.note("yard.model.begin")
 	snowman=Friend.new()
 	snowman.name="YardFriend"
 	snowman.position=CENTER
@@ -55,6 +56,7 @@ func ensure(g)->void:
 	powder=_powder()
 	snowman.add_child(powder)
 	snowman.hide()
+	g.mobile_budget.note("yard.model.ready")
 
 # 滚动和落稳共用 Blender 的一份飞雪。拍照和离开后不留粒子。
 func _powder()->MultiMeshInstance3D:

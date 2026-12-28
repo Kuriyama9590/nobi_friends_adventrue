@@ -1,6 +1,5 @@
 extends Control
 ## 雪灯街坊的纸签。图标只在首次打开时栅格化，人物来自定稿模型的离屏头像。
-const COSTUMES=preload("res://snow_street/lookbook.res")
 const FACE=preload("res://snow_street/badges.res")
 const PLUM="a22e41"
 const INK="532f2b"
@@ -27,6 +26,7 @@ var active:=false
 var title:=""
 var subtitle:=""
 var caption:=""
+var costumes:Texture2D
 var font:Font
 var bold:Font
 
@@ -50,6 +50,7 @@ static func prepare():
 
 func mount(host:Control,role:String,normal:Font,strong:Font,index:=0):
 	kind=role
+	if role=="look":costumes=load("res://snow_street/lookbook.res")
 	slot=index
 	font=normal
 	bold=strong
@@ -129,7 +130,7 @@ func _draw():
 			if active:star(w-11,9,8)
 		"look":
 			plate(rect,"d9ead4" if active else "fff8e5",11,PINE if active else "e5c794",2,false)
-			draw_texture_rect_region(COSTUMES,Rect2(-2,4,68,68),Rect2(int(subtitle)*192,slot*192,192,192))
+			draw_texture_rect_region(costumes,Rect2(-2,4,68,68),Rect2(int(subtitle)*192,slot*192,192,192))
 			txt(60,43 if caption=="" else 33,title,14,PINE if active else INK,true)
 			if caption!="":txt(62,55,caption,14,PLUM,true)
 			if active:star(size.x-10,10,8.)

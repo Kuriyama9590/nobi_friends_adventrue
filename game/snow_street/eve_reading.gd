@@ -82,7 +82,9 @@ static func sample(phase:String,u:float)->Array:
 		if q<0:
 			paw=paw.lerp(Vector3(-63.,11.,26.),reach).lerp(Vector3(-4.,-24.,55.),shh)
 		_paws(yp,q,paw)
-		yp["left_foot" if q<0 else "right_foot"]=Transform3D(Basis(Vector3.RIGHT,-.39),Vector3(0,3.,24.+19.*tucked))
+		# 胡萝卜歪头时全身一起倾斜。让脚跟随身体下端的水平投影，仍然坐在原高度。
+		var step:=Vector3(75.*sin(tilt)-q*3.,3.,16.-64.*sin(pitch))
+		yp["left_foot" if q<0 else "right_foot"]=Transform3D(Basis(Vector3.RIGHT,-.39),step)
 	var page_angle:=PI*smoothstep(.30,.68,u) if turn else 0.
 	var sway:=.14*sin(u*TAU*2.)*_pulse(u,.06,.2,.68,.96) if turn or peek else .044*breath
 	return [{"pos":origin,"yaw":0.,"pose":bp,"cel":bcel,"ear_motion":ear,"book":book_frame,"page":page_angle},

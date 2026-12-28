@@ -34,6 +34,7 @@ var story:=false
 var remake:=false
 var phase:=Step.INVITE
 var voice:=[]
+var _shown_lines:={}
 var outfit:=[0,1,-1]
 var good:=0
 var meter:=0.
@@ -97,6 +98,7 @@ func visit()->void:
 	if s.meeting or s.story>0. or s.days.night.active>=0 or g.tale.busy():
 		g.ui.notice("等大家把手上的事忙完，再一起去前院吧。")
 		return
+	g.mobile_budget.note("yard.visit zone=%d"%s.actor().zone)
 	if g.art.table_zone>=0:g.art.leave_table()
 	g.ui.show_page("")
 	g.ui.expanded=false
@@ -143,6 +145,8 @@ func begin(in_story:bool)->void:
 		return
 	walking=false
 	story=in_story
+	g.mobile_budget.note("yard.arrived story=%d"%int(story))
+	_shown_lines.clear()
 	active=true
 	remake=false
 	g.interrupt_moment()
@@ -153,6 +157,7 @@ func begin(in_story:bool)->void:
 	g.ui.hide()
 	g.tale.stage.clear()
 	_controls()
+	g.mobile_budget.note("yard.controls")
 	layer.show()
 	var old:=Wishes.current(g.sim)
 	outfit=[0,1,-1] if old.is_empty() else old.duplicate()
@@ -162,9 +167,11 @@ func begin(in_story:bool)->void:
 	last_flash=""
 	cancel_input()
 	_sizes.fill(0.)
+	g.mobile_budget.note("yard.stage.begin")
 	stage.start(g)
 	_phase(Step.INVITE)
 	frame(0.)
+	g.mobile_budget.note("yard.stage.ready")
 
 func _phase(to:Step)->void:
 	_release()
@@ -271,6 +278,10 @@ func _render()->void:
 	voice=[who,line] if who>=0 else []
 	if who>=0:d.hint=g.sim.HEROES[who]+"　"+line
 	paper.paint(d)
+	# 「上一步」和试换装扮都留在本轮。离开再进即使只听了邀请，也算新的一次。
+	if who>=0 and not g.snapping and paper.is_visible_in_tree() and _shown_lines.get(phase)!=voice:
+		g.sim.remember_line("围巾借你一晚" if story else "前院下雪啦",g.sim.HEROES[who],line,_shown_lines.is_empty())
+		_shown_lines[phase]=voice
 
 func _start(only_dress:bool)->void:
 	remake=only_dress
@@ -294,6 +305,7 @@ func _ball()->int:
 func _grow(amount:float)->void:
 	if phase not in [Step.BODY,Step.HEAD] or amount<=0. or meter>=1.:return
 	var old:=meter
+	if old==0.:g.mobile_budget.note("yard.push ball=%d"%_ball())
 	meter=minf(1.,meter+amount)
 	_sizes[_ball()]=meter
 	if (old<Ribbon.PACK_AT and meter>=Ribbon.PACK_AT) or (old<Ribbon.GOLD_AT and meter>=Ribbon.GOLD_AT):
@@ -526,6 +538,7 @@ func _up(at:Vector2)->void:
 
 func interrupt()->void:
 	if not active:return
+	g.mobile_budget.note("yard.leave")
 	cancel_input()
 	rules.cancel()
 	active=false

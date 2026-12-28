@@ -7,6 +7,12 @@ const BANK=Phrase.BANK
 const Moods=preload("res://snow_street/tale_moods.gd")
 const FEEL:=Phrase.FEEL
 const GAIN:=[-8.7,-8.1,-9.5,-8.9,-10.]
+const CHORUS:=5
+# 《开饭啦》台下四只：Nobi、Bobo、Bibi、Yesbi。Banban 在鼓台，是额外跟喊的第五声。
+const CHORUS_ROLES:=[0,1,2,4]
+# 四声同时长时把每声压低，合成峰值不超过原单声最大增益；单声上限用于额外限幅。
+const CHORUS_PAD_DB:=-12.1
+const CHORUS_LIMIT_DB:=-20.
 # 只给确实有转折的长句再接半声。单击、暂停或变场立即取消未到的后半句。
 const AFTER:={
 	"paper:1":[1.38,"恼"],"menu:8":[1.98,"惊"],"coats:5":[2.35,"惊"],
@@ -24,6 +30,8 @@ const STAGE:={
 }
 var enabled:=true
 var player:=AudioStreamPlayer.new()
+var chorus_players:Array[AudioStreamPlayer]=[]
+var chorus_phrases:Array=[]
 var last_id:=-1
 var last_text:=""
 var elapsed:=0.
@@ -41,6 +49,11 @@ var turn_at:=0.
 
 func _ready()->void:
 	add_child(player)
+	for i in CHORUS_ROLES.size():
+		var voice:=AudioStreamPlayer.new()
+		voice.name="ChorusVoice%d"%i
+		add_child(voice)
+		chorus_players.append(voice)
 
 func _exit_tree()->void:
 	silence()
@@ -57,7 +70,23 @@ func _cancel()->void:
 func silence()->void:
 	_cancel()
 	phrase=null
+	_stop_players()
+	_drop_chorus()
+
+func _stop_players()->void:
 	if player.playing:player.stop()
+	for voice in chorus_players:
+		if voice.playing:voice.stop()
+
+func _drop_chorus()->void:
+	_stop_players()
+	for voice in chorus_players:
+		voice.stream=null
+	chorus_phrases=[]
+
+func _volume_db(who:int,mood:String,tail:bool,group:=false)->float:
+	var level:float=GAIN[who]+(CHORUS_PAD_DB if group else 0.)-(2.1 if quiet else 0.)-(1.55 if tail else 0.)-(1.4 if mood in ["惊","困"] else 0.)
+	return clampf(level,-48.,CHORUS_LIMIT_DB if group else 0.)
 
 func _mood(text:String)->String:
 	if STAGE.has(text):return STAGE[text]
@@ -69,20 +98,52 @@ func _mood(text:String)->String:
 	return "闲"
 
 func _start(who:int,mood:String,tail:=false)->void:
-	if not FEEL.contains(mood) or mood=="":return
+	if who<0 or who>CHORUS or not FEEL.contains(mood) or mood=="":return
+	if who==CHORUS:
+		_start_chorus(mood,tail)
+		return
 	var used:=phrase.used_parts if tail and phrase!=null else 0
 	phrase=Phrase.new()
 	phrase.build(who,last_text,mood,quiet,tail,turn_at,used)
 	attack=elapsed
 	since_sound=0.
 	last_clip[who]=phrase.lead
+	_stop_players()
+	_drop_chorus()
 	if not enabled:return
-	player.stop()
 	player.stream=phrase.stream
 	player.pitch_scale=phrase.pitch
-	player.volume_db=GAIN[who]-(2.1 if quiet else 0.)-(1.55 if tail else 0.)-(1.4 if mood in ["惊","困"] else 0.)
+	player.volume_db=_volume_db(who,mood,tail)
 	player.play()
 	spoken.emit(who,mood,last_text)
+
+func _start_chorus(mood:String,tail:=false)->void:
+	var previous:=chorus_phrases
+	var next:Array=[]
+	for i in CHORUS_ROLES.size():
+		var role:int=CHORUS_ROLES[i]
+		var part:=Phrase.new()
+		var used:=int(previous[i].used_parts) if tail and i<previous.size() else 0
+		part.build(role,last_text,mood,quiet,tail,turn_at,used)
+		next.append(part)
+		last_clip[role]=part.lead
+	chorus_phrases=next
+	attack=elapsed
+	since_sound=0.
+	_stop_players()
+	player.stream=null
+	for voice in chorus_players:
+		voice.stream=null
+	if not enabled:return
+	for i in CHORUS_ROLES.size():
+		var role:int=CHORUS_ROLES[i]
+		var voice:AudioStreamPlayer=chorus_players[i]
+		var part:Phrase=chorus_phrases[i]
+		voice.stream=part.stream
+		voice.pitch_scale=part.pitch
+		voice.volume_db=_volume_db(role,mood,tail,true)
+		voice.play()
+	spoken.emit(CHORUS,mood,last_text)
 
 func lips(who:int,words:String)->Vector2:
 	if phrase==null or phrase.role!=who or phrase.who_text!=words:return Vector2.ZERO
@@ -91,7 +152,7 @@ func lips(who:int,words:String)->Vector2:
 	return phrase.lips(clock)
 
 func _say(dt:float,who:int,text:String,mood:String="",stamp:String="")->void:
-	if who<0 or who>=5 or text=="" or mood=="静":
+	if who<0 or who>CHORUS or text=="" or mood=="静":
 		_empty(dt)
 		return
 	gap=0.
@@ -104,7 +165,8 @@ func _say(dt:float,who:int,text:String,mood:String="",stamp:String="")->void:
 		turn_at=0. if reply.is_empty() else reply[0]
 		phrase=null
 		# 新一句要等玩家停下翻页才开口，上一个人的尾音在换人时收住。
-		if player.playing:player.stop()
+		_stop_players()
+		_drop_chorus()
 	elapsed+=dt
 	# 玩家连续点过几行时，只让停下来读的那句发声。
 	if pending!="" and elapsed>=.075 and since_sound>.24:
@@ -117,18 +179,19 @@ func _say(dt:float,who:int,text:String,mood:String="",stamp:String="")->void:
 func _empty(dt:float)->void:
 	_cancel()
 	phrase=null
+	_drop_chorus()
 	gap+=dt
 	if gap>.24:
 		last_text=""
 		last_id=-1
-		if player.playing:player.stop()
 
 func mix(g,delta:float)->void:
 	var dt:=clampf(delta,0.,.1)
 	since_sound+=dt
 	var tale=g.tale
 	quiet=(tale.guiding() and tale.st.key in ["pages","book","sewing","clock","quilt"]) or (g.eve.active and g.eve.story.scene=="book")
-	if not enabled and player.playing:player.stop()
+	if not enabled and (player.playing or chorus_players.any(func(voice):return voice.playing)):
+		_stop_players()
 	if g.yard.active:
 		var words:Array=g.yard.voice
 		if not g.music.focused or words.size()!=2 or g.snapping:silence()

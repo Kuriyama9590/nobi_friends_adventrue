@@ -45,6 +45,10 @@ var flash_until:=0.
 var manual:=false
 var restore_arrival:=false
 var history:Array=[]
+# 每行只留当时显示的场名、角色与原文，重看小演出时也保留实际走过的分支。
+const LOG_LIMIT:=1024
+const LOG_TITLES:={"menu":"再来一碗 · 买菜单","lunch":"再来一碗 · 午饭"}
+var story_log:Array=[]
 var done:Dictionary={}
 var story:=0.
 var story_seen:=false
@@ -823,6 +827,36 @@ func _settle_eve_midnight()->void:
 	if days.eve.remember("midnight","hug" if days.night.closer else "cheek"):
 		days.wave+=1
 
+func remember_line(title:String,who:String,words:String,new_round:=false)->void:
+	if words.is_empty() or who.is_empty():return
+	if not new_round and not story_log.is_empty():
+		var last:Array=story_log.back()
+		if last[0]==title and last[1]==who and last[2]==words:return
+	if story_log.size()>=LOG_LIMIT:story_log.pop_front()
+	story_log.append([title,who,words])
+
+# 旧回顾两场都叫「再来一碗」。只为存下的原句辨认场名，找不到的仍按原样显示。
+static func _old_title(words:String)->String:
+	const Book=preload("res://snow_street/tale_script.gd")
+	for key in LOG_TITLES:
+		for row in Book.Pages[key].lines:
+			if row[1]==words:return LOG_TITLES[key]
+	for stamp in Book.CUES:
+		if Book.CUES[stamp][2]==words:return LOG_TITLES.get(stamp.get_slice(":",0),"再来一碗")
+	return "再来一碗"
+
+func _restore_log(data:Variant)->void:
+	story_log.clear()
+	if not data is Array:return
+	for i in range(maxi(0,data.size()-LOG_LIMIT),data.size()):
+		var row:Variant=data[i]
+		if not row is Array or row.size()!=3:continue
+		if not row[0] is String or not row[1] is String or not row[2] is String:continue
+		if row[0].length()>64 or row[2].length()>512 or (row[1] not in HEROES and row[1] not in ["大家","旁白"]):continue
+		var title:String=_old_title(row[2]) if row[0]=="再来一碗" else row[0]
+		# 已落盘的顺序包含不同轮次中相同的开场白，读回时不二次合并。
+		remember_line(title,row[1],row[2],true)
+
 # 两种存档共用同一份生活进度，不带玩家 ID、分享选项和本机音量。
 func snapshot()->ConfigFile:
 	var cfg:=ConfigFile.new()
@@ -831,6 +865,7 @@ func snapshot()->ConfigFile:
 	cfg.set_value("life","month",month)
 	cfg.set_value("life","year",year)
 	cfg.set_value("life","days",days.save())
+	if not story_log.is_empty():cfg.set_value("life","story_log",story_log.duplicate(true))
 	for k in ["teams","saved_teams","selected","people","minutes","date","time","done","book","tree_on","dirt","dirty_dishes","story_seen","greetings","meeting","story"]:
 		cfg.set_value("life",k,get(k))
 	cfg.set_value("life","bag",bag.dump())
@@ -987,6 +1022,7 @@ func read_at(path:String)->bool:
 		if v.people[i].busy==Days.Visits.WAIT and not attending:return false
 	if not bag.restore(v.bag):return false
 	days=coming
+	_restore_log(cfg.get_value("life","story_log",[]))
 	swim=Swim.new()
 	month=m
 	year=y

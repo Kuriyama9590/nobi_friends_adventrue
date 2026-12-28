@@ -1,6 +1,22 @@
 # 五小只过圣诞
 
-**12 月 26 日交接**　当前已有 [0.5.0 候选版与验收记录](0.5.0全量升级待办.md)。打包后完成的静态场景迁移见 [Blender 源文件索引](../../artwork/winter/README.md) 和[回写步骤](../../tools/winter_workshop/README.md)。候选安装包保留打包时的内容，后续场景修改从分组母版接手。
+## 当前试玩包
+
+**12 月 27 日晚 · Windows 0.6.1**　打开 `game/builds/Daily-0.6.1-Playtest/Windows/免安装/WinterDemo.exe`。给朋友转发时可用旁边的 ZIP，解压后双击同名程序。和安卓 0.6.1 共用同一批玩法脚本。到电视前按 F，方向键选角，空格开始或起跳，按住空翻，Esc 暂停，再按一次回客厅。Windows 试玩程序未做发行商签名。
+
+**12 月 27 日晚 · 安卓 0.6.1（601）**　朋友试玩包在本机 `game/builds/Daily-0.6.1-Playtest/`。从「日常小家」进一楼，在窗边黄色软凳旁吃零食，走到电视和沙发之间玩《雪夜下山》，旁边的小冰箱可取饮料。手机横屏，轻触起跳、按住空翻。独立包只在本机存档，覆盖安装请保留原应用。实测范围见[电视角与手机试玩](日常养成待办.md#12-月-27-日晚--电视角与手机试玩)。
+
+12 月 27 日 08:43 的 **0.6.0 开发版** 放在构建电脑的 `game/builds/Daily-0.6.0-fridge/`。打开 `Windows/免安装/WinterDemo.exe` 即可试玩。Windows 目录另有 ZIP 和 MSI，安卓测试包在 Android 目录。Windows 独立程序已通过后台启动检查，MSI 安装升级和安卓真机操作待验。
+
+| 想做什么 | 从哪里开始 |
+| --- | --- |
+| 堆树枝手雪人 | 小家的日常 → 出游 → 去前院堆个雪人 |
+| 试一道新菜 | 日常小家 → 从厨房开始 → 家庭厨房 |
+| 留住今天的样子 | 小家的日常 → 在家 → 手工台，选雪人章做卡片 |
+
+[开发进度与待验项](日常养成待办.md#持续模式从这里接手)会随工程更新。另一台电脑可直接用 Godot 打开工程，重新导出时按下方的 0.6.0 参数构建。
+
+**0.5.0 历史候选版**　见 [0.5.0 候选版与验收记录](0.5.0全量升级待办.md)。打包后完成的静态场景迁移见 [Blender 源文件索引](../../artwork/winter/README.md) 和[回写步骤](../../tools/winter_workshop/README.md)。候选安装包保留打包时的内容，后续场景修改从分组母版接手。
 
 **0.4.0 历史试玩版**　12 月 25 日已生成 Windows 免安装版、MSI 和安卓 APK。[夜间验收记录](生活玩法待办.md#12-月-25-日夜间验收)区分了实际运行、安装计划与真机未测项。本机交付目录为 `game/builds/Christmas-0.4.0/`，里面还放了主支线回看、原图和性能记录。保留 02:19 的回退快照。
 
@@ -14,27 +30,27 @@
 
 ## Windows 独立试玩
 
-解压后双击 `WinterDemo.exe`，也可以用 MSI 安装到当前 Windows 账户。从标题页选「开始故事」，给自己取个名字，再点「进屋吧」。下次选「继续上次」。免安装版和 MSI 共用同一份进度，开发工程另存。操作和存档说明见[首晚试玩](首晚试玩.md)。Windows 程序未做发行商签名。
+解压后双击 `WinterDemo.exe`，也可以用 MSI 安装到当前 Windows 账户。在封面选「日常小家」或「圣诞故事」，两边各自存档。下次选「继续上次」。免安装版和 MSI 共用同一份进度，开发工程另存。操作和存档说明见[首晚试玩](首晚试玩.md)。Windows 程序未做发行商签名。
 
 **重新构建**　在仓库根目录运行[打包脚本](../../tools/build_winter_demo.ps1)。需要 Windows、Godot 4.8 和匹配的官方导出模板。已安装模板时省略 `-Template`。只检查依赖和启动时改用 `-StageOnly`，无需模板。
 
 ```powershell
-pwsh -NoProfile -File tools/build_winter_demo.ps1 -Template "D:\Downloads\Godot_v4.8-stable_export_templates.tpz"
+pwsh -NoProfile -File tools/build_winter_demo.ps1 -Version 0.6.0 -OutRoot game/builds/daily-dev -Template "D:\Downloads\Godot_v4.8-stable_export_templates.tpz"
 ```
 
-每次在 `game/builds/winter-demo/` 下新建一个时间目录，完整构建会生成 `winter-demo.zip`、同名 SHA256 校验文件和 `manifest.txt`。只改暂存工程的启动场景和名称，F5 仍进训练场。试玩包留在构建电脑上，源码同步不带程序和存档。
+三个脚本默认版本都是 0.5.0，构建日常版时请保留示例中的版本参数。上面的命令每次在 `game/builds/daily-dev/` 下新建一个时间目录，完整构建会生成 `winter-demo.zip`、同名 SHA256 校验文件和 `manifest.txt`。只改暂存工程的启动场景和名称，F5 仍进训练场。试玩包留在构建电脑上，源码同步不带程序和存档。
 
 ### 从同一次构建生成两个安装包
 
 在上一步输出的时间目录里，`out` 是已导出的 Windows 文件，`project` 是待导出的工程。把示例时间替换为本次成功的目录名。使用 PowerShell 7.2 或更高版本，目标文件名必须空闲。
 
 ```powershell
-$stage = (Resolve-Path 'game/builds/winter-demo/2026-12-25_060000').Path
-pwsh -NoProfile -File tools/build_winter_msi.ps1 -GameDir "$stage/out" -Destination "$stage/WinterDemo.msi"
-pwsh -NoProfile -File tools/build_winter_android.ps1 -ProjectDir "$stage/project" -Destination "$stage/WinterDemo.apk" -SdkRoot $env:ANDROID_HOME -JavaHome $env:JAVA_HOME
+$stage = (Resolve-Path 'game/builds/daily-dev/本次构建时间').Path
+pwsh -NoProfile -File tools/build_winter_msi.ps1 -Version 0.6.0 -GameDir "$stage/out" -Destination "$stage/WinterDemo.msi"
+pwsh -NoProfile -File tools/build_winter_android.ps1 -Version 0.6.0 -Code 600 -ProjectDir "$stage/project" -Destination "$stage/WinterDemo.apk" -SdkRoot $env:ANDROID_HOME -JavaHome $env:JAVA_HOME
 ```
 
-[Windows 安装包](../../tools/build_winter_msi.ps1)使用系统 Windows Installer 和 makecab，构建时只检查安装计划和文件。[安卓打包](../../tools/build_winter_android.ps1)使用同版官方模板、Android SDK Build Tools 36.1.0 和 JDK 21。已有试玩签名时沿用原签名。仅首次创建独立签名时加 `-CreateLocalKey`，保护好本机签名资料，不随包交付。安装包名为 `com.nobifriends.winterdemo`，版本 0.4.0，版本号 400，包含 arm64-v8a 和 x86_64。切换签名无法直接覆盖已有安装。
+[Windows 安装包](../../tools/build_winter_msi.ps1)使用系统 Windows Installer 和 makecab，构建时只检查安装计划和文件。[安卓打包](../../tools/build_winter_android.ps1)使用同版官方模板、Android SDK Build Tools 36.1.0 和 JDK 21。已有试玩签名时沿用原签名。仅首次创建独立签名时加 `-CreateLocalKey`，保护好本机签名资料，不随包交付。安装包名为 `com.nobifriends.winterdemo`，示例版本 0.6.0，版本号 600，包含 arm64-v8a 和 x86_64。切换签名无法直接覆盖已有安装。
 
 安卓横屏点左上角「菜单」打开手帐、保存进度或切换伙伴。手机系统返回键会退出游戏。两端均为本机离线存档，ID 和上传选项保存在本机，上传默认关闭，本版未接收集服务。
 

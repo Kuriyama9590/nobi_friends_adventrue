@@ -75,6 +75,7 @@ function Invoke-IsolatedGodot([string]$Mode, [string]$Tag, [string[]]$Extra = @(
     $start.CreateNoWindow = $true
     $start.WindowStyle = [Diagnostics.ProcessWindowStyle]::Hidden
     $start.EnvironmentVariables['APPDATA'] = $appdata
+    $start.EnvironmentVariables['LOCALAPPDATA'] = [IO.Directory]::CreateDirectory((Join-Path $work 'local')).FullName
     $start.EnvironmentVariables['XDG_DATA_HOME'] = $appdata
     $start.EnvironmentVariables['XDG_CONFIG_HOME'] = $configDir
     $start.EnvironmentVariables['XDG_CACHE_HOME'] = $cacheDir

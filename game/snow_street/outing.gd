@@ -1,6 +1,7 @@
 extends RefCounted
 ## 午饭后的「约好了」。试衣和借车都只在演出里，商店结账另走原来的柜台。
 const BOOKMARK:="outing_page"
+const SKIP_HOLD_MS:=450
 const Lines=preload("res://snow_street/outing_lines.gd")
 const Note=preload("res://snow_street/outing_note.gd")
 const View=preload("res://snow_street/outing_stage.gd")
@@ -28,7 +29,12 @@ var _subtitle:=preload("res://snow_street/subtitle_flow.gd").new()
 var _touch:=-1
 var _last_touch:=-1000
 var _caption_down:=Vector2.INF
+var _pending_line:=false
+var _skip_down:=-1
+var _skip_page:=Vector2i(-1,-1)
 var banner:Label
+var heading:PanelContainer
+var actions:HBoxContainer
 var skip:Button
 var end_text:=""
 var saved_visible:=true
@@ -181,15 +187,21 @@ func choosing()->bool:
 func _choice()->int:
 	return int(note.outfit if scene==0 else note.car)
 
-func _turn(id:int,at:int)->void:
+func cancel_input()->void:
 	_touch=-1
 	_caption_down=Vector2.INF
+	_skip_down=-1
+	_skip_page=Vector2i(-1,-1)
+
+func _turn(id:int,at:int)->void:
+	cancel_input()
 	var switched:=id!=scene
 	scene=id
 	rows=Lines.lines(scene,_choice())
 	line=clampi(at,0,rows.size()-1)
 	age=0.
 	voice=rows[line]
+	_pending_line=true
 	if switched:view.shop(scene)
 	_refresh()
 	frame(.0)
@@ -210,6 +222,7 @@ func pick(choice:int)->void:
 
 func advance_dialogue()->void:
 	if not active or _subtitle.finish() or choosing():return
+	if age<g.tale.TURN_GUARD:return
 	next()
 
 func _caption_input(e:InputEvent)->void:
@@ -258,9 +271,24 @@ func next()->void:
 	resume=[]
 	leave(false)
 
+func _skip_target()->int:
+	return 4 if scene!=2 and _choice()<0 else rows.size()-1
+
+func _begin_skip()->void:
+	_skip_down=Time.get_ticks_msec()
+	_skip_page=Vector2i(scene,line)
+
+# 用按钮按下到松开的时长确认跨句跳读。目标已经是下一句时无需长按。
+func _release_skip()->void:
+	var down:=_skip_down
+	_skip_down=-1
+	if down<0 or _skip_page!=Vector2i(scene,line):return
+	if _skip_target()>line+1 and Time.get_ticks_msec()-down<SKIP_HOLD_MS:return
+	skip_to_choice()
+
 func skip_to_choice()->void:
 	if not active or choosing():return
-	_turn(scene,4 if scene!=2 and _choice()<0 else rows.size()-1)
+	_turn(scene,_skip_target())
 
 func leave(remember:=true)->void:
 	if not active:return
@@ -294,6 +322,12 @@ func keypress(e:InputEventKey)->void:
 
 func frame(dt:float)->void:
 	if not active:return
+	if _pending_line and words.is_visible_in_tree() and not g.snapping and not g.story_log.opened:
+		_pending_line=false
+		var title:String=Lines.SIGN[2] if scene==2 else Lines.SIGN[2]+" · "+Lines.SIGN[scene]
+		g.sim.remember_line(title,speaker.text,words.text)
+		# 快照与回顾停在同一句。重看只留实际出现的对白，不重写第一次赴约的书签。
+		if not replay:g.sim.done[BOOKMARK]=[scene,line]
 	if g.music.focused:
 		age+=dt
 		elapsed+=dt
@@ -310,17 +344,17 @@ func _mount()->void:
 	layer.add_child(root)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter=Control.MOUSE_FILTER_STOP
-	var top:=PanelContainer.new()
-	root.add_child(top)
-	top.position=Vector2(20,15)
-	top.add_theme_stylebox_override("panel",ui.style("244941f5",16))
-	banner=ui.label(top,"",18,"fff4df")
-	var actions:HBoxContainer=ui.bar(root)
+	heading=PanelContainer.new()
+	root.add_child(heading)
+	heading.add_theme_stylebox_override("panel",ui.style("244941f5",16))
+	banner=ui.label(heading,"",18,"fff4df")
+	actions=ui.bar(root)
 	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	actions.grow_horizontal=Control.GROW_DIRECTION_BEGIN
-	actions.offset_right=-18
 	actions.offset_top=15
-	skip=ui.button(actions,"跳到选择",skip_to_choice)
+	_skip_down=-1
+	skip=ui.button(actions,"长按跳到选择",_release_skip)
+	skip.button_down.connect(_begin_skip)
 	ui.button(actions,"回手帐" if ui.phone else "回手帐    Esc",leave,true)
 	card=PanelContainer.new()
 	root.add_child(card)
@@ -343,11 +377,20 @@ func _mount()->void:
 
 func _layout()->void:
 	if not active:return
-	var half:=minf(376.,root.size.x*.47)
+	var pad:float=g.ui.touch.pad if g.ui.phone else 20.
+	var top:float=maxf(15.,g.ui.touch.safe_top+8.) if g.ui.phone else 15.
+	var bottom:float=maxf(25.,g.ui.touch.safe_bottom+10.) if g.ui.phone else 25.
+	heading.position=Vector2(pad,top)
+	actions.offset_right=-pad
+	actions.offset_top=top
+	if g.ui.phone:
+		for b in actions.get_children()+controls.get_children():
+			if b is Button:b.custom_minimum_size.y=68.
+	var half:=minf(376.,root.size.x*.5-pad)
 	card.offset_left=-half
 	card.offset_right=half
-	card.offset_top=-25.
-	card.offset_bottom=-25.
+	card.offset_top=-bottom
+	card.offset_bottom=-bottom
 
 func _refresh()->void:
 	var goal:String=["互相挑一套衣服","给小火车挑车厢","看看谁坐在车尾"][scene]
@@ -365,6 +408,7 @@ func _refresh()->void:
 	buttons.clear()
 	skip.visible=not choosing() and line!=rows.size()-1
 	skip.text="跳到选择" if scene<2 and _choice()<0 else "跳到末句"
+	if _skip_target()>line+1:skip.text="长按"+skip.text
 	if choosing():
 		for i in 2:
 			var prefix:="" if g.ui.phone else str(1+i)+"    "

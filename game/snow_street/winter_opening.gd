@@ -23,7 +23,7 @@ var active:bool:
 func open(g)->void:
 	game=g
 	# 只改窗口标题。工程名与 user:// 目录相连，仍沿用圣诞篇的名字。
-	if game is Node and game.is_inside_tree() and ProjectSettings.get_setting("application/config/version", "") == "0.6.0":
+	if game is Node and game.is_inside_tree() and ProjectSettings.get_setting("application/config/version", "") in ["0.6.0","0.6.1","0.6.2"]:
 		game.get_window().title=Cover.GAME_TITLE
 	game.eve.borrow_room(true)
 	tree=Dressing.new()

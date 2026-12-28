@@ -6,6 +6,7 @@ snow_street/drum_picker.gd
 snow_street/drum_repertoire.gd
 snow_street/duet_home.gd
 snow_street/duet_memory.gd
+snow_street/eve_controls.gd
 snow_street/family_bonds.gd
 snow_street/family_bonds_gestures.gd
 snow_street/family_bonds_menu.gd
@@ -82,6 +83,8 @@ snow_street/library/street_parts.res
 snow_street/library/tableware.res
 snow_street/library/tailor.res
 snow_street/library/tree_patch.res
+snow_street/lounge_corner.gd
+snow_street/mobile_budget.gd
 snow_street/patch_garden.gd
 snow_street/patch_garden_art.gd
 snow_street/patch_garden_menu.gd
@@ -98,8 +101,11 @@ snow_street/river_swim.gd
 snow_street/river_terrain.gd
 snow_street/river_terrain.gdshader
 snow_street/river_terrain.res
+snow_street/sofa_ski.gd
+snow_street/sofa_ski_run.gd
 snow_street/spruce.gdshader
 snow_street/spruce_grove.gd
+snow_street/story_log.gd
 snow_street/street_yield.gd
 snow_street/tea_neighbours.gd
 snow_street/tea_neighbours_art.gd

@@ -96,6 +96,21 @@ func finish()->void:
 	if eve.active:eve.leave()
 	await process_frame
 
+func wait_open()->void:
+	var phase:String=eve.story.phase
+	for n in 120:
+		if eve.story.u()>=1.:break
+		eve.step(.05)
+	var ids:Array=eve.story.choices().map(func(item):return item[0])
+	var missing:Array=ids.filter(func(id):return not eve.hot.has(id))
+	var outside:Array=ids.filter(func(id):return not Rect2(Vector2.ZERO,root.get_visible_rect().size).has_point(eve.hot[id]))
+	var wrong:Array=ids.filter(func(id):return eve.controls.pick(eve,eve.hot[id])!=id)
+	check(eve.story.waiting_for_choice() and eve.story.phase==phase and eve.story.result=="" and eve.story.u()>=.995,
+		"满窗仍等待手动选择 "+phase)
+	check(missing.is_empty() and outside.is_empty() and wrong.is_empty(),
+		"手动选择可达 "+phase+" missing="+str(missing)+" outside="+str(outside)+" wrong="+str(wrong))
+	print("MANUAL HOLD ",phase," choices=",ids," u=",eve.story.u())
+
 func outside()->Array:
 	return [sim.selected,sim.people.duplicate(true),sim.teams.duplicate(true),sim.bag.dump().duplicate(true),sim.time,
 		sim.minutes,sim.pace,sim.year,sim.month,sim.date,sim.meeting,sim.days.shared,sim.days.visits,sim.tree_on,sim.dirt,
@@ -104,6 +119,7 @@ func outside()->Array:
 func launch(which:String)->void:
 	check(eve.start(which),"无法进入 "+which)
 	check(eve.active and app.sim==sim and app.art.sim!=sim and not app.ui.visible,"近景与生活没有隔离")
+	check(eve.story.auto_play==(which=="all"),"单段手动、连播自动 "+which)
 	check(not eve.start(which),"重复进场")
 	var t:float=sim.time
 	key(KEY_J)
@@ -176,33 +192,42 @@ func go()->void:
 			match which:
 				"scarf":
 					seek("wait")
+					wait_open()
 					if result=="shared":
-						while eve.story.u()<.97:app._process(.05)
 						act("tassel",true,0.,.35)
 						check(eve.story.phase=="unwrap","最后一刻扯围巾，松手前被默认选择覆盖")
+					else:
+						act("bobo",touch)
 				"book":
 					if result=="peek":
 						act("ear",true,0.,5.1)
 						check(eve.story.phase=="cover","松手应落回耳朵")
 						seek("listen")
+						wait_open()
 						act("leaf")
 					else:
 						act("ear")
 						seek("hold")
 						act("ear",false,0.,0.,true)
+						seek("listen")
+						wait_open()
+						act("bibi")
 				"star":
 					seek("follow")
 					act("biscuit",touch,-.17,4.7)
 					check(eve.story.phase=="nibble","松手应咬饼干")
 					seek("choose")
+					wait_open()
 					if result=="big":key(KEY_F)
 					else:act("biscuit",true,.26)
 				"photo":
 					act("camera",true)
 					act("reflection")
 					seek("pick")
+					wait_open()
 					if result=="center":act("gap",true)
 					if result=="catch":act("yesbi",false,0.,0.,true)
+					if result=="sit":act("banban",touch)
 					seek("snap")
 					while eve.story.u()<.55:app._process(.05)
 					check(eve.hud.areas.is_empty(),"快门前不可见的按钮仍能触发")
@@ -217,10 +242,12 @@ func go()->void:
 					act("bobo",false)
 					seek("ready")
 					check(eve.clock_start>0.,"错过零点")
+					wait_open()
 					if result=="run":
 						act("nobi",true,.31,.48)
 						check(eve.story.pull>.85,"拖动蓄力丢失")
 					elif result=="hug":act("bobo",false,0.,0.,true)
+					else:act("cheek",touch)
 					seek("next")
 					if result=="run":act("banban")
 			await finish()
@@ -261,7 +288,10 @@ func go()->void:
 		check(eve.nearby()==eve.HERE[place],"家中入口 "+place)
 		app.interact()
 		check(eve.active and eve.story.scene==eve.HERE[place],"没有从"+place+"进入")
-		if eve.active:act("return",true,0.,0.,true)
+		if eve.active:
+			var entry:Button=app.story_log.entry
+			check(entry.visible and not entry.get_global_rect().intersects(eve.hud.areas["return"]),"进场首帧总览挡住返回 "+place)
+			act("return",true,0.,0.,true)
 		check(not eve.active,"返回按钮失效")
 		await process_frame
 	sim.story=8.

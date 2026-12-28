@@ -15,8 +15,12 @@ var market_art:=preload("res://snow_street/weekend_market_art.gd").new()
 var tea_art:=preload("res://snow_street/tea_neighbours_art.gd").new()
 var furniture_art:=preload("res://snow_street/family_furniture_art.gd").new()
 var games_art:=preload("res://snow_street/home_games_art.gd").new()
+var lounge:=preload("res://snow_street/lounge_corner.gd").new()
+var skiing:=preload("res://snow_street/sofa_ski.gd").new()
+var mobile_budget:=preload("res://snow_street/mobile_budget.gd").new()
 var night_crowd:=preload("res://snow_street/street_yield.gd").new()
 var tale:=preload("res://snow_street/tale.gd").new()
+var story_log:=preload("res://snow_street/story_log.gd").new()
 var fitting:=preload("res://snow_street/fitting.gd").new()
 var outing:=preload("res://snow_street/outing.gd").new()
 var yard:=preload("res://snow_street/snow_yard.gd").new()
@@ -93,6 +97,8 @@ var workshop:=preload("res://snow_street/workshop.gd").new()
 
 func _ready()->void:
 	has_swimmers=true
+	compact_street=mobile_budget.active
+	mobile_budget.start(self)
 	super()
 	sim=Sim.new(district.get_meta("paths"))
 	yard.setup(self)
@@ -132,6 +138,8 @@ func _ready()->void:
 	add_child(ui)
 	eve.invite.install(ui)
 	ui.setup(self)
+	add_child(skiing)
+	mobile_budget.install(self,finish)
 	art.moments.setup(self)
 	add_child(arcade)
 	arcade.setup(self)
@@ -139,8 +147,10 @@ func _ready()->void:
 	display_home.setup(self)
 	tale.setup(self)
 	fitting.setup(self)
+	lounge.install($Rooms/Lounge)
 	preload("res://snow_street/kitchen_steps.gd").install($Rooms,art.supper.booster)
 	winter_sun.install(self)
+	mobile_budget.note("street.built")
 	boom.index_scene(district)
 	boom.index_scene($Rooms)
 	_make_glints()
@@ -155,6 +165,7 @@ func _ready()->void:
 	outing.setup(self)
 	after.setup(self)
 	keepsake.setup(self)
+	add_child(story_log)
 	arcade.round_finished.connect(stats.play)
 	var regular_start:=get_tree().current_scene==self and "--free-life" not in OS.get_cmdline_user_args() and not get_tree().has_meta("visit_shop") and not get_tree().has_meta("visit_arcade")
 	var fast:bool="--arcade" in OS.get_cmdline_user_args() or get_tree().has_meta("arcade_fast")
@@ -211,6 +222,7 @@ func _exit_tree()->void:
 		get_tree().auto_accept_quit=accept_close
 		get_tree().quit_on_go_back=accept_back
 	autosave.flush(self)
+	mobile_budget.restore(self)
 	if stats.enabled():stats.keep(true)
 
 func set_hero(i:int)->void:
@@ -294,6 +306,7 @@ func _update_view(dt:float=0.)->void:
 	art.update_table(zone)
 	var center:=focus()
 	var switched:=last_zone!=zone or last_hero!=sim.selected
+	if last_zone!=zone:mobile_budget.crossing(self,last_zone,zone)
 	if switched:
 		changing=0.
 		confined=indoors
@@ -559,6 +572,14 @@ func _update_view(dt:float=0.)->void:
 				target.x=clampf(target.x,.62,5.48)
 			tilt=0.
 			special=true
+	lounge.sync(self,dt)
+	if zone==1 and ui.page in ["饮料冰箱","零食台"]:
+		var cooler:=ui.page=="饮料冰箱"
+		target=Vector3(4.36,2.21,9.68) if cooler else Vector3(8.9,3.18,8.25)
+		center=Vector3(5.29,1.53,12.52) if cooler else Vector3(8.18,1.22,11.61)
+		camera.fov=53.
+		special=true
+		tilt=0.
 	if special or zone>=Shops.FIRST:
 		boom.length_m=-1.
 		camera.position=target
@@ -600,6 +621,7 @@ func _update_view(dt:float=0.)->void:
 	interior.set_shader_parameter("night",.17*dusk)
 	if not indoors:night_crowd.update(self,dt)
 	art.paint(camera.position,zone,dressing)
+	if switched and mobile_budget.active:mobile_budget.note("visibility zone=%d street=%d"%[zone,int(district.visible)])
 	if zone in [1,2]:winter_sun.ceiling.visible=a.stair<0. and not (zone==1 and $Rooms/Upper.visible)
 	fitting.sync(dt)
 	keepsake.update()
@@ -654,7 +676,7 @@ func _update_view(dt:float=0.)->void:
 	glints.visible=not indoors
 	snow.visible=not indoors
 	if snow.visible:
-		snow.multimesh.visible_instance_count=roundi(lerpf(795.,1430.,flurries))
+		snow.multimesh.visible_instance_count=roundi(lerpf(320.,620.,flurries) if mobile_budget.light else lerpf(795.,1430.,flurries))
 		snowfall(camera.position)
 	var k:float=sim.done.get("bell",-1.)
 	if k!=bell_mark:
@@ -669,10 +691,13 @@ func _update_view(dt:float=0.)->void:
 		if delta<best:
 			best=delta
 			near_name=key
+	var corner:=lounge.spot(a)
+	if corner!="":near_name=corner
 	if zone==4 and arcade.machine_at(a.p)>=0:near_name="抓娃娃"
 	if zone==0 and a.p.y< -43.:
 		var stall:=north.stall(a.p,CART_X)
 		if stall!="":near_name=stall
+	mobile_budget.prepared(self)
 
 func on_north_crossing()->bool:
 	if sim:
@@ -681,6 +706,11 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
+	if story_log.opened:return
+	mobile_budget.frame(self,delta)
+	if skiing.visible:
+		skiing.advance(delta)
+		return
 	if title.active:
 		title.frame(delta)
 		return
@@ -688,7 +718,13 @@ func _process(delta:float)->void:
 	if chatter.phrase==null:Conversation.quiet(self)
 	music.mix(self,delta)
 	if welcome.active:return
-	autosave.tick(self,delta)
+	if not mobile_budget.active:autosave.tick(self,delta)
+	_play_frame(delta)
+	if mobile_budget.active:mobile_budget.checkpoint(self,delta)
+
+func _play_frame(delta:float)->void:
+	# 覆盖询问期间也要停住雪橇和近景，防止选完后保存到另一段。
+	if confirming_save():return
 	if stats.enabled():
 		stats.tick(delta,sim.pace>0. and get_window().has_focus() and not (eve.active and eve.paused) and not (arcade.active and arcade.paused) and not (tale.sleigh.active and tale.sleigh.paused))
 		var state=sim.days.tale
@@ -714,7 +750,6 @@ func _process(delta:float)->void:
 		if eve.active and not eve.paused:Conversation.paint(self)
 		return
 	if eve.again and sim.actor().zone not in [1,2]:eve.again=false
-	if confirming_save():return
 	if arcade.active:
 		if not art.moments.current.is_empty() or pointing:interrupt_moment()
 		arcade.update_game(delta)
@@ -871,14 +906,22 @@ func save_game()->void:
 		clear_gesture()
 		held.clear()
 		navigating=false
+		if tale.sleigh.active:tale.sleigh.cancel_hold()
+		if eve.active:eve.controls.reset(eve)
+		if yard.active:yard.cancel_input()
+		if outing.active:outing.cancel_input()
 		if not is_instance_valid(save_prompt):
 			save_prompt=SavePrompt.new()
 			add_child(save_prompt)
 			save_prompt.confirmed.connect(_confirm_save)
-			save_prompt.cancelled.connect(save_guard.cancel)
+			save_prompt.cancelled.connect(_cancel_save)
 		save_prompt.show_prompt(ui)
 		return
 	_write_progress()
+
+func _cancel_save()->void:
+	_manual_expected=null
+	save_guard.cancel()
 
 func _confirm_save()->void:
 	# 询问期间可能有另一份试玩进程更新了这个档。
@@ -970,16 +1013,47 @@ func clear_gesture()->void:
 	gesture_pos=Vector2.INF
 
 func _notification(what:int)->void:
+	if what==NOTIFICATION_OS_MEMORY_WARNING and mobile_budget:
+		mobile_budget.memory_warning(self)
+		return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and confirming_save():
+		save_prompt._cancel()
+		return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and story_log and story_log.back():return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and tale:
+		if tale.sleigh.active:
+			tale.sleigh.back()
+			return
+		if eve.active:
+			if not eve.capturing:eve.leave()
+			return
+		if yard.active:
+			yard.close()
+			return
+		if outing.active:
+			outing.leave()
+			return
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and tale and tale.sleigh.active:
+		tale.sleigh.cancel_hold()
+		if not tale.sleigh.paused:tale.sleigh.freeze()
+	if skiing and skiing.visible:
+		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+			skiing.back()
+			return
+		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:skiing.freeze()
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ui and ui.page in ["饮料冰箱","零食台"]:
+		ui.show_page("")
+		return
 	if handles_close and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_WM_GO_BACK_REQUEST]:
 		request_quit()
 		return
 	if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT] and autosave:
+		if mobile_budget:mobile_budget.note("system.event id=%d"%what)
 		autosave.flush(self)
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and stats and stats.enabled():
 		stats.keep(true)
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if title.active:title.cancel_touch()
-		if tale.sleigh.active and not tale.sleigh.paused:tale.sleigh.freeze()
 		if eve.active:eve.freeze(true)
 		interrupt_moment()
 		clear_gesture()
@@ -990,6 +1064,14 @@ func _notification(what:int)->void:
 		navigating=false
 
 func _input(e:InputEvent)->void:
+	if confirming_save():return
+	if story_log.intercept(e):
+		get_viewport().set_input_as_handled()
+		return
+	if skiing.visible:
+		get_viewport().set_input_as_handled()
+		skiing.command(e)
+		return
 	if yard.active:
 		if e is InputEventKey or e is InputEventScreenTouch or e is InputEventScreenDrag or e is InputEventMouse:
 			get_viewport().set_input_as_handled()
@@ -1002,6 +1084,7 @@ func _input(e:InputEvent)->void:
 		if e is InputEventKey:
 			get_viewport().set_input_as_handled()
 			tale.sleigh.keypress(e)
+		elif tale.sleigh.skip_input(e):get_viewport().set_input_as_handled()
 		return
 	if welcome.active:
 		if e is InputEventKey and e.pressed and e.keycode==KEY_ESCAPE:
@@ -1027,7 +1110,6 @@ func _input(e:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		eve.controls.command(eve,e)
 		return
-	if confirming_save():return
 	# 相册大图模态期间不吃触点、不路由工坊/机台、不改按键表；左键与触屏照常交给大图 GUI。
 	if album_viewing():
 		if e is InputEventKey and not e.pressed:held.erase(e.keycode)
@@ -1073,6 +1155,7 @@ func ground_enabled()->bool:
 	return ui.page=="" and sim.actor().busy!="睡觉" and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
+	if story_log.opened:return
 	if title.active or yard.active:
 		get_viewport().set_input_as_handled()
 		return
@@ -1323,6 +1406,7 @@ func by_window()->bool:
 	return absf(delta.y if room in [22,23] else delta.x)>1.1
 
 func interact()->void:
+	if skiing.visible:return
 	if album_viewing():return
 	if sim.story>0.:
 		if sim.days.night.ending and sim.story>6.5 and sim.story<11.:sim.days.night.closer=true
@@ -1367,7 +1451,12 @@ func interact()->void:
 		eve.start(episode)
 		return
 	var a:=sim.actor()
-	if a.zone>=Shops.FIRST:
+	var spot:=lounge.spot(a)
+	if spot=="电视机":
+		skiing.open(self)
+	elif spot!="":
+		ui.show_page(spot)
+	elif a.zone>=Shops.FIRST:
 		if a.zone==Shops.LAUNDRY and wash.use(self):return
 		ui.shop=Shops.cashier(a.zone)
 		ui.show_page("采买")
@@ -1451,6 +1540,7 @@ func take_photo()->void:
 		ui.notice("无法建立相册目录")
 		return
 	snapping=true
+	story_log.entry.hide()
 	var hud:=ui.visible
 	var everyday:bool=ui.page=="" and not yard.active and not arcade.active and not workshop.active and sim.story<=0. and not sim.meeting and not sim.days.night.playing() and art.table_zone<0
 	var photographer:=sim.selected

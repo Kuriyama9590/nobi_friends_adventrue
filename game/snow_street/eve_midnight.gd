@@ -130,8 +130,9 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		var face_yaw:float=atan2(head_fwd.x,head_fwd.z)
 		pose.head.basis=Basis(Vector3.UP,clampf(face_yaw,-.29,.29)-face_yaw)*pose.head.basis
 		for key in ["left_foot","right_foot"]:
-			pose[key].origin.z+=25.*gather
-			pose[key].basis*=Basis(Vector3.RIGHT,-.56*gather)
+			# 从拥抱的退步过渡到坐姿。两种位移不能相加，否则脚已经迈出，身体又在转身。
+			var seated:=Transform3D(Basis(Vector3.RIGHT,.96),Vector3(0.,5.1,26.))
+			pose[key]=pose[key].interpolate_with(seated,gather)
 		if gather>.64:cel="beam"
 		if phase=="finish" and i==0:
 			pose.right_hand.origin+=Vector3(-13.,3.,32.)*_bump(u,.39,.34)

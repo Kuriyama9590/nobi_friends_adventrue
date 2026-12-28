@@ -209,6 +209,10 @@ func _refresh_invitation()->void:
 	if life_card.is_pressed():return
 	var now:=Focus.stamp(menu)
 	if _stamp==now:return
+	for button:Button in drawer.find_children("*","Button",true,false):
+		if button.is_pressed():return
+	for button:Button in menu.content.find_children("*","Button",true,false):
+		if button.is_pressed():return
 	_stamp=now
 	var words:String=Focus.read(menu).focus.line
 	if today_line.text==words:return

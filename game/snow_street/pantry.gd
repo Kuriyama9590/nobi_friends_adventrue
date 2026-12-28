@@ -12,6 +12,16 @@ const PUBLIC_BOX := 5
 const FRIDGE_BOX := 6
 const TABLE_BOX := 7
 const SAVE_VERSION := 1
+const DRINKS := ["橘子汽水","草莓奶昔","石磨豆浆"]
+var taken: Dictionary = {}
+
+func take_drink(who:int,item:String,date:int)->bool:
+	if not _valid_person(who) or not item in DRINKS or taken.get(item,0)==date:return false
+	if not _room(who,item):return false
+	_add(who,item,1)
+	taken[item]=date
+	error=""
+	return true
 const INITIAL_MONEY := 150
 const HARVEST := ["胡萝卜","草莓","鲜鱼","苹果","茶叶"]
 const MAX_AMOUNT := 9223372036854775807
@@ -314,6 +324,7 @@ func dump() -> Dictionary:
 		"boxes": boxes,
 	}
 	if not _harvest.is_empty():data.harvest=_harvest.duplicate(true)
+	if not taken.is_empty():data.cooler=taken.duplicate()
 	return data
 
 
@@ -323,7 +334,7 @@ func restore(data: Dictionary) -> bool:
 			or int(data["version"]) != SAVE_VERSION:
 		error = "读档失败：存档版本损坏或不受支持"
 		return false
-	if data.size() != 3+int(data.has("harvest")) or not data.has("money") or not data.has("boxes"):
+	if data.size() != 3+int(data.has("harvest"))+int(data.has("cooler")) or not data.has("money") or not data.has("boxes"):
 		error = "读档失败：存档字段缺失或包含多余字段"
 		return false
 	if typeof(data["money"]) != TYPE_INT:
@@ -372,6 +383,15 @@ func restore(data: Dictionary) -> bool:
 		if not box is int or not _valid_box(box) or not valid_harvest(marks[box],new_boxes[box]):
 			error="读档失败：收成与容器里的数量不符"
 			return false
+	var drinks:Variant=data.get("cooler",{})
+	if not drinks is Dictionary or drinks.size()>DRINKS.size():
+		error="饮料记录损坏"
+		return false
+	for soda in drinks:
+		if not soda is String or soda not in DRINKS or not drinks[soda] is int or drinks[soda]<20260101 or drinks[soda]>99991231:
+			error="饮料记录损坏"
+			return false
+	taken=drinks.duplicate()
 	_harvest=marks.duplicate(true)
 	money = new_money
 	_boxes = new_boxes

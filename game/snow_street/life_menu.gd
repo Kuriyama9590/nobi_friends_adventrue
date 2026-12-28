@@ -406,6 +406,9 @@ func render()->void:
 		offer_action(("" if phone else "F    ")+game.yard.label())
 		if not flash_on:info="前院雪地   ·   和大家一起玩雪"
 	var home_cook:bool=game.near_name=="厨房" and episode=="" and (not sim.days.tale.active() or sim.days.tale.away)
+	var corner:String=game.lounge.LABELS.get(game.near_name,"") if episode=="" else ""
+	if corner!="" and simple and not phone and not game.snapping:
+		offer_action("F    "+corner)
 	var water_action:="泼水" if Sim.Swim.wet(a) else "去游泳"
 	var at_bank:bool=Sim.Days.River.on_bank(a) and sim.days.river.active(sim)
 	var at_park:bool=Sim.Days.River.at_shelter(a) and sim.days.river.active(sim)
@@ -479,6 +482,11 @@ func render()->void:
 
 	if phone:
 		touch.refresh(self,shut_shop,hours_hint)
+		if corner!="":
+			touch.first.show()
+			touch.first.text=corner
+			touch.actions.reset_size()
+			touch.actions.position.x=touch.right-touch.actions.size.x
 		if Sim.Swim.near_bay(a):
 			touch.first.show()
 			touch.first.text=water_action
@@ -639,6 +647,14 @@ func show_page(name:String,diary_date:=0)->void:
 func header(text:String)->void:
 	label(content,text,14,"35665b").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
+func _finish_close(previous:String)->void:
+	if page!="":return
+	panel.hide()
+	# 采买页收起后就可以释放商品图集。保留退场动画，快速切到别页时不清新内容。
+	if previous=="采买":
+		orders.clear_children(content)
+		letterhead.texture=null
+
 func rebuild()->void:
 	album_layout+=1
 	if page!="手帐" or section_name!="平安夜":showing_eve_notes=false
@@ -673,7 +689,7 @@ func rebuild()->void:
 		if page=="":
 			page_motion.tween_property(panel,"position:x",942.,.0 if motion_off else .14)
 			page_motion.tween_property(panel,"modulate:a",0.,.0 if motion_off else .13)
-			page_motion.chain().tween_callback(panel.hide)
+			page_motion.chain().tween_callback(_finish_close.bind(visible_page))
 		else:
 			panel.show()
 			panel.position.x=left+(48. if visible_page=="" else 17.)
@@ -700,6 +716,7 @@ func rebuild()->void:
 	book.visible=not illustrated
 	book.queue_redraw()
 	letterhead.visible=page=="采买"
+	if not letterhead.visible:letterhead.texture=null
 	badge.add_theme_font_override("font",display_font if illustrated else bold)
 	panel.position.y=56. if page=="手帐" else (34. if illustrated else 80.)
 	panel.size=Vector2(517,730) if page in WIDE_PAGES else (Vector2(1000,676) if illustrated else Vector2(372,566))
@@ -712,6 +729,8 @@ func rebuild()->void:
 	badge.add_theme_font_size_override("font_size",(34 if phone else 24) if illustrated else 20)
 	badge.add_theme_color_override("font_color",Color(Paper.PAPER))
 	badge.text=page+"   ·   "+Sim.HEROES[id]
+	if page in ["饮料冰箱","零食台"]:
+		badge.text=page
 	book.title_row.custom_minimum_size.y=39 if illustrated else (88 if phone else 46)
 	if not illustrated:
 		badge.add_theme_font_override("font",Folio.Marker)
@@ -726,7 +745,6 @@ func rebuild()->void:
 	match page:
 		"手帐":
 			dress_page("203e35")
-			letterhead.texture=MenuArt.scene("")
 			# 「房间布置」按钮打开独立面板，手帐里的同名内部页实际是纪念架。
 			badge.text="纪念架" if section_name=="布置" else Journal.TABS.get(section_name,section_name)
 			notebook()
@@ -767,8 +785,16 @@ func rebuild()->void:
 		"家庭厨房":
 			dress_page("6e4937")
 			kitchen_menu.page(self)
+		"零食台","饮料冰箱":
+			game.lounge.page(self)
+			# 刚从宽厨房页回来时，旧标题的最小宽度要等容器重新排版才会释放。
+			_fit_corner.call_deferred(page)
 		"生活":activities()
 		"时光":journal()
+func _fit_corner(expected:String)->void:
+	if page==expected:
+		panel.size=Vector2(380 if phone else 372,566)
+
 var preview:=-1
 func visit_shop(room:int)->void:
 	if room==Sim.Plan.Shops.DINER:
@@ -825,7 +851,7 @@ const Catalog=Sim.Pantry.Catalog
 
 func dress_page(tint:String)->void:
 	var ink:=Color(tint)
-	letterhead.texture=MenuArt.scene(shop)
+	if page=="采买":letterhead.texture=MenuArt.scene(shop)
 	var paper:=style("fff9ec",20)
 	paper.set_corner_radius_all(2)
 	paper.border_color=ink

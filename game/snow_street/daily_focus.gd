@@ -10,7 +10,9 @@ static func stamp(menu)->Array:
 	return [d.get_instance_id(),d.wave,sim.year,sim.month,sim.date,sim.selected,a.zone,a.stair>=0.,
 		d.tale.key,d.tale.away,d.purse.unlocked,menu.game.near_name=="厨房",
 		d.habits.invite.get("lead",-1),d.Market.daytime(sim),d.market.cart,
-		sim.minutes<12*60,sim.is_bedtime(),d.Garden.near(a),d.kitchen.entries.size()]
+		sim.minutes<12*60,sim.is_bedtime(),d.Garden.near(a),d.kitchen.entries.size(),
+		sim.meeting,sim.story>0.,d.night.playing(),d.games.active(),d.habits.runs.size(),
+		d.river.active(sim)]
 
 static func read(menu)->Dictionary:
 	var sim=menu.sim
@@ -51,7 +53,8 @@ static func _pick(sim,view:Dictionary)->Dictionary:
 			if not letter.is_empty() and not letter.tasted:
 				var friend:String=sim.HEROES[letter.who]
 				return _note("厨房",friend+" 在冰箱上留了回信",friend+" 的回信")
-	if view.mail>0:return _note("信箱","玄关有新信或包裹","%d 件待拆"%view.mail)
+	if view.mail>0:
+		return _note("信箱","玄关有新信或包裹" if home else "回家看看玄关的新信和包裹","%d 件待拆"%view.mail)
 	if home:
 		for i in d.Garden.SITES:
 			if d.garden.stage(sim,i)!=d.Garden.READY:continue
@@ -59,7 +62,7 @@ static func _pick(sim,view:Dictionary)->Dictionary:
 			return _note("菜园","后院的"+crop+"可以摘啦",crop+"熟啦")
 	if not sim.done.has(Snow.KEY) and (home or a.zone==0) and d.habits.runs.is_empty() \
 			and not d.games.active() and not d.night.ending and d.duet.action=="" and d.bonds.action.is_empty():
-		return _note("雪人","一起去前院滚雪球吧","两根树枝做小手")
+		return _note("雪人","一起去前院滚雪球吧" if home else "回家去前院堆雪人吧","两根树枝做小手")
 	if a.zone==1 and d.Furniture.quiet_room(sim) and not d.games.active():
 		if d.furniture.reading.new_story(sim):
 			return _note("读书","沙发上有一本雪人的故事","有新绘本")
@@ -70,4 +73,8 @@ static func _pick(sim,view:Dictionary)->Dictionary:
 		return _note("信箱","旅行商人来收便当啦","周三来访")
 	if d.Market.daytime(sim) and d.market.available(sim):
 		return _note("集市","今天可以去北口摆摊","到下午五点")
+	if not home and view.cook:
+		return _note("厨房","回家一起做点好吃的吧")
+	if d.river.active(sim):
+		return _note("出游","去河畔转一转吧","钓鱼、野餐、浅水湾")
 	return _note("厨房","一起做点好吃的吧") if view.cook else _note("","")

@@ -9,6 +9,8 @@ var shutter:Button
 var shop_button:Button
 var hours_label:Label
 var pad:=38.
+var safe_top:=0.
+var safe_bottom:=0.
 var original_aspect:int
 var left:=0.
 var right:=1280.
@@ -57,14 +59,19 @@ func layout(ui)->void:
 	var size:Vector2=ui.get_viewport().get_visible_rect().size
 	ui.offset=(size-Vector2(1280,800))*.5
 	pad=38.
+	safe_top=0.
+	safe_bottom=0.
 	if OS.has_feature("mobile"):
 		var safe:=DisplayServer.get_display_safe_area()
 		var viewport:=DisplayServer.screen_get_size()
-		pad=maxf(pad,maxi(safe.position.x,viewport.x-safe.end.x)*size.x/maxf(1.,viewport.x)+12.)
+		if safe.has_area() and viewport.x>0 and viewport.y>0:
+			pad=maxf(pad,maxi(safe.position.x,viewport.x-safe.end.x)*size.x/viewport.x+12.)
+			safe_top=maxf(0.,safe.position.y*size.y/viewport.y)
+			safe_bottom=maxf(0.,(viewport.y-safe.end.y)*size.y/viewport.y)
 	left=pad-ui.offset.x
 	right=size.x-pad-ui.offset.x
-	ui.compact.position.x=left
-	ui.invite_button.position.x=left
+	ui.compact.position=Vector2(left,maxf(17.,safe_top+8.-ui.offset.y))
+	ui.invite_button.position=ui.compact.position+Vector2(0,98)
 	place_hours(ui,size)
 	if ui.page!="":ui.rebuild()
 
@@ -120,7 +127,8 @@ func refresh(ui,shut_shop:String,note:String)->void:
 			place_hours(ui,ui.get_viewport().get_visible_rect().size)
 	if inside:ui.invite_button.hide()
 	actions.visible=ui.page=="" and not ui.expanded and ui.sim.story<=0.
-	shutter.visible=closeup or ui.sim.days.tracking or ui.sim.days.night.playing()
+	# 日常行走也能拍照。菜单、自动演出由外层收起整排操作键。
+	shutter.visible=closeup or ui.sim.days.tracking or ui.sim.days.night.playing() or (not g.tale.guiding() and not ui.sim.meeting)
 	door.visible=not closeup and (inside or (nearby and not terrace) or cart)
 	door.text="小摊点单" if cart else ("进店" if nearby else "出店")
 	var laundry:bool=a.zone==ui.Sim.Plan.Shops.LAUNDRY
@@ -133,4 +141,4 @@ func refresh(ui,shut_shop:String,note:String)->void:
 	elif shut_shop!="":first.text="看货单"
 	else:first.text="返回" if closeup else ("点单 / 分享" if seated else "点单") if inside or terrace else ("看橱窗" if g.by_window() else "外带") if nearby else ("选饮料" if ui.local_counter()==ui.Catalog.VENDING_NAME else "互动")
 	actions.reset_size()
-	actions.position=Vector2(right-actions.size.x,670)
+	actions.position=Vector2(right-actions.size.x,minf(670.,ui.get_viewport().get_visible_rect().size.y-ui.offset.y-safe_bottom-actions.size.y-12.))

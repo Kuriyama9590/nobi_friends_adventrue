@@ -687,15 +687,13 @@ static func _table_shot_cam(s, group: String) -> void:
 		_:
 			_shot_host(s, "give", EYE_GIVE, AIM_GIVE, LENS_GIVE)
 
-# Bibi 靠着凳沿向画面右侧让开。捧碗的两爪随上身一起倾斜，脚仍落在凳面上。
+# Bibi 靠着凳沿向画面右侧让开。两脚连同捧碗的爪子绕座面转，另一侧脚尖微微抬起。
 static func _lean_bibi(m, pose: Dictionary, right: Vector3) -> void:
 	var lean := Basis(Vector3.UP.cross(right), 0.31)
-	for part in ["body", "head", "tail", "left_hand", "right_hand"]:
+	for part in ["body", "head", "tail", "left_hand", "right_hand", "left_foot", "right_foot"]:
 		var joint: Transform3D = pose.get(part, Transform3D.IDENTITY)
 		var pivot: Vector3 = m.BASE[part]
 		pose[part] = Transform3D(lean * joint.basis, lean * (pivot + joint.origin) - pivot)
-	for foot in ["left_foot", "right_foot"]:
-		pose[foot].origin += right * 9.0
 
 # 只把当帧镜头里出现的角色摆上桌（未摆的角色由 stage.paint 尾部自动 hide，不会卡在画面下沿）
 static func _meal_common_place(s, pot, show_ids: Array, faces: Dictionary, poses: Dictionary, eye: Vector3, yaw_map: Dictionary) -> Dictionary:

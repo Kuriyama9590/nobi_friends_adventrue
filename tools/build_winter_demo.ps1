@@ -472,7 +472,7 @@ try {
             $tplFwd = $templateExe.Replace('\', '/')
             "custom_template/release=`"$tplFwd`""
         } else { 'custom_template/release=""' })
-    $displayName = if ($Version -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
+    $displayName = if ($Version -in '0.6.0','0.6.1','0.6.2') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
     $presets = @"
 [preset.0]
 

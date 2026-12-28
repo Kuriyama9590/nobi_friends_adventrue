@@ -9,6 +9,7 @@ const Meals=preload("res://snow_street/tale_meals.gd")
 const Ribbon=preload("res://snow_street/tale_ribbon.gd")
 const Waiter=preload("res://snow_street/tale_beats.gd")
 const Stage=preload("res://snow_street/tale_stage.gd")
+const TURN_GUARD:=.30
 var game
 var sim
 var st:Story:
@@ -34,6 +35,8 @@ var current:=[]
 var action:=""
 var pressed_at:=Vector2.INF
 var id:=-10
+var _turn_guard:=0.
+var _pressed_line:=""
 var fade:ColorRect
 var running:=false
 
@@ -45,7 +48,9 @@ func setup(app)->void:
 	game.ui.add_child(paper)
 	paper.hide()
 	paper.setup(game.ui)
-	paper.primary.pressed.connect(advance_dialogue)
+	paper.primary.button_down.connect(_primary_down)
+	paper.primary.button_up.connect(_primary_up,CONNECT_DEFERRED)
+	paper.primary.pressed.connect(_primary_pressed)
 	paper.secondary.pressed.connect(choose.bind(true))
 	paper.reading.pressed.connect(toggle)
 	paper.away.pressed.connect(leave)
@@ -71,6 +76,7 @@ func visible()->bool:
 
 func begin()->void:
 	if not running or st.key!="":return
+	sim.story_log.clear()
 	# 只给新开故事的冰箱腾空。独立试玩和旧存档仍保留原来的那份菜。
 	var bag:Dictionary=sim.bag.dump()
 	bag.boxes[6].clear()
@@ -93,6 +99,7 @@ func begin()->void:
 # 日常存档从第一个周六的厨房开始。沿用 Pantry 的初始材料，不结算圣诞的任何章节。
 func begin_daily()->void:
 	if not running or st.key!="":return
+	sim.story_log.clear()
 	st.key=Story.DAILY
 	sim.date=26
 	sim.minutes=9.*60.
@@ -135,6 +142,8 @@ func settle_controls()->void:
 
 func reset()->void:
 	game.yard.interrupt()
+	_turn_guard=0.
+	_pressed_line=""
 	sleigh.stop()
 	sleigh.bells.stop()
 	timer=0.
@@ -310,6 +319,7 @@ func arrive()->void:
 	game.tracked=Vector3.INF
 	game.north.active=""
 	if st.key=="lunch":sit_again()
+	# 自动读跨幕也会走到这里。首句从真正显示起算，赶路本身不受限制。
 	else:read()
 
 func sit_again()->void:
@@ -366,6 +376,7 @@ func next()->void:
 func read()->void:
 	if not guiding():return
 	id=-10
+	_turn_guard=0.
 	wait_for=""
 	age=0.
 	if flight_pending():
@@ -395,6 +406,8 @@ func read()->void:
 		return
 	talking=true
 	timer=Book.duration(current[1])
+	# 动作后的接话、读档首句和自动翻句一样需要保护，尤其是关掉逐字动效以后。
+	_turn_guard=TURN_GUARD
 
 func line_done()->void:
 	st.line+=1
@@ -417,7 +430,22 @@ func complete()->void:
 	game.camera.fov=48.
 	game.tracked=Vector3.INF
 	game.held.clear()
-	game.ui.notice("吃饱啦。想接着玩，就翻翻手帐里的「约好了」。")
+	game.ui.notice("午饭后自由活动啦！去「生活」看看「今天」，也可以翻翻手帐。")
+
+# 按着「下一句」时自动翻页，松手不能落在新句或刚刚替换出来的选择上。
+func _primary_down()->void:
+	_pressed_line=Book.stamp(st) if talking else ""
+
+func _primary_up()->void:
+	# 松在按钮外时不会触发 pressed。等本次释放处理完再清掉它，保留同帧的新按下。
+	if is_instance_valid(paper) and not paper.primary.button_pressed:_pressed_line=""
+
+func _primary_pressed()->void:
+	var pressed_line:=_pressed_line
+	_pressed_line=""
+	if pressed_line!="" and (not talking or pressed_line!=Book.stamp(st)):return
+	if action!="" and old.get("primary","")=="下一句":return
+	advance_dialogue()
 
 # 仅玩家翻句先补全字幕。点击道具、选分支及剧情内部推进仍交给 choose。
 func advance_dialogue()->void:
@@ -430,6 +458,8 @@ func advance_dialogue()->void:
 		if paper.finish_subtitle():
 			timer=maxf(timer,.9)
 			return
+		# 补全当句始终可用。连点只拦新句的翻页，不拦分支、物件和内部推进。
+		if _turn_guard>0.:return
 	choose()
 
 func choose(other:=false)->void:
@@ -599,6 +629,8 @@ func step(dt:float)->void:
 		sleigh.step(dt)
 		return
 	if not visible() or sim.pace<=0.:return
+	if _turn_guard>0. and talking and current.size()>1 and paper.is_visible_in_tree() and old.get("text","")==current[1]:
+		_turn_guard=maxf(0.,_turn_guard-dt)
 	paper.tick_subtitle(dt)
 	age+=dt
 	pause_for=maxf(0.,pause_for-dt)
@@ -652,7 +684,6 @@ func keypress(key:int)->bool:
 	if sleigh.active:
 		if key==KEY_ESCAPE:sleigh.back()
 		elif key==KEY_SPACE:sleigh.freeze()
-		elif key in [KEY_1,KEY_F,KEY_ENTER,KEY_KP_ENTER]:sleigh.forward()
 		return true
 	if not visible():return false
 	match key:
@@ -693,7 +724,8 @@ func point(e:InputEvent)->bool:
 			if talking:advance_dialogue()
 			else:paper.finish_subtitle()
 		elif stage.hit(e.position,self):
-			choose(action=="sew" and stage.thread_at(e.position)==1)
+			if talking:advance_dialogue()
+			else:choose(action=="sew" and stage.thread_at(e.position)==1)
 	return true
 
 func frame(dt:float)->void:
@@ -786,3 +818,9 @@ func render(ui)->void:
 		paper.paint(d)
 		paper.primary.disabled=d.primary==""
 	paper.show()
+	if not paper.is_visible_in_tree() or d.text=="":return
+	# 只有实际印在纸签上的剧情文字入册。鼓槌藏到身后这一句沿用等候纸签。
+	if d.mode!="talk" and not (d.mode=="walk" and wait_for=="rhythm"):return
+	var who:="旁白" if d.speaker<0 else Ribbon.speaker_name(d.speaker)
+	var title:String=sim.LOG_TITLES.get(st.key,Book.Pages[st.key].title)
+	sim.remember_line(title,who,d.text)

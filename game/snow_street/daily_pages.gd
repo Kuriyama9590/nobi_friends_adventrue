@@ -238,6 +238,7 @@ func _first_today(focus:Dictionary)->bool:
 	match focus.place:
 		"信箱":_page("家门信箱","来信",focus.detail,true)
 		"雪人":_line("去前院堆个雪人","雪人",ui.game.yard.visit,focus.detail,true)
+		"出游":_line("去河畔出游","钓鱼",_open_outing,focus.detail,true)
 		"菜园":
 			if sim.days.Garden.near(sim.actor()):_page("后院菜园","菜园",focus.detail,true)
 			else:_line("去后院菜园","菜园",ui.travel.bind("后院菜园"),focus.detail,true)
@@ -246,6 +247,11 @@ func _first_today(focus:Dictionary)->bool:
 		"游戏":_page("家庭游戏","游戏",focus.detail,true)
 		_:return false
 	return true
+
+func _open_outing()->void:
+	ui.show_page("小家的日常")
+	home_tab="出游"
+	ui.rebuild()
 
 func _today()->void:
 	_shown_today=_today_content()

@@ -80,11 +80,11 @@ static func _street(s)->void:
 		s.line_color="toes"
 		var warm:float=M._step(s,.121,1.098) if n==8 else .0
 		s.aim_at(s.base+Vector3(-.64,1.247,-2.284),s.base+Vector3(-.764,.924,-.047),39.)
-		var bi:=_sit(s,2,-.335-.016*warm,-.042+.046*warm,-2.494,"wink" if n==7 else "beam" if n==8 else "smile",.078,.081,-.13)
-		var cat:=_sit(s,3,-1.191+.137*warm,-.097-.129*warm,2.499,"grin" if n==8 else "wow",-.083,-.055,.073)
+		var bi:=_sit(s,2,-.335-.054*warm,-.042-.025*warm,-2.494,"wink" if n==7 else "beam" if n==8 else "smile",.078,.081,-.13)
+		var cat:=_sit(s,3,-1.191+.184*warm,-.097-.072*warm,2.499,"grin" if n==8 else "wow",-.083,-.055,.073)
 		if n==8:
 			var pose:Dictionary=bi.get_meta("mp_last_pose").duplicate()
-			var slide:Vector3=bi.to_local(bi.parts.right_foot.global_position+Vector3(-.105,.026,-.145)*warm)
+			var slide:Vector3=bi.to_local(bi.parts.right_foot.global_position+Vector3(-.016,.037,-.018)*warm)
 			var foot_pose:Transform3D=pose.right_foot
 			foot_pose.origin=slide-Vector3(43.,10.,6.)
 			pose.right_foot=foot_pose

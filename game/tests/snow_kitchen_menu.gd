@@ -253,31 +253,21 @@ func _studio() -> void:
 	if c==null:
 		_check(false,"重建后画布缺失")
 	else:
-		var view0:Rect2=root.get_visible_rect()
-		var gutter:=Vector2(18.0,minf(c.get_global_rect().end.y+30.0,view0.end.y-30.0))
+		# 从画布左边缘起手。下方补高度的 Control 默认截留输入，不代表裱花区。
+		var rim_area:=c.get_global_rect().intersection(ui.get_global_rect()).intersection(root.get_visible_rect())
+		var gutter:=Vector2(rim_area.position.x+5.,rim_area.get_center().y)
+		_check(rim_area.size.y>=100. and not c._can_place(c.local_point(gutter-c.global_position)),"起点在可见画布边缘，避开蛋糕")
+		before=ui.scroll_vertical
 		_touch(gutter,true)
+		await process_frame
 		_drag(gutter,gutter-Vector2(0,42))
+		await process_frame
 		_drag(gutter-Vector2(0,42),gutter-Vector2(0,90))
+		await process_frame
 		_touch(gutter-Vector2(0,90),false)
 		await process_frame
-		var scrolled:=false
-		var y_top:float=c.get_global_rect().end.y+24.0
-		var yy:float=y_top
-		var spots:Array=[]
-		while yy<=view0.end.y-24.0 and spots.size()<8:
-			spots.append(Vector2(18.0,yy))
-			spots.append(Vector2(view0.end.x-10.0,yy))
-			yy+=60.0
-		for spot:Vector2 in spots:
-			if not view0.has_point(spot):continue
-			_touch(spot,true)
-			_drag(spot,spot-Vector2(0,42))
-			_drag(spot-Vector2(0,42),spot-Vector2(0,90))
-			_touch(spot-Vector2(0,90),false)
-			await process_frame
-			if ui.scroll_vertical>before:
-				scrolled=true
-				break
+		var scrolled:=ui.scroll_vertical>before
+		print("RIM phone=",ui.phone," area=",rim_area," scroll=",before," -> ",ui.scroll_vertical," intact=",plan==snapshot)
 		_check(scrolled and plan==snapshot,"画布边缘仍然可滑动翻页")
 	if is_instance_valid(pad):
 		ui.content.remove_child(pad)

@@ -130,6 +130,10 @@ func _preferences()->void:
 	_line("互动音效","铃铛",game.toggle_sound.bind(false),"开" if game.eve.audio else "关")
 	_line("说话声","说话",game.toggle_chatter,"开" if game.chatter.enabled else "关")
 	_line("界面动效","花草",_toggle_motion,"精简" if ui.motion_off else "柔和")
+	if game.mobile_budget.active:
+		_line("手机画面","雪人",game.mobile_budget.toggle.bind(game),"轻量" if game.mobile_budget.light else "标准")
+		_line("复制诊断记录","日记",game.mobile_budget.copy_trace.bind(game),"仅限本机")
+		paper._note("出门卡顿时可切换轻量画面。诊断只记场景步骤、耗时与资源用量，不会自动发送。")
 	_line("记住跟随镜头","照片",game.remember_view)
 	_line("街景 / 斜俯视","出发",game.toggle_view,"" if ui.phone else "C")
 	if ui.phone:

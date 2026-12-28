@@ -592,6 +592,9 @@ func tale_input_wiring() -> void:
 		await click_center(lbl)
 		check(not paper._subtitle.is_revealing() and lbl.visible_characters == -1 and tale.st.line == 1, "第二句点一次先读完整句不翻行")
 		await click_center(paper.primary)
+		check(tale.st.line == 1, "刚换的新句不响应紧接着的第二次点击")
+		tale.step(0.28)
+		await click_center(paper.primary)
 		tale.render(app.ui)
 		await process_frame
 		check(tale.st.line == 2 and paper._subtitle.is_revealing(), "再点进入第三句并开始渐进")

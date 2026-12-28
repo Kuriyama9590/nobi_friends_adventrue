@@ -13,6 +13,7 @@ var spray:=MultiMesh.new()
 var drops:MultiMeshInstance3D
 var citrus:=preload("res://snow_street/citrus.gd").new()
 var has_swimmers:=false
+var compact_street:=false
 var last_time:=-INF
 var confined:=false
 var last_snow:=Vector3.INF
@@ -188,6 +189,10 @@ func load_light_grid(source:Node3D,material:ShaderMaterial,inside:bool)->ImageTe
 	var slices:Array[Image]=[]
 	var count:=40 if inside else 32
 	var h:=floori(float(atlas.get_height())/count)
+	# 按整层二等分，保留垂直 32 层及原有归一化采样坐标，避免跨层混色。
+	if compact_street and not inside and atlas.get_width()==400 and h==400:
+		h=200
+		atlas.resize(200,h*count,Image.INTERPOLATE_BILINEAR)
 	for i in count:
 		slices.append(atlas.get_region(Rect2i(0,i*h,atlas.get_width(),h)))
 	var grid:=ImageTexture3D.new()
@@ -201,6 +206,8 @@ func texture_for(key:String)->ImageTexture:
 	var image:=Image.new()
 	var error:=image.load_png_from_buffer(district.get_meta(key))
 	assert(error==OK)
+	if compact_street and key=="sky" and image.get_width()==4096:
+		image.resize(2048,image.get_height()/2,Image.INTERPOLATE_BILINEAR)
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
@@ -286,8 +293,10 @@ func _ready()->void:
 	var backdrop:=WorldEnvironment.new()
 	backdrop.environment=env
 	add_child(backdrop)
-	get_viewport().msaa_2d=Viewport.MSAA_DISABLED
-	get_viewport().msaa_3d=Viewport.MSAA_2X
+	# 手机画面档稍后统一保存和还原原来的视口设置，不先创建一套用不到的采样目标。
+	if not compact_street:
+		get_viewport().msaa_2d=Viewport.MSAA_DISABLED
+		get_viewport().msaa_3d=Viewport.MSAA_2X
 	_make_spring()
 	_make_snow()
 	# 生活场景完成街区布局后再根据新的灯点生成光晕。

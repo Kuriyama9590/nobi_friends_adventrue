@@ -497,11 +497,11 @@ static func _morning(s) -> void:
 		lift_foot = 0.65 * sin(clampf(s.age / 1.2, 0.0, 1.0) * PI)
 
 	var face3 = "shy" if ln in [4, 6, 7] else ("beam" if ln == 8 else "smile")
-	var lf_shift = Vector3(-14.0 * move_away, 30.0 * lift_foot + 36.0 * move_away, 12.0 * move_away)
+	var lf_shift = Vector3(0.0, 30.0 * lift_foot, 0.0)
 	var pose3 = {"left_foot": Transform3D(Basis.IDENTITY, lf_shift)}
 	var nod3 = 0.14 if ln in [2, 3, 6, 7, 8] else 0.04
 
-	# 先根据 Bibi 未转时的近似耳位摆 Banban，随后一次性校准左脚到耳朵旁
+	# 先根据 Bibi 未转时的近似耳位摆 Banban。
 	var roll_bibi = 1.15 if (ln == 6 or ln == 7 or ln == 8) else 0.15
 	var m2 = _actor_at(s, 2, bibi_xz.x, bibi_xz.y, 4.38, -0.1 if roll_bibi > 0.5 else -0.24, "huffy" if ln in [6, 8] else "smile", {}, 0.08, roll_bibi)
 	var ear_p0 = _ear_l(m2)
@@ -515,52 +515,33 @@ static func _morning(s) -> void:
 
 	var best_bx = bx_adj
 	var best_bz = bz_adj
-	if ln in [6, 7, 8]:
-		var best_score = 1e9
-		var ear_for_search = ear_p0
-		for cx_try in [4.5, 4.7, 4.9, 5.1, 5.3, 5.5, 5.7, 5.9]:
-			for cz_try in [3.3, 3.5, 3.7, 3.9, 4.1, 4.3]:
-				var foot_nat_xz = Vector2(cx_try - 0.05, cz_try + 0.03)
-				var f_dist = Vector2(foot_nat_xz.x - ear_for_search.x, foot_nat_xz.y - ear_for_search.z).length()
-				if f_dist > 0.62:
-					continue
-				var m3_tmp = s.art.models[3]
-				m3_tmp.position = Vector3(cx_try, 4.62, cz_try)
-				m3_tmp.rotation = Vector3(0, 0.2, 0)
-				m3_tmp.animate({"head": Transform3D(Basis.IDENTITY, Vector3.ZERO)}, face3, s.t, false)
-				if _ellip_with_shift(s, 3, m3_tmp, 2) < 1.25 or _ellip_with_shift(s, 3, m3_tmp, 0) < 1.15:
-					continue
-				var score = f_dist + absf(cz_try - 3.75) * 0.2
-				if score < best_score:
-					best_score = score
-					best_bx = cx_try
-					best_bz = cz_try
+	var step_aside := ln in [6, 7, 8]
+	if step_aside:
+		# 固定机位用原地和退后两个落点，避免每帧遍历床面、反复给角色摆姿势。
+		best_bx = lerpf(5.28, 5.12, move_away)
+		best_bz = lerpf(3.64, 3.84, move_away)
+		# Bibi 在画面右侧。脚尖沿衣摆往回收，退开的距离交给身体承担。
+		var arc := sin(PI * move_away)
+		pose3["right_foot"] = Transform3D(Basis(Vector3.RIGHT, -0.32 * arc),
+			Vector3(4.0 + 11.0 * arc, 2.0 + 12.0 * arc, lerpf(-23.0, 18.0, move_away)))
 	var m3 = _actor_at(s, 3, best_bx, best_bz, 4.62, 0.2 + 0.18 * move_away, face3, pose3, nod3)
 	var m0 = _actor_at(s, 0, n_xz.x, n_xz.y, 4.40, 0.36, "sleep" if (ln == 0 and s.age < 0.8 and not s.low) else "smile", {}, 0.06, -0.05 if ln == 7 else 0.0)
 	var ear_anchor = ear_p0
-	pose3 = m3.get_meta("mp_last_pose").duplicate()
-	if ln in [6, 7, 8]:
-		ear_anchor = _ear_l(m2)
-		var foot_now = m3.parts.left_foot.global_position
-		var bhc_e = _head_c(m2, 2)
-		var out_dir = Vector3(ear_anchor.x - bhc_e.x, 0.0, ear_anchor.z - bhc_e.z)
-		out_dir = out_dir.normalized() if out_dir.length_squared() > 1e-4 else Vector3.LEFT
-		var goal_xz = Vector2(ear_anchor.x, ear_anchor.z) + Vector2(out_dir.x, out_dir.z) * (0.1 + 0.45 * move_away)
-		var delta_w = Vector3(goal_xz.x - foot_now.x, 0.0, goal_xz.y - foot_now.z)
-		var delta_m = m3.global_transform.basis.inverse() * delta_w
-		pose3["left_foot"].origin += delta_m.limit_length(lerpf(88.0, 108.0, move_away))
-		pose3["left_foot"].origin.y += 4.0 * (1.0 - move_away)
-
-	# 班班用右脚支撑。身体跟着被面起伏，左脚仍按原高度提靴、挪开。
-	var planted: Vector3 = m3.parts.right_foot.global_position
-	# 掌心越过绗缝时，两侧也有支撑。
-	var support := Bed.top(planted.x, planted.z)
-	for dx in [-0.016, 0.016]:
-		support = maxf(support, Bed.top(planted.x + dx, planted.z) - 0.003)
+	# 抬靴时用右脚支撑。挪步时两侧分别取被面高度，抬起的脚要减去抬脚量。
+	var support := -INF
+	for side in ["left_foot", "right_foot"] if step_aside else ["right_foot"]:
+		var paw: Node3D = m3.parts[side]
+		var p := paw.global_position
+		var y := Bed.top(p.x, p.z)
+		for dx in [-0.016, 0.016]:
+			y = maxf(y, Bed.top(p.x + dx, p.z) - 0.003)
+		support = maxf(support, y - maxf(0.0, paw.position.y - 10.0) * m3.scale.y)
 	var rise: float = support + 0.003 - m3.position.y
 	m3.position.y += rise
-	pose3["left_foot"].origin.y -= rise / m3.scale.y
-	_apply_pose(s, 3, pose3, face3)
+	if not step_aside:
+		pose3 = m3.get_meta("mp_last_pose").duplicate()
+		pose3["left_foot"].origin.y -= rise / m3.scale.y
+		_apply_pose(s, 3, pose3, face3)
 
 	_put(_node(s, "mp_quilt_tuck"), Vector3(n_xz.x + 0.04, 4.60, n_xz.y + 0.14), Basis.IDENTITY, 1.0)
 	_put(_node(s, "mp_quilt_tuck2"), Vector3(m2.position.x - 0.04, 4.61, m2.position.z + 0.1), Basis.IDENTITY, 1.0)

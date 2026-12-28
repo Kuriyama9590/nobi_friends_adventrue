@@ -148,6 +148,7 @@ func _tick()->void:
 		watch=tag
 		still=0.
 	if g.eve.active and g.eve.paused:g.eve.freeze(false)
+	preload("res://tests/snow_choice_driver.gd").answer(g.eve)
 	_scripted(key)
 	var transit:bool=d.moving or d.cutting
 	if d.st.away:

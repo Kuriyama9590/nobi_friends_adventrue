@@ -58,7 +58,7 @@ def _base_rows(rows, version):
     """日常版逐项列出新增依赖。原 0.5.0 名单照旧整份核对。"""
     if version == "0.5.0":
         return rows
-    if version != "0.6.0":
+    if version not in ("0.6.0", "0.6.1", "0.6.2"):
         raise ValueError("未登记的圣诞篇版本")
     additions = regular(ROOT, "tools/winter_daily_files.txt").read_text(encoding="utf8").splitlines()
     for key in additions:
@@ -93,7 +93,7 @@ def sources(stage, *, version="0.5.0"):
     base = _base_rows(rows, version)
     names = (["project/" + k for k in (*base, *ICONS, "project.godot", "export_presets.cfg")] +
              ["WinterDemo.ico", "Godot-NOTICES.txt"] + ["checks/" + PurePosixPath(k).name for k in BUILD_CHECKS])
-    if version == "0.6.0":
+    if version in ("0.6.0", "0.6.1", "0.6.2"):
         # 只为核对 1322 项固定名单补回历史项。上面已拒绝实际包里的旧脚本和 UID。
         names.extend("project/" + key for key in (*RETIRED_LAYOUT, *RETIRED_WARDROBE))
         digest = hashlib.sha256(("\n".join(sorted(names)) + "\n").encode("utf8")).hexdigest()
@@ -115,7 +115,7 @@ def sources(stage, *, version="0.5.0"):
 
 
 def read_source(key, file, *, version="0.5.0"):
-    if version not in {"0.5.0", "0.6.0"}:
+    if version not in {"0.5.0", "0.6.0", "0.6.1", "0.6.2"}:
         raise ValueError("未登记的圣诞篇版本")
     raw = file.read_bytes()
     if key == "project/export_presets.cfg":

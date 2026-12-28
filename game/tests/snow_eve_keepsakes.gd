@@ -4,8 +4,10 @@ const Eve=preload("res://snow_street/eve_story.gd")
 const CLUE=preload("res://snow_street/journal_page.gd").CLUE
 const OPTIONS=preload("res://snow_street/eve_memory.gd").OPTIONS
 const DIR:="res://builds/verify/"
-const PICK:={"shared":["wait","tassel"],"push":["choose","bobo"],"peek":["listen","leaf"],
-	"center":["pick","gap"],"catch":["pick","yesbi"],"hug":["ready","bobo"],"run":["ready","nobi"]}
+const PICK:={"shared":["wait","tassel"],"wrist":["wait","bobo"],"big":["choose","nobi"],
+	"push":["choose","bobo"],"turn":["listen","bibi"],"peek":["listen","leaf"],
+	"center":["pick","gap"],"catch":["pick","yesbi"],"sit":["pick","banban"],
+	"hug":["ready","bobo"],"run":["ready","nobi"],"cheek":["ready","cheek"]}
 var app
 var ui
 var earned:=[]
@@ -82,6 +84,10 @@ func play(scene:String,result:String)->void:
 	for tick in 350:
 		if not stage.active:break
 		if PICK.has(result) and stage.story.phase==PICK[result][0]:
+			if stage.story.waiting_for_choice():
+				while stage.story.u()<1.:stage.step(.05)
+				check(stage.story.waiting_for_choice() and stage.story.result=="",
+					"手动满窗不默认收尾 "+scene+"/"+result)
 			check(stage.story.choose(PICK[result][1]),"选择 "+result)
 		stage.step(.1)
 	check(not stage.active and app.sim.days.eve.last(scene)==result,"看完 "+result)

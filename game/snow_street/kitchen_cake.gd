@@ -22,6 +22,7 @@ const PIECES := 5
 var on_plate := -1
 var _pass:Button
 var _caption_button:SliceCaption
+var _caption_height:=38.
 
 # 小碟和下面的字都能点。小碟的焦点和悬停底色不延伸到题字上。
 class SliceCaption extends Button:
@@ -67,6 +68,7 @@ static func decorate_button(button:Button,look:Array,phone:bool)->void:
 		button.add_theme_stylebox_override(state,box)
 
 func setup(p:Dictionary,sliced:bool,phone:bool,edit:=false) -> void:
+	_caption_height=64. if phone else 38.
 	interactive=edit
 	plan=p if edit else p.duplicate(true)
 	cut=sliced
@@ -195,7 +197,8 @@ func _position_dish() -> void:
 	_pass.position=_center()+Vector2(156.,-93.)*zoom
 	_pass.size=Vector2(144.,144.)*zoom
 	_caption_button.position=_center()+Vector2(156.,55.)*zoom
-	_caption_button.size=Vector2(144.,56.)*zoom
+	# 题字和小碟都能送出蛋糕。小屏保留整行的手指落点，避开上方小碟。
+	_caption_button.size=Vector2(144.*zoom,maxf(_caption_height,56.*zoom))
 
 func local_point(where:Vector2) -> Vector2:
 	return (where-_center()).rotated(-_angle())*10./_scale_factor()

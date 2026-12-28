@@ -1,4 +1,4 @@
-"""圣诞篇 0.5.0 独立无头回归。Windows 或 Linux / Python 3.10+ / Godot 4.8 / FFmpeg。
+"""圣诞篇与日常小家独立无头回归。Windows 或 Linux / Python 3.10+ / Godot 4.8 / FFmpeg。
 从仓库根运行 python -X utf8 game/tests/verify_snow_suite.py [--jobs 2] [snow_life ...]。
 每轮独立工程副本和日志保留在 game/builds/verify/glm-suite，不会清理历史。
 """
@@ -24,6 +24,9 @@ HEADLESS = ["--headless", "--audio-driver", "Dummy"]
 
 # 仅运行已复核启动条件、输出和写入范围的脚本。新入口需要先审阅。
 CASES = """
+chorus daily_access door eve_choice_controls eve_choice_stage eve_choice_story eve_contacts eve_three_choices
+kitchen_clip kitchen_touch lounge mobile_batches tale_feet mobile_budget mobile_controls mobile_routes photo_seat sofa_ski story_log
+craft_notes daily_small_home family_snow_book kitchen_collections kitchen_reply kitchen_ticket kitchen_topper market_recipes
 actions afterword arcade arcade_challenge arcade_floor arcade_trip art_loader bank_review bear_pages evening_invite
 buildings_walk camera carrot_purse chatter checkpoint_guard chestnut citrus companions contact_flow
 costume_audit counter_fit craft cycle daily_month daily_nav daily_start day_cycle days_review district_walk drum_requests
@@ -58,10 +61,9 @@ SKIP.update(dict.fromkeys("daily_view face_align".split(),
                           "需 RenderingServer 绘制帧并保存截图，交隔离渲染专项"))
 SKIP.update(dict.fromkeys("eve_views fair_views fair_food".split(),
                           "需专用隔离桌面取景器；fair_food 冻结源码无脚本，定稿后另行登记"))
-SKIP.update(patch_garden_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项")
+SKIP.update(patch_garden_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项",
+            choice_driver="近景分支输入辅助，无独立 SceneTree 入口")
 SKIP.update(glm_library="需要成对回导资源清单，交素材回导专项",
-            daily_small_home="仍由原成员验证；本套件不接管",
-            market_recipes="仍由原成员验证；本套件不接管",
             lane_river_audit="只打印河面批次审计，无失败判据",
             lane_shop_corner="只打印转角网格与失败弦，无失败判据",
             lane_shop_follow="复现诊断，无论是否复现都退出零",
@@ -73,22 +75,34 @@ SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项"
             save_repair="需要隔离的锁与冲突样本，交 verify_snow_save_repair.ps1 专项",
             upgrade_040="依赖旧包样本和多次启动，交升级专项",
             resume_process="依赖多次启动共享存档，交跨进程恢复专项",
+            photo_resume="需要相册实拍与两次独立启动，交 verify_render.ps1 -Test snow_photo_resume",
             share_roundtrip="依赖 test_playtest_roundtrip.py 的 HTTP 服务，无独立入口")
-SKIP.update(craft_notes="作品册留言仍由其他成员开发，冻结源码单列为待定稿附加项")
 
 # 单进程存档断言用合成档，不启动配对进程。pack_title / pack_outfits 只跑开发工程分支。
 FREE = set("""arcade_floor bear_pages chatter chestnut counter_fit journal_layout menu_heading
+craft_notes family_snow_book kitchen_reply kitchen_ticket
+daily_access door eve_choice_stage eve_contacts kitchen_clip kitchen_touch lounge mobile_budget tale_feet mobile_controls photo_seat story_log
 daily_nav neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb outing pack_outfits
 room_music shop_errands subtitle_input tale_guide tale_supper terrace_lunch theme_music wash yard
 yard_props
 kitchen_life weekend_market_life""".split())
 ISOLATED = set("""arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+chorus daily_access door eve_choice_stage eve_contacts kitchen_collections kitchen_touch lounge mobile_budget tale_feet mobile_controls mobile_routes photo_seat story_log
 kitchen_life menu_heading neighbor_alias night_bites pack_outfits pack_title story_spacing
 subtitle_input tale_guide tale_supper theme_music weekend_market_life""".split())
 TOUCH = set("""afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
+craft_notes family_snow_book kitchen_reply kitchen_ticket
+daily_access eve_choice_stage kitchen_clip lounge story_log subtitle_input
 friend_habits_ui globe journal_layout kitchen_life menu_heading patch_garden_scene
 home_review_new tea_neighbours_scene weekend_market_life""".split())
 ARGS = {
+    "door": ["--mobile-budget", "--touch-preview"],
+    "tale_feet": ["--mobile-budget", "--touch-preview"],
+    "kitchen_touch": ["--mobile-budget", "--touch-preview"],
+    "mobile_budget": ["--mobile-budget", "--touch-preview"],
+    "mobile_controls": ["--mobile-budget", "--touch-preview"],
+    "mobile_routes": ["--mobile-budget", "--touch-preview"],
+    "photo_seat": ["--mobile-budget", "--touch-preview"],
     "daily_start": ["--batch", "full"],
     "family_harvest": ["--mode=logic"],
     "home_review": ["--memory", "--offline", "--week", "--all"],
@@ -98,6 +112,7 @@ DRUM_MODES = ("logic", "ui", "ui-touch")
 TRAVEL_MODES = ("logic", "ui", "ui-touch")
 SCRIPT_MODES = {"drum_requests": DRUM_MODES, "travel_post": TRAVEL_MODES}
 FOLDERS = {
+    "craft_notes": "glm-notes", "daily_small_home": "glm-days/small-home",
     "wardrobe_fit": "wardrobe050/fit", "checkpoint_guard": "checkpoint-guard26", "companions": "friend-proof23",
     "font_bounds": "overnight25/font-test", "home_stairs": "evening23/deer24/stairGLM",
     "journal_layout": "journal-layout26", "neighbor_alias": "neighbor26",
@@ -361,6 +376,8 @@ def main():
 # 每个用例有自己的进程和全新日志。计数型汇总必须非空，失败数必须为零。
 COUNT = r"(?:\b[1-9]\d* checks,? 0 (?:failures|errors|failed)\b|\bchecks=[1-9]\d* (?:errors|failures|fails|failed)=0\b)"
 SPECIAL = {
+    "door": r"^DOOR 0 failures$",
+    "photo_seat": r"^PHOTO_SEAT 0 failures$",
     "arcade_trip": r"^Arcade trip [1-9]\d* steps, 0 failures$",
     "bank_review": r"^BANK checks=[1-9]\d* failures=0 routes=\d+ frames=[1-9]\d* samples=\d+ fixtures=\d+ close_routes=\d+$",
     "camera": r"^RESULT: PASS \| failures=0 \| frames=[1-9]\d*$",
@@ -456,6 +473,8 @@ SPECIAL = {
     "weekend_market_life": r"^snow_weekend_market_life [1-9]\d* checks, 0 failures$",
 }
 EXTRA = {
+    "door": [r"^PASS 五人到齐进入前院堆雪人$", r"^PASS 滚动第一颗雪球$"],
+    "photo_seat": [r"^PHOTO_SEAT [1-9]\d{3,} samples$"],
     "eve_dressing": [rf"^{k} vertices=[1-9]\d* " for k in ("scarf", "star", "book", "photo")],
     "eve_hugs": [rf"^EVE {k} sampled [1-9]\d*$" for k in ("wrist", "unwrap", "cheek", "hug")],
     "eve_biscuit": [rf"^饼干轮廓面积 {i} [1-9]\d*(?:\.\d+)?$" for i in range(4)] +
@@ -625,7 +644,7 @@ def report(run, manifest, results):
     unexpected = sorted({r["key"] for r in rows} - set(manifest["keys"]))
     invalid = missing + manifest["pending"] + duplicates + unexpected
     dump(run / "report.json", dict(counts=counts, missing=missing, invalid=invalid, manifest=manifest, results=rows))
-    md = ["# 0.5.0 圣诞篇独立无头回归", "", f"Godot {manifest['version']}，headless，Dummy。"
+    md = ["# 圣诞篇与日常小家独立无头回归", "", f"Godot {manifest['version']}，headless，Dummy。"
           f"共 {len(rows)} 次执行，覆盖 {len({x['key'].split('.')[0] for x in rows})} 个脚本。"
           f"通过 {counts['PASS']}，部分覆盖 {counts['PARTIAL']}，失败或受阻 {counts['FAIL']}，"
           f"另有 {len(manifest['skipped'])} 个脚本不在本套件内。", "",

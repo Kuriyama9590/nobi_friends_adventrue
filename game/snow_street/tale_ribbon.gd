@@ -12,6 +12,8 @@ var away: Button
 var resume: Button
 
 const SPEAKERS := ["Nobi", "Bobo", "Bibi", "Banban", "Yesbi"]
+const CHORUS := 5
+const CHORUS_NAME := "大家"
 const SPK_COLORS := [
 	Color("b83b4b"), # Nobi 红果梅
 	Color("467f8c"), # Bobo 湖蓝
@@ -19,6 +21,7 @@ const SPK_COLORS := [
 	Color("86659e"), # Banban 薰衣草紫
 	Color("3f7a58"), # Yesbi 叶绿松
 ]
+const CHORUS_COLOR := Color("7a536a")
 
 const PAPER := Color("fff5df")
 const PAPER_BACK := Color("f2dbb4")
@@ -194,9 +197,18 @@ func setup(ui) -> void:
 	_art_redraw()
 
 
+static func speaker_name(index: int) -> String:
+	if index >= 0 and index < SPEAKERS.size():
+		return SPEAKERS[index]
+	if index == CHORUS:
+		return CHORUS_NAME
+	return ""
+
+
 func paint(d: Dictionary) -> void:
 	_ensure_built()
-	_speaker = clampi(int(d.get("speaker", -1)), -1, 4)
+	var raw_speaker := int(d.get("speaker", -1))
+	_speaker = raw_speaker if raw_speaker >= -1 and raw_speaker <= CHORUS else -1
 	_text = str(d.get("text", ""))
 	_primary_text = str(d.get("primary", ""))
 	_secondary_text = str(d.get("secondary", ""))
@@ -216,7 +228,7 @@ func paint(d: Dictionary) -> void:
 	_set_text(reading, "自动阅读" if _auto else "手动阅读")
 	_set_text(away, "先逛逛")
 	_set_text(resume, "继续上次")
-	_set_text(_speaker_label, SPEAKERS[_speaker] if _speaker >= 0 and _speaker < SPEAKERS.size() else "")
+	_set_text(_speaker_label, speaker_name(_speaker))
 	_set_text(_chapter_label, _chapter)
 	_set_text(_date_label, str(d.get("date", "")))
 	_set_text(_badge_label, str(d.get("badge", "")))
@@ -481,6 +493,14 @@ func _space_info() -> Dictionary:
 	if _phone:
 		# 实际亮着的触控按钮始终避开。
 		if _ui != null and is_instance_valid(_ui) and "touch" in _ui and _ui.touch != null and "actions" in _ui.touch:
+			var hud = _ui.touch
+			if "safe_top" in hud and "safe_bottom" in hud and "pad" in hud:
+				var safe := Rect2(Vector2(hud.pad, hud.safe_top) - off, vs - Vector2(hud.pad * 2.0, hud.safe_top + hud.safe_bottom))
+				# 首帧窗口或安全区可能还没有同步。无有效空间时沿用视口，不求负尺寸交集。
+				if safe.size.x >= 320.0 and safe.size.y >= 240.0:
+					var inner := bounds.intersection(safe)
+					if inner.size.x >= 320.0 and inner.size.y >= 240.0:
+						bounds = inner
 			var act = _ui.touch.actions
 			if act != null and is_instance_valid(act) and act is Control and act.visible:
 				var act_c := act as Control
@@ -638,8 +658,9 @@ func _relayout() -> void:
 	var menus: Array = si["menus"]
 	var touch: Array = si["touch"]
 
-	# 只切换子节点可见性；本控件自身 visible 由主会话的 show()/hide() 控制。
-	for b in [primary, secondary, reading, away, resume, _chapter_label, _date_label, _badge_label, _speaker_label, _text_label]:
+	# 三种布局都保留主按钮。换句时若先隐藏它，按着的手指会丢失释放事件，
+	# 下一次新按下会被当成上一句的松手。
+	for b in [secondary, reading, away, resume, _chapter_label, _date_label, _badge_label, _speaker_label, _text_label]:
 		b.visible = false
 	_card_rect = Rect2()
 	_chapter_rect = Rect2()
@@ -709,7 +730,7 @@ func _layout_rest(bounds: Rect2, menus: Array, touch: Array, compact: bool) -> v
 func _layout_talk(vs: Vector2, off: Vector2, bounds: Rect2, menus: Array, touch: Array, compact: bool) -> void:
 	var has_sec := _secondary_text.strip_edges() != ""
 	var has_text := _text != ""
-	var has_spk := _speaker >= 0 and _speaker < SPEAKERS.size()
+	var has_spk := _speaker >= 0 and _speaker <= CHORUS
 	var has_resume := _has_save
 
 	var text_fs0 := 22 if not compact else (15 if bounds.size.x >= 780.0 else 14)
@@ -929,7 +950,7 @@ func _radius_card(desktop: bool) -> void:
 func _layout_walk(vs: Vector2, off: Vector2, bounds: Rect2, menus: Array, touch: Array, compact: bool) -> void:
 	var has_sec := _secondary_text.strip_edges() != ""
 	var has_text := _text != ""
-	var has_spk := _speaker >= 0 and _speaker < SPEAKERS.size()
+	var has_spk := _speaker >= 0 and _speaker <= CHORUS
 	var text_fs0 := 18 if not compact else (15 if bounds.size.x >= 780.0 else 13)
 	var btn_fs0 := 16 if not compact else (13 if bounds.size.x >= 780.0 else 12)
 	var sec_fs0 := 15 if not compact else (12 if bounds.size.x >= 780.0 else 11)
@@ -1295,7 +1316,7 @@ func _draw() -> void:
 			draw_line(p + Vector2(0, -2.5), p + Vector2(4, -5.5), PINE_LIGHT, 1.4, true)
 
 	if _spk_bg_rect.size.x > 2.0 and _speaker_label.visible:
-		_sb_spk.bg_color = SPK_COLORS[clampi(_speaker, 0, SPK_COLORS.size() - 1)]
+		_sb_spk.bg_color = CHORUS_COLOR if _speaker == CHORUS else SPK_COLORS[clampi(_speaker, 0, SPK_COLORS.size() - 1)]
 		_sb_spk.set_corner_radius_all(roundi(minf(8.0, _spk_bg_rect.size.y * 0.38)))
 		draw_style_box(_sb_spk, _spk_bg_rect)
 

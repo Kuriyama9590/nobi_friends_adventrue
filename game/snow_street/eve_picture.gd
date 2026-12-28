@@ -156,16 +156,11 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		var yaw:=-q*(.1+.12*land)-.11*(1.-opening)+.63*glance
 		var head:=Vector3(-.094-.11*glance+(.22 if catch else .116)*land+.003*response,-.12*q*land+.11*glance,.063*q+.079*response*(1. if i==0 else q)+sway)
 		var pose:={"head":Transform3D(Basis.from_euler(head),Vector3.UP*(2.*sway-.85*response))}
-		# 坐姿双脚按体型分参数：脚跟着裙摆放、不压裙布也不陷坐面，脚尖完整露出。
-		var fp:Array=[[.36,15.7,-9.2,46.04,.03],[.961,15.5348,5.513,43.0891,.1957],[1.0987,12.5208,6.09,49.2396,.1718]][i]
-		var fpitch:float=fp[0]
-		var fox:float=fp[1]
-		var foy:float=fp[2]
-		var foz:float=fp[3]
-		var fyaw:float=fp[4]
+		# 三只共用同一副脚关节。坐垫的高差已经在根节点，脚跟贴住腹部下缘，脚尖向前翘。
 		for sign_x in [-1.,1.]:
 			var side:="left" if sign_x<0 else "right"
-			pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,fpitch)*Basis(Vector3.UP,sign_x*fyaw),Vector3(sign_x*fox,foy,foz))
+			var sole:=Basis(Vector3.RIGHT,.96)*Basis(Vector3.UP,sign_x*.16)
+			pose[side+"_foot"]=Transform3D(sole,Vector3(0.,5.1,26.))
 			pose[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(-sign_x*(8.+10.*response),2.+8.*response,21.+18.*response))
 		var cel:="laugh" if response>.34 else "wow" if glance>.52 else "smile"
 		if phase=="cover":
@@ -182,7 +177,8 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 	for q in [-1.,1.]:
 		var side:="left" if q<0 else "right"
 		yp[side+"_hand"]=Transform3D(Basis.IDENTITY,Vector3(-q*(46.*lean+(46. if q<0 else 4.)*hug),-6.*lean+18.*arms-10.*hug,106.*lean+(117. if q<0 else 42.)*hug+24.*arms))
-		yp[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.57*hug),Vector3(0,0,28.*hug))
+		# 接住 Banban 后向右侧坐，双脚随身体的倾斜一起移向右侧。
+		yp[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,-.57*hug),Vector3((37.-4.*q)*hug,0,25.*hug+16.*arms))
 	var ypos:=Vector3(.56-.408*lean-.012*opening-.213*hug+.128*slide*float(catch),.036,.46+.131*hug+.075*slide)
 	var yrot:=-.39-.59*lean-.25*arms-.38*hug
 	var yturn_bl:=0.
@@ -194,7 +190,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		yp["head"]=Transform3D(Basis.from_euler(Vector3(hpitch,0.,.035*pat+.48*hug+.072*laugh)),Vector3(0.,hhy,0.))
 		for q in [-1.,1.]:
 			var side:="left" if q<0 else "right"
-			yp[side+"_foot"]=Transform3D(Basis.IDENTITY,Vector3(q*13.01102*yturn_bl,0.,22.19187*yturn_bl))
+			yp[side+"_foot"]=Transform3D(Basis.IDENTITY,Vector3(-q*3.*yturn_bl,0.,14.*yturn_bl))
 		# 星形贴布面高出毯面 8 毫米。跨入贴布时略抬躯干，手掌仍独立贴毯。
 		var rise:=.005*smoothstep(.06,.131,u)*(1.-smoothstep(.69,.78,u))
 		ypos=Vector3(lerpf(.56-.408*lean,-.07728,yturn_bl),.036+rise,lerpf(.46,.54,yturn_bl))
@@ -217,7 +213,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 				var min_dy:=INF
 				for v in _yhand_local:
 					min_dy=minf(min_dy,(hb*v).y)
-				var hc:Vector3=center+Vector3(ypos.x,0.,ypos.z)+Basis(Vector3.UP,yrot)*Vector3(-.012+q*.121,0.,.093+.009*pat)
+				var hc:Vector3=center+Vector3(ypos.x,0.,ypos.z)+Basis(Vector3.UP,yrot)*Vector3(q*.049,0.,.057+.011*pat)
 				part.global_position=part.global_position.lerp(Vector3(hc.x,center.y+STAR.y+.001+.0045*(1.-pat)-min_dy,hc.z),w_hand)
 	for j in 3:
 		var blade:Node3D=models[4].blades[j]
@@ -253,7 +249,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		if q<0:gesture+=Vector3(-7.,16.,17.)*press
 		gesture+=Vector3(-q*(-2. if catch else 8.),2.,28.)*land
 		pose[side+"_hand"]=Transform3D(Basis.IDENTITY,gesture)
-		pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,.44*q*stride-.95*land),Vector3(3.*q,10.*maxf(0.,q*stride)+5.*land,21.*q*stride+32.*land))
+		pose[side+"_foot"]=Transform3D(Basis(Vector3.RIGHT,.44*q*stride-.95*land),Vector3((3.-5.*land)*q,10.*maxf(0.,q*stride)+5.*land,21.*q*stride+25.*land))
 	var cat=models[3]
 	var cel:="huffy" if middle and laugh>.09 else "laugh" if catch and land>.52 else "grin" if laugh>.16 else "puzzled" if wait>.23 else "smile"
 	_place(cat,3,pos,yaw,pose,cel,beat,absf(stride)>.02)

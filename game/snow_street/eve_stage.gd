@@ -25,7 +25,7 @@ var game
 var active:=false
 var paused:=false
 var story:=Story.new()
-var controls:=preload("res://snow_street/eve_input.gd").new()
+var controls:=preload("res://snow_street/eve_controls.gd").new()
 var invite:=preload("res://snow_street/eve_invite.gd").new()
 var holiday:=preload("res://snow_street/eve_holiday.gd").new()
 var sound:=preload("res://snow_street/eve_sound.gd").new()
@@ -69,6 +69,8 @@ func start(key:String)->bool:
 	hud=Ribbon.new()
 	add_child(hud)
 	begin("scarf" if play_all else key)
+	# 桌面版的返回键在 Ribbon 初始化时就有尺寸，首帧也要避让。
+	game.story_log.refresh_entry()
 	return true
 
 # 封面只借用一套布景和演员，不创建演出、不走剧情时钟，也不产生相片。
@@ -137,7 +139,7 @@ func begin(key:String)->void:
 	sound.stop_all()
 	cues.clear()
 	clock_start=-1.
-	story.begin(key,again)
+	story.begin(key,again,play_all)
 	dressing=preload("res://snow_street/eve_dressing.gd").new()
 	add_child(dressing)
 	dressing.setup(key,Shot.CENTERS[key])
@@ -311,7 +313,8 @@ func draw_hud()->void:
 	var options:=story.choices()
 	for pair in options:
 		var k:String=pair[0]
-		if spots.has(k):hot[k]=game.camera.unproject_position(spots[k])
+		var world:=_choice_world(k,spots)
+		if is_finite(world.x):hot[k]=game.camera.unproject_position(world)
 	if story.scene=="star" and story.phase=="choose" and spots.has("biscuit"):
 		hot.biscuit=game.camera.unproject_position(spots.biscuit)
 	var line:=story.line()
@@ -322,15 +325,38 @@ func draw_hud()->void:
 	var clean:=story.phase=="snap" and story.u()>=.52 and not paused
 	var shown:=not hud_hidden and not capturing and not clean
 	spoken_line=line if shown else []
+	var previous_exit:Rect2=hud.areas.get("return",Rect2())
 	hud.present(shown)
 	if shown:
+		if line[0]!="":game.sim.remember_line(Story.TITLES[story.scene],line[0],line[1])
 		# 快门前的对白和同一动作中途的接话都要在切镜前读得完。
 		var remaining:float=Story.TIMES[story.scene][story.phase]-story.elapsed
 		var span:=clampf(remaining*.53,.16,1.35)
 		if story.phase=="snap":span=minf(span,.42)
+		var safe:=Vector3.ZERO
+		if game.ui.phone:
+			var touch=game.ui.touch
+			safe=Vector3(touch.pad,touch.safe_top,touch.safe_bottom)
 		hud.paint({"subtitle_span":span,"title":title,"number":Story.ORDER.find(story.scene)+1,"speaker":line[0],"line":line[1],
-			"choices":options,"anchors":hot,"phone":game.ui.phone,"paused":paused,"reduced":game.ui.motion_off,
+			"choices":options,"anchors":hot,"phone":game.ui.phone,"safe":safe,"paused":paused,"reduced":game.ui.motion_off,
 			"remaining":1.-story.u(),"time":story.clock,"seq":play_all})
+	# 进场、重显和安全区变化时立即更新相邻的总览，不能留在上一帧的返回按钮上。
+	if previous_exit!=hud.areas.get("return",Rect2()):game.story_log.refresh_entry()
+
+func _choice_world(key:String,spots:Dictionary)->Vector3:
+	if spots.has(key):return spots[key]
+	var models:Array=game.art.models
+	match story.scene+"/"+story.phase:
+		"scarf/wait":
+			if key=="bobo":return models[1].parts.head.global_position
+		"book/listen":
+			if key=="bibi":return models[2].parts.head.global_position
+		"photo/pick":
+			if key=="banban":return models[3].parts.head.global_position
+		"midnight/ready":
+			if key=="cheek" and spots.has("nobi") and spots.has("bobo"):
+				return ((spots["nobi"] as Vector3)+(spots["bobo"] as Vector3))*.5
+	return Vector3.INF
 
 func save_progress()->void:
 	# 快门动画已开始但画面还没写下时，先记住存档请求。退场或拍完后落盘一次。
@@ -352,6 +378,7 @@ func capture(automatic:bool)->void:
 	var serial:=generation
 	var album=game.sim.days
 	capturing=true
+	game.story_log.entry.hide()
 	hud.present(false)
 	await RenderingServer.frame_post_draw
 	if not is_inside_tree() or serial!=generation or not active:return

@@ -131,10 +131,10 @@ def validate_game(files, read, src, report, android, version="0.5.0"):
     for icon in ("winter_arrival.png", "winter_icon.png"):
         require(files[icon] == src["project/" + icon], "图标不符")
     models = [item["glb_path"].removeprefix("game/") for item in json.loads(read(INDEX))["items"]]
-    require(version in ("0.5.0", "0.6.0"), "未登记的圣诞篇版本")
-    # 0.6.0 改用 Blender 原件。退役 1 份缝纫机与 11 份场景脚本，新增 88 份。
-    # 实际脚本基数 279 = 211 - 20 + 88，0.5.0 原口径 211 保留。
-    scripts_needed = 211 if version == "0.5.0" else 279
+    require(version in ("0.5.0", "0.6.0", "0.6.1", "0.6.2"), "未登记的圣诞篇版本")
+    # 0.6.0 改用 Blender 原件。退役 1 份缝纫机与 11 份场景脚本，新增 94 份。
+    # 实际脚本基数 287 = 211 - 20 + 96，0.5.0 原口径 211 保留。
+    scripts_needed = 211 if version == "0.5.0" else 287
     require(len(scripts) == scripts_needed and len(textures) == 512 and len(scenes) == len(models) == 226 and
             set(models) == set(scenes),
             "模型、脚本或贴图数目异常 实际 scripts={} textures={} scenes={} models={} 期望脚本基数={}".format(

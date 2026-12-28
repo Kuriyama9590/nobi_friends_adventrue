@@ -397,7 +397,9 @@ func _walk(d)->void:
 			if key!=slot:
 				slot=key
 				print("WALK_AT ",key,":",d.st.line," t=",snappedf(total,.1))
-		if g.eve.active and g.eve.paused:g.eve.freeze(false)
+		if g.eve.active:
+			if g.eve.paused:g.eve.freeze(false)
+			preload("res://tests/snow_choice_driver.gd").answer(g.eve)
 		var transit:bool=d.moving or d.cutting
 		if d.st.away:
 			away_t+=DT

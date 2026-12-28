@@ -1,4 +1,6 @@
 extends RefCounted
+signal writing
+signal written(ok:bool,usec:int,changed:bool)
 ## 仅正式生活入口启用。手动档始终独立；两个自动槽轮换，读档先试最近一次。
 ## 这里没有网络操作。游戏时钟能倒拨，排序用实际写入时刻。
 const SaveStore=preload("res://snow_street/save_store.gd")
@@ -374,6 +376,8 @@ func flush(game)->bool:
 			_until=EVERY
 			return false
 		return _alert(game,"自动档打不开，请用菜单里的「保存」另存进度。")
+	writing.emit()
+	var started:=Time.get_ticks_usec()
 	var cfg:ConfigFile=game.sim.snapshot()
 	if game.tale.before_cut():cfg.set_value("life","arriving",true)
 	if game.outing.active and not game.outing.replay:
@@ -385,9 +389,11 @@ func flush(game)->bool:
 	if digest==_last:
 		_changed=false
 		_elapsed=0.
+		written.emit(true,Time.get_ticks_usec()-started,false)
 		return true
 	var validator:=Callable(self,"_check_files")
 	var result:=_store.write_config(_next,cfg,null,0,validator,slot,Callable(self,"prepare_save"))
+	written.emit(result==SaveStore.Result.OK,Time.get_ticks_usec()-started,true)
 	match result:
 		SaveStore.Result.BUSY:
 			return _alert(game,"另一份进度正在写入，自动保存已暂停。请稍后在菜单里手动保存。")

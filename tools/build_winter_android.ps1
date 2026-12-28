@@ -22,8 +22,8 @@ $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw '仅支持 Windows 本机打包' }
 . (Join-Path $PSScriptRoot 'winter_template.ps1')
 $remoteBuild = ![string]::IsNullOrWhiteSpace($UnsignedApk)
-if (!$remoteBuild -and !(($Version -eq '0.5.0' -and $Code -eq 500) -or ($Version -eq '0.6.0' -and $Code -eq 600))) {
-    throw '本机导出支持圣诞篇 0.5.0 (500) 与日常版 0.6.0 (600)'
+if (!$remoteBuild -and !(($Version -eq '0.5.0' -and $Code -eq 500) -or ($Version -eq '0.6.0' -and $Code -eq 600) -or ($Version -eq '0.6.1' -and $Code -eq 601) -or ($Version -eq '0.6.2' -and $Code -eq 602))) {
+    throw '本机导出支持圣诞篇 0.5.0 (500) 与日常版 0.6.0 (600)、0.6.1 (601)、0.6.2 (602)'
 }
 if ($remoteBuild -ne [bool]$WorkerReceipt -or $remoteBuild -ne [bool]$ReceiptSha256) {
     throw '远端导出需要同时提供未签名 APK、构建回执和独立取回的回执 SHA-256'
@@ -198,7 +198,7 @@ export/android/android_sdk_path = "$($sdk.Replace('\','/'))"
 export/android/java_sdk_path = "$($jdk.Replace('\','/'))"
 "@
 [IO.File]::WriteAllText((Join-Path $editor 'editor_settings-4.8.tres'),$settings,$utf)
-$displayName = if ($Version -eq '0.6.0') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
+$displayName = if ($Version -in '0.6.0','0.6.1','0.6.2') { '诺比小兔和朋友们的日常' } else { '五小只过圣诞' }
 $presets = @"
 [preset.0]
 name="WinterAndroid"
@@ -251,7 +251,7 @@ $null = Invoke-WinterProcess 'android-baseline' $Godot ($editorArgs + @('--expor
 $result = Invoke-WinterProcess 'validate-local' $python @('-B','-X','utf8',$verifyScript,
     (Split-Path $base -Parent),'--local-project',$project,'--pack-content',$packContent,
     '--local-baseline',$baseline,'--unsigned',$unsigned,'--template',$release,'--local-version',$Version)
-$expectedScripts = if ($Version -eq '0.6.0') { @($stamp -cmatch '^  \+ .+\.gd$').Count } else { 211 }
+$expectedScripts = if ($Version -in '0.6.0','0.6.1','0.6.2') { @($stamp -cmatch '^  \+ .+\.gd$').Count } else { 211 }
 if ($result -notmatch "(?m)^PACK_DATA_OK android [1-9]\d* scripts $expectedScripts $packContent\r?$" -or
     $result -notmatch '(?m)^LOCAL_BASELINE_OK [1-9]\d*\r?$') {
     throw '本机 APK 未通过完整的源码与独立数据包校验'

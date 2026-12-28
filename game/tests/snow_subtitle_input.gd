@@ -97,6 +97,9 @@ func go()->void:
 		await step()
 		check(t.st.line==n and paper._text_label.text==txt and not paper.revealing_subtitle(),what+" 先显示全文")
 		input_cut(what)
+		check(t.st.line==n,what+" 新句最初 300 毫秒不连跳")
+		await step(6)
+		input_cut(what)
 		await step()
 		check(t.st.line==n+1 and paper._text_label.text!=txt,what+" 再点翻一句")
 	await line_at(1)
@@ -124,6 +127,7 @@ func go()->void:
 	g.ui.motion_off=true
 	await step()
 	check(not paper.revealing_subtitle() and paper._text_label.visible_characters==-1,"少动效显示全文")
+	await step(8)
 	key(KEY_F)
 	await step()
 	check(t.st.line==4 and not paper.revealing_subtitle(),"少动效一次翻句")
@@ -141,6 +145,9 @@ func go()->void:
 	await step()
 	check(t.st.line==0 and not paper.revealing_subtitle() and paper.visible,"字幕出现后先补全")
 	key(KEY_1)
+	check(t.st.line==0,"镜头隐藏字幕的时间不抵消新句保护")
+	await step(8)
+	key(KEY_1)
 	await step()
 	check(t.st.line==1,"再按推进下一句")
 	t.st.key="end"
@@ -152,6 +159,10 @@ func go()->void:
 	for mode in ["键盘","按钮","正文","触屏"]:
 		var n:int=d.line
 		for pass_id in 2:
+			if pass_id==1:
+				key(KEY_F)
+				check(d.line==n,mode+" 出游新句保护")
+				await step(6)
 			if mode=="键盘":key(KEY_F)
 			elif mode=="按钮":click(d.buttons[0])
 			else:click(d.words,mode=="触屏")
@@ -167,6 +178,7 @@ func go()->void:
 		check(not d.choosing() and d.note.outfit==1,"玩家亲自选择")
 	d.leave()
 	g.queue_free()
+	await process_frame
 	await process_frame
 	print("SUBTITLE_INPUT ",total," checks ",faults," failures")
 	quit(1 if faults else 0)

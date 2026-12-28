@@ -79,7 +79,7 @@ func _tug(foods:Dictionary)->void:
 	_bar(Vector2(-14,6),Vector2(14,6),"f9c955",3.6)
 	_path([-1,6,-5,15,0,12,5,16,3,6],RED,1.,true)
 	_disc(Vector2(1,6),3.8,"fe775e")
-	_path([-7,-13,1,-22,-1,-13,7,-18,0,-6,0,-14],GOLD,1.,true)
+	_path([-7,-13,1,-22,-1,-13,7,-18,0,-6,-1,-10],GOLD,1.,true)
 	_bar(Vector2(-10,-25),Vector2(-14,-31),JAM,2.7)
 	_bar(Vector2(10,-25),Vector2(14,-31),JAM,2.7)
 

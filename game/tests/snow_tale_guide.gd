@@ -333,11 +333,13 @@ func episode_near()->void:
 		game.eve.step(.08)
 		guard+=1
 	check(story.phase=="wait","近景走到等回应 %s"%story.phase)
-	game.eve.step(.08)
+	while story.u()<1.:
+		game.eve.step(.08)
+	check(story.waiting_for_choice() and story.result=="","满窗仍等待主线近景选择")
 	var hud=game.eve.hud
 	check(hud._title=="给 Bobo 留一圈","近景分步目标提示 %s"%hud._title)
-	check(hud._cids.size()==1 and hud._cids[0]=="tassel","近景选择项")
-	check(hud._ctexts.size()==1 and hud._ctexts[0]=="拆开一圈","近景选择文案")
+	check(hud._cids==["tassel","bobo"],"近景选择项")
+	check(hud._ctexts==["拆开一圈","让 Bobo 自己戴"],"近景选择文案")
 	var press:=InputEventKey.new()
 	press.keycode=KEY_F
 	press.pressed=true

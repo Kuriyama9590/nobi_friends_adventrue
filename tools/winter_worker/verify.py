@@ -15,12 +15,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from winter_source_bundle import read_source, regular, sources
 
 
-DAILY_DIGEST = "0f2dc0e7ad18dac927e3ea8932b09226bb8e00e38ca89421c7f0e08a68fef893"
+DAILY_DIGEST = "410cdb09eec016dd23e3cf2978f77e75d8bffcb9e386d49672f7d950961f5156"
 
 
 def check_daily_digest(version):
     """0.6.0 新增名单按内容摘要固定，原 112 项加雪人绘本与街区摆位读取入口。
-    共 114 项（88 .gd + 23 .res + 3 .gdshader）。
+    含推荐、怪味料理、电视角、演出总览和近景操作共 122 项（96 .gd + 23 .res + 3 .gdshader）。
     名单变动须测试岗显式复核并更新摘要；历史复核记录与快照锚点见
     game/builds/verify/glm-pack-060/daily_digest_review.md。0.5.0 不看此表。"""
     if version == "0.5.0":
@@ -32,11 +32,12 @@ def check_daily_digest(version):
     profile = {}
     for row in rows:
         profile[PurePosixPath(row).suffix] = profile.get(PurePosixPath(row).suffix, 0) + 1
-    require(profile == {".gd": 88, ".res": 23, ".gdshader": 3},
+    require(profile == {".gd": 96, ".res": 23, ".gdshader": 3},
             "0.6.0 新增名单类型画像变动，须显式复核 " + str(sorted(profile.items())))
     require(not any(row.endswith(".uid") for row in rows), "0.6.0 新增名单不得直接列 .uid 侧车")
     require("snow_street/library/front_yard.res" in rows, "0.6.0 前院资源须显式在册")
     require("snow_street/family_snow_book.gd" in rows, "0.6.0 雪人绘本须显式在册")
+    require("snow_street/eve_controls.gd" in rows, "平安夜近景操作入口须显式在册")
     require("snow_street/library/hearth_globe.res" in rows, "0.6.0 壁炉礼物资源须显式在册")
     require("snow_street/library/tableware.res" in rows, "0.6.0 餐具资源须显式在册")
     require("snow_street/library/fair_food.res" in rows, "0.6.0 夜市资源须显式在册")
@@ -145,7 +146,7 @@ def main():
     p.add_argument("--portable", type=Path)
     p.add_argument("--unsigned", type=Path)
     p.add_argument("--template", type=Path)
-    p.add_argument("--local-version", choices=("0.5.0", "0.6.0"),
+    p.add_argument("--local-version", choices=("0.5.0", "0.6.0", "0.6.1", "0.6.2"),
                    help="本机校验的圣诞篇版本，默认 0.5.0；远端与对齐/签名路径不可用")
     a = p.parse_args()
     local = (a.local_baseline, a.local_project, a.pack_content)

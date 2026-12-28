@@ -45,6 +45,7 @@ func read_line(k:=KEY_F,by_button:=false)->void:
 		if by_button:d.buttons[0].pressed.emit()
 		else:key(k)
 		check(d.active and [d.scene,d.line,d.choosing()]==was and not d._subtitle.is_revealing(),"先看完整句")
+	if d.active and d.age<g.tale.TURN_GUARD:d.frame(.31)
 	if by_button:d.buttons[0].pressed.emit()
 	else:key(k)
 
@@ -124,9 +125,11 @@ func run()->void:
 		check(d.scene==1-first and d.line==0,"看完后再换一家")
 		if not d.active:break
 		d.skip.pressed.emit()
+		check(d.line==0 and not d.choosing(),"无按下记录的释放不能跨句跳读")
+		d.skip_to_choice()
 		check(d.choosing(),"跳到选择就停")
 		d.buttons[1-first].pressed.emit()
-		d.skip.pressed.emit()
+		d.skip_to_choice()
 		read_line(KEY_F,true)
 		check(d.scene==2 and d.note.car==1 and d.note.outfit==0,"合流后选择没丢")
 		for i in 5:read_line()

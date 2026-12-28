@@ -232,8 +232,15 @@ func sofa(peek: bool) -> void:
 	for i in 220:
 		if not eve.active:
 			break
-		if peek and eve.story.phase == "listen":
-			check(eve.story.choose("leaf"), "叶尖互动")
+		if eve.story.phase == "listen":
+			if peek:
+				check(eve.story.choose("leaf"), "叶尖互动")
+			else:
+				while eve.story.u() < 1.:
+					eve.step(.05)
+				check(eve.story.waiting_for_choice() and eve.story.result == "",
+						"手动满窗不默认翻页")
+				check(eve.story.choose("bibi"), "Bibi 翻页互动")
 		eve.step(.08)
 		if not eve.active:
 			break

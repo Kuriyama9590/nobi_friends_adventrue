@@ -134,6 +134,14 @@ func open_page() -> void:
 	ui.show_page("")
 	game._update_view()
 	game.interact()
+	# 读完后座位就在电视前。互动键应打开滑雪，仍可从菜单回到生活页。
+	if game.lounge.spot(sim.actor()) == "电视机":
+		check(game.skiing.visible and game.skiing.stage == "choose", "沙发前互动打开滑雪选角")
+		game.skiing.back()
+		check(not game.skiing.visible and ui.visible and ui.page == "", "退出滑雪回到沙发")
+		ui.compact.pressed.emit()
+		check(ui.expanded and ui.drawer.life_card.is_visible_in_tree(), "沙发能打开生活菜单")
+		ui.drawer.life_card.pressed.emit()
 	if ui.page != "生活":
 		check(false, "interact 打开生活页")
 		bail("开窗被其他互动接管")

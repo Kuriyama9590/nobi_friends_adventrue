@@ -543,6 +543,7 @@ func _legacy_and_market() -> void:
 	check(k.restore(str_to_var(var_to_str(k.save()))),"便当、偏爱与集市状态存读")
 
 class Host extends ScrollContainer:
+	var sim:Sim
 	var phone := false
 	var content := VBoxContainer.new()
 	var menu
@@ -554,7 +555,8 @@ class Host extends ScrollContainer:
 	var portable := false
 	var bold:Font = Folio.RoundFace
 	var regular:Font = Folio.RoundFace
-	func build(sim,touch:bool) -> void:
+	func build(source:Sim,touch:bool) -> void:
+		sim=source
 		phone=touch
 		menu=Menu.new()
 		kitchen_menu=menu

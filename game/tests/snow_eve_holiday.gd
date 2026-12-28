@@ -30,7 +30,18 @@ func tick(second:int,delta:=1.,year:=2026):
 
 func snapshot(file:String)->String:
 	expect(sim.save_at(DIR+file),"隔离存档 "+file)
-	return FileAccess.get_file_as_string(DIR+file)
+	var cfg:=ConfigFile.new()
+	expect(cfg.load(DIR+file)==OK,"读回隔离存档 "+file)
+	var log:Array=cfg.get_value("life","story_log",[])
+	# 进入又退出的片段保留已显示的首句，其他进度仍须逐项相同。
+	if file=="before.cfg":
+		expect(log.is_empty(),"初次进入前无回顾")
+	else:
+		var midnight_line:=["先松一下","Nobi","今天还来得及抱一下吗？"]
+		var book_line:=["耳朵借我一下","Bibi","小熊躲到了……"]
+		expect(log==[midnight_line,book_line,midnight_line],"四次点进即退只保存看到的首句，相邻同句不重复")
+		if cfg.has_section_key("life","story_log"):cfg.erase_section_key("life","story_log")
+	return cfg.encode_to_text()
 
 func tap_pair(i:int):
 	reset()

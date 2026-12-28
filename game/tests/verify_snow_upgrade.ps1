@@ -47,6 +47,9 @@ function Invoke-UpgradePhase([string]$Sample, [string]$Phase) {
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
     $start.EnvironmentVariables['APPDATA'] = [IO.Path]::GetFullPath("$dir/appdata")
+    $start.EnvironmentVariables['LOCALAPPDATA'] = [IO.Directory]::CreateDirectory("$dir/local").FullName
+    $start.EnvironmentVariables['TEMP'] = [IO.Directory]::CreateDirectory("$dir/temp").FullName
+    $start.EnvironmentVariables['TMP'] = $start.EnvironmentVariables['TEMP']
     $start.Arguments = "--headless --audio-driver Dummy --path `"$Project`" --log-file `"$log`" --quit-after 600 --script `"$scriptFile`" -- --isolated $Sample $Phase"
     $process = [Diagnostics.Process]::Start($start)
     try {

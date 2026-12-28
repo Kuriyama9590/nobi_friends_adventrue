@@ -1,6 +1,6 @@
 extends SceneTree
 ## 平安夜剧情独立回归。只认行为令牌与结构，不绑定台词文案。
-## 覆盖：五段时间推进、12 个结尾、选择窗口、长按托耳与释放、超时、错误对象、
+## 覆盖：五段时间推进、12 个结尾、选择窗口、长按托耳与释放、自动超时、手动分支保护、错误对象、
 ## 再次进入、五场进度历史重复与损坏、旧无 eve 存档、晚餐 11+16 s 跨零点收尾与近退避重复记录、
 ## 文件级 v1 旧档（无 days/eve）读档、v2 往返与损坏 eve 拒读。
 ## 夹具：存档用例写入 user://verify/evening23/plot-glm/，不触碰正式存档；日志写在本目录。
@@ -18,6 +18,14 @@ const FIXTURES:="user://verify/evening23/plot-glm/"
 
 const ORDER:=["scarf","star","book","photo","midnight"]
 const DEFAULTS:={"scarf":"wrist","star":"big","book":"turn","photo":"sit","midnight":"cheek"}
+## 手动分支里代表原默认收尾的可点目标。
+const DEFAULT_PICK:={
+	"scarf/wait":"bobo",
+	"star/choose":"nobi",
+	"book/listen":"bibi",
+	"photo/pick":"banban",
+	"midnight/ready":"cheek",
+}
 ## 无操作时的完整阶段序列（默认结局路径）。
 const SEQ:={
 	"scarf":"give wait wrist rest",
@@ -36,17 +44,17 @@ const AFTER:={
 }
 ## 每个阶段开放的可点对象（只比对令牌，不比对按钮文案）。
 const WINDOWS:={
-	"scarf/wait":["tassel"],
+	"scarf/wait":["tassel","bobo"],
 	"star/follow":["bobo","biscuit"],
 	"star/choose":["nobi","bobo"],
 	"book/read":["ear"],
 	"book/hold":["ear"],
-	"book/listen":["leaf"],
+	"book/listen":["leaf","bibi"],
 	"photo/invite":["camera"],
 	"photo/frame":["reflection"],
-	"photo/pick":["gap","yesbi"],
+	"photo/pick":["gap","yesbi","banban"],
 	"midnight/invite":["bobo"],
-	"midnight/ready":["bobo","nobi"],
+	"midnight/ready":["bobo","nobi","cheek"],
 	"midnight/next":["banban"],
 }
 ## 持握期间暂停推进的阶段（托耳手势家族）与其后的下一阶段。
@@ -168,7 +176,8 @@ func skeleton()->void:
 		for phase: String in Story.TIMES[scene]:
 			expect(Story.TIMES[scene][phase]>0.,"时长为正 "+scene+"/"+phase)
 		var st:Story=Story.new()
-		st.begin(scene)
+		st.begin(scene,false,true)
+		expect(st.auto_play,"自动观看模式 "+scene)
 		expect(st.phase==first,"开场阶段 "+scene)
 		expect(st.result=="" and not st.joined and not st.holding and st.pull==0. and st.slide==0. and st.clock==0. and not st.finished,"开场清零 "+scene)
 		expect(walk(st)==SEQ[scene],"无操作推进序列 "+scene)
@@ -260,9 +269,12 @@ func ear()->void:
 		var ok2:=true
 		for i in 30:
 			fz.step(1.)
-			if fz.phase!=pp[1] or fz.u()>.98:ok2=false
+			if fz.phase!=pp[1] or fz.u()>1.:ok2=false
 		expect(ok2,"持握冻结 "+key)
 		fz.holding=false
+		if DEFAULT_PICK.has(key):
+			expect(fz.waiting_for_choice() and fz.result=="","松手后仍等待分支选择 "+key)
+			expect(fz.choose(DEFAULT_PICK[key]),"松手后手动收尾 "+key)
 		expect(to_phase(fz,FROZEN[key]),"解除后推进 "+key)
 
 func timeouts()->void:
@@ -270,13 +282,26 @@ func timeouts()->void:
 		var p:PackedStringArray=key.split("/")
 		var arr:Array=AFTER[key]
 		var st:Story=Story.new()
-		st.begin(p[0])
+		st.begin(p[0],false,true)
 		to_phase(st,p[1])
 		expect(to_phase(st,arr[0]),key+" 超时推进到 "+arr[0])
 		expect(st.result==arr[1],key+" 超时默认结局 "+arr[1])
+		# 手动观看：分支窗口走到末尾仍保持开放，主动选择原默认目标也能收尾。
+		var manual:Story=Story.new()
+		manual.begin(p[0])
+		to_phase(manual,p[1])
+		expect(manual.waiting_for_choice(),"手动分支等待 "+key)
+		var kept:=true
+		for i in 24:
+			manual.step(.25)
+			if manual.phase!=p[1] or manual.result!="":kept=false
+		expect(kept,"满窗不默认收尾 "+key)
+		expect(is_equal_approx(manual.u(),1.),"满窗停在窗口末尾 "+key)
+		expect(manual.choose(DEFAULT_PICK[key]),"手动默认目标可选 "+key)
+		expect(manual.phase==arr[0] and manual.result==arr[1],"手动选择进入默认路径 "+key)
 	# 窗口只在所属阶段开放，超时错过即关闭。
 	var stc:Story=Story.new()
-	stc.begin("scarf")
+	stc.begin("scarf",false,true)
 	to_phase(stc,"wait")
 	to_phase(stc,"wrist")
 	expect(not stc.choose("tassel"),"超时后窗口关闭")
@@ -297,7 +322,7 @@ func errors()->void:
 		st2.change(p2[1])
 		expect(not st2.choose("bobo") and st2.phase==p2[1],"无窗口阶段拒绝 "+key)
 	var fin:Story=Story.new()
-	fin.begin("scarf")
+	fin.begin("scarf",false,true)
 	walk(fin)
 	expect(fin.choices().is_empty() and not fin.choose("tassel") and fin.result=="wrist","结束后无窗口")
 	var mem:=Memory.new()
@@ -309,7 +334,7 @@ func errors()->void:
 
 func reentry()->void:
 	var st:Story=Story.new()
-	st.begin("midnight")
+	st.begin("midnight",false,true)
 	to_phase(st,"next")
 	expect(st.choose("banban"),"next 接受 banban")
 	expect(st.joined,"入列标记")
@@ -322,7 +347,7 @@ func reentry()->void:
 	st.clock=99.
 	st.result="run"
 	st.again=true
-	st.begin("midnight",true)
+	st.begin("midnight",true,true)
 	expect(st.again and st.phase=="invite" and not st.joined and not st.holding and st.pull==0. and st.slide==0. and st.clock==0. and st.result=="" and not st.finished,"encore 重进清零")
 	expect(walk(st)==SEQ.midnight,"encore 推进一致")
 	st.begin("midnight")
@@ -339,7 +364,7 @@ func endings(mem:Memory)->void:
 	var st:Story
 	# 1 wrist（scarf 全程超时）
 	st=Story.new()
-	st.begin("scarf")
+	st.begin("scarf",false,true)
 	expect(walk(st)==SEQ.scarf,"wrist 序列")
 	expect(st.result=="wrist","结局 wrist")
 	collect(mem,st,"scarf")
@@ -371,7 +396,7 @@ func endings(mem:Memory)->void:
 	collect(mem,st,"star")
 	# 5 turn（book 全程超时）
 	st=Story.new()
-	st.begin("book")
+	st.begin("book",false,true)
 	expect(walk(st)==SEQ.book,"turn 序列")
 	expect(st.result=="turn","结局 turn")
 	collect(mem,st,"book")
@@ -391,7 +416,7 @@ func endings(mem:Memory)->void:
 	collect(mem,st,"book")
 	# 7 sit（photo 全程超时）
 	st=Story.new()
-	st.begin("photo")
+	st.begin("photo",false,true)
 	expect(walk(st)==SEQ.photo,"sit 序列")
 	expect(st.result=="sit","结局 sit")
 	collect(mem,st,"photo")
@@ -421,7 +446,7 @@ func endings(mem:Memory)->void:
 	walk(st)
 	# 10 cheek（midnight 全程超时）
 	st=Story.new()
-	st.begin("midnight")
+	st.begin("midnight",false,true)
 	expect(walk(st)==SEQ.midnight,"cheek 序列")
 	expect(st.result=="cheek","结局 cheek")
 	collect(mem,st,"midnight")

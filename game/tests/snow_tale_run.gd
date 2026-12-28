@@ -194,6 +194,7 @@ func go()->void:
 			elif fast and d.talking and d.age>(1.78 if review else .55):d.choose()
 		elif d.moving and fast and d.age>.7:d.choose()
 		if g.eve.active and g.eve.paused:g.eve.freeze(false)
+		preload("res://tests/snow_choice_driver.gd").answer(g.eve)
 		g._process(dt)
 		if g.eve.capturing:
 			for unused in 4:await process_frame

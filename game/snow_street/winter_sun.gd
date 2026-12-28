@@ -37,7 +37,7 @@ func _place_parts(zone:int)->bool:
 	return true
 
 func install(game)->void:
-	install_street(game)
+	install_street(game,game.mobile_budget.active)
 	game.interior.set_shader_parameter("winter_surfaces",SURFACE_ATLAS)
 	joinery.begin(game.get_node("Rooms"),game.interior)
 	_place_parts(1)
@@ -56,7 +56,7 @@ func install(game)->void:
 	game.get_node("Rooms").add_child(ceiling)
 
 # 离线取窗景也用同一盏天光和同一套街道投影。
-func install_street(game)->void:
+func install_street(game,phone_budget:=false)->void:
 	game.surface.set_shader_parameter("winter_surfaces",SURFACE_ATLAS)
 	joinery=Joinery.new(game.district)
 	joinery.begin(game.district,game.surface,true)
@@ -83,7 +83,8 @@ func install_street(game)->void:
 	key.name="WinterSun"
 	key.light_cull_mask=1
 	key.sky_mode=DirectionalLight3D.SKY_MODE_LIGHT_ONLY
-	key.shadow_enabled=true
+	# 移动端常驻烘焙明暗与脚下接触阴影。跨门时不重新申请光源阴影图。
+	key.shadow_enabled=not phone_budget
 	# 视角靠近角色，一张近处阴影图即可，避免把全街和整层家具重复提交两次。
 	key.directional_shadow_mode=DirectionalLight3D.SHADOW_ORTHOGONAL
 	key.shadow_normal_bias=1.05
@@ -91,11 +92,13 @@ func install_street(game)->void:
 	key.shadow_blur=1.44
 	game.add_child(key)
 	casters(game.district,game.district.get_node("Horizon"))
-	merge_static_batches(game.district)
+	# 手机上保留母版的 16 米小格。大格横跨数条街，门口只看到一个角也会提交整格。
+	if not phone_budget:merge_static_batches(game.district)
 	# 同一片林子的两档网格必须共用裁剪边界，不能混进无距离分档的街景合批。
 	if plant:grove.install(game.district,game.surface)
+	if phone_budget:game.mobile_budget.prepare_street(game)
 
-## 将纯静态外景层中按 16m 切碎的同网格/同材质/同阴影 MultiMesh 按大格合并，显著压降移动端 DrawCall，实例缓冲逐字节保持一致。
+## 桌面端视距较远，将同网格、同材质、同阴影的静态层按大格合并，不改实例缓冲。
 func merge_static_batches(district:Node3D)->void:
 	const TARGETS:={"Horizon":128.,"Neighbors":64.,"Ground":64.,"Laneways":48.,"Market":48.,"North":48.,"Evening":48.,"Square":48.}
 	for branch_name in TARGETS:
@@ -166,15 +169,18 @@ func photo(street,dusk:float)->void:
 
 func update(game,zone:int,dusk:float)->void:
 	river.update(game,zone)
+	if game.mobile_budget.active:game.mobile_budget.street_view(game,zone)
 	var hour:float=clampf((game.sim.minutes-780.)/433.,-1.,1.)*(1.-dusk)
 	if last_zone==zone and absf(dusk-last_dusk)<.0001 and absf(hour-last_hour)<.0004:return
 	# 同一店的细部随楼层保留。只在首次进门时布置，不在开场生成整条街的室内。
 	if last_zone!=zone and Shops.interior(zone) and not decorated.has(zone):
+		game.mobile_budget.note("shop.begin zone=%d"%zone)
 		var store:Node3D=game.art.stores.get_node("Room%d"%zone)
 		joinery.begin(store,game.surface)
 		var mounted:=_place_parts(zone)
 		joinery.finish()
 		if mounted:decorated[zone]=true
+		game.mobile_budget.note("shop.ready zone=%d ok=%d"%[zone,int(mounted)])
 	last_hour=hour
 	last_dusk=dusk
 	last_zone=zone
