@@ -379,7 +379,7 @@ func goods_audit(label: String, shop_name: String, wants_table: bool, street_pag
 	# 营业表头
 	for l in collect_labels(ui.content):
 		var t := str(l.text)
-		if t.contains(":00") and t.contains("¥"):
+		if t.contains(":00") and t.contains("萝卜币"):
 			info.header = t
 			break
 	ok(info.header != "", "header_hours_missing", label + " 采买页缺少营业/余额表头", {"shop": shop_name})
@@ -387,7 +387,7 @@ func goods_audit(label: String, shop_name: String, wants_table: bool, street_pag
 		ok(info.header.contains("%02d:00" % int(h[0])) and info.header.contains("%02d:00" % int(h[1])), "header_hours_text", label + " 表头时段与 Catalog.hours 不符", {"header": info.header, "hours": [int(h[0]), int(h[1])]})
 		var want_word := "营业中" if opened else "已打烊"
 		ok(info.header.contains(want_word), "header_open_state", label + " 表头营业状态与 sim.open 不符", {"header": info.header, "want": want_word})
-		ok(info.header.contains("¥ %d" % sim.bag.money), "header_money", label + " 表头余额显示不对", {"header": info.header, "money": sim.bag.money})
+		ok(info.header.contains("萝卜币 %d 枚" % sim.bag.money), "header_money", label + " 表头余额显示不对", {"header": info.header, "money": sim.bag.money})
 	# 店铺介绍
 	if Catalog.has_shop(shop_name) and str(Catalog.intro(shop_name)) != "":
 		var intro_found := false
@@ -426,7 +426,7 @@ func goods_audit(label: String, shop_name: String, wants_table: bool, street_pag
 		if opened and sim.bag.money < int(stock[item]):
 			var poor_mark := false
 			for t2 in texts:
-				if t2.contains("余额不足"):
+				if t2.contains("萝卜币不足"):
 					poor_mark = true
 					break
 			ok(poor_mark, "goods_poor_mark", label + " 余额不足商品缺少角标", {"shop": shop_name, "item": item, "row": to_jsonable(texts)})
@@ -589,7 +589,7 @@ func finish_buy_insufficient(label: String, b: Dictionary, res: Dictionary) -> v
 	var poor_mark := false
 	var texts: Array = row_texts(plus_button(b.item))
 	for t in texts:
-		if t.contains("余额不足"):
+		if t.contains("萝卜币不足"):
 			poor_mark = true
 			break
 	ok(poor_mark, "insufficient_mark", label + " 余额不足商品行缺少角标", {"item": b.item, "row": to_jsonable(texts)})
@@ -1566,14 +1566,14 @@ func clock_page_closed(label: String, z: int, shop: String, before_open: bool, r
 	var header := ""
 	for l in collect_labels(ui.content):
 		var t := str(l.text)
-		if t.contains(":00") and t.contains("¥"):
+		if t.contains(":00") and t.contains("萝卜币"):
 			header = t
 			break
 	ok(header != "", "clock_header_missing", label + " 货单缺少营业/余额表头", {"shop": shop})
 	if header != "":
 		ok(header.contains("%02d:00" % int(h[0])) and header.contains("%02d:00" % int(h[1])), "clock_header_hours", label + " 表头时段与 Catalog.hours 不符", {"header": header})
 		ok(header.contains(want_status), "clock_header_status", label + " 表头应显示「" + want_status + "」", {"header": header, "want": want_status})
-		ok(header.contains("¥ %d" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
+		ok(header.contains("萝卜币 %d 枚" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
 	var stock: Dictionary = Catalog.items(shop)
 	var btns: Array = plus_buttons(ui.content)
 	ok(not btns.is_empty(), "clock_goods_empty", label + " 货单没有任何商品按钮", {"shop": shop})
@@ -1601,14 +1601,14 @@ func clock_page_open(label: String, shop: String, wants_table: bool) -> void:
 	var header := ""
 	for l in collect_labels(ui.content):
 		var t := str(l.text)
-		if t.contains(":00") and t.contains("¥"):
+		if t.contains(":00") and t.contains("萝卜币"):
 			header = t
 			break
 	ok(header != "", "clock_header_missing", label + " 货单缺少营业/余额表头", {"shop": shop})
 	if header != "":
 		ok(header.contains("%02d:00" % int(h[0])) and header.contains("%02d:00" % int(h[1])), "clock_header_hours", label + " 表头时段与 Catalog.hours 不符", {"header": header})
 		ok(header.contains("营业中"), "clock_header_status", label + " 营业时段表头应显示「营业中」", {"header": header})
-		ok(header.contains("¥ %d" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
+		ok(header.contains("萝卜币 %d 枚" % sim.bag.money), "clock_header_money", label + " 表头余额显示不对", {"header": header})
 	var stock: Dictionary = Catalog.items(shop)
 	for b in plus_buttons(ui.content):
 		var item: String = str(b.get_meta("product"))

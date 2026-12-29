@@ -195,7 +195,8 @@ func _paint()->void:
 		for i in 2:
 			_pill(CARDS[i],berry if i==hero else Color("35546d"))
 			_face(i,CARDS[i].get_center()-Vector2(0,28),143)
-			_text(["Nobi","Bobo"][i]+("   ✓" if i==hero else ""),CARDS[i].get_center().x,477,34)
+			var check:="   √" if OS.has_feature("web") else "   ✓"
+			_text(["Nobi","Bobo"][i]+(check if i==hero else ""),CARDS[i].get_center().x,477,34)
 		_text("点一下起跳，按住空翻，松手回正。看见红旗就准备跳！",640,566,25)
 		_pill(GO,berry,"出发  ›",33)
 	else:

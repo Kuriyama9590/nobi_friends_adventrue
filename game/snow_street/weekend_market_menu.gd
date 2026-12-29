@@ -210,10 +210,10 @@ func page(ui)->void:
 		_link("回到生活",ui.show_page.bind("生活"),row)
 
 func _summary()->String:
-	return "接待 %d / %d 组    卖出 %d 份    收入 ¥%d"%[_m.turn,Market.CAP,_m.sold,_m.revenue]
+	return "接待 %d/%d 组  卖出 %d 份  收入 %d 枚萝卜币"%[_m.turn,Market.CAP,_m.sold,_m.revenue]
 
 func _manage(day:String,here:int)->void:
-	Paper.new().note(_ui,"摊车",day,"钱包  ¥%d"%_sim.bag.money,_summary())
+	Paper.new().note(_ui,"摊车",day,"萝卜币 %d 枚"%_sim.bag.money,_summary())
 	if _m.cart>=0:
 		_text("%d 号摊    %s    ·    %s"%[_m.cart+1,Market.SIGNS[_m.sign_id],Market.CLOTH[_m.cloth]],true)
 		_text("收摊不扣货。未完成的订单会取消，重新开摊沿用今天的客流。")
@@ -281,7 +281,7 @@ func _prepare(here:int,day:String)->void:
 		if mate>=0:
 			Paper.gap(_ui)
 			_options("role",Market.JOBS)
-			_text("搭档包得漂亮，客人愿多付 ¥1，最高不超过限价。" if role==0 else "搭档帮忙数零钱，核对后就能收款。")
+			_text("搭档包得漂亮，客人愿多付 1 枚萝卜币，最高不超过限价。" if role==0 else "搭档帮忙数萝卜币，核对后就能收款。")
 		else:_text("在身边、有空的伙伴可以一起摆摊。")
 		_button(_ui.content,"分工好了，回摊前",_fold.bind("搭档"),true)
 		return
@@ -304,25 +304,25 @@ func _price_list()->void:
 	var stock:=_m.goods(_sim)
 	var item:=Market.find_row(stock,_key)
 	if not item.is_empty():
-		Paper.new().note(_ui,"纸包","标价    /    库存 %d"%item.remaining,item.label,"建议 ¥%d    最高 ¥%d"%[item.suggested,item.cap])
+		Paper.new().note(_ui,"纸包","标价（萝卜币）  /  库存 %d"%item.remaining,item.label,"建议 %d 枚    最高 %d 枚"%[item.suggested,item.cap])
 		if item.source=="g":_text("依次从摊主随身包、公共包、冰箱取用，也包括买来备餐的蔬果和茶叶。")
-		if _m.greeted:_text(_m.customer().guest+" 愿意付到 ¥"+str(_m.budget(item,_sim)),false,Folio.PINE)
+		if _m.greeted:_text(_m.customer().guest+" 最多愿付 %d 枚"%_m.budget(item,_sim),false,Folio.PINE)
 		Paper.gap(_ui)
 		var row:=_row()
 		for delta in ([-5,-1,1,5] if item.cap>5 else [-1,1]):
 			var next:=clampi(price+delta,1,item.cap)
 			_button(row,("+" if delta>0 else "")+str(delta),_pick.bind("price",next)).disabled=price==next
 		_link("建议价",_pick.bind("price",item.suggested),row)
-		_button(_ui.content,"挂价签    ¥%d / %s"%[price,"只" if item.whole else "份"],_do.bind("上架"),true)
+		_button(_ui.content,"挂价签    %d 枚 / %s"%[price,"只" if item.whole else "份"],_do.bind("上架"),true)
 		_link("返回挑货",_edit.bind(true))
 		return
 	_text("挑一样货来标价    ·    已摆 %d / 3 样"%_m.shelf.size(),true,Folio.PINE)
-	_text("挂价签不扣货，确认找零才交货。")
+	_text("挂萝卜币价签不扣货，确认找零才交货。")
 	for offer in _m.shelf:
 		var row:=_row()
 		var current:=Market.find_row(stock,offer.key)
 		var title:String=offer.label if offer.label.length()<=11 else offer.label.left(10)+"…"
-		if not current.is_empty():_button(row,title+"  ¥%d  改价"%offer.price,_select.bind(current))
+		if not current.is_empty():_button(row,title+" %d枚 改价"%offer.price,_select.bind(current))
 		else:_text(title+" 库存变化")
 		_link("撤下 "+title if current.is_empty() else "撤下",_do.bind("撤下",offer.key),row)
 	var free:=stock.filter(func(g):return Market.find_row(_m.shelf,g.key).is_empty())
@@ -357,19 +357,19 @@ func _regulars()->void:
 
 func _counter()->void:
 	var guest:=_m.customer()
-	var tag:="%d 号摊   ·   第 %d / %d 组"%[_m.cart+1,_m.turn+1,Market.CAP]
+	var tag:="%d 号摊 · 第 %d/%d 组 · 萝卜币结账"%[_m.cart+1,_m.turn+1,Market.CAP]
 	if _m.ticket!="":
 		var parcel:=Market.find_row(_m.shelf,_m.ticket)
 		var due:=_m.change_due()
-		Paper.new().note(_ui,"纸包",guest.guest+" 的订单",parcel.label,"售价 ¥%d    收到 ¥%d"%[parcel.price,parcel.price+due])
-		_text("找给客人多少？选对后成交。",true,Folio.PINE)
+		Paper.new().note(_ui,"纸包",guest.guest+" 的订单",parcel.label,"售价 %d 枚    收到 %d 枚"%[parcel.price,parcel.price+due])
+		_text("找给客人几枚萝卜币？选对后成交。",true,Folio.PINE)
 		var row:=_row()
 		if _m.assisting(_sim) and _m.job==1:
-			_button(row,"请 "+_sim.HEROES[_m.helper]+" 找 ¥%d 并成交"%due,_do.bind("结账",due),true)
+			_button(row,"请 "+_sim.HEROES[_m.helper]+" 找 %d 枚并成交"%due,_do.bind("结账",due),true)
 		else:
 			var amounts:=[due,(due+3)%10,(due+7)%10]
 			amounts.sort()
-			for value in amounts:_button(row,"找 ¥%d"%value,_do.bind("结账",value))
+			for value in amounts:_button(row,"找 %d 枚"%value,_do.bind("结账",value))
 		_link("先放回，重新选",_do.bind("放回"))
 		return
 	if not _m.greeted:
@@ -378,7 +378,7 @@ func _counter()->void:
 		if _m.shelf.is_empty():
 			_button(_ui.content,"挑货与改价    ·    货架空了",_edit.bind(true),true)
 			return
-		for offer in _m.shelf:_text(offer.label+"    ¥%d"%offer.price)
+		for offer in _m.shelf:_text(offer.label+"    %d 枚"%offer.price)
 		Paper.gap(_ui)
 		_button(_ui.content,"招呼 "+guest.guest,_do.bind("招呼"),true)
 		_link("挑货与改价",_edit.bind(true))
@@ -396,13 +396,13 @@ func _counter()->void:
 			continue
 		var budget:=_m.budget(item,_sim)
 		var action:String="请 "+_sim.HEROES[_m.helper]+" 打包" if _m.assisting(_sim) and _m.job==0 else "打包一份"
-		_text("%s   ¥%d   ·   余 %d"%[offer.label,offer.price,item.remaining],true)
+		_text("%s   %d 枚   ·   余 %d"%[offer.label,offer.price,item.remaining],true)
 		if _m.familiar(_sim,guest.guest,item):
 			_text("这是"+guest.guest+"教的「"+Market.CARDS[guest.guest][0]+"」。",false,Folio.PINE)
 		if offer.price<=budget:
-			_button(_ui.content,action+"    ·    愿付 ¥%d 以内"%budget,_do.bind("打包",offer.key),not primary)
+			_button(_ui.content,action+"    ·    最多付 %d 枚"%budget,_do.bind("打包",offer.key),not primary)
 			primary=true
-		else:_link("最多愿付 ¥%d    ·    去改价"%budget,_select.bind(item))
+		else:_link("最多愿付 %d 枚    ·    去改价"%budget,_select.bind(item))
 	var tools:=_row()
 	_link("挑货与改价",_edit.bind(true),tools)
 	_link("这次不买，送客",_do.bind("道别"),tools)

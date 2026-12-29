@@ -70,11 +70,12 @@ func empty_note() -> Dictionary:
 
 ## 通关解锁走真实通路：days.restore 在故事 end 且档里没有 purse 键时解锁钱包。
 func graduate(sim) -> void:
+	var opening: int = sim.bag.money
 	var data: Dictionary = sim.days.save()
 	data["tale"]["key"] = "end"
 	data.erase("purse")
 	check(sim.days.restore(data), "通关（故事 end、档无 purse 键）解锁钱包")
-	check(sim.days.purse.unlocked, "通关后 purse.unlocked 为真")
+	check(sim.days.purse.unlocked and sim.days.purse.coins == opening and sim.bag.money == opening, "通关只解锁，保留入场余额")
 
 func note_of(sim) -> Variant:
 	return sim.done.get(Note.KEY)
@@ -83,7 +84,7 @@ func note_of(sim) -> Variant:
 func expect_refused(sim, wave: int, coins: int, label: String) -> void:
 	check(not sim.done.has(Note.KEY), label + "：不写 " + Note.KEY + " 键")
 	check(sim.days.wave == wave, label + "：日程波次不变")
-	check(sim.days.purse.coins == coins, label + "：余额不变")
+	check(sim.days.purse.coins == coins and sim.bag.money == coins, label + "：余额不变")
 
 func run() -> void:
 	section("接口与初始", _test_interface)
@@ -96,6 +97,7 @@ func run() -> void:
 	section("满额与近上限", _test_caps)
 	section("原任务与余额不串", _test_no_cross)
 	section("旧档无键", _test_old_save_without_key)
+	section("旧账合并与整档拒绝", _test_wallet_migration)
 	section("存读档继续", _test_save_load_continue)
 	section("文件级坏键", _test_bad_key_in_file)
 	section("内存坏键记录", _test_bad_records_in_memory)
@@ -111,7 +113,7 @@ func _test_interface() -> void:
 	check(not sim.done.has(Note.KEY), "新档无笔记键")
 	check(Note.load_note(sim) == empty_note(), "无键时 load_note 为空记录")
 	check(sim.days.wave == 0, "初始日程波次为 0")
-	check(not sim.days.purse.unlocked and sim.days.purse.coins == 0, "初始未解锁且余额 0")
+	check(not sim.days.purse.unlocked and sim.days.purse.coins == 150 and sim.bag.money == 150, "初始衣橱未解锁，共用 150 枚")
 
 func _test_locked() -> void:
 	var sim = fresh()
@@ -189,46 +191,51 @@ func _test_order_1_then_0() -> void:
 
 func _test_bounds() -> void:
 	var sim = fresh()
+	var opening: int = sim.bag.money
 	graduate(sim)
 	var w: int = sim.days.wave
 	for pair in [[-1, 0], [2, 0], [-9, 1], [3, 1], [7, 7], [0, -1], [0, 2], [0, -8], [0, 9], [1, -1], [1, 2], [-1, -1]]:
 		check(not Note.pick(sim, pair[0], pair[1]), "越界 pick(%d,%d) 拒绝" % [pair[0], pair[1]])
-	expect_refused(sim, w, 0, "越界参数")
+	expect_refused(sim, w, opening, "越界参数")
 	check(Note.pick(sim, 1, 0), "越界后首个合法记录仍可写入")
 
 func _test_needs_two() -> void:
 	var sim = fresh()
+	var opening: int = sim.bag.money
 	graduate(sim)
 	var w: int = sim.days.wave
 	check(Note.collect(sim) == 0, "未挑任何项不发放")
-	expect_refused(sim, w, 0, "空领")
+	expect_refused(sim, w, opening, "空领")
 	check(Note.pick(sim, 0, 0), "只挑裁缝店")
 	w = sim.days.wave
 	check(Note.collect(sim) == 0, "只挑一项不发放")
 	check(Note.load_note(sim) == {"first": 0, "outfit": 0, "car": -1, "kept": false}, "只挑一项时不记 kept")
 	check(sim.days.wave == w, "不足两项的领取不推进波次")
 	check(Note.pick(sim, 1, 1), "补挑玩具店")
-	check(Note.collect(sim) == 8 and sim.days.purse.coins == 8, "两项齐后领 8 枚")
+	check(Note.collect(sim) == 8 and sim.days.purse.coins == opening + 8 and sim.bag.money == opening + 8, "两项齐后领 8 枚")
 
 func _test_caps() -> void:
-	# 近上限：差 3 枚只补 3 枚。
+	# 剩余空间不足时保留领取资格。
 	var sim = fresh()
 	graduate(sim)
 	sim.days.purse.coins = Purse.MAX_COINS - 3
 	check(Note.pick(sim, 0, 0) and Note.pick(sim, 1, 1), "近上限两项记入")
 	var w: int = sim.days.wave
-	check(Note.collect(sim) == 3, "差 3 枚只发 3 枚")
-	check(sim.days.purse.coins == Purse.MAX_COINS, "近上限发放后到达上限")
-	check(Note.load_note(sim)["kept"], "近上限发放仍记 kept")
-	check(sim.days.wave == w + 1, "封顶发放仍推进波次")
-	check(Note.collect(sim) == 0, "封顶后重放为 0")
+	var before: Dictionary = sim.done.duplicate(true)
+	check(Note.collect(sim) == 0, "放不下 8 枚时整笔拒绝")
+	check(sim.days.purse.coins == Purse.MAX_COINS - 3 and sim.bag.money == Purse.MAX_COINS - 3, "拒绝后余额不变")
+	check(sim.done == before and not Note.load_note(sim)["kept"], "笔记原样待领")
+	check(sim.days.wave == w, "未发放不推进波次")
+	sim.bag.money -= 5
+	check(Note.collect(sim) == 8 and sim.bag.money == Purse.MAX_COINS and Note.load_note(sim)["kept"] and sim.days.wave == w + 1, "腾出空间后可领足额")
+	check(Note.collect(sim) == 0 and sim.days.wave == w + 1 and sim.bag.money == Purse.MAX_COINS, "领后重放不重发")
 	# 恰好差 8 枚足额发放。
 	var exact = fresh()
 	graduate(exact)
 	exact.days.purse.coins = Purse.MAX_COINS - 8
 	check(Note.pick(exact, 1, 0) and Note.pick(exact, 0, 1), "差 8 枚两项记入")
 	check(Note.collect(exact) == 8 and exact.days.purse.coins == Purse.MAX_COINS, "恰好差 8 枚足额发放")
-	# 满额：发 0 枚但记为已领。
+	# 满额时不改笔记。
 	var full = fresh()
 	graduate(full)
 	full.days.purse.coins = Purse.MAX_COINS
@@ -236,20 +243,20 @@ func _test_caps() -> void:
 	w = full.days.wave
 	check(Note.collect(full) == 0, "满额发放为 0 枚")
 	check(full.days.purse.coins == Purse.MAX_COINS, "满额余额不变")
-	check(Note.load_note(full)["kept"], "满额仍记为已领")
-	check(note_of(full) == {"first": 0, "outfit": 0, "car": 1, "kept": true}, "满额 kept 写入 done")
-	check(full.days.wave == w + 1, "满额领取仍推进波次")
+	check(not Note.load_note(full)["kept"], "满额不记为已领")
+	check(note_of(full) == {"first": 0, "outfit": 0, "car": 1, "kept": false}, "满额保留原笔记")
+	check(full.days.wave == w, "满额领取不推进波次")
 	check(Note.collect(full) == 0, "满额重放为 0")
-	# 余额越界是坏状态：拒绝且不记已领。
+	# 距离足额仅差 1 枚也应拒绝。
 	var odd = fresh()
 	graduate(odd)
-	odd.days.purse.coins = Purse.MAX_COINS + 1
-	check(Note.pick(odd, 0, 1) and Note.pick(odd, 1, 0), "余额超上限时两项仍可记入")
+	odd.days.purse.coins = Purse.MAX_COINS - 7
+	check(Note.pick(odd, 0, 1) and Note.pick(odd, 1, 0), "奖励溢出时两项仍可记入")
 	w = odd.days.wave
-	check(Note.collect(odd) == 0, "余额超上限拒绝")
-	check(odd.days.purse.coins == Purse.MAX_COINS + 1, "余额超上限时不改余额")
-	check(not Note.load_note(odd)["kept"], "余额超上限不记已领")
-	check(odd.days.wave == w, "余额超上限不推进波次")
+	check(Note.collect(odd) == 0, "奖励溢出拒绝")
+	check(odd.days.purse.coins == Purse.MAX_COINS - 7, "奖励溢出时不改余额")
+	check(not Note.load_note(odd)["kept"], "奖励溢出不记已领")
+	check(odd.days.wave == w, "奖励溢出不推进波次")
 	var neg = fresh()
 	graduate(neg)
 	neg.days.purse.coins = -1
@@ -295,10 +302,56 @@ func _test_old_save_without_key() -> void:
 	check(not Note.pick(loaded, 0, 0) and Note.collect(loaded) == 0, "旧档未解锁时笔记照旧拒绝")
 	graduate(loaded)
 	check(Note.pick(loaded, 0, 1) and Note.pick(loaded, 1, 0), "旧档通关后笔记可用")
-	check(Note.collect(loaded) == 8 and loaded.days.purse.coins == 8, "旧档通关后可领 8 枚")
+	check(Note.collect(loaded) == 8 and loaded.days.purse.coins == old.bag.money + 8, "旧档通关后可领 8 枚")
+
+func _test_wallet_migration() -> void:
+	var legacy = fresh()
+	graduate(legacy)
+	check(Note.pick(legacy, 0, 1) and Note.pick(legacy, 1, 0), "旧档留有待领便条")
+	var cfg: ConfigFile = legacy.snapshot()
+	var days: Dictionary = cfg.get_value("life", "days")
+	var bag: Dictionary = cfg.get_value("life", "bag")
+	bag.version = 1
+	bag.money = 73
+	days.purse.version = 1
+	days.purse.coins = 19
+	cfg.set_value("life", "bag", bag)
+	cfg.set_value("life", "days", days)
+	var path := SAVE_DIR + "outing_merge.cfg"
+	var loaded = fresh()
+	check(cfg.save(path) == OK and loaded.read_at(path), "两笔非零旧账可以读入")
+	check(loaded.bag.money == 92 and loaded.days.purse.coins == 92, "73 与 19 合为 92 枚")
+	check(Note.collect(loaded) == 8 and loaded.bag.money == 100 and loaded.days.purse.coins == 100, "合账后首次领取只增 8 枚")
+	var current: ConfigFile = loaded.snapshot()
+	var shared_bag: Dictionary = current.get_value("life", "bag")
+	var shared_days: Dictionary = current.get_value("life", "days")
+	check(shared_bag.version == 2 and shared_days.purse.version == 2 and shared_bag.money == 100 and shared_days.purse.coins == 100, "新档版本和余额一致")
+	var replay = fresh()
+	check(current.save(path) == OK and replay.read_at(path), "合账后再读")
+	check(replay.bag.money == 100 and replay.days.purse.coins == 100 and Note.load_note(replay).kept, "新档不二次相加")
+	check(Note.collect(replay) == 0 and replay.bag.money == 100, "已领便条不重发")
+	bag.money = Purse.MAX_COINS - 19
+	cfg.set_value("life", "bag", bag)
+	var exact = fresh()
+	check(cfg.save(path) == OK and exact.read_at(path), "旧账相加恰好达到上限仍可读入")
+	check(exact.bag.money == Purse.MAX_COINS and exact.days.purse.coins == Purse.MAX_COINS, "合账边界不截断")
+	var before_bag: Dictionary = replay.bag.dump()
+	var before_days: Dictionary = replay.days.save().duplicate(true)
+	var before_done: Dictionary = replay.done.duplicate(true)
+	var before_wave: int = replay.days.wave
+	for sample in [[1, Purse.MAX_COINS - 18, 1, 19], [2, 73, 2, 74], [1, 73, 2, 73], [2, 73, 1, 73]]:
+		bag.version = sample[0]
+		bag.money = sample[1]
+		days.purse.version = sample[2]
+		days.purse.coins = sample[3]
+		cfg.set_value("life", "bag", bag)
+		cfg.set_value("life", "days", days)
+		check(cfg.save(path) == OK and not replay.read_at(path), "拒绝合账溢出、余额或版本不一致 %s" % str(sample))
+		check(replay.bag.dump() == before_bag and replay.days.save() == before_days and replay.done == before_done and replay.days.wave == before_wave, "拒绝整档后保留钱包、进度和已领便条")
 
 func _test_save_load_continue() -> void:
 	var a = fresh()
+	var opening: int = a.bag.money
 	graduate(a)
 	check(Note.pick(a, 0, 1), "存档前记裁缝店")
 	check(a.save_at(SAVE_DIR + "outing_mid.cfg"), "半途存档落盘")
@@ -306,22 +359,23 @@ func _test_save_load_continue() -> void:
 	check(b.read_at(SAVE_DIR + "outing_mid.cfg"), "读半途存档成功")
 	check(Note.load_note(b) == {"first": 0, "outfit": 1, "car": -1, "kept": false}, "读档还原半途记录")
 	# wave 是本局变更计数（life_menu 变更签名用），不在 days.save() 里，读档归 0 后按相对增量推进。
-	check(b.days.purse.coins == 0, "读档还原余额")
+	check(b.days.purse.coins == opening and b.bag.money == opening, "读档还原余额")
 	check(b.days.wave == 0, "波次不入档，读档从 0 重新计数")
 	check(b.days.tale.key == "end" and b.days.purse.unlocked, "读档保持通关态")
 	check(not Note.pick(b, 0, 0), "读档后同店重复仍拒绝")
 	check(Note.pick(b, 1, 0), "读档后补挑玩具店")
-	check(Note.collect(b) == 8 and b.days.purse.coins == 8, "读档后领 8 枚")
+	check(Note.collect(b) == 8 and b.days.purse.coins == opening + 8 and b.bag.money == opening + 8, "读档后领 8 枚")
 	check(b.days.wave == 2, "读档后波次按相对增量推进")
 	check(b.save_at(SAVE_DIR + "outing_done.cfg"), "领后存档落盘")
 	var c = fresh()
 	check(c.read_at(SAVE_DIR + "outing_done.cfg"), "读领后存档成功")
 	check(Note.load_note(c) == {"first": 0, "outfit": 1, "car": 0, "kept": true}, "读档还原已领记录")
-	check(Note.collect(c) == 0 and c.days.purse.coins == 8, "读档后重放不重领")
+	check(Note.collect(c) == 0 and c.days.purse.coins == opening + 8 and c.bag.money == opening + 8, "读档后重放不重领")
 	check(not Note.pick(c, 0, 0) and not Note.pick(c, 1, 1), "读档后 kept 仍拒绝重复")
 
 func _test_bad_key_in_file() -> void:
 	var a = fresh()
+	var opening: int = a.bag.money
 	graduate(a)
 	check(Note.pick(a, 0, 0), "坏档来源先正常记一项")
 	check(a.save_at(SAVE_DIR + "outing_badkey.cfg"), "坏档来源存档落盘")
@@ -336,7 +390,7 @@ func _test_bad_key_in_file() -> void:
 	var w: int = b.days.wave
 	check(Note.load_note(b) == empty_note(), "坏键按空记录读出")
 	check(b.done.has(Note.KEY) and b.done[Note.KEY] == "junk", "坏键原样保留不覆盖")
-	check(Note.collect(b) == 0 and b.days.purse.coins == 0, "坏键不发放")
+	check(Note.collect(b) == 0 and b.days.purse.coins == opening and b.bag.money == opening, "坏键不发放")
 	check(not Note.pick(b, 0, 0) and not Note.pick(b, 1, 1), "坏键拒绝新记")
 	check(b.done[Note.KEY] == "junk", "拒绝后坏键仍未覆盖")
 	check(b.days.wave == w, "坏键期间波次不变")
@@ -401,6 +455,7 @@ func _test_bad_records_in_memory() -> void:
 
 func _test_snapshot_isolation() -> void:
 	var sim = fresh()
+	var opening: int = sim.bag.money
 	graduate(sim)
 	check(Note.pick(sim, 0, 1), "隔离用例记裁缝店")
 	check(Note.pick(sim, 1, 0), "隔离用例记玩具店")
@@ -415,10 +470,10 @@ func _test_snapshot_isolation() -> void:
 	snap["extra"] = "x"
 	check(Note.load_note(sim) == stored, "改快照不影响 load_note")
 	check(note_of(sim) == stored, "改快照不影响 done 台账")
-	check(sim.days.wave == 2 and sim.days.purse.coins == 0, "改快照不改波次与余额")
+	check(sim.days.wave == 2 and sim.days.purse.coins == opening, "改快照不改波次与余额")
 	check(Note.collect(sim) == 8, "改快照后台账照常发放")
 	var after: Dictionary = note_of(sim)
 	var snap3: Dictionary = Note.load_note(sim)
 	snap3["kept"] = false
 	check(snap3 != after and Note.load_note(sim) == after, "再改快照仍不影响台账")
-	check(sim.days.purse.coins == 8, "快照改动不改余额")
+	check(sim.days.purse.coins == opening + 8, "快照改动不改余额")

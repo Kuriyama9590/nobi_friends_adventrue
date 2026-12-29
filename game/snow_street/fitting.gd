@@ -339,11 +339,11 @@ func set_look()->void:
 		var purse=sim.days.purse
 		if look==10:
 			if not purse.unlocked:
-				message="过完圣诞，在朋友的邀约里攒萝卜币，就能带回家啦。"
+				message="圣诞午饭后就能买这件啦。"
 				refresh()
 				return
 			if purse.coins<purse.PRICE:
-				message="还差 %d 枚。去帮街坊跑趟腿，每封回信有 3 枚。"%(purse.PRICE-purse.coins)
+				message="还差 %d 枚萝卜币。帮街坊跑腿，报酬里还会多算 3 枚。"%(purse.PRICE-purse.coins)
 				refresh()
 				return
 		if not confirming:
@@ -465,7 +465,7 @@ func refresh()->void:
 		button(line,Cast.HEROES[i],show_friend.bind(i),who==i,16)
 	var sub:Label=g.ui.label(body,Cast.HEROES[who]+"   /   "+title(look),23,"9d4041")
 	sub.add_theme_font_override("font",g.ui.bold)
-	var status:Label=g.ui.label(body,"零钱  ¥%d       萝卜币  %d"%[sim.bag.money,sim.days.purse.coins] if shop else "衣架上都是已经带回家的衣服",17,"486956")
+	var status:Label=g.ui.label(body,"萝卜币 %d 枚"%sim.bag.money if shop else "衣架上都是已经带回家的衣服",17,"486956")
 	status.clip_text=true
 	var grid:=GridContainer.new()
 	grid.columns=2
@@ -477,8 +477,8 @@ func refresh()->void:
 		if not shop and not owned(j):continue
 		var desc:=title(j)
 		if j==10:desc+="  ·  新" if not owned(j) else ""
-		elif not owned(j):desc+="  ¥"+str(Winter.Ledger.PRICES[Winter.CLOTHES[j-7]])
-		if sim.people[who].look==j:desc="✓ "+desc
+		elif not owned(j):desc+="  %d枚"%Winter.Ledger.PRICES[Winter.CLOTHES[j-7]]
+		if sim.people[who].look==j:desc=("√ " if OS.has_feature("web") else "✓ ")+desc
 		var item:=button(grid,desc,show_item.bind(j),look==j,16)
 		item.custom_minimum_size.x=174 if not g.ui.phone else 182
 		item.tooltip_text="只试穿，确定买下后才会付钱。" if not owned(j) else "衣橱里已有这一件。"
@@ -489,7 +489,7 @@ func refresh()->void:
 	var checkout:HBoxContainer=g.ui.bar(body)
 	var text:="穿上这一件" if sim.people[who].look!=look else "已经穿好啦"
 	if not owned(look):
-		var price:String="%d 枚萝卜币"%sim.days.purse.PRICE if look==10 else "¥ "+str(Winter.Ledger.PRICES[Winter.CLOTHES[look-7]])
+		var price:String="%d 枚"%(sim.days.purse.PRICE if look==10 else Winter.Ledger.PRICES[Winter.CLOTHES[look-7]])
 		text=("确认买下    " if confirming else "买下这件    ")+price
 		if look==10 and not sim.days.purse.unlocked:text="圣诞午饭后开放购买"
 	if confirming:button(checkout,"再看看",show_item.bind(look,false),false,17)

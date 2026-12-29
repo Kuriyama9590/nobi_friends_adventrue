@@ -96,9 +96,8 @@ func _metrics()->void:
 			b.add_theme_font_size_override("font_size",30 if _phone else 20)
 
 func _build()->void:
-	_font=SystemFont.new();_font.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
-	_font.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	var fb:=SystemFont.new();fb.font_names=_font.font_names;fb.fallbacks=_font.fallbacks.duplicate();fb.font_weight=700;_bold=fb
+	_font=preload("res://snow_street/winter_fonts.gd").face()
+	_bold=preload("res://snow_street/winter_fonts.gd").face(true)
 	root_box=Control.new();root_box.mouse_filter=Control.MOUSE_FILTER_STOP
 	add_child(root_box);root_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var dim:=ColorRect.new();dim.color=Color("172522b0");dim.mouse_filter=Control.MOUSE_FILTER_STOP

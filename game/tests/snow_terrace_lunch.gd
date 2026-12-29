@@ -100,7 +100,7 @@ func run_story()->bool:
 	d.go_to(true)
 	for i in 10:
 		if not tick():return false
-	if not check(d.visible() and d.guiding() and d.action=="order" and d.paper.primary.text=="五只入座  ¥40","walk:11 五只入座  ¥40"):return false
+	if not check(d.visible() and d.guiding() and d.action=="order" and d.paper.primary.text=="五只入座  40 枚萝卜币","walk:11 五只入座  ¥40"):return false
 	paid=sim.bag.money-40
 	if not check(click() and d.st.key=="lunch" and d.st.line==0 and sim.bag.money==paid and sim.done.get("tale_cue","")=="walk:11","点击入座扣款 40 元"):return false
 	if not check(d.wait_for=="lunch" and art.table_zone==0 and art.diners.size()==5 and not seated() and not is_instance_valid(d.stage.lunch.plates),"五只排队，未提前摆菜"):return false

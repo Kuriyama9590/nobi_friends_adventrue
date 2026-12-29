@@ -98,6 +98,32 @@ func unblocked(tag:String)->void:
 	for a in areas:
 		check(not a[1].has_point(screen),"%s 的%s 不挡 Yesbi 投影 %s"%[tag,a[0],screen])
 
+## 日常快门只允许出现在打开的菜单里。点击后菜单立即收起，再交给 life.take_photo。
+func menu_photo(label:String)->void:
+	ui.render()
+	if ui.page!="":
+		ui.show_page("")
+		await process_frame
+		await process_frame
+	check(not ui.expanded and not ui.drawer.drawer.is_visible_in_tree(),"未开菜单时入口收起 "+label)
+	if ui.phone:
+		check(is_instance_valid(ui.touch.shutter) and ui.touch.shutter==ui.drawer.photo_button,"快门别名指向菜单拍照 "+label)
+		check(not ui.touch.shutter.is_visible_in_tree(),"未开菜单不透出日常快门 "+label)
+	check(ui.compact.is_visible_in_tree(),"菜单入口可见 "+label)
+	ui.compact.pressed.emit()
+	await process_frame
+	await process_frame
+	check(ui.expanded and ui.drawer.drawer.is_visible_in_tree(),"日常菜单已展开 "+label)
+	check(ui.drawer.photo_button.is_visible_in_tree(),"拍照键在菜单内可见 "+label)
+	check(ui.drawer.photo_button.get_global_rect().intersects(ui.drawer.drawer.get_global_rect()),"拍照键随菜单遮挡 "+label)
+	ui.drawer.photo_button.pressed.emit()
+	await process_frame
+	await process_frame
+	check(not ui.expanded and not ui.drawer.drawer.is_visible_in_tree(),"菜单拍照后自动收起 "+label)
+	if ui.phone:
+		check(not ui.touch.shutter.is_visible_in_tree(),"收起后不残留日常快门 "+label)
+	check(ui.compact.is_visible_in_tree(),"拍照后菜单入口恢复 "+label)
+
 func step(n:int)->void:
 	for i in n:app._process(.05)
 
@@ -224,7 +250,7 @@ func run()->void:
 	aim_away()
 	if ui.phone:
 		ui.render()
-		check(ui.touch.shutter.visible,"比身高触屏快门")
+		await menu_photo("首次比身高")
 	check(sim.bag.quantity(6,"胡萝卜")==before+2 and sim.days.garden.beds[0].is_empty(),"冷藏两份、菜箱清空")
 	var diary:Dictionary=sim.days.diary.pages.get(20261227,{})
 	check(not diary.is_empty() and diary.lines.any(func(entry):return entry.kind=="菜园" and entry.who.size()==5 and "胡萝卜" in entry.detail),"日记记下五个实际参与者")
@@ -249,14 +275,16 @@ func run()->void:
 	check(not art.props.has("书") or not art.props["书"].visible,"读档撤场")
 	if ui.phone:
 		ui.render()
-		check(ui.touch.shutter.is_visible_in_tree() and not art.posing(sim),"读档可日常拍照，不重播比身高")
+		check(not art.posing(sim),"读档不重播比身高")
+		await menu_photo("读档日常拍照")
 	open()
 	check(click("2 号") and click("自己摘草莓") and sim.bag.quantity(6,"草莓")==3,"独自摘草莓")
 	step(20)
 	check(not art.posing(sim),"普通采收无快门窗口")
 	if ui.phone:
 		ui.render()
-		check(ui.touch.shutter.is_visible_in_tree() and art.portrait_title(sim,app.photo_subjects(),app.camera)=="","普通采收可拍照且不误记为比身高")
+		check(art.portrait_title(sim,app.photo_subjects(),app.camera)=="","普通采收不误记为比身高")
+		await menu_photo("普通采收")
 	for i in [Garden.TREE,Garden.TEA]:
 		var crop:String=Garden.PERENNIALS[i-Garden.BOXES]
 		var previous:int=sim.bag.quantity(6,crop)
@@ -276,7 +304,8 @@ func run()->void:
 	check(walk() and sim.actor().p.distance_to(Vector2(8.2,-6.42))<.2,"五只走到长椅旁")
 	if ui.phone:
 		ui.render()
-		check(ui.touch.shutter.is_visible_in_tree() and not art.posing(sim),"离开田埂仍可日常拍照")
+		check(not art.posing(sim),"离开田埂没有比身高演出")
+		await menu_photo("离开田埂")
 	check(art.props.values().all(func(p):return not p.visible),"收工回位撤道具")
 	sim.visit("温泉")
 	check(walk() and sim.actor().p.distance_to(Vector2(13.75,-4.9))<.2,"五只走到温泉")

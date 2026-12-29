@@ -11,8 +11,6 @@ const BERRY := Color("b8323c")
 const BERRY_LIGHT := Color("d4494e")
 const BERRY_DARK := Color("7f202b")
 const SHADOW := Color(0.07, 0.11, 0.10, 0.32)
-const FONT_A := preload("res://snow_street/diary/ChillRoundF.res")
-const FONT_B := preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")
 
 var stick_center := Vector2.ZERO
 var stick_radius := 88.0
@@ -27,10 +25,10 @@ var _font_cache: Font = null
 var _layout_ready := false
 var _last_vs := Vector2.ZERO
 var _last_safe := Rect2()
+var _last_span := 0.
 var _last_blocks: Array[Rect2] = []
 var _button_cache: Array = []
-var _buttons_scan_ms := 0
-var _ui_layout_sig := ""
+var _buttons_dirty := true
 
 
 func _init() -> void:
@@ -50,14 +48,33 @@ func setup(ui) -> void:
 	focus_mode = Control.FOCUS_NONE
 	position = Vector2.ZERO
 	size = _viewport_size(ui)
+	if not get_tree().node_added.is_connected(_button_changed):
+		get_tree().node_added.connect(_button_changed)
+		get_tree().node_removed.connect(_button_changed)
 	_layout_ready = false
 	queue_redraw()
+
+func _button_changed(node: Node) -> void:
+	if node is BaseButton:
+		_buttons_dirty = true
 
 
 ## enabled 为 false 时整体隐藏；axis 驱动摇杆方向与按下态，running 驱动跑步键按住态。
 func refresh(ui, axis: Vector2, running: bool, enabled: bool) -> void:
 	if ui != null and is_instance_valid(ui):
 		_ui = ui
+	# 手帐、演出和近景期间不遍历动态页面，也不为隐藏的圆盘重排位置。
+	if not enabled:
+		if visible:
+			hide()
+			ui.touch.action_shift = Vector2.ZERO
+			_layout_ready = false
+		_enabled = false
+		_axis = Vector2.ZERO
+		_running = false
+		_buttons_dirty = true
+		_button_cache.clear()
+		return
 	var vs := _viewport_size(ui)
 	if position != Vector2.ZERO:
 		position = Vector2.ZERO
@@ -65,14 +82,17 @@ func refresh(ui, axis: Vector2, running: bool, enabled: bool) -> void:
 		size = vs
 
 	var short_side := minf(vs.x, vs.y)
-	var next_stick_r := clampf(short_side * 0.108, 68.0, 104.0)
-	var next_run_r := clampf(short_side * 0.072, 48.0, 70.0)
+	# 横屏拇指落点按短边确定，4:3 时限制宽度，给中间的伙伴留出空间。
+	var next_stick_r := clampf(minf(short_side * 0.158, vs.x * 0.105), 96.0, 144.0)
+	var next_run_r: float = ui.touch.action_radius(vs)
 	var safe := _safe_rect(vs)
 	var blocks := _collect_blockers(vs)
-	var layout_changed := not _layout_ready or vs != _last_vs or safe != _last_safe or blocks != _last_blocks or next_stick_r != stick_radius or next_run_r != run_radius
+	var span: float = ui.touch.actions.size.x + ui.touch.GAP if ui.touch.actions.is_visible_in_tree() else 0.
+	var layout_changed := not _layout_ready or vs != _last_vs or safe != _last_safe or blocks != _last_blocks or next_stick_r != stick_radius or next_run_r != run_radius or span != _last_span
 	stick_radius = next_stick_r
 	run_radius = next_run_r
 	if layout_changed:
+		_last_span = span
 		_place_controls(safe, blocks)
 		_last_vs = vs
 		_last_safe = safe
@@ -122,14 +142,11 @@ func _safe_rect(vs: Vector2) -> Rect2:
 			pad = maxf(pad, maxf(safe_area.position.x, screen_size.x - safe_area.end.x) * vs.x / screen_size.x + 12.0)
 			top = safe_area.position.y * vs.y / screen_size.y
 			bottom = (screen_size.y - safe_area.end.y) * vs.y / screen_size.y
-	pad = minf(pad, vs.x * 0.2)
-	top = clampf(top, 0.0, vs.y * 0.2)
-	bottom = clampf(bottom, 0.0, vs.y * 0.22)
-	return Rect2(pad, top, maxf(16.0, vs.x - pad * 2.0), maxf(16.0, vs.y - top - bottom))
+	return Rect2(pad, top, maxf(0.0, vs.x - pad * 2.0), maxf(0.0, vs.y - top - bottom))
 
 
 func _append_blocker(value, out: Array[Rect2], vs: Vector2) -> void:
-	if value == null or not (value is Control):
+	if not is_instance_valid(value) or not (value is Control):
 		return
 	var c: Control = value
 	if c == self or is_ancestor_of(c) or not c.is_visible_in_tree():
@@ -151,38 +168,20 @@ func _collect_blockers(vs: Vector2) -> Array[Rect2]:
 			_append_blocker(_ui.get(prop_name), out, vs)
 	if "touch" in _ui and _ui.touch != null:
 		var t = _ui.touch
-		for touch_prop in ["actions", "drawer", "hours_label"]:
+		for touch_prop in ["drawer", "hours_label"]:
 			if touch_prop in t:
 				_append_blocker(t.get(touch_prop), out, vs)
 	if "game" in _ui and _ui.game != null and is_instance_valid(_ui.game):
 		var g = _ui.game
 		if "story_log" in g and g.story_log != null and "entry" in g.story_log:
 			_append_blocker(g.story_log.entry, out, vs)
-	var actions_count := -1
-	if "touch" in _ui and _ui.touch != null and "actions" in _ui.touch and _ui.touch.actions is Node:
-		actions_count = (_ui.touch.actions as Node).get_child_count()
-	var page_value = _ui.get("page") if "page" in _ui else null
-	var expanded_value = _ui.get("expanded") if "expanded" in _ui else null
-	var state_sig := str([page_value, expanded_value, actions_count])
-	var now_ms := Time.get_ticks_msec()
-	if now_ms >= _buttons_scan_ms or state_sig != _ui_layout_sig:
+	if _buttons_dirty:
 		_button_cache = _ui.find_children("*", "BaseButton", true, false)
-		_buttons_scan_ms = now_ms + 400
-		_ui_layout_sig = state_sig
+		_buttons_dirty = false
 	for item in _button_cache:
+		if is_instance_valid(item) and item.get_parent() == _ui.touch.actions:continue
 		_append_blocker(item, out, vs)
 	return out
-
-
-func _action_screen_rect() -> Rect2:
-	if _ui == null or not is_instance_valid(_ui) or not ("touch" in _ui) or _ui.touch == null:
-		return Rect2()
-	if not ("actions" in _ui.touch) or not (_ui.touch.actions is Control):
-		return Rect2()
-	var c: Control = _ui.touch.actions
-	if not c.is_visible_in_tree() or c.size.x <= 2.0 or c.size.y <= 2.0:
-		return Rect2()
-	return c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)
 
 
 func _circle_in_safe(center: Vector2, radius: float, safe: Rect2) -> bool:
@@ -191,29 +190,28 @@ func _circle_in_safe(center: Vector2, radius: float, safe: Rect2) -> bool:
 
 
 func _place_controls(safe: Rect2, blocks: Array[Rect2]) -> void:
-	var stick_ideal := Vector2(safe.position.x + stick_radius + 16.0, safe.end.y - stick_radius - 18.0)
+	var stick_ideal := Vector2(
+		maxf(safe.position.x + stick_radius + 14.0, minf(size.x * 0.15, size.y * 0.37)),
+		minf(safe.end.y - stick_radius - 24.0, size.y * 0.748)
+	).round()
 	var stick_pts: Array[Vector2] = [stick_ideal]
 	for dy_mult in [0.0, -0.2, -0.42, -0.7, -1.0, -1.35, 0.18]:
 		for dx_mult in [0.0, 0.2, -0.14, 0.45, 0.75, 1.1, -0.3, 1.5]:
 			stick_pts.append(stick_ideal + Vector2(float(dx_mult), float(dy_mult)) * stick_radius)
-	stick_center = _best_center(stick_ideal, stick_radius, safe, blocks, Vector2.ZERO, 0.0, false, stick_pts)
+	stick_center = _best_center(stick_ideal, stick_radius, safe, blocks, stick_pts)
 
-	var bottom_ideal := Vector2(safe.end.x - run_radius - 14.0, safe.end.y - run_radius - 18.0)
-	var preferred := bottom_ideal
-	var action_rect := _action_screen_rect()
-	var origins: Array[Vector2] = [bottom_ideal]
-	if action_rect.has_area():
-		preferred = Vector2(action_rect.end.x - run_radius, action_rect.position.y - run_radius - 16.0)
-		origins.append(preferred)
-		origins.append(Vector2(action_rect.position.x - run_radius - 16.0, action_rect.end.y - run_radius))
-		origins.append(Vector2(action_rect.end.x - run_radius, action_rect.position.y - run_radius * 3.1 - 16.0))
-		origins.append(Vector2(action_rect.position.x + (action_rect.size.x - run_radius * 2.0) * 0.5, action_rect.position.y - run_radius - 16.0))
-
-	var run_pts: Array[Vector2] = [preferred, bottom_ideal]
-	for origin in origins:
-		for delta in [Vector2.ZERO, Vector2(-24, 0), Vector2(24, 0), Vector2(0, -24), Vector2(-42, -36), Vector2(42, -36), Vector2(-70, -68), Vector2(70, -68)]:
-			run_pts.append(origin + delta)
-	var left_x: float = maxf(safe.position.x + run_radius, safe.end.x - maxf(safe.size.x * 0.64, run_radius * 7.0))
+	var preferred: Vector2 = _ui.touch.run_position(size)
+	# 将右手整组看作一排圆。把障碍向右扩展整排的圆心间距，再求最右一个圆的位置。
+	# 窗口初建和旋转时，容器可能暂时比新视口宽。只占用当前可用的宽度，
+	# 下次视口或按钮栏尺寸刷新时再按整组实宽排布。
+	var available := maxf(0.,safe.size.x - 2. * run_radius)
+	var group_safe := safe.grow_side(SIDE_LEFT, -minf(_last_span,available))
+	var group_blocks: Array[Rect2] = []
+	for block in blocks:
+		group_blocks.append(block.grow_side(SIDE_RIGHT, _last_span))
+	group_blocks.append(Rect2(stick_center, Vector2.ZERO).grow(stick_radius + 20.).grow_side(SIDE_RIGHT, _last_span))
+	var run_pts: Array[Vector2] = [preferred]
+	var left_x: float = maxf(group_safe.position.x + run_radius, safe.end.x - maxf(safe.size.x * 0.4, run_radius * 5.0))
 	var right_x: float = safe.end.x - run_radius - 8.0
 	var top_y: float = maxf(safe.position.y + run_radius + 4.0, safe.position.y + safe.size.y * 0.34)
 	var bottom_y: float = safe.end.y - run_radius - 8.0
@@ -222,10 +220,14 @@ func _place_controls(safe: Rect2, blocks: Array[Rect2]) -> void:
 		for ix in 14:
 			var x := lerpf(right_x, left_x, float(ix) / 13.0)
 			run_pts.append(Vector2(x, y))
-	run_center = _best_center(preferred, run_radius, safe, blocks, stick_center, stick_radius, true, run_pts)
+	run_center = _best_center(preferred, run_radius, group_safe, group_blocks, run_pts)
+	_ui.touch.action_shift = run_center - preferred
+	_ui.touch.place_actions(_ui)
 
 
-func _best_center(preferred: Vector2, radius: float, safe: Rect2, blocks: Array[Rect2], other_center: Vector2, other_radius: float, has_other: bool, candidates: Array[Vector2]) -> Vector2:
+func _best_center(preferred: Vector2, radius: float, safe: Rect2, blocks: Array[Rect2], candidates: Array[Vector2]) -> Vector2:
+	if safe.size.x < 2. * radius or safe.size.y < 2. * radius:
+		return safe.get_center()
 	var best := preferred
 	var best_penalty := INF
 	for p in candidates:
@@ -238,10 +240,7 @@ func _best_center(preferred: Vector2, radius: float, safe: Rect2, blocks: Array[
 			var overlap := radius + 2.0 - p.distance_to(nearest)
 			if overlap > 0.0:
 				penalty += 1000000000.0 + overlap * overlap * 10000.0
-		if has_other:
-			var other_overlap := radius + other_radius + 24.0 - p.distance_to(other_center)
-			if other_overlap > 0.0:
-				penalty += 1000000000.0 + other_overlap * other_overlap * 10000.0
+		if penalty == 0.:return p
 		if penalty < best_penalty:
 			best_penalty = penalty
 			best = p
@@ -252,11 +251,7 @@ func _font() -> Font:
 	if _ui != null and is_instance_valid(_ui) and "bold" in _ui and _ui.get("bold") is Font:
 		return _ui.get("bold")
 	if _font_cache == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
-		f.font_weight = 700
-		f.fallbacks = [FONT_A, FONT_B]
-		_font_cache = f
+		_font_cache = preload("res://snow_street/winter_fonts.gd").face(true)
 	return _font_cache
 
 
@@ -271,15 +266,15 @@ func _draw() -> void:
 
 func _draw_stick(center: Vector2) -> void:
 	var r := stick_radius
-	var u := r / 88.0
+	var u := r / 104.0
 	var strength := clampf(_axis.length(), 0.0, 1.0)
 	var active := strength > 0.045
 	draw_set_transform(center, 0.0, Vector2.ONE)
 
 	draw_circle(Vector2(0.0, 5.0 * u), r * 0.97, SHADOW, true, -1.0, true)
-	draw_circle(Vector2.ZERO, r * 0.98, Color(CREAM, 0.98 if active else 0.92), true, -1.0, true)
+	draw_circle(Vector2.ZERO, r * 0.98, Color(CREAM, 0.64 if active else 0.44), true, -1.0, true)
 	draw_arc(Vector2.ZERO, r * 0.965, 0.0, TAU, 96, GOLD_DARK, 3.0 * u, true)
-	draw_circle(Vector2.ZERO, r * 0.78, Color(PINE_DARK, 0.91), true, -1.0, true)
+	draw_circle(Vector2.ZERO, r * 0.78, Color(PINE_DARK, 0.81 if active else 0.64), true, -1.0, true)
 	draw_arc(Vector2.ZERO, r * 0.78, 0.0, TAU, 80, Color(PINE, 0.85), 2.0 * u, true)
 
 	for i in 8:
@@ -291,8 +286,8 @@ func _draw_stick(center: Vector2) -> void:
 		draw_arc(Vector2.ZERO, r * 0.89, angle - half_span, angle + half_span, 28, Color(BERRY, 0.94), 5.2 * u, true)
 		draw_arc(Vector2.ZERO, r * 0.78, angle - half_span, angle + half_span, 24, Color(GOLD, 0.85), 3.0 * u, true)
 
-	var knob := _axis * (r * 0.36)
-	var kr := r * 0.285 * (0.94 if active else 1.0)
+	var knob := _axis * (r * 0.405)
+	var kr := r * 0.33 * (0.94 if active else 1.0)
 	draw_circle(knob + Vector2(0.0, (2.5 if active else 4.5) * u), kr + 3.0 * u, Color(0.05, 0.09, 0.08, 0.4), true, -1.0, true)
 	draw_circle(knob, kr + 3.0 * u, GOLD if active else PINE, true, -1.0, true)
 	draw_circle(knob, kr, KNOB_PRESS if active else CREAM, true, -1.0, true)
@@ -335,8 +330,7 @@ func _draw_run(center: Vector2) -> void:
 	_draw_chevron(Vector2(8.0 * u + shift_x, -17.0 * u), Vector2.RIGHT, u, GOLD if _running else CREAM, 4.0 * u)
 
 	var font := _font()
-	_draw_centered(font, "跑步", 16.0 * u, maxi(15, roundi(20.0 * u)), CREAM)
-	_draw_centered(font, "按住", 33.0 * u, maxi(11, roundi(13.0 * u)), Color(CREAM, 0.9))
+	_draw_centered(font, "跑步", 20.0 * u, roundi(27.0 * u), CREAM)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

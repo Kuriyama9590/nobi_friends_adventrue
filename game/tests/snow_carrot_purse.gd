@@ -426,18 +426,45 @@ func _test_errand_and_claim() -> void:
 
 func _test_caps() -> void:
 	var p = _unlocked()
-	p.coins = Purse.MAX_COINS - 1
-	check(p.game_finished("抓娃娃", 2, 0, -1, 0) == 1 and p.coins == Purse.MAX_COINS, "game_finished 封顶只加 1")
-	check(p.game_finished("抓娃娃", 2, 0, -1, 0) == 0 and p.coins == Purse.MAX_COINS, "满币 game_finished 返回 0")
+	check(Purse.LEGACY_MAX_COINS == 9999 and Purse.MAX_COINS == 9223372036854775807, "旧档和共用余额上限")
+	p.coins = 9999
+	check(p.errand() == 3 and p.coins == 10002 and p.save().version == 2, "越过旧上限后按 v2 保存")
+	# 每局独立接约，避免上一局留下的 ready 掩盖这次是否达成。
+	for game in [[0, "抓娃娃", 2, 0, -1, 1], [1, "气垫球", 3, 0, 1, -1], [2, "双鼓舞台", 1, 3, 4, -1]]:
+		for room in [1, 0]:
+			var wallet = _unlocked()
+			wallet.coins = Purse.MAX_COINS - room
+			var label := "%s 剩余空间 %d" % [game[1], room]
+			check(wallet.accept(game[0]) and not wallet.ready, label + " 接约后尚未达成")
+			var expected: Dictionary = wallet.save()
+			expected.ready = true
+			check(wallet.game_finished(game[1], game[2], game[3], game[4], game[5]) == 0 and _has_chinese(wallet.error) and wallet.save() == expected, label + " 溢出不入账，仅标记支线达成")
+			check(wallet.claim() == 0 and _has_chinese(wallet.error) and wallet.save() == expected, label + " 奖励仍待领")
+			wallet.coins = Purse.MAX_COINS - 8
+			check(wallet.claim() == 8 and wallet.coins == Purse.MAX_COINS and wallet.cleared == (1 << int(game[0])) and wallet.quest == -1 and not wallet.ready, label + " 腾出空间后领取约定奖励")
+	var lost = _unlocked()
+	lost.coins = Purse.MAX_COINS
+	check(lost.accept(1) and not lost.ready, "满额时接下气垫球邀约")
+	var after_loss: Dictionary = lost.save()
+	after_loss.ready = true
+	check(lost.game_finished("气垫球", 0, 0, 1) == 0 and lost.error == "" and lost.save() == after_loss, "满额输球也达成邀约，无入账错误")
+	check(p.accept(0), "准备蜂蜜熊支线")
+	for room in [2, 1, 0]:
+		p.coins = Purse.MAX_COINS - room
+		var before_job: Dictionary = p.save()
+		check(p.errand() == 0 and _has_chinese(p.error) and p.save() == before_job, "委托溢出整笔拒绝，剩余空间 %d" % room)
 	p.coins = Purse.MAX_COINS - 2
-	check(p.errand() == 2 and p.coins == Purse.MAX_COINS, "errand 封顶只加 2")
+	check(p.game_finished("抓娃娃", 2, 0, -1, 1) == 2 and p.coins == Purse.MAX_COINS and p.ready, "刚好入账并达成支线")
 	p.coins = Purse.MAX_COINS - 4
-	p.accept(0)
-	p.check_bear(true)
-	check(p.claim() == 4 and p.coins == Purse.MAX_COINS and p.cleared == 1, "claim 封顶只加 4 且仍记位图")
-	p.coins = Purse.MAX_COINS - 1
-	check(p.errand() == 1 and p.coins == Purse.MAX_COINS, "errand 差 1 封顶")
-	check(p.errand() == 0 and p.coins == Purse.MAX_COINS, "满币 errand 返回 0")
+	var pending: Dictionary = p.save()
+	check(p.claim() == 0 and _has_chinese(p.error) and p.save() == pending, "支线奖励放不下时保持待领")
+	check(p.kitchen_round() == 4 and p.coins == Purse.MAX_COINS, "厨房奖励恰好入账")
+	pending = p.save()
+	check(p.first_course() == 0 and _has_chinese(p.error) and p.save() == pending, "新菜奖励溢出拒绝")
+	check(p.kitchen_round() == 0 and _has_chinese(p.error) and p.save() == pending, "厨房奖励溢出拒绝")
+	p.coins = Purse.MAX_COINS - 8
+	check(p.claim() == 8 and p.coins == Purse.MAX_COINS and p.cleared == 1 and p.quest == -1 and not p.ready, "腾出空间后领取完整奖励")
+	check(p.claim() == 0 and p.cleared == 1 and p.coins == Purse.MAX_COINS, "满额重领拒绝")
 	var maxed = _unlocked()
 	maxed.coins = Purse.MAX_COINS
 	check(maxed.claim() == 0 and maxed.cleared == 0, "无支线满币 claim 仍拒绝")
@@ -456,7 +483,9 @@ func _test_save_restore() -> void:
 	var legal_edges: Array = [
 		{"version": 1, "unlocked": false, "coins": 0, "owned": 0, "quest": -1, "ready": false, "cleared": 0},
 		{"version": 1, "unlocked": true, "coins": 0, "owned": 0, "quest": -1, "ready": false, "cleared": 0},
-		{"version": 1, "unlocked": true, "coins": Purse.MAX_COINS, "owned": 31, "quest": -1, "ready": false, "cleared": 7},
+		{"version": 1, "unlocked": true, "coins": 9999, "owned": 31, "quest": -1, "ready": false, "cleared": 7},
+		{"version": 2, "unlocked": false, "coins": 150, "owned": 0, "quest": -1, "ready": false, "cleared": 0},
+		{"version": 2, "unlocked": true, "coins": Purse.MAX_COINS, "owned": 31, "quest": -1, "ready": false, "cleared": 7},
 		{"version": 1, "unlocked": true, "coins": 0, "owned": 31, "quest": 0, "ready": false, "cleared": 6},
 		{"version": 1, "unlocked": true, "coins": 0, "owned": 0, "quest": 1, "ready": true, "cleared": 5},
 		{"version": 1, "unlocked": true, "coins": 7, "owned": 16, "quest": 2, "ready": true, "cleared": 3},
@@ -480,14 +509,14 @@ func _test_save_restore() -> void:
 		_bad_restore(t, base, func(d): d.erase(field), "缺字段 " + field)
 	_bad_restore(t, base, func(d): d.erase("version"), "缺 version")
 	_bad_restore(t, base, func(d): d["extra"] = 1, "多字段")
-	_bad_restore(t, base, func(d): d["version"] = 2, "version 非 1")
+	_bad_restore(t, base, func(d): d["version"] = 3, "未知钱包版本")
 	_bad_restore(t, base, func(d): d["version"] = "1", "version 字符串")
 	_bad_restore(t, base, func(d): d["version"] = 1.0, "version 浮点")
 	# unlocked 类型。
 	for bad_bool in [0, 1, "true", null, 1.0]:
 		_bad_restore(t, base, func(d): d["unlocked"] = bad_bool, "unlocked 类型 " + str(bad_bool))
 	# coins 类型与范围。
-	for bad_value in [-1, Purse.MAX_COINS + 1, 100000, "10", 10.0, true, false, null]:
+	for bad_value in [-1, Purse.LEGACY_MAX_COINS + 1, 100000, "10", 10.0, true, false, null]:
 		_bad_restore(t, base, func(d): d["coins"] = bad_value, "coins 非法 " + str(bad_value))
 	# owned 类型与范围。
 	for bad_value in [-1, 32, 33, 99, 6.0, "5", true, false, null]:

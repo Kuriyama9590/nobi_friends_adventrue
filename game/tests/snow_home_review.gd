@@ -167,6 +167,8 @@ func fixture(id: String, old: bool, photos := false, date := 25) -> bool:
 	var cfg: ConfigFile = s.snapshot()
 	var days: Dictionary = cfg.get_value("life", "days")
 	if old:
+		# 没有衣橱的年代，背包里仍是一份 v1 的购物余额。
+		cfg.set_value("life","bag",s.bag.dump())
 		for field in LifeState.Days.FAMILY.keys() + ["purse"]:
 			days.erase(field)
 	if photos:
@@ -276,6 +278,7 @@ func open_offer() -> bool:
 func habit_flow() -> void:
 	if not await fixture("old", true) or not await resume():
 		return
+	check(sim.bag.money == 150 and sim.days.purse.coins == 150, "旧档只继承一份萝卜币")
 	check(sim.days.purse.unlocked and sim.days.diary.pages.is_empty() and sim.days.habits.memory == [[],[],[],[],[]], "旧档无虚构经历")
 	var bag: Dictionary = sim.bag.dump()
 	var purse: Dictionary = sim.days.purse.save()

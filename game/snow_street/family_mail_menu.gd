@@ -101,7 +101,7 @@ func _read(ui,row:Dictionary)->void:
 		_text(ui,"已收入冰箱    "+Mail.description(Mail.goods(sim,row)),"805741")
 		if row.type=="travel":
 			ui.daily._line("把这张拼起来","拼图",ui.games_menu.puzzles.from_mail.bind(ui,row.sender),"挑块数",true)
-			_text(ui,"凭这张邮戳，周三订「"+Mail.PARCELS[row.sender][0]+"」省 2 元。")
+			_text(ui,"凭这张邮戳，周三订「"+Mail.PARCELS[row.sender][0]+"」省 2 枚萝卜币。")
 		if row.type!="parcel":
 			var actions=ui.bar(ui.content)
 			ui.button(actions,"移出纪念夹" if row.favourite else "放进纪念夹",_do.bind(ui,"pin",row.id))
@@ -128,16 +128,16 @@ func _shop(ui)->void:
 		_text(ui,Mail.description(pack[1]))
 		_text(ui,"订好后付清，明天送到家。不拆包也不会过期。")
 		var price:int=ui.sim.days.mail.quote(ui.sim,focus)
-		if price<Mail.price(focus):_text(ui,"带着旅行邮戳，今天这篮省 2 元。")
-		ui.button(ui.content,"确认订购    ¥ %d"%price,_do.bind(ui,"order",focus,price),true)
+		if price<Mail.price(focus):_text(ui,"带着旅行邮戳，今天这篮省 2 枚萝卜币。")
+		ui.button(ui.content,"确认订购  %d 枚萝卜币"%price,_do.bind(ui,"order",focus,price),true)
 		ui.button(ui.content,"再看看别的",_turn.bind(ui,1))
 		return
-	_text(ui,"厨房备料    ·    零钱 ¥ %d"%ui.sim.bag.money,"7b4936",19)
+	_text(ui,"厨房备料    ·    萝卜币 %d 枚"%ui.sim.bag.money,"7b4936",19)
 	_text(ui,"选一篮看看里面装了什么。")
 	for n in Mail.PARCELS.size():
 		var price:int=ui.sim.days.mail.quote(ui.sim,n)
-		var word:="   ·   已省 2 元" if price<Mail.price(n) else ""
-		ui.button(ui.content,"%s     ¥ %d%s"%[Mail.PARCELS[n][0],price,word],_turn.bind(ui,1,n))
+		var word:="   ·   已省 2 枚" if price<Mail.price(n) else ""
+		ui.button(ui.content,"%s     %d 枚%s"%[Mail.PARCELS[n][0],price,word],_turn.bind(ui,1,n))
 
 func _card(ui,index:int)->void:
 	var box:=AspectRatioContainer.new()
@@ -224,7 +224,7 @@ func _travel(ui)->void:
 	var count:=Travel.stamped(mail)
 	_text(ui,"旅行商人的邮戳册　%d / %d"%[count,Travel.TITLES.size()],"874636",20)
 	if count==Travel.TITLES.size():
-		_text(ui,"邮戳收齐啦。每逢周三，订货里的六篮食材每篮省 2 元。")
+		_text(ui,"邮戳收齐啦。每逢周三，订货里的六篮食材每篮省 2 枚萝卜币。")
 		ui.daily._line("去订货","买菜",_turn.bind(ui,1),"看看今天的价钱")
 	else:
 		_schedule(ui,today)

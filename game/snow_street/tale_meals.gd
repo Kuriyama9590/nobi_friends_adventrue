@@ -22,13 +22,14 @@ static func total(sim,action:String)->int:
 static func payment(sim,action:String)->String:
 	var st=sim.days.tale
 	var price:=total(sim,action)
-	if price>sim.bag.money:return "跟 Bobo 凑 ¥%d"%price
-	if action=="snack":return ["分盒章鱼烧","掰开烤红薯","分鲷鱼烧","举起苹果糖"][ScriptBook.STALL.keys().find(st.key)]+" ¥%d"%price
-	if action=="order":return "五只入座  ¥%d"%price
+	var cost:=" %d 枚萝卜币"%price
+	if price>sim.bag.money:return "跟 Bobo 凑"+cost
+	if action=="snack":return ["分盒章鱼烧","掰开烤红薯","分鲷鱼烧","举起苹果糖"][ScriptBook.STALL.keys().find(st.key)]+cost
+	if action=="order":return "五只入座 "+cost
 	var item:=ingredient(st)
 	var count:int=st.needed(sim,item)
 	if count==0:return "带上已有的"+item
-	return ("买%d根胡萝卜"%count if item=="胡萝卜" else "买一瓶牛奶")+" ¥%d"%price
+	return ("买%d根胡萝卜"%count if item=="胡萝卜" else "买一瓶牛奶")+cost
 
 static func pay(game,action:String)->bool:
 	var sim=game.sim
@@ -38,7 +39,7 @@ static func pay(game,action:String)->bool:
 	var price:=total(sim,action)
 	var cost:int=maxi(0,price-bag.money)
 	var backup:Dictionary=bag.dump()
-	# 玩家离开故事自由购物后，Bobo 可以在这一餐凑差额。不会把备用钱发进背包。
+	# 玩家离开故事自由购物后，Bobo 可以在这一餐凑差额。不会把备用的萝卜币发进背包。
 	if cost>0:bag.money+=cost
 	var ok:=false
 	match action:
@@ -57,7 +58,7 @@ static func pay(game,action:String)->bool:
 	if not ok:
 		bag.restore(backup)
 		return false
-	if cost>0:sim.note("Bobo 摸了摸口袋，又掏出了 %d 元。"%cost)
+	if cost>0:sim.note("Bobo 摸了摸口袋，又掏出了 %d 枚萝卜币。"%cost)
 	return true
 
 static func missing(sim)->String:

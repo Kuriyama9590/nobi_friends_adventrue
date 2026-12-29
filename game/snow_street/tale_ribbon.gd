@@ -261,16 +261,9 @@ func _ensure_built() -> void:
 		return
 	_built = true
 	if _regular == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
-		f.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-		_regular = f
+		_regular = preload("res://snow_street/winter_fonts.gd").face(false, true)
 	if _bold == null:
-		var fb := SystemFont.new()
-		fb.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
-		fb.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-		fb.font_weight = 700
-		_bold = fb
+		_bold = preload("res://snow_street/winter_fonts.gd").face(true, true)
 
 	_sb_empty = StyleBoxEmpty.new()
 	_sb_card = _box(Color(PAPER.r, PAPER.g, PAPER.b, 0.98), PAPER_EDGE, 1, 16, 10, Vector2(0, 4), Color(0.23, 0.12, 0.05, 0.20))

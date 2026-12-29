@@ -208,11 +208,7 @@ static func _make_mats(warm_strength: float) -> Dictionary:
 
 static func _get_font() -> Font:
 	if _font_cache == null:
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
-		f.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-		f.font_weight = 700
-		_font_cache = f
+		_font_cache = preload("res://snow_street/winter_fonts.gd").face(true)
 	return _font_cache
 
 

@@ -6,6 +6,7 @@ enum Result { OK, BUSY, CONFLICT, WRITE_FAILED, RENAME_FAILED, INVALID_PATH }
 const ABSENT := "-"
 const UNREADABLE := "?"
 const LOCK_SUFFIX := ".lock"
+const RESTORE_SUFFIX := ".restore.pending"
 const RECOVERY_DIR := ".snow_save_recovery"
 const LEGACY_STALE_MS := 10000
 const DEAD_OWNER_GRACE_MS := 250
@@ -22,6 +23,7 @@ enum ProcessState { UNKNOWN, LIVE, DEAD }
 var _held_dir := ""
 var _held_owner := ""
 var _held_body := ""
+var _release_pending := false
 var _sequence := 0
 var _untrusted_seen: Dictionary = {}
 var _procfs_cache := 0
@@ -31,13 +33,36 @@ static func _absolute(path: String) -> String:
 
 static func fingerprint(path: String) -> String:
 	var absolute := _absolute(path)
-	if absolute.strip_edges().is_empty() or not FileAccess.file_exists(absolute):
+	if absolute.strip_edges().is_empty():
+		return ABSENT
+	if DirAccess.dir_exists_absolute(absolute):
+		return UNREADABLE
+	if not FileAccess.file_exists(absolute):
+		# 目录仍有此项却无法打开时，不得把占用或断链当作空槽。
+		var parent := DirAccess.open(absolute.get_base_dir())
+		if parent == null:
+			return UNREADABLE
+		parent.include_hidden = true
+		if parent.list_dir_begin() != OK:
+			return UNREADABLE
+		var entry := parent.get_next()
+		while not entry.is_empty():
+			if entry == absolute.get_file() or (OS.get_name() == "Windows" and entry.nocasecmp_to(absolute.get_file()) == 0):
+				return UNREADABLE
+			entry = parent.get_next()
 		return ABSENT
 	var digest := FileAccess.get_sha256(absolute)
 	return digest if not digest.is_empty() else UNREADABLE
 
+static func restore_pending(path: String) -> bool:
+	var journal := _absolute(path) + RESTORE_SUFFIX
+	return _path_exists(journal) or fingerprint(journal) != ABSENT
+
 func acquire(target_path: String, wait_ms: int = 0) -> bool:
 	if not _held_dir.is_empty():
+		# 同一实例重入时，不能释放正在进行的外层读写。
+		if not _release_pending:
+			return false
 		# 上一次释放若遇到短暂文件占用，保留状态并在下次取锁前重试清理。
 		release()
 		if not _held_dir.is_empty():
@@ -69,14 +94,17 @@ func release() -> void:
 				if not FileAccess.file_exists(_held_owner) or DirAccess.remove_absolute(_held_owner) == OK:
 					break
 				OS.delay_msec(2)
-	if _held_owner.is_empty() or not FileAccess.file_exists(_held_owner):
+	var owner_gone := _held_owner.is_empty() or not FileAccess.file_exists(_held_owner)
+	var dir_gone := false
+	if owner_gone:
 		# remove_absolute 对目录是 rmdir；目录中混入别的 owner 时必然失败，不会误删。
 		for attempt in 8:
 			if not DirAccess.dir_exists_absolute(_held_dir) or DirAccess.remove_absolute(_held_dir) == OK:
+				# 成功释放后，同名目录可能立刻被下一位持有者创建，不能再认领或重试删除。
+				dir_gone = true
 				break
 			OS.delay_msec(2)
-	var owner_gone := _held_owner.is_empty() or not FileAccess.file_exists(_held_owner)
-	var dir_gone := not DirAccess.dir_exists_absolute(_held_dir)
+	_release_pending = not (owner_gone and dir_gone)
 	if owner_gone and dir_gone:
 		_untrusted_seen.erase(_held_dir)
 		_untrusted_seen.erase(_held_owner)
@@ -95,7 +123,11 @@ func write_config(path: String, cfg: ConfigFile, expect: Variant = null, wait_ms
 	if not acquire(key, wait_ms):
 		return Result.BUSY
 	var result := Result.OK
-	if expect != null and fingerprint(path) != str(expect):
+	var committed := Callable()
+	# 另一进程可能刚刚中断了三档替换。已有的会话也必须在同一把槽锁内停写。
+	if restore_pending(key):
+		result = Result.CONFLICT
+	elif expect != null and (str(expect) == UNREADABLE or fingerprint(path) != str(expect)):
 		result = Result.CONFLICT
 	elif validator.is_valid() and not validator.call():
 		result = Result.CONFLICT
@@ -103,6 +135,9 @@ func write_config(path: String, cfg: ConfigFile, expect: Variant = null, wait_ms
 		var prepared: Variant = prepare.call(cfg)
 		if prepared is bool and not prepared:
 			result = Result.WRITE_FAILED
+		elif prepared is Callable:
+			# 可选回执只传本次已提交文件的指纹，调用者在锁内更新基准，不再取锁。
+			committed = prepared
 	if result == Result.OK and expect != null and fingerprint(path) != str(expect):
 		result = Result.CONFLICT
 	if result == Result.OK and validator.is_valid() and not validator.call():
@@ -118,8 +153,18 @@ func write_config(path: String, cfg: ConfigFile, expect: Variant = null, wait_ms
 		result = Result.CONFLICT
 	if result == Result.OK and validator.is_valid() and not validator.call():
 		result = Result.CONFLICT
+	var digest := fingerprint(temp) if result == Result.OK and committed.is_valid() else ""
+	if result == Result.OK and committed.is_valid() and digest in ["", ABSENT, UNREADABLE]:
+		result = Result.WRITE_FAILED
+	if result == Result.OK and restore_pending(key):
+		result = Result.CONFLICT
 	if result == Result.OK and DirAccess.rename_absolute(temp, target) != OK:
 		result = Result.RENAME_FAILED
+	if result == Result.OK and committed.is_valid():
+		if fingerprint(target) != digest:
+			result = Result.CONFLICT
+		else:
+			committed.call(path, digest)
 	if result != Result.OK and FileAccess.file_exists(temp):
 		DirAccess.remove_absolute(temp)
 	release()

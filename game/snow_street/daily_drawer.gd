@@ -19,10 +19,12 @@ var heading:Label
 var life_card:Button
 var today_line:Label
 var _stamp:Array=[]
+var _clock_text:=""
 var active:StyleBoxFlat
 var resting:StyleBoxEmpty
 var selected:=-1
 var shop_button:Button
+var photo_button:Button
 var unit:=1.
 var menu
 
@@ -98,6 +100,12 @@ func _hide_ui()->void:
 	menu.toggle_menu()
 	menu.hide()
 
+func _photo()->void:
+	if not menu.expanded or menu.page!="" or menu.game.snapping:return
+	menu.toggle_menu()
+	menu.render()
+	menu.game.take_photo()
+
 func _outside(event:InputEvent)->void:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 		shade.accept_event()
@@ -123,8 +131,12 @@ func install(ui)->void:
 	var body:=Control.new()
 	body.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	drawer.add_child(body)
-	heading=_label(body,"雪灯街坊",36,16,222,65,32,PINE,true)
-	ui.clock_label=_label(body,"",250,19,388,62,20,INK)
+	heading=_label(body,"雪灯街坊",36,16,168,65,32,PINE,true)
+	ui.clock_label=_label(body,"",212,19,322,62,19,INK)
+	photo_button=_link(body,"拍照",542,16,102,59,_photo,false,21)
+	photo_button.name="MenuPhoto"
+	photo_button.add_theme_stylebox_override("normal",_style("f3e4c8",13,5))
+	photo_button.tooltip_text="收起菜单，拍下眼前的画面" if ui.phone else "收起菜单并拍照    ·    P"
 	change=_link(body,"存档与设置",654,12,160,70,_settings,false,19)
 	_link(body,"收起",839,16,110,59,ui.toggle_menu,true)
 	_rule(body,90,36,912)
@@ -177,7 +189,8 @@ func install(ui)->void:
 
 func _settings_page(ui)->void:
 	var game=ui.game
-	_label(options,"我的进度",0,0,486,44,22,ACCENT,true)
+	_label(options,"我的进度",0,0,199,44,22,ACCENT,true)
+	_link(options,"备份与同步",255,-7,224,54,game.open_save_desk,false,19)
 	_link(options,"保存",0,57,148,66,game.save_game,true,20)
 	_link(options,"继续上次",161,57,168,66,game.load_game,false,19)
 	ui.pause_button=_link(options,"暂停",340,57,139,66,game.pause_game,false,20)
@@ -229,6 +242,21 @@ func _refresh_invitation()->void:
 		tile.content_margin_top=(178. if words!="" else 193.)*unit
 		tile.content_margin_bottom=(52. if words!="" else 22.)*unit
 
+func show_clock(time_text:String)->void:
+	var label:Label=menu.clock_label
+	var balance:="萝卜币 %d"%menu.sim.bag.money
+	var single:=time_text+"   ·   "+balance
+	if single==_clock_text:return
+	_clock_text=single
+	var font:=label.get_theme_font("font")
+	var points:=roundi(19.*unit)
+	var wide:=font.get_string_size(single,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x>label.size.x
+	if wide:
+		while points>12 and font.get_string_size(balance,HORIZONTAL_ALIGNMENT_LEFT,-1,points).x>label.size.x:
+			points-=1
+	if label.get_theme_font_size("font_size")!=points:label.add_theme_font_size_override("font_size",points)
+	label.text=time_text+"\n"+balance if wide else single
+
 func refresh()->void:
 	_refresh_invitation()
 	var ui=menu
@@ -237,7 +265,7 @@ func refresh()->void:
 	shade.size=ui.get_viewport().get_visible_rect().size
 	var season:bool=sim.month==12 and sim.date in [24,25]
 	heading.text=("平安夜" if sim.date==24 else "圣诞节") if season else "雪灯街坊"
-	ui.clock_label.text="%d 月 %d 日     %s    ·    ¥ %d"%[sim.month,sim.date,ui.scene_clock() if sim.pace>0. else "暂停中",sim.bag.money]
+	show_clock("%d月%d日   %s"%[sim.month,sim.date,ui.scene_clock() if sim.pace>0. else "暂停中"])
 	var i:int=sim.selected
 	if selected!=i:
 		selected=i
@@ -249,7 +277,7 @@ func refresh()->void:
 	shop_button.text="去店铺" if ui.local_counter()=="" else "采买"
 	if sim.days.purse.unlocked:
 		var n:int=sim.days.mail.unread(sim)
-		status.text="玄关有 %d 件新信和包裹"%n if n>0 else "萝卜币  %d    ·    %s"%( [sim.days.purse.coins, "有新邀请" if not sim.days.habits.invite.is_empty() else "去手帐看看约定吧"] )
+		status.text="玄关有 %d 件新信和包裹"%n if n>0 else ("有新邀请，去手帐看看吧" if not sim.days.habits.invite.is_empty() else "去手帐看看约定吧")
 	else:status.text=sim.days.promise(sim) if sim.days.wishes else "接着过圣诞"
 	ui.pause_button.text="继续" if sim.pace==0 else "暂停"
 	ui.height.text="鸟瞰" if ui.game.bird else "俯角 %.0f°"%rad_to_deg(ui.game.map_pitch) if ui.game.oblique else "%.2f 米"%ui.game.height_m

@@ -44,7 +44,7 @@ func compare(key:String)->void:
 	expect(s.days.tale.line==note.get_value(key,"line"),"对白行号")
 	expect(s.actor().zone==note.get_value(key,"zone"),"区域")
 	expect(s.actor().p.distance_to(note.get_value(key,"p"))<.001,"落脚点")
-	expect(s.bag.money==note.get_value(key,"money") and s.bag.dump()==note.get_value(key,"bag"),"食材和现金")
+	expect(s.bag.money==note.get_value(key,"money") and s.days.purse.coins==s.bag.money and s.bag.dump()==note.get_value(key,"bag"),"食材和萝卜币")
 	expect(game.tale.moving==note.get_value(key,"moving"),"接着走")
 	var log:Array=note.get_value(key,"story_log")
 	expect(s.story_log.slice(0,log.size())==log,"保留中断前看到的对白和顺序")
@@ -154,7 +154,9 @@ func go()->void:
 				compare("flight")
 				expect(game.tale.sleigh.active and absf(game.tale.sleigh.elapsed-note.get_value("flight","elapsed"))<=.011,"首看雪橇按原时刻续播")
 				expect(play("end"),"过夜、开礼物、出门到午饭后")
-				expect(game.sim.days.purse.unlocked and game.sim.bag.money==73,"散场没有重复消费")
+				expect(game.sim.days.purse.unlocked and game.sim.bag.money==73 and game.sim.days.purse.coins==73,"散场没有重复消费")
+				note.set_value("outing","entry",game.sim.bag.money)
+				expect(note.save(EXPECT)==OK,"保存出游入场余额")
 				game.outing.enter(0)
 				for j in 3:game.outing.next()
 				expect(game.outing.active and game.outing.line==3,"在裁缝铺对白中退出")
@@ -167,11 +169,13 @@ func go()->void:
 				expect(game.outing.choosing(),"再读一句进入选择")
 				game.outing.pick(1)
 				expect(game.outing.line==5 and game.outing.note.outfit==1,"选择写进便条，停在回应")
+				expect(game.sim.bag.money==note.get_value("outing","entry") and game.sim.days.purse.coins==game.sim.bag.money,"选好衣服尚未领币")
 				remember("choice")
 				game.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
 				game.autosave.active=false
 			"choice":
 				compare("choice")
+				var before_note:int=game.sim.bag.money
 				expect(game.outing.resume.slice(0,2)==[0,5],"出游做出选择后换进程保留回应位置")
 				game.outing.enter(0)
 				expect(game.outing.active and game.outing.line==5 and game.outing.note.outfit==1 and not game.outing.choosing(),"重进不会再要求作选择")
@@ -179,16 +183,17 @@ func go()->void:
 					if not game.outing.active:break
 					if game.outing.choosing():game.outing.pick(0)
 					else:game.outing.next()
-				expect(not game.outing.active and game.sim.days.purse.coins==8,"贴好便条奖励八枚萝卜币")
+				expect(not game.outing.active and game.sim.days.purse.coins==before_note+8 and game.sim.bag.money==before_note+8,"贴好便条奖励八枚萝卜币")
 			"reward":
-				expect(game.sim.days.purse.coins==8 and game.outing.resume.is_empty(),"奖励和已读进度保留")
+				var before_replay:int=game.sim.bag.money
+				expect(before_replay==int(note.get_value("choice","money"))+8 and game.sim.days.purse.coins==before_replay and game.outing.resume.is_empty(),"奖励和已读进度保留")
 				game.outing.enter(0)
 				expect(game.outing.replay,"重看进入回放")
 				for j in 120:
 					if not game.outing.active:break
 					if game.outing.choosing():game.outing.pick(1)
 					else:game.outing.next()
-				expect(game.sim.days.purse.coins==8,"重看不重复领奖")
+				expect(game.sim.days.purse.coins==before_replay and game.sim.bag.money==before_replay,"重看不重复领奖")
 				game.autosave.active=false
 			"manual":
 				compare("manual")

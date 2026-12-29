@@ -26,8 +26,8 @@ var cancel: Button
 var warning: Label
 
 var game = null
-var regular: SystemFont
-var bold: SystemFont
+var regular: Font
+var bold: Font
 const Folio=preload("res://snow_street/journal_folio.gd")
 var motion_off := false
 
@@ -222,13 +222,8 @@ func _ensure_built() -> void:
 	_built = true
 	motion_off = DisplayServer.get_name() == "headless"
 
-	regular = SystemFont.new()
-	regular.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
-	bold = SystemFont.new()
-	bold.font_names = regular.font_names
-	bold.font_weight = 700
-	regular.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	bold.fallbacks = regular.fallbacks
+	regular = preload("res://snow_street/winter_fonts.gd").face(false, true)
+	bold = preload("res://snow_street/winter_fonts.gd").face(true, true)
 
 	_sb_empty = StyleBoxEmpty.new()
 	_sb_card = _box(PAPER, PAPER_EDGE, 2, 20, 16, Vector2(0, 6), Color(0.22, 0.11, 0.04, 0.22), 0)

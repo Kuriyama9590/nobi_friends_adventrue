@@ -129,7 +129,7 @@ func buy(sim, item: int) -> bool:
 		return _fail("这件已经在家里了。")
 	var purse = sim.days.purse
 	if not purse.unlocked:
-		return _fail("午饭后解锁萝卜币，就能添置这件家具。")
+		return _fail("吃过圣诞午饭，就能添置这件家具。")
 	var cost: int = ITEMS[item][1]
 	if purse.coins < cost:
 		return _fail("还差 %d 枚萝卜币。" % (cost - purse.coins))

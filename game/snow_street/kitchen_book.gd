@@ -131,7 +131,7 @@ func fill_ticket(sim,plan:Dictionary,base_id:int,shown:Dictionary,only:="")->boo
 	if not is_same(self,sim.days.kitchen) or not at_counter(sim):return _fail("先回厨房看订货单。")
 	var current:=ticket(sim,plan,base_id)
 	if current.is_empty() or shown!=current:
-		return _fail("缺料清单变了，先看看这一份。零钱还在。")
+		return _fail("缺料清单变了，先看看这一份。没扣萝卜币。")
 	if only!="":
 		if not current.items.has(only):return _fail("这份订货单上没有这种原料。")
 		return order(sim,only)
@@ -374,7 +374,7 @@ func share(sim,id:int,people:Array,piece:=-1) -> bool:
 	var words:String="、".join(names)+(" 分着吃了" if people.size()>1 else " 吃了")+result.dish+"。"
 	var reward:int=sim.days.savings.shared(sim,result.dish) if people.size()>1 else 0
 	_note(sim,people,words)
-	if reward>0:sim.say(words+"  新菜上桌，萝卜币 +%d"%reward)
+	if reward>0:sim.say(words+"  新菜上桌，萝卜币 +%d 枚"%reward)
 	return true
 
 func discard(sim,id:int) -> bool:
@@ -480,7 +480,7 @@ func share_pack(sim,index:int,target:int) -> bool:
 	_note(sim,people,words)
 	return true
 
-# 家里共用一枚磁贴。只抄配方，零钱、食材、手势进度和正在送的货都不随纸条保存。
+# 家里共用一枚磁贴。只抄配方，萝卜币、食材、手势进度和正在送的货都不随纸条保存。
 static func _valid_clip(value:Variant,ledger:Array)->bool:
 	if not value is Dictionary or value.size()!=5 or not value.has_all(["who","date","plan","base","secret"]):return false
 	if not value.who is int or value.who not in range(5) or not Diary._date_ok(value.date):return false

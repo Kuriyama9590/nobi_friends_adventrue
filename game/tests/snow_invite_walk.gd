@@ -23,6 +23,10 @@ var checks:=0
 var failed:=0
 const TEAMS:=[[4],[0,2],[1],[3]]
 
+func balance_is(gain:int)->bool:
+	var expected:int=sim.bag.INITIAL_MONEY+gain
+	return sim.bag.money==expected and p.coins==expected
+
 func _initialize()->void:
 	if DisplayServer.get_name()!="headless" or AudioServer.get_driver_name()!="Dummy" or not "builds/verify" in OS.get_user_data_dir().replace("\\","/"):
 		printerr("ABORT: 请在后台隔离环境运行（--headless --audio-driver Dummy，APPDATA 指向 game/builds/verify/ 下的目录），当前 user:// = ",OS.get_user_data_dir())
@@ -117,7 +121,7 @@ func run()->void:
 	g._update_view()
 	g.ui.render()
 	await process_frame
-	check(p.unlocked and p.coins==0 and p.quest==-1 and not p.ready and p.cleared==0 and p.owned==0,"散场后账本从零开始")
+	check(p.unlocked and balance_is(0) and p.quest==-1 and not p.ready and p.cleared==0 and p.owned==0,"散场后保留本金，不凭空发币")
 	check(sim.teams==TEAMS,"开局分队保持原样")
 
 	print("PHASE A  途中按 J 推迟（失败原例）")
@@ -125,7 +129,7 @@ func run()->void:
 	check(card_title()==a.TITLE[3],"未接约时先翻开木勺卡")
 	nav_card(a.TITLE[0])
 	check(push("约好啦，去找蜂蜜熊"),"接下蜂蜜熊的约")
-	check(p.quest==0 and not p.ready and p.coins==0,"只接一条，不动账本")
+	check(p.quest==0 and not p.ready and balance_is(0),"只接一条，不动账本")
 	check(a.walking==0 and sim.selected==a.PARTY[0][0],"按便条由领队出发")
 	check(sim.teams==TEAMS,"赴约不合并分队")
 	check(sim.people[0].tasks.is_empty() and sim.people[1].tasks.is_empty() and sim.people[3].tasks.is_empty(),"没被约的伙伴保持原安排")
@@ -134,7 +138,7 @@ func run()->void:
 	tap(KEY_J)
 	check(g.ui.page=="手帐" and g.ui.section_name=="约好了","途中按 J 打开手帐的约好了")
 	check(push("先放回去"),"途中可先把便条放回去")
-	check(p.quest==-1 and not p.ready and p.coins==0,"推迟只放便条，不动萝卜币")
+	check(p.quest==-1 and not p.ready and balance_is(0),"推迟只放便条，不动萝卜币")
 	check(a.walking==-1,"推迟后立即取消赴约行程（根因 afterword.gd:106-111 postpone 未清 walking）")
 	check(card_title()==a.TITLE[1],"推迟后翻到下一张卡")
 	tap(KEY_ESCAPE)
@@ -145,7 +149,7 @@ func run()->void:
 	if g.arcade.active:
 		g.arcade.leave()
 		print("已退出误开的机台，继续回归")
-	check(p.quest==-1 and p.coins==0 and sim.teams==TEAMS,"推迟不扣币、不改分队")
+	check(p.quest==-1 and balance_is(0) and sim.teams==TEAMS,"推迟不扣币、不改分队")
 
 	print("PHASE B  推迟后重接：现场重玩与开局前离开")
 	book()
@@ -156,7 +160,7 @@ func run()->void:
 	check(g.arcade.station=="抓娃娃" and g.arcade.machine_id==1,"站到蜂蜜熊机台前")
 	g.arcade.leave()
 	check(not g.arcade.active and g.ui.visible,"开局前可离开")
-	check(p.quest==0 and not p.ready and p.coins==0,"没开局就不发币，便条保留")
+	check(p.quest==0 and not p.ready and balance_is(0),"没开局就不发币，便条保留")
 	book()
 	check(card_title()==a.TITLE[0],"保留的便条还在手帐")
 	check(push("先放回去"),"没玩的约可再推迟")
@@ -179,7 +183,7 @@ func run()->void:
 	check(sim.selected==0,"切回 Nobi")
 	check(wait_calm(),"切人后两位仍赴约，但现场不擅自开局")
 	check(sim.people[1].zone==4,"被约的同伴走到气垫球桌")
-	check(not g.arcade.active and p.coins==0 and sim.teams==TEAMS,"切人回归：账本与分队原样")
+	check(not g.arcade.active and balance_is(0) and sim.teams==TEAMS,"切人回归：账本与分队原样")
 	# 改玩别的：先把领队点地去别处（与 direct() 同一引擎入口），走离球桌再接约制造在途状态。
 	var rink:Vector2=Vector2(sim.Plan.PLACES[a.SPOT[1]][1],sim.Plan.PLACES[a.SPOT[1]][2])
 	sim.order(4,Vector2(-49,-54),"路标")
@@ -190,6 +194,10 @@ func run()->void:
 	book()
 	check(push("去打气垫球"),"领队走开后点便条仍可赴约")
 	check(a.walking==1,"重新出发")
+	# 手动推进的模拟帧不会播放 SceneTree 中的手帐退场动画。
+	check(g.ui.panel.visible and not g.ground_enabled(),"手帐退场期间不接收移动")
+	await create_timer(.25).timeout
+	check(not g.ui.panel.visible and g.ground_enabled(),"手帐收起后恢复移动")
 	drive(3)
 	check(a.walking==1 and not sim.people[0].tasks.is_empty(),"Nobi 仍在途中")
 	g.held[KEY_W]=true
@@ -206,13 +214,13 @@ func run()->void:
 	g.arcade.start()
 	check(g.arcade.phase=="play","等到实际开局")
 	g.arcade.finish(0,"输球也记一局")
-	check(p.ready and p.coins==0,"输赢都算达成待交，输局不发币")
+	check(p.ready and balance_is(0),"输赢都算达成待交，输局不发币")
 	g.arcade.finish(0,"重复回调")
-	check(p.coins==0 and p.ready,"重复结算不补发")
+	check(balance_is(0) and p.ready,"重复结算不补发")
 	g.arcade.leave()
 	book()
 	check(push("把便条"),"贴便条领回信")
-	check(p.coins==8 and p.quest==-1 and p.cleared==2,"只领一回 +8 枚")
+	check(balance_is(8) and p.quest==-1 and p.cleared==2,"只领一回 +8 枚")
 	check(not p.accept(1),"领过的约不能再接")
 	check(p.claim()==0,"重复交付被拒")
 	tap(KEY_ESCAPE)
@@ -235,7 +243,7 @@ func run()->void:
 	check(wait_open() and g.arcade.station=="双鼓舞台","到齐后进入双鼓舞台")
 	check(g.arcade.mode==1 and g.arcade.cast[g.arcade.partner]==4,"指名 Yesbi 同奏")
 	g.arcade.leave()
-	check(p.quest==2 and not p.ready and p.coins==8,"没演奏不发币，便条保留")
+	check(p.quest==2 and not p.ready and balance_is(8),"没演奏不发币，便条保留")
 	book()
 	check(push("先放回去"),"收尾先放回双鼓便条")
 	check(p.quest==-1,"收尾放回生效")
@@ -251,7 +259,7 @@ func run()->void:
 	check(sim.save_at(g.user_save),"途中存档")
 	g.load_game()
 	p=a.purse
-	check(p.quest==0 and p.coins==8 and p.cleared==2,"读回便条与账本")
+	check(p.quest==0 and balance_is(8) and p.cleared==2,"读回便条与账本")
 	check(a.walking==-1,"读档后不再自动赴约")
 	check(g.ui.page=="" and sim.teams==TEAMS,"读档回到街面，分队原样")
 	check(wait_calm(),"读档救回：走完剩余的路也不开机台")
@@ -266,18 +274,18 @@ func run()->void:
 	g.load_game()
 	p=a.purse
 	check(not g.arcade.active,"读档退出机台")
-	check(p.quest==0 and p.coins==8 and not p.ready,"局中离开不发币、不放便条")
+	check(p.quest==0 and balance_is(8) and not p.ready,"局中离开不发币、不放便条")
 	book()
 	check(push("去找蜂蜜熊"),"读档后再赴约")
 	check(wait_open() and g.arcade.machine_id==1,"再回机台")
 	g.arcade.start()
 	g.arcade.leave()
-	check(not g.arcade.active and p.coins==8 and p.quest==0,"开局即退也不发币")
+	check(not g.arcade.active and balance_is(8) and p.quest==0,"开局即退也不发币")
 	book()
 	check(push("先放回去"),"收尾放回最后一条便条")
 	check(p.quest==-1,"全部便条已放回")
 	tap(KEY_ESCAPE)
-	check(p.coins==8 and p.cleared==2 and p.quest==-1 and not p.ready and p.owned==0,"萝卜币总账只来自一次交付")
+	check(balance_is(8) and p.cleared==2 and p.quest==-1 and not p.ready and p.owned==0,"本金之外只多一次交付的奖励")
 	check(sim.teams==TEAMS,"全部分队保持原样")
 	check(not g.arcade.active and not a.echo.active and not g.fitting.active,"没有残留的玩法界面")
 

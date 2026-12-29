@@ -121,7 +121,7 @@ func order(sim,index:int,expected:=-1)->bool:
 	if letters.filter(func(l):return not l.opened and l.type=="parcel").size()>=MAX_ON_WAY:return _fail("先回玄关拆几件包裹吧。")
 	var cost:=quote(sim,index)
 	if expected>=0 and cost!=expected:return _fail("订价有变化，看看今天的价格再决定吧。")
-	if sim.bag.money<cost:return _fail("零钱还差 %d 元。"%(cost-sim.bag.money))
+	if sim.bag.money<cost:return _fail("还差 %d 枚萝卜币。"%(cost-sim.bag.money))
 	sim.bag.money-=cost
 	_add(sim,"parcel",index,sim.selected)
 	return _mark(sim,"订好了，明天送到玄关。")

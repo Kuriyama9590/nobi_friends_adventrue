@@ -41,8 +41,8 @@ var _return_btn: Button
 var _pause_btn: Button
 var _choice_btns: Array = []
 
-var _regular: SystemFont
-var _bold: SystemFont
+var _regular: Font
+var _bold: Font
 var _sb_tag: StyleBoxFlat
 var _sb_slip: StyleBoxFlat
 var _sb_speaker: StyleBoxFlat
@@ -256,13 +256,8 @@ func _ensure_ready() -> void:
 	_poly10.resize(10)
 	_line11.resize(11)
 
-	_regular = SystemFont.new()
-	_regular.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "SimHei", "sans-serif"])
-	_regular.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	_bold = SystemFont.new()
-	_bold.font_names = _regular.font_names
-	_bold.fallbacks = _regular.fallbacks.duplicate()
-	_bold.font_weight = 700
+	_regular = preload("res://snow_street/winter_fonts.gd").face(false, true)
+	_bold = preload("res://snow_street/winter_fonts.gd").face(true, true)
 
 	_sb_tag = _make_box(Color("fff4daf2"), Color("d8b787"), 1, 14, 6, Vector2(0, 2), Color("331a122b"))
 	_sb_slip = _make_box(Color("fff5dff7"), PAPER_BORDER, 1, 10, 14, Vector2(0, 4), Color("2e18123d"))

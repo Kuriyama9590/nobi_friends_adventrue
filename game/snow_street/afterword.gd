@@ -81,11 +81,11 @@ func build(ui)->void:
 	var id:int=page
 	var kept:bool=id!=HOME and purse.cleared&(1<<id)!=0
 	var reply:bool=kept or purse.ready
-	# 页眉零钱与翻页签
+	# 页眉余额与翻页签
 	var row:HBoxContainer=ui.bar(ui.content)
 	row.add_theme_constant_override("separation",6)
 	Letters.icon(row,0,Vector2(24,24))
-	var label:Label=ui.label(row,"萝卜币   %d"%purse.coins,20,"205448")
+	var label:Label=ui.label(row,"萝卜币 %d 枚"%purse.coins,20,"205448")
 	label.add_theme_font_override("font",ui.bold)
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
@@ -286,9 +286,11 @@ func postpone()->void:
 func collect(id:int)->void:
 	if purse.quest!=id or not purse.ready:return
 	var added:int=purse.claim()
-	if purse.error!="":return
+	if purse.error!="":
+		g.ui.notice(purse.error)
+		return
 	page=id
-	note="这张收好啦，零钱包里多了 %d 枚萝卜币。"%added if added else "这张收好啦，零钱包已经装满了。"
+	note="这张收好啦，钱包里多了 %d 枚萝卜币。"%added
 	sim.days.wave+=1
 	g.tale.sound("page")
 	g.ui.section("约好了")

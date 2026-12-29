@@ -2,6 +2,7 @@ extends RefCounted
 ## 新实例化的 District，后装分件已挂载、尚未合批和生成镜头网格、灯点时调用。
 ## 每批预存原始头部、摘要和完整替换缓冲。先校验全部批次，再改场景。
 const CUT: Resource = preload("res://snow_street/river_cut.res")
+const GLES3 = preload("res://snow_street/river_cut_gles3.gd")
 const Joinery = preload("res://snow_street/winter_joinery.gd")
 
 
@@ -22,6 +23,7 @@ static func _apply(district: Node3D, read_buffers: bool) -> String:
 		return "街区遮挡或灯点数不符"
 	var nodes: Array[MultiMeshInstance3D] = []
 	var mesh_sizes: Dictionary = {}
+	var compatibility := read_buffers and RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	for row: Array in batches:
 		var path: NodePath = row[0]
 		var node := district.get_node_or_null(path) as MultiMeshInstance3D
@@ -50,15 +52,13 @@ static func _apply(district: Node3D, read_buffers: bool) -> String:
 				return "未知网格 " + str(path)
 		if mesh_sizes[mesh] != row[3]:
 			return "网格顶点数不符 " + str(path)
-		# Dummy 不依赖渲染后端回传实例。可读的渲染后端额外核验原缓冲。
+		# Dummy 不依赖渲染后端回传实例。其余后端必须读回完整缓冲。
 		if read_buffers:
 			var original: PackedFloat32Array = mm.buffer
-			if not original.is_empty():
+			if not original.is_empty() or DisplayServer.get_name() != "headless":
 				if original.size() != mm.instance_count * 16:
 					return "缓冲长度不符 " + str(path)
-				var context := HashingContext.new()
-				if context.start(HashingContext.HASH_SHA256) != OK \
-						or context.update(original.to_byte_array()) != OK or context.finish() != row[4]:
+				if not _matches_buffer(original, row[4], compatibility):
 					return "原缓冲内容不符 " + str(path)
 		nodes.append(node)
 
@@ -84,3 +84,15 @@ static func _apply(district: Node3D, read_buffers: bool) -> String:
 	district.set_meta("bulbs", meta["bulbs"])
 	district.set_meta("bulb_colors", meta["colors"])
 	return ""
+
+
+static func _matches_buffer(original: PackedFloat32Array, expected: PackedByteArray, compatibility: bool) -> bool:
+	var context := HashingContext.new()
+	if context.start(HashingContext.HASH_SHA256) != OK or context.update(original.to_byte_array()) != OK:
+		return false
+	var actual := context.finish()
+	if actual.size() != 32 or expected.size() != 32:
+		return false
+	if actual == expected:
+		return true
+	return compatibility and GLES3.GLES3_DIGESTS.get(expected.hex_encode(), "") == actual.hex_encode()

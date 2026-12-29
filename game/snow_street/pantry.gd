@@ -12,6 +12,8 @@ const PUBLIC_BOX := 5
 const FRIDGE_BOX := 6
 const TABLE_BOX := 7
 const SAVE_VERSION := 1
+const SHARED_VERSION := 2
+const Purse = preload("res://snow_street/carrot_purse.gd")
 const DRINKS := ["橘子汽水","草莓奶昔","石磨豆浆"]
 var taken: Dictionary = {}
 
@@ -36,14 +38,22 @@ const RECIPES := {
 }
 
 
-var money: int = INITIAL_MONEY
+var _purse: Purse
+var money: int:
+	get:
+		return _purse.coins
+	set(value):
+		_purse.coins = value
 var error: String = ""
 var _boxes: Array[Dictionary] = []
 # 收成是容器内已有食材的子集。取物仍按原有容器顺序，同一格优先用自家收成。
 var _harvest: Dictionary = {}
 
 
-func _init() -> void:
+func _init(wallet: Purse = null) -> void:
+	_purse = wallet if wallet != null else Purse.new()
+	_purse.bind_to_bag()
+	money = INITIAL_MONEY
 	for _i in BOX_COUNT:
 		_boxes.append({})
 	# 冰箱初始材料刚好能做一碗胡萝卜浓汤。
@@ -107,7 +117,7 @@ func buy(who: int, item: String, shop: String = "") -> bool:
 		error = "商店不出售「%s」" % item
 		return false
 	if money < price:
-		error = "钱不够：购买「%s」需要 %d 元，现有 %d 元" % [item, price, money]
+		error = "萝卜币不够，购买「%s」需要 %d 枚，现有 %d 枚" % [item, price, money]
 		return false
 	if not _room(who,item):return false
 	error = ""
@@ -223,7 +233,7 @@ func deliver_kitchen_order(who:int,pack:Dictionary)->bool:
 		error = "订货单上没有这项原料"
 		return false
 	if money < price:
-		error = "零钱不够，还差 %d 元" % (price-money)
+		error = "萝卜币不够，还差 %d 枚" % (price-money)
 		return false
 	if pack.size()==1 and not _room(FRIDGE_BOX,pack.keys()[0]):return false
 	# receive_parcel 会在写入前核完整张单。余额不足或任一样放不下，整单原样退回。
@@ -313,13 +323,14 @@ func share_meal(dish: String, gift: String) -> bool:
 	return true
 
 
-func dump() -> Dictionary:
+# 只有整档写入共用标记，临时交易快照和独立背包沿用原格式。
+func dump(shared: bool = false) -> Dictionary:
 	error = ""
 	var boxes: Array = []
 	for box in BOX_COUNT:
 		boxes.append(_boxes[box].duplicate(true))
 	var data:={
-		"version": SAVE_VERSION,
+		"version": SHARED_VERSION if shared else SAVE_VERSION,
 		"money": money,
 		"boxes": boxes,
 	}
@@ -328,21 +339,21 @@ func dump() -> Dictionary:
 	return data
 
 
-## 严格校验后才整体替换当前状态；损坏的存档不会改动已有金钱和物品。
-func restore(data: Dictionary) -> bool:
+## 整档恢复通过校验后才切换钱包，保留背包实例和购买信号的连接。
+func restore(data: Dictionary, wallet: Purse = null) -> bool:
 	if not data.has("version") or typeof(data["version"]) != TYPE_INT \
-			or int(data["version"]) != SAVE_VERSION:
+			or (data["version"] != SAVE_VERSION and (wallet == null or data["version"] != SHARED_VERSION)):
 		error = "读档失败：存档版本损坏或不受支持"
 		return false
 	if data.size() != 3+int(data.has("harvest"))+int(data.has("cooler")) or not data.has("money") or not data.has("boxes"):
 		error = "读档失败：存档字段缺失或包含多余字段"
 		return false
 	if typeof(data["money"]) != TYPE_INT:
-		error = "读档失败：金钱字段损坏"
+		error = "读档失败：萝卜币字段损坏"
 		return false
 	var new_money: int = int(data["money"])
 	if new_money < 0:
-		error = "读档失败：金钱不能为负数"
+		error = "读档失败：萝卜币不能为负数"
 		return false
 	if typeof(data["boxes"]) != TYPE_ARRAY:
 		error = "读档失败：容器列表损坏"
@@ -393,6 +404,9 @@ func restore(data: Dictionary) -> bool:
 			return false
 	taken=drinks.duplicate()
 	_harvest=marks.duplicate(true)
+	if wallet != null:
+		_purse = wallet
+		_purse.bind_to_bag()
 	money = new_money
 	_boxes = new_boxes
 	error = ""

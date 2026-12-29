@@ -129,5 +129,4 @@ func hud(ui) -> void:
 	if nearby and ui.phone:
 		ui.touch.first.text = "找人"
 		ui.touch.first.show()
-		ui.touch.actions.reset_size()
-		ui.touch.actions.position.x = ui.touch.right - ui.touch.actions.size.x
+		ui.touch.place_actions(ui)

@@ -32,7 +32,7 @@ const OLD_JOBS={"帮大熊猫把信分进邮筒":["兑换台","帮大熊猫整�
 const OLD_PLACES={"绘本馆":"静雪花园","邮局":"街角歇脚处"}
 var nav:Plan
 var arcade:Dictionary={}
-var bag:=Pantry.new()
+var bag:=Pantry.new(days.purse)
 var people:Array=[]
 var teams:Array=[[0,1,2,3,4]]
 var saved_teams:Array=[]
@@ -462,7 +462,7 @@ func complete(i:int)->void:
 			var shop:="便利店" if task.goal.x< -45 and task.goal.y>29 else "商店街" if task.goal.x<0 else "奶茶店"
 			if task.z>=Plan.Shops.FIRST:shop=Plan.Shops.cashier(task.z)
 			if shop=="" or not open(shop):
-				say(shop+"已打烊，没扣钱")
+				say(shop+"已打烊，没扣萝卜币")
 				ok=false
 			elif a.zone!=task.z or not bag.buy(i,task.item,shop):
 				ok=false
@@ -868,7 +868,7 @@ func snapshot()->ConfigFile:
 	if not story_log.is_empty():cfg.set_value("life","story_log",story_log.duplicate(true))
 	for k in ["teams","saved_teams","selected","people","minutes","date","time","done","book","tree_on","dirt","dirty_dishes","story_seen","greetings","meeting","story"]:
 		cfg.set_value("life",k,get(k))
-	cfg.set_value("life","bag",bag.dump())
+	cfg.set_value("life","bag",bag.dump(true))
 	cfg.set_value("life","arcade",arcade.duplicate(true))
 	return cfg
 
@@ -954,12 +954,34 @@ func migrate(list:Array,jobs:Days)->void:
 				task["goal"]=Vector2(spot[1],spot[2])
 				task["label"]=name
 
+# 只在整档边界合账。新档两处版本和余额必须相符，防止残损的标记导致重复入账。
+# v1 通常只有背包，早期 v2 也可能还没有衣橱。
+func _restore_bag(data:Dictionary,coming:Days)->bool:
+	var amount:Variant=data.get("money")
+	if not amount is int or amount<0 or not data.get("version") is int:return false
+	var wallet:=coming.purse
+	var shared:=wallet.uses_shared_balance()
+	if (data.version==Pantry.SHARED_VERSION)!=shared:return false
+	if shared:
+		if amount!=wallet.coins:return false
+	else:
+		if not Days.Purse.can_credit(amount,wallet.coins):return false
+		data=data.duplicate()
+		data.money=int(amount)+wallet.coins
+	return bag.restore(data,wallet)
+
 func read_at(path:String)->bool:
 	var cfg:=ConfigFile.new()
-	if not FileAccess.file_exists(path) or cfg.load(path)!=OK or cfg.get_value("life","version",0) not in [1,2]:return false
+	if not FileAccess.file_exists(path) or cfg.load(path)!=OK:return false
+	return read_config(cfg)
+
+## 本地读档和外部进度预览共用迁移及状态校验。调用者提供独立解析得到的配置。
+func read_config(cfg:ConfigFile)->bool:
+	var version:Variant=cfg.get_value("life","version",0)
+	if not version is int or version not in [1,2]:return false
 	var coming:=Days.new()
-	var legacy:bool=cfg.get_value("life","version",0)==1
-	if not legacy:
+	var has_days:=cfg.has_section_key("life","days")
+	if version==2 or has_days:
 		var section:Variant=cfg.get_value("life","days",{})
 		if not section is Dictionary or section.is_empty() or not coming.restore(section):return false
 	var m:Variant=cfg.get_value("life","month",12)
@@ -1020,7 +1042,7 @@ func read_at(path:String)->bool:
 			if v.people[i].tasks[0].kind!=Days.Visits.JOB or invites[0].item!=str(coming.night.active):return false
 			if coming.night.playing() and v.people[i].busy!=Days.Visits.WAIT:return false
 		if v.people[i].busy==Days.Visits.WAIT and not attending:return false
-	if not bag.restore(v.bag):return false
+	if not _restore_bag(v.bag,coming):return false
 	days=coming
 	_restore_log(cfg.get_value("life","story_log",[]))
 	swim=Swim.new()

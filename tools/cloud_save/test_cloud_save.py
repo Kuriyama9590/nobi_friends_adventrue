@@ -47,6 +47,7 @@ from tools.cloud_save.contract import (  # noqa: E402
     hash_sync_code,
     parse_authorization,
     validate_base_path,
+    validate_revision,
 )
 
 CLI_PATH = Path(__file__).resolve().parent / "cli.py"
@@ -109,6 +110,11 @@ def get_json(raw: bytes):
 
 
 class ContractTests(unittest.TestCase):
+    def test_revision_is_lossless_across_web_and_godot(self):
+        self.assertEqual(validate_revision((1 << 53) - 1), (1 << 53) - 1)
+        with self.assertRaises(ValidationError):
+            validate_revision(1 << 53)
+
     def test_base_url_accepts_only_https_or_loopback_http(self):
         accepted = (
             "https://example.org/api/saves",
@@ -371,6 +377,11 @@ class StoreTests(unittest.TestCase):
 
 
 class HttpTests(unittest.TestCase):
+    def test_only_local_service_can_be_started(self):
+        for host in ("", "0.0.0.0", "localhost", "::"):
+            with self.assertRaises(ValidationError):
+                create_server(self.db, host=host, port=0)
+
     def setUp(self):
         self.tempdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tempdir.cleanup)

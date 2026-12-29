@@ -69,9 +69,16 @@ func verify_state(selected: int, line: int) -> void:
 	check(s.year == 2026 and s.month == 12 and s.date == (25 if lunch else 24), "日期")
 	check(absf(s.minutes - original("minutes")) < 0.0001 and absf(s.time - original("time")) < 0.0001, "游戏时钟与原槽吻合")
 	check(s.selected == selected and s.teams == original("teams"), "主控与队伍")
-	check(s.bag.dump() == original("bag") and s.bag.money == (73 if lunch else 150), "背包与现金")
+	var expected_bag: Dictionary = original("bag").duplicate(true)
+	var expected_purse: Dictionary = days.purse.duplicate(true)
+	check(expected_bag.version == 1 and expected_purse.version == 1 and expected_bag.money == (73 if lunch else 150), "原始 0.4.0 双账样本")
+	var merged: int = expected_bag.money + expected_purse.coins
+	expected_bag.money = merged
+	expected_purse.version = 2
+	expected_purse.coins = merged
+	check(s.bag.dump() == expected_bag and s.bag.money == merged, "背包物品不变，两笔旧余额仅相加一次")
 	check(s.done == original("done") and s.book == original("book"), "剧情标记与手帐")
-	check(s.days.purse.save() == days.purse and s.days.purse.unlocked == lunch, "邀约解锁和余额")
+	check(s.days.purse.save() == expected_purse and s.days.purse.unlocked == lunch and s.days.purse.coins == s.bag.money, "邀约解锁和余额")
 	check(s.days.eve.save() == days.eve and s.days.shared == days.shared, "平安夜选择与分享记录")
 	check(s.days.photos == days.photos and s.days.photos.size() == (2 if lunch else 0), "相册索引")
 	for pic in days.photos:
@@ -93,6 +100,10 @@ func check_slot(path: String, selected: int, line: int, previous_ms: int) -> int
 	var ms: int = cfg.get_value("life", "saved_ms", 0)
 	var tale: Dictionary = cfg.get_value("life", "days", {}).get("tale", {})
 	check(cfg.get_value("life", "version", 0) == 2, "沿用存档格式 v2 " + path)
+	var bag: Dictionary = cfg.get_value("life", "bag", {})
+	var purse: Dictionary = cfg.get_value("life", "days", {}).get("purse", {})
+	var merged: int = original("bag").money + original("days").purse.coins
+	check(bag.get("version") == 2 and purse.get("version") == 2 and bag.get("money") == merged and purse.get("coins") == merged, "升级后两处余额及版本一致 " + path)
 	check(ms > previous_ms, "递增毫秒 %s %d > %d" % [path, ms, previous_ms])
 	check(cfg.get_value("life", "selected", -1) == selected and tale.get("line", -1) == line and tale.get("key", "") == original("days").tale.key, "槽内进度 " + path)
 	return ms

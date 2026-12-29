@@ -358,11 +358,11 @@ func test_market() -> void:
 	var carrots: int = sim.bag.kitchen_stock(sim.selected,"胡萝卜")
 	print("checkout ",due," ",price," ",buttons())
 	for title in buttons():
-		if title.begins_with("找 ¥") and title != "找 ¥%d"%due:
+		if title.begins_with("找 ") and title.ends_with(" 枚") and title != "找 %d 枚"%due:
 			await click(title)
 			check(sim.bag.money == money and sim.days.market.sold == 0 and sim.bag.kitchen_stock(sim.selected,"胡萝卜") == carrots,"找错钱不扣货")
 			break
-	if not await click("找 ¥%d"%due):
+	if not await click("找 %d 枚"%due):
 		return
 	check(sim.days.market.sold == 1 and sim.bag.money == money+price and sim.bag.kitchen_stock(sim.selected,"胡萝卜") == carrots-1,"卖出一份，到账")
 	key(KEY_ESCAPE)

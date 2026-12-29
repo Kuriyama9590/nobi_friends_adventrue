@@ -585,15 +585,15 @@ func _stall_ui()->void:
 	var goods_btn:Button=find_btn(ui,"胡萝卜浓汤")
 	check(goods_btn!=null,"摆货列表有浓汤")
 	await press(goods_btn,"真实点选浓汤")
-	check(has_text(ui,"建议 ¥14") and has_text(ui,"最高 ¥19"),"价签页给出建议与上限")
+	check(has_text(ui,"建议 14 枚") and has_text(ui,"最高 19 枚"),"价签页给出建议与上限")
 	await press(find_link(ui,"建议价"),"真实点建议价")
 	await press(find_link(ui,"挂价签"),"真实点挂价签")
 	check(find_link(ui,"挑货与改价")!=null,"挂价签后自动回到接客页")
 	await press(find_link(ui,"招呼 阿栗"),"真实招呼阿栗")
 	check(not has_text(ui,"熟客还惦记着"),"首次见面没有旧口味提示")
 	await press(find_btn(ui,"打包一份"),"真实打包")
-	check(has_text(ui,"找给客人多少"),"进入找零页")
-	await press(find_btn(ui,"找 ¥%d"%m.change_due()),"真实点正确找零")
+	check(has_text(ui,"找给客人几枚萝卜币"),"进入找零页")
+	await press(find_btn(ui,"找 %d 枚"%m.change_due()),"真实点正确找零")
 	check(m.sold==1 and m.regulars["阿栗"]=="胡萝卜浓汤" and m.recipe_cards.is_empty(),"UI 成交只记口味")
 	check(has_text(ui,"买了胡萝卜浓汤"),"成交回执上屏")
 	# 熟客簿：收摊后鼠标展开，触屏收起。
@@ -626,7 +626,7 @@ func _stall_ui()->void:
 	check(has_text(ui,"熟客还惦记着苹果"),"复购前提示旧口味")
 	check(has_text(ui,"这次带来了自家的食谱"),"未发卡时预告送食谱")
 	await press(find_btn(ui,"打包一份"),"打包苹果")
-	await press(find_btn(ui,"找 ¥%d"%m.change_due()),"正确找零")
+	await press(find_btn(ui,"找 %d 枚"%m.change_due()),"正确找零")
 	check(m.recipe_cards.has("小枫") and m.message.contains("送你的「橘子苹果茶」"),"UI 成交发出食谱卡")
 	# 阿栗在第六组：把浓汤也挂上，让过中间四组后她复购发卡。
 	var soup1:int=s.cook(Recipes.recipe("胡萝卜浓汤"))
@@ -640,7 +640,7 @@ func _stall_ui()->void:
 	check(m.customer().guest=="阿栗","UI 第六组是阿栗")
 	await press(find_link(ui,"招呼 阿栗"),"UI 招呼阿栗")
 	await press(find_btn(ui,"打包一份"),"UI 打包浓汤")
-	await press(find_btn(ui,"找 ¥%d"%m.change_due()),"UI 找零")
+	await press(find_btn(ui,"找 %d 枚"%m.change_due()),"UI 找零")
 	check(m.message.contains("送你的「松子南瓜粥」"),"UI 复购给阿栗发卡")
 	# 跨年周六阿栗在第四组：手抄方成菜上摊，摊前认出。
 	s.year=2027
@@ -676,7 +676,7 @@ func _stall_ui()->void:
 	await press(find_link(ui,"招呼 阿栗"),"招呼阿栗")
 	check(has_text(ui,"这是阿栗教的「松子南瓜粥」"),"摊前认出熟客教的菜")
 	await press(find_btn(ui,"打包一份"),"打包手抄方")
-	await press(find_btn(ui,"找 ¥%d"%m.change_due()),"找零成交")
+	await press(find_btn(ui,"找 %d 枚"%m.change_due()),"找零成交")
 	check(m.message.ends_with("「咦，你也把松子留到最后才放！」"),"摊前熟客台词")
 	check(not has_text(ui,"送你的"),"不重复赠卡")
 	# 平日也能翻熟客簿。

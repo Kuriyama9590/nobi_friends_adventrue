@@ -45,6 +45,62 @@ func drag(at:Vector2,relative:Vector2,index:=1)->void:
 func rect(control:Control)->Rect2:
 	return control.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,control.size)
 
+func mouse_press(at:Vector2,pressed:bool)->void:
+	var event:=InputEventMouseButton.new()
+	event.device=InputEvent.DEVICE_ID_EMULATION
+	event.position=at
+	event.button_index=MOUSE_BUTTON_LEFT
+	event.pressed=pressed
+	root.push_input(event,true)
+
+func mouse_move(at:Vector2,relative:Vector2)->void:
+	var event:=InputEventMouseMotion.new()
+	event.device=InputEvent.DEVICE_ID_EMULATION
+	event.position=at
+	event.relative=relative
+	root.push_input(event,true)
+
+func contact_is_clear(game)->bool:
+	return not game.pointing and game.contact.touch_id==-1 and game.contact.fingers.is_empty() and not game.contact.multiple
+
+func release_free_contact(game,index:int)->void:
+	touch(Vector2.ZERO,false,index)
+	game.contact.cancel(game)
+	game.contact.touch_id=-1
+	game.pointing=false
+	game.dragged=false
+	app.clear_gesture()
+
+func isolate_ground(game)->void:
+	await frames(2)
+	place(open_point)
+	game.contact.fingers.clear()
+	game.contact.multiple=false
+	game.dragged=false
+	game.touch_drag=false
+	game.queued=false
+	game.orbit_left=false
+	game.clear_gesture()
+	game._process(.01)
+
+func find_ground_screen(game,view:Control)->Vector2:
+	for radius in [1.3,1.9,2.5,3.2,4.0]:
+		for step in 16:
+			var angle:=TAU*float(step)/16.0
+			var world:Vector2=open_point+Vector2(cos(angle),sin(angle))*float(radius)
+			if not game.sim.nav.allows(0,world) or not game.sim.nav.clear(0,world-Vector2(.9,0),world+Vector2(.9,0)):continue
+			var screen:Vector2=game.camera.unproject_position(Vector3(world.x,game.sim.nav.ground(0,world),world.y))
+			if screen.distance_to(view.stick_center)<=view.stick_radius+8. or screen.distance_to(view.run_center)<=view.run_radius+8.:continue
+			if not game.contact.pick(game,screen).is_empty():continue
+			return screen
+	return Vector2.INF
+
+func wait_until_guard_ends(target:int)->void:
+	while Time.get_ticks_msec()<target:
+		await create_timer(.01,true,false,true).timeout
+	await frames(2)
+	app._process(.01)
+
 func clear_touch()->void:
 	for index in [1,2,3,4]:
 		touch(Vector2(640,400),false,index)
@@ -111,6 +167,7 @@ func run()->void:
 	var ui=app.ui
 	var walk=app.touch_walk
 	var view:Control=walk.view
+	var stick_edge:Vector2=view.stick_center+Vector2(view.stick_radius*.92,0.)
 	var initial_offset:Vector2=ui.offset
 	check(ui.phone and view is Control and view.get_parent()==ui,"触屏视图由 life 逻辑装配到 UI",str(view))
 	if not view is Control:
@@ -171,13 +228,56 @@ func run()->void:
 	check(walk.stick_finger==-1,"圆外触摸不捕获")
 	touch(outside_stick,false,5)
 
-	var ground:Vector2=open_point+Vector2(.8,0)
-	var ground_at:Vector2=app.camera.unproject_position(Vector3(ground.x,app.sim.nav.ground(0,ground),ground.y))
+	place(open_point)
+	touch(view.stick_center,true,0)
+	var zero_edge:Vector2=view.stick_center+Vector2(view.stick_radius*.9,0.)
+	drag(zero_edge,zero_edge-view.stick_center,0)
+	check(walk.stick_finger==0 and walk.axis.x>.85,"摇杆接受 index=0")
+	touch(view.stick_center,false,0)
+	touch(view.run_center,true,0)
+	check(walk.run_finger==0 and walk.running,"跑步接受 index=0")
+	touch(view.run_center,false,0)
+
+	place(open_point)
+	animate_stick(stick_edge,1)
+	var duplicate_stick:Vector2=view.stick_center+Vector2(view.stick_radius*.5,-view.stick_radius*.35)
+	touch(duplicate_stick,true,2)
+	check(walk.stick_finger==1 and not app.pointing and app.contact.touch_id==-1 and app.contact.target.is_empty(),"同摇杆第二指不穿透",[walk.stick_finger,app.pointing,app.contact.touch_id,app.contact.target])
+	touch(duplicate_stick,false,2)
+	app._process(.02)
+	check(app.sim.actor().tasks.is_empty(),"同摇杆第二指不提交点地",app.sim.actor().tasks)
+	touch(view.stick_center,false,1)
+
+	place(open_point)
+	touch(view.run_center,true,1)
+	var duplicate_run:Vector2=view.run_center+Vector2(view.run_radius*.45,-view.run_radius*.35)
+	touch(duplicate_run,true,2)
+	check(walk.run_finger==1 and not app.pointing and app.contact.touch_id==-1 and app.contact.target.is_empty(),"同跑步第二指不穿透",[walk.run_finger,app.pointing,app.contact.touch_id,app.contact.target])
+	touch(duplicate_run,false,2)
+	touch(view.run_center,false,1)
+
+	place(open_point)
+	app.near_name="互动测试"
+	ui.render()
+	if ui.touch.first.is_visible_in_tree():
+		animate_stick(stick_edge,1)
+		var interact_at:=rect(ui.touch.first).get_center()
+		touch(interact_at,true,2)
+		touch(interact_at,false,2)
+		app._process(.02)
+		check(ui.page=="生活" and walk.stick_finger==-1 and walk.axis==Vector2.ZERO,"摇杆在途时另一指松手触发互动并收杆",[ui.page,walk.stick_finger,walk.axis])
+		check(app.contact.touch_id==-1 and not app.contact.fingers.has(2),"互动释放不残留普通触点",[app.contact.touch_id,app.contact.fingers])
+		ui.show_page("")
+		app._process(.02)
+
+	await isolate_ground(app)
+	var ground_at:=find_ground_screen(app,view)
 	if ground_at.distance_to(view.stick_center)>view.stick_radius+8. and ground_at.distance_to(view.run_center)>view.run_radius+8.:
 		touch(ground_at,true,6)
-		check(app.pointing and app.contact.touch_id==6,"摇杆外触摸仍进入点地手势")
+		check(app.pointing and app.contact.touch_id==6,"摇杆外触摸仍进入点地手势",[app.pointing,app.contact.touch_id,app.contact.multiple,app.contact.fingers,app.ground_enabled(),app.ui.page,app.sim.story])
 		touch(ground_at,false,6)
-		check(not app.pointing and app.sim.actor().tasks.size()>0,"点地松手仍提交目的地",app.sim.actor().tasks)
+		await frames(1)
+		check(not app.pointing and app.sim.actor().tasks.size()>0,"点地松手仍提交目的地",[app.pointing,app.contact.touch_id,app.contact.multiple,app.contact.fingers,app.sim.actor().tasks])
 	else:
 		check(false,"点地测试点不应落在操作圆盘内",ground_at)
 
@@ -204,7 +304,7 @@ func run()->void:
 		check(app.contact.target.is_empty(),"松手释放伙伴触摸")
 
 	place(open_point)
-	var stick_edge:Vector2=view.stick_center+Vector2(view.stick_radius*.92,0.)
+	stick_edge=view.stick_center+Vector2(view.stick_radius*.92,0.)
 	animate_stick(stick_edge,1)
 	touch(view.run_center,true,2)
 	check(walk.stick_finger==1 and walk.run_finger==2 and walk.running,"弹窗接管前双指在途")
@@ -254,6 +354,61 @@ func run()->void:
 	app._process(.05)
 
 	place(open_point)
+	var focus_ground:Vector2=app.camera.unproject_position(Vector3(open_point.x+.8,app.sim.nav.ground(0,open_point+Vector2(.8,0)),open_point.y+0.))
+	if focus_ground.distance_to(view.stick_center)>view.stick_radius+8. and focus_ground.distance_to(view.run_center)>view.run_radius+8.:
+		touch(focus_ground,true,7)
+		check(app.pointing and app.contact.touch_id==7,"窗口失焦前普通触点在途")
+		app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+		check(contact_is_clear(app) and walk.stick_finger==-1,"窗口失焦清除普通触点",[app.pointing,app.contact.touch_id,app.contact.fingers,walk.stick_finger])
+		if app.contact.touch_id==7:release_free_contact(app,7)
+		clear_touch()
+		app._process(.02)
+
+		touch(focus_ground,true,8)
+		check(app.pointing and app.contact.touch_id==8,"暂停前普通触点在途")
+		app._notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		check(contact_is_clear(app) and walk.stick_finger==-1,"暂停清除普通触点",[app.pointing,app.contact.touch_id,app.contact.fingers,walk.stick_finger])
+		if app.contact.touch_id==8:release_free_contact(app,8)
+		clear_touch()
+		app._process(.02)
+	else:
+		check(false,"失焦触点测试点不应落在操作圆盘内",focus_ground)
+
+	place(open_point)
+	app.sim.story_log.append(["触控回归","Nobi","剧情回顾关闭后仍守住 220ms。"])
+	app.story_log.open()
+	check(app.story_log.opened,"剧情回顾可打开",app.sim.story_log)
+	app.story_log.close()
+	touch(view.stick_center,true,5)
+	check(walk.stick_finger==-1 and not walk.enabled,"剧情回顾关闭 220ms 内不接管",[app.story_log.guard_until,walk.stick_finger,walk.enabled])
+	touch(view.stick_center,false,5)
+	app._process(.02)
+	await wait_until_guard_ends(app.story_log.guard_until)
+	var guard_now:=Time.get_ticks_msec()
+	touch(view.stick_center,true,5)
+	check(walk.stick_finger==5 and walk.enabled,"剧情回顾守护结束后恢复摇杆",[walk.stick_finger,walk.enabled,app.story_log.guard_until,guard_now,guard_now-app.story_log.guard_until])
+	touch(view.stick_center,false,5)
+	app._process(.02)
+
+	place(open_point)
+	ui.motion_off=false
+	ui.show_page("手帐")
+	await frames(3)
+	check(ui.page=="手帐","手帐可打开",ui.page)
+	ui.show_page("")
+	touch(view.stick_center,true,5)
+	check(walk.stick_finger==-1 and not walk.enabled,"手帐退场期不提前接管",[ui.visible_page,ui.panel.visible,walk.stick_finger,walk.enabled])
+	touch(view.stick_center,false,5)
+	app._process(.02)
+	await create_timer(.25,true,false,true).timeout
+	app._process(.02)
+	touch(view.stick_center,true,5)
+	check(walk.stick_finger==5 and walk.enabled,"手帐退场结束后恢复摇杆",[ui.visible_page,walk.stick_finger,walk.enabled])
+	touch(view.stick_center,false,5)
+	app._process(.02)
+	ui.motion_off=true
+
+	place(open_point)
 	app.near_name="互动测试"
 	ui.render()
 	check(ui.touch.first is Button and ui.touch.first.is_visible_in_tree(),"沿用既有情境互动按钮")
@@ -270,9 +425,23 @@ func run()->void:
 	emu.device=InputEvent.DEVICE_ID_EMULATION
 	emu.position=view.stick_center
 	emu.button_index=MOUSE_BUTTON_LEFT
+	emu.pressed=false
 	touch(view.stick_center,true,5)
 	touch(view.stick_center,false,5)
 	check(walk.suppresses_mouse(emu),"触控模拟鼠标不会穿透成点地")
+	clear_touch()
+
+	place(open_point)
+	var first_touch_edge:Vector2=view.stick_center+Vector2(view.stick_radius*.88,0.)
+	mouse_press(view.stick_center,true)
+	touch(view.stick_center,true,5)
+	mouse_move(first_touch_edge,first_touch_edge-view.stick_center)
+	drag(first_touch_edge,first_touch_edge-view.stick_center,5)
+	check(walk.stick_finger==5 and walk.axis.x>.85,"index=5 捕获圆盘触点",[walk.stick_finger,walk.axis])
+	mouse_press(view.stick_center,false)
+	touch(view.stick_center,false,5)
+	app._process(.02)
+	check(not app.pointing and app.contact.touch_id==-1 and app.contact.target.is_empty() and app.contact.fingers.is_empty() and app.sim.actor().tasks.is_empty(),"圆盘模拟鼠标加 index=5 全程不点地",[app.pointing,app.contact.touch_id,app.contact.target,app.contact.fingers,app.sim.actor().tasks])
 	clear_touch()
 
 	var old_window:=root.size

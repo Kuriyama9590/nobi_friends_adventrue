@@ -65,6 +65,9 @@ func run()->void:
 	cfg.load(SLOT)
 	cfg.set_value("life","version",1)
 	for k in ["days","year","month"]:cfg.erase_section_key("life",k)
+	var legacy_bag:Dictionary=cfg.get_value("life","bag")
+	legacy_bag.version=1
+	cfg.set_value("life","bag",legacy_bag)
 	cfg.save(SLOT)
 	var legacy:=Sim.new(roads)
 	check(legacy.read_at(SLOT) and legacy.people[0].tasks[0].label=="帮大熊猫整理兑换台的奖券","旧版存档同样迁移")

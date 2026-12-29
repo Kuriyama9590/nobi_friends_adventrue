@@ -265,6 +265,7 @@ func _render()->void:
 			d.hat=("" if phone else "E  ")+("不戴帽子" if outfit[2]<0 else HATS[outfit[2]])
 			d.wish=_wish()
 			if d.wish=="":d.wish="挑好再留下，先回去会保留原作。"
+			if rules.wallet_full:d.wish="钱包放不下奖励了。这次还没保存，心愿留着等你。"
 		Step.FINISH:
 			d.title="我们有六个啦"
 			who=4 if story else 2
@@ -364,6 +365,9 @@ func advance()->void:
 			var bare:bool=outfit[2]==-1
 			var reply:=rules.commit(g.sim,outfit[0],outfit[1],0 if bare else outfit[2],bare)
 			if not reply.ok:
+				if rules.wallet_full:
+					_render()
+					return
 				close()
 				g.ui.notice("没能记下这次的样子，原来的雪人还在。")
 				return

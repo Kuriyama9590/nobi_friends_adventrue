@@ -156,6 +156,7 @@ func make_old() -> bool:
 	for name in ["duet", "diary", "kitchen", "purse"]:
 		days.erase(name)
 	cfg.set_value("life", "days", days)
+	cfg.set_value("life", "bag", s.bag.dump())
 	scene.queue_free()
 	await frames()
 	return check(cfg.save(slot) == OK, "生成午饭前旧格式档")
@@ -312,7 +313,7 @@ func lunch() -> bool:
 	key(KEY_ESCAPE)
 	key(KEY_J)
 	await choose("把便条贴进手帐")
-	check(coins() == 12 and sim.days.purse.cleared == 4, "首奖只领取一次")
+	check(coins() == sim.bag.INITIAL_MONEY + 12 and sim.days.purse.cleared == 4, "首奖只领取一次")
 	key(KEY_ESCAPE)
 	if not await save_restart("完曲后"):
 		return false
@@ -376,6 +377,7 @@ func fixture(id: String, stage: bool, stub: String = "", legacy := false) -> boo
 	if legacy:
 		for name in ["duet", "diary", "kitchen", "purse"]:
 			days.erase(name)
+		cfg.set_value("life", "bag", s.bag.dump())
 	cfg.set_value("life", "days", days)
 	var arc := {"tickets": 8} if legacy else {}
 	if not stub.is_empty():
@@ -535,7 +537,7 @@ func fresh() -> bool:
 		return false
 	var row: Dictionary = state().pairs["3:4"]
 	check(row.count == 2 and row.last.who == 4 and row.last.mate == 3 and row.last.station == "选曲台" and row.first.who == 3 and state().pairs.size() == 2, "互换声部仍是同一对，首曲和最近一曲保留实际左右")
-	check(sim.arcade.stub == stub and coins() == 8 and not sim.days.purse.ready, "首票根不覆盖，其他机台不触发首奖")
+	check(sim.arcade.stub == stub and coins() == sim.bag.INITIAL_MONEY + 8 and not sim.days.purse.ready, "首票根不覆盖，其他机台不触发首奖")
 	key(KEY_ESCAPE)
 	if not await save_restart("新档完曲后", true):
 		return false
@@ -584,7 +586,7 @@ func fresh() -> bool:
 		return false
 	if not round_trip(1, true):
 		return false
-	check(state().state == "waiting" and state().pairs["3:4"].count == 3 and coins() == 12, "婉拒后新合奏重新排约")
+	check(state().state == "waiting" and state().pairs["3:4"].count == 3 and coins() == sim.bag.INITIAL_MONEY + 12, "婉拒后新合奏重新排约")
 	key(KEY_ESCAPE)
 	if not await travel("客厅", 1):
 		return false
@@ -622,7 +624,7 @@ func sleep_twice() -> void:
 		check(not sim.is_bedtime() and state().state == "answered", "自然醒后保留回应")
 		step(20)
 		print("awake ", sim.date, " ", sim.days.duet.action, " ", state().greeted)
-		check(state().pairs["3:4"].count == 3 and coins() == 12, "连睡不重发回忆或奖励")
+		check(state().pairs["3:4"].count == 3 and coins() == sim.bag.INITIAL_MONEY + 12, "连睡不重发回忆或奖励")
 		check(state().greeted == 20270105 + n and sim.days.duet.action == "greet", "醒后当天仅一次招呼")
 		step(60)
 
@@ -637,7 +639,7 @@ func cold_start() -> void:
 			return
 		var date: int = sim.year * 10000 + sim.month * 100 + sim.date
 		check(date == dates[i] and state().get("state") == expected[i] and state().get("pairs", {}).get("3:4", {}).get("count") == 2, "独立进程恢复样本 %d 的日期和状态" % i)
-		check(tickets() == (8 if i < 3 else 16) and coins() == (12 if i < 3 else 8), "样本 %d 保留旧奖券和萝卜币" % i)
+		check(tickets() == (8 if i < 3 else 16) and coins() == sim.bag.INITIAL_MONEY + (12 if i < 3 else 8), "样本 %d 保留旧奖券和萝卜币" % i)
 		var old := state()
 		var purse: Dictionary = sim.days.purse.save()
 		var arcade: Dictionary = sim.arcade.duplicate(true)

@@ -816,17 +816,17 @@ func _order(item:String,who:int,revision:int,shown:Dictionary) -> void:
 
 func _unit_order(item:String,row:Control,slip:Dictionary={}) -> void:
 	var price:int=Catalog.KITCHEN_ORDER[item]
-	var label:="订 ¥ %d"%price if row!=null else "缺 %s ×1   ·   订一份 ¥ %d"%[item,price]
+	var label:="订 %d 枚"%price if row!=null else "缺 %s ×1   ·   订一份 %d 枚"%[item,price]
 	var press:=_order.bind(item,_sim.selected,_pantry_revision,slip)
 	var lack:int=price-_sim.bag.money
 	var full:bool=_sim.bag.quantity(Book.Pantry.FRIDGE_BOX,item)>=Book.Pantry.MAX_AMOUNT
 	if row==null:
-		if lack>0:label+="    差 %d 元"%lack
+		if lack>0:label+="    差 %d 枚"%lack
 		elif full:label+="    冰箱已满"
 	var button:=_button(row,label,press) if row!=null else _link(label,press)
 	button.disabled=lack>0 or full or not _book.at_counter(_sim)
 	if row!=null and (lack>0 or full):
-		_label("还差 %d 元。"%lack if lack>0 else "冰箱已经放不下了。",Folio.RED)
+		_label("还差 %d 枚。"%lack if lack>0 else "冰箱已经放不下了。",Folio.RED)
 
 func _shelf(key:String) -> void:
 	shelf=key
@@ -876,25 +876,25 @@ func _bill(slip:Dictionary)->void:
 		_link("回到配料",_go.bind("配料"))
 		return
 	var total:int=slip.cost
-	_label("送到冰箱    ·    %d 份    ¥ %d"%[slip.count,total],Folio.PINE,true)
+	_label("送到冰箱    ·    %d 份    %d 枚"%[slip.count,total],Folio.PINE,true)
 	_label(_amounts(slip.items))
 	if not slip.elsewhere.is_empty():_label("另外准备    "+_amounts(slip.elsewhere))
 	var enough:bool=_sim.bag.money>=total
-	if not enough:_label("整单还差 %d 元。"%[total-_sim.bag.money],Folio.RED)
+	if not enough:_label("整单还差 %d 枚。"%[total-_sim.bag.money],Folio.RED)
 	var can_order:=_book.at_counter(_sim)
-	_button(_ui.content,"确认订货    ·    ¥ %d"%total,_deliver.bind(slip),enough and can_order).disabled=not enough or not can_order
+	_button(_ui.content,"确认订货    ·    %d 枚"%total,_deliver.bind(slip),enough and can_order).disabled=not enough or not can_order
 	_link("先不订，回到配料",_go.bind("配料"))
 	Paper.gap(_ui)
 	_label("想少买一点？可以单订。")
 	for item in slip.items:
 		var price:int=Catalog.KITCHEN_ORDER[item]
-		var line:=_link("%s    ·    单订一份 ¥ %d"%[item,price],_deliver.bind(slip,item))
+		var line:=_link("%s    ·    单订一份 %d 枚"%[item,price],_deliver.bind(slip,item))
 		Paper.stock_line(line,_ui.phone,item)
 		line.disabled=not can_order or price>_sim.bag.money
 
 func _pantry() -> void:
 	_pantry_revision+=1
-	_label("配料    ·    余额 ¥ %d"%_sim.bag.money,Folio.PINE,true)
+	_label("配料    ·    萝卜币 %d 枚"%_sim.bag.money,Folio.PINE,true)
 	var slip:=_book.ticket(_sim,draft,baked)
 	if drawer=="订货单":
 		_bill(slip)
@@ -908,7 +908,7 @@ func _pantry() -> void:
 		_label("缺料  ·  订货直接送进冰箱，到店另买。",Folio.RED)
 	var grouped:bool=slip.get("count",0)>1
 	if grouped:
-		_link("看订货单    ·    %d 份   ¥ %d"%[slip.count,slip.cost],_open_bill)
+		_link("看订货单    ·    %d 份   %d 枚"%[slip.count,slip.cost],_open_bill)
 	for item in missing:
 		if Catalog.KITCHEN_ORDER.has(item):
 			if grouped:continue
@@ -917,7 +917,7 @@ func _pantry() -> void:
 			for shop in Catalog.SHOPS:
 				if not Catalog.sells(shop,item):continue
 				var room:int=_sim.AREAS.find(shop)
-				_link("%s ×%d   ·   去%s ¥ %d/份"%[item,missing[item],shop,Catalog.price(shop,item)],_ui.visit_shop.bind(room))
+				_link("%s ×%d   ·   去%s %d 枚/份"%[item,missing[item],shop,Catalog.price(shop,item)],_ui.visit_shop.bind(room))
 				break
 	if baked>=0:return
 	Paper.gap(_ui)

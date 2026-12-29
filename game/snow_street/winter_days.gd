@@ -50,7 +50,7 @@ var eve:=EveMemory.new()
 var tale:=Tale.new()
 const Purse=preload("res://snow_street/carrot_purse.gd")
 var purse:=Purse.new()
-var ledger:=Ledger.new()
+var ledger:=Ledger.new(purse)
 var placed:Array=[]
 # 新开故事先只摆日常衣物，旧试玩中已经在用的款式随旧档保留。
 var first_christmas:=false
@@ -96,7 +96,7 @@ func postcard(sim)->String:
 func start_photo(sim,phone:=false)->void:
 	tracking=true
 	sim.visit(TRAIL[stamps%TRAIL.size()],true,"","",0.,true)
-	sim.say("到了以后，找个喜欢的角度，点「拍照」。" if phone else "到了以后，找喜欢的角度按 P")
+	sim.say("到了以后，找个喜欢的角度，在菜单里点「拍照」。" if phone else "到了以后，找喜欢的角度按 P")
 	wave+=1
 
 func in_frame(sim)->bool:
@@ -178,7 +178,7 @@ func prepare_guest(sim)->bool:
 	var plan:=supper_plan(sim)
 	if plan.is_empty() or plan.ready or plan.cook>=0:return false
 	if sim.bag.money<plan.cost:
-		sim.say("零钱不够，先去帮个忙，或直接团聚吧")
+		sim.say("萝卜币不够，先去帮个忙，或直接团聚吧")
 		return false
 	if sim.actor().tasks.size()+plan.missing.size()+1>24:
 		sim.say("待办放不下，先完成几件吧")
@@ -205,7 +205,7 @@ func buy(sim,key:String,who:=-1)->bool:
 	if not ledger.purchase(key,sim.bag):
 		if key not in LABELS:sim.say("找不到这件东西了。")
 		elif key in ledger.owned:sim.say(LABELS[key]+"已经买过啦。")
-		else:sim.say("钱不够，"+LABELS[key]+"要 "+str(Ledger.PRICES[key])+" 元，咱们还差 "+str(Ledger.PRICES[key]-sim.bag.money)+" 元。")
+		else:sim.say(LABELS[key]+"要 %d 枚萝卜币，咱们还差 %d 枚。"%[Ledger.PRICES[key],Ledger.PRICES[key]-sim.bag.money])
 		return false
 	if key in USE:placed.append(key)
 	else:sim.people[sim.selected if who<0 else who].look=7+CLOTHES.find(key)
@@ -248,7 +248,7 @@ func accept(sim,token:String)->bool:
 		return false
 	if buy_first:
 		if sim.bag.money<sim.Pantry.PRICES[job.item]:
-			sim.say("零钱不足，可以先帮街坊做一件不用花钱的事")
+			sim.say("萝卜币不足，可以先帮街坊做一件不用买东西的事")
 			return false
 		sim.visit("便利店",true,"购物",job.item,1.1,true)
 		sim.actor().tasks.back()["delivery"]=token
@@ -275,8 +275,7 @@ func finish(sim,i:int,token:String)->bool:
 	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
 	mail.thanks(sim,i,job)
 	var again:bool=ledger.history.get(job.who,0)>1
-	var extra:=purse.errand() if purse.unlocked else 0
-	sim.note(Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  +¥"+str(job.pay)+("   萝卜币 +%d"%extra if extra else ""))
+	sim.note(Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  萝卜币 +%d"%job.pay)
 	wave+=1
 	return true
 
@@ -303,7 +302,7 @@ func cocoa(sim)->bool:
 		return false
 	if not held:
 		if sim.bag.money<sim.Pantry.PRICES["热可可"]:
-			sim.say("零钱不够了，先去看看街坊来信吧")
+			sim.say("萝卜币不够了，先去看看街坊来信吧")
 			return false
 		sim.visit("便利店",true,"购物","热可可",1.1,true)
 	sim.visit("餐桌",true,"摆热可可","",1.6,true)
@@ -391,7 +390,7 @@ func restore(data:Dictionary)->bool:
 		if not source.has(optional):source[optional]=""
 	for key in example:
 		if not source.has(key) or typeof(source[key])!=typeof(example[key]):return false
-	var loaded_ledger:=Ledger.new()
+	var loaded_ledger:=Ledger.new(purse)
 	if not loaded_ledger.restore(source.ledger):return false
 	if not Mail.Travel.valid_receipts(family.mail,family.kitchen,wallet.unlocked):return false
 	for row in family.mail.letters:
@@ -440,6 +439,8 @@ func restore(data:Dictionary)->bool:
 	for page in family.diary.pages.values():
 		for id in page.photos:
 			if not prints.has(id):return false
+	# 背包和委托持有这个钱包。局部读回日程也要保留引用，不在这里叠加余额。
+	if not purse.restore(wallet.save()):return false
 	for key in family:set(key,family[key])
 	for key in example:
 		if key!="ledger":set(key,source[key])
@@ -448,5 +449,4 @@ func restore(data:Dictionary)->bool:
 	night=loaded
 	eve=loaded_eve
 	tale=loaded_tale
-	purse=wallet
 	return true

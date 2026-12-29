@@ -80,6 +80,8 @@ func make_tools(i:int)->void:
 	add_child(tote)
 	bags.append(tote)
 	var bubble:=Label3D.new()
+	# Web 内置字体不含选中标记和中文任务名，三维标签也要显式指定随包字体。
+	if OS.has_feature("web"):bubble.font=preload("res://snow_street/winter_fonts.gd").face(true)
 	bubble.font_size=40
 	bubble.pixel_size=.0028
 	bubble.billboard=BaseMaterial3D.BILLBOARD_ENABLED

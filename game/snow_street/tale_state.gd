@@ -124,7 +124,7 @@ func purchase(sim,item:String)->bool:
 	var total:=missing*price
 	var bag:Variant=sim.get("bag")
 	if int(bag.get("money"))<total:
-		return _bad("零钱不够：买%s需要 %d 元" % [item,total])
+		return _bad("萝卜币不够，买%s要 %d 枚" % [item,total])
 	var who:Variant=sim.get("selected")
 	if typeof(who)!=TYPE_INT:
 		return _bad("买菜的账本无效")

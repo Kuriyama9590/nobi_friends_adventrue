@@ -68,8 +68,12 @@ const PREFS:="user://winter_camera.cfg"
 const CLICK_RADIUS:=7.
 var user_save:=SAVE
 var autosave:=preload("res://snow_street/winter_checkpoint.gd").new()
+var browser:=preload("res://snow_street/winter_web.gd").new()
 var save_guard:=preload("res://snow_street/save_guard.gd").new()
 const SavePrompt=preload("res://snow_street/save_prompt.gd")
+const SaveDesk=preload("res://snow_street/save_desk.gd")
+var save_desk:SaveDesk
+var recovery_errors:={}
 var save_prompt:SavePrompt
 var gesture_pos:=Vector2.INF
 var bell_mark:=-1.
@@ -139,6 +143,7 @@ func _ready()->void:
 	add_child(ui)
 	eve.invite.install(ui)
 	ui.setup(self)
+	browser.install(self)
 	touch_walk.install(self)
 	add_child(skiing)
 	mobile_budget.install(self,finish)
@@ -152,6 +157,7 @@ func _ready()->void:
 	lounge.install($Rooms/Lounge)
 	preload("res://snow_street/kitchen_steps.gd").install($Rooms,art.supper.booster)
 	winter_sun.install(self)
+	if OS.has_feature("web"):browser.surface(interior,"HOME")
 	mobile_budget.note("street.built")
 	boom.index_scene(district)
 	boom.index_scene($Rooms)
@@ -202,14 +208,27 @@ func _ready()->void:
 		accept_back=get_tree().quit_on_go_back
 		get_tree().auto_accept_quit=false
 		get_tree().quit_on_go_back=false
-		autosave.bind(user_save)
+		# 先处理被断电、关页中断的替换，再让封面检查这两个独立家庭。
+		var transfer:=SaveDesk.Transfer.new()
+		transfer.world_paths=district.get_meta("paths")
+		for path:String in [user_save,user_save.get_basename()+".daily.cfg"]:
+			if not transfer.recover_pending(SaveDesk.Transfer.path_slot(path),path) or transfer.has_pending(path):
+				recovery_errors[path]=transfer.last_error if not transfer.last_error.is_empty() else "请先检查本机存档，原件已保留。"
+			elif not transfer.last_metadata.is_empty():browser.sync(false)
+		if not recovery_errors.has(user_save):autosave.bind(user_save)
 		title.open(self)
 
 # 先落盘，再让混音线程处理最后一次 stop。离开封面、关窗口和安卓返回走同一个出口。
 func request_quit()->void:
 	if closing:return
-	closing=true
 	autosave.flush(self)
+	# 网页仍在写入时先留住引擎、两份家庭进度和页面锁，允许重新保存或下载。
+	if browser.hold_exit(self):return
+	_finish_quit()
+
+func _finish_quit()->void:
+	if closing:return
+	closing=true
 	set_process(false)
 	set_process_input(false)
 	set_process_unhandled_input(false)
@@ -225,6 +244,7 @@ func _exit_tree()->void:
 		get_tree().auto_accept_quit=accept_close
 		get_tree().quit_on_go_back=accept_back
 	autosave.flush(self)
+	browser.detach()
 	mobile_budget.restore(self)
 	if stats.enabled():stats.keep(true)
 
@@ -313,6 +333,7 @@ func _update_view(dt:float=0.)->void:
 	if switched:
 		changing=0.
 		confined=indoors
+		if OS.has_feature("web"):browser.surface(surface,"SHOP" if Shops.interior(zone) else "STREET")
 		ambience.set_shader_parameter("floor_id",zone)
 		surface.set_shader_parameter("visitor_zone",zone)
 		outdoors.visible=not indoors
@@ -709,6 +730,7 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
+	if managing_saves():return
 	touch_walk.frame(self,delta)
 	if story_log.opened:return
 	mobile_budget.frame(self,delta)
@@ -760,7 +782,7 @@ func _play_frame(delta:float)->void:
 		return
 	var dt:=minf(delta,.08)
 	var dir:=Vector2.ZERO
-	if not stop_motion and ui.page=="" and not album_viewing() and sim.story<=0.:
+	if not stop_motion and _page_clear() and not album_viewing() and sim.story<=0.:
 		var keys:=Vector2(pressed(KEY_D,KEY_RIGHT)-pressed(KEY_A,KEY_LEFT),pressed(KEY_S,KEY_DOWN)-pressed(KEY_W,KEY_UP))
 		if keys.length_squared()>0.:
 			dir=keys.normalized().rotated(-yaw)*(5.35 if held.has(KEY_SHIFT) else 2.75)
@@ -900,8 +922,18 @@ func toggle_ground()->void:
 func confirming_save()->bool:
 	return is_instance_valid(save_prompt) and save_prompt.visible
 
+func managing_saves()->bool:
+	return is_instance_valid(save_desk) and save_desk.visible
+
+func open_save_desk()->void:
+	if confirming_save() or managing_saves() or closing or snapping or album_viewing():return
+	if not is_instance_valid(save_desk):
+		save_desk=SaveDesk.new()
+		add_child(save_desk)
+	save_desk.open()
+
 func save_game()->void:
-	if confirming_save() or album_viewing():return
+	if confirming_save() or managing_saves() or album_viewing():return
 	# 留影跨一个渲染帧，存档必须等照片和手帐索引一起写完。
 	if snapping:
 		save_after_photo=true
@@ -954,7 +986,11 @@ func _write_progress(expected:Variant=null)->void:
 		var auto_ready:bool=autosave.manual_saved(user_save)
 		# 在时光页第一次保存后，立即开放旁边的读档键。
 		if ui.page=="时光":ui.rebuild()
-		ui.notice("进度已保存到本机" if auto_ready or autosave.error.is_empty() else autosave.error)
+		if OS.has_feature("web"):
+			browser.sync(auto_ready or autosave.error.is_empty())
+			if not auto_ready and not autosave.error.is_empty():ui.notice(autosave.error)
+			elif browser.page==null:ui.notice("进度已写入本页，尚未确认浏览器保存。")
+		else:ui.notice("进度已保存到本机" if auto_ready or autosave.error.is_empty() else autosave.error)
 	elif sim.last_save_result==SaveStore.Result.CONFLICT:
 		if SaveStore.fingerprint(user_save)==SaveStore.UNREADABLE:
 			ui.notice("原存档暂时读不出，这次没有覆盖。请稍后重试")
@@ -965,7 +1001,7 @@ func _write_progress(expected:Variant=null)->void:
 	else:ui.notice("保存失败，原存档仍保留")
 
 func load_game(manual_only:=false)->void:
-	if eve.active or outing.active:return
+	if eve.active or outing.active or managing_saves():return
 	if fitting.active:fitting.leave()
 	if confirming_save():return
 	if snapping:
@@ -1030,6 +1066,9 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and confirming_save():
 		save_prompt._cancel()
 		return
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and managing_saves():
+		save_desk.back()
+		return
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and story_log and story_log.back():return
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and tale:
 		if tale.sleigh.active:
@@ -1047,8 +1086,6 @@ func _notification(what:int)->void:
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and tale and tale.sleigh.active:
 		tale.sleigh.cancel_hold()
 		if not tale.sleigh.paused:tale.sleigh.freeze()
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and touch_walk:
-		touch_walk.cancel(self)
 	if skiing and skiing.visible:
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 			skiing.back()
@@ -1060,7 +1097,7 @@ func _notification(what:int)->void:
 	if handles_close and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_WM_GO_BACK_REQUEST]:
 		request_quit()
 		return
-	if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT] and autosave:
+	if what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_APPLICATION_FOCUS_OUT] and autosave and not managing_saves():
 		if mobile_budget:mobile_budget.note("system.event id=%d"%what)
 		autosave.flush(self)
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and stats and stats.enabled():
@@ -1068,19 +1105,21 @@ func _notification(what:int)->void:
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
 		if title.active:title.cancel_touch()
 		if eve.active:eve.freeze(true)
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
 		interrupt_moment()
 		clear_gesture()
-		if workshop.active:workshop.cancel_press()
-		if arcade.active and not arcade.paused:arcade.toggle_pause()
+		contact.last_screen=-1
+		if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if workshop.active:workshop.cancel_press()
+			if arcade.active and not arcade.paused:arcade.toggle_pause()
 		held.clear()
-		pointing=false
 		navigating=false
 
 func _input(e:InputEvent)->void:
-	if e is InputEventScreenTouch or e is InputEventScreenDrag:
-		if touch_walk.handle(self,e):
-			get_viewport().set_input_as_handled()
-			return
+	if managing_saves():return
+	if touch_walk.handle(self,e):
+		get_viewport().set_input_as_handled()
+		return
 	if confirming_save():return
 	if story_log.intercept(e):
 		get_viewport().set_input_as_handled()
@@ -1140,7 +1179,7 @@ func _input(e:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		arcade.command(e)
 		return
-	if e is InputEventMouse and (touch_walk.suppresses_mouse(e) or contact.simulated(e)):return
+	if e is InputEventMouse and contact.simulated(e):return
 	if e is InputEventKey and not e.pressed:held.erase(e.keycode)
 	if e is InputEventMouseButton and not e.pressed:
 		if e.button_index==MOUSE_BUTTON_RIGHT:navigating=false
@@ -1168,10 +1207,17 @@ func orbit_drag(delta:Vector2,pan:bool)->void:
 	elif navigating and not bird:lift(delta.y*.012)
 	else:lift(-delta.y*(.024 if bird else .012))
 
+func _page_clear()->bool:
+	# 收起时 page 先清空，面板在退场回调中才隐藏。
+	return ui.page=="" and not ui.panel.visible
+
 func ground_enabled()->bool:
-	return ui.page=="" and sim.actor().busy!="睡觉" and sim.story<=0.
+	return _page_clear() and sim.actor().busy!="睡觉" and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
+	if managing_saves():
+		get_viewport().set_input_as_handled()
+		return
 	if story_log.opened:return
 	if title.active or yard.active:
 		get_viewport().set_input_as_handled()
@@ -1193,7 +1239,7 @@ func _unhandled_input(e:InputEvent)->void:
 		get_viewport().set_input_as_handled()
 		return
 	if workshop.active:return
-	if e is InputEventMouse and (touch_walk.suppresses_mouse(e) or contact.simulated(e)):return
+	if e is InputEventMouse and contact.simulated(e):return
 	if not e is InputEventKey and tale.point(e):return
 	if e is InputEventScreenTouch:
 		if contact.multiple or e.canceled:return

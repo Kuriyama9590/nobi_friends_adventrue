@@ -19,6 +19,8 @@ var _pending_action: String=""
 var _pending_slot: String=""
 var _pending_decode:=false
 var _pending_expected_sha: String=""
+var _pending_revision:=0
+var world_paths:Array=[]
 var _last_error: String=""
 var _last_result: Dictionary={}
 var _last_code:=0
@@ -43,6 +45,10 @@ var base_url: String:
 	get:
 		return _base_url
 	set(value):
+		if _active:
+			_set_error("请先取消当前同步请求")
+			return
+		if value!=_base_url:_sync_code=""
 		if value.is_empty():
 			_base_url=""
 			if not _active and _sync_code.is_empty():
@@ -58,12 +64,15 @@ var sync_code: String:
 	get:
 		return _sync_code
 	set(value):
+		if _active:
+			_set_error("请先取消当前同步请求")
+			return
 		if value.is_empty():
 			_sync_code=""
 			if not _active and _base_url.is_empty():
 				_set_error("")
 		elif _valid_sync_code(value):
-			_sync_code=value
+			_sync_code=value.to_lower()
 			if not _base_url.is_empty():
 				_set_error("")
 		else:
@@ -173,6 +182,9 @@ func configure(url: String, code: String)->bool:
 	if _active:
 		_set_error("请先取消当前同步请求")
 		return false
+	_sync_code=""
+	_base_url=""
+	_reset_result()
 	if not is_valid_base_url(url):
 		_set_error("云服务地址无效，只允许不带末尾斜杠的 HTTPS 或本机 127.0.0.1 HTTP")
 		return false
@@ -180,13 +192,14 @@ func configure(url: String, code: String)->bool:
 		_set_error("个人同步码必须是 64 位十六进制")
 		return false
 	_base_url=url
-	_sync_code=code
+	_sync_code=code.to_lower()
 	_set_error("")
 	return true
 
 func clear_auth()->void:
 	_sync_code=""
 	if not _active:
+		_reset_result()
 		_set_error("")
 
 func _set_error(message: String)->void:
@@ -248,7 +261,9 @@ func _headers(put: bool)->PackedStringArray:
 
 func _can_start(action: String)->bool:
 	if _active:
-		return _reject(action,"已有同步请求正在进行")
+		# 第二次按下不能更改上一次请求的槽位、回执或取消状态。
+		_set_error("已有同步请求正在进行")
+		return false
 	if not is_valid_base_url(_base_url) or not _valid_sync_code(_sync_code):
 		return _reject(action,"请先填写有效的云服务地址和个人同步码")
 	return true
@@ -257,7 +272,7 @@ func _endpoint(slot: String,tail: String="")->String:
 	return _base_url+"/v1/"+slot+tail
 
 func _start_request(action: String,slot: String,url: String,method: int,body: PackedByteArray,
-		put: bool,decode_payload: bool,expected_sha: String)->bool:
+		put: bool,decode_payload: bool,expected_sha: String,expected_revision:=0)->bool:
 	_reset_result()
 	_generation+=1
 	var gen:=_generation
@@ -273,6 +288,7 @@ func _start_request(action: String,slot: String,url: String,method: int,body: Pa
 	_pending_slot=slot
 	_pending_decode=decode_payload
 	_pending_expected_sha=expected_sha
+	_pending_revision=expected_revision
 	_set_error("")
 	return true
 
@@ -285,7 +301,7 @@ func fetch(slot: String,revision: int=0)->bool:
 		return _reject("fetch","历史版本号无效",{"slot":slot})
 	var tail: String="" if revision==0 else "/%d" % revision
 	return _start_request("fetch",slot,_endpoint(slot,tail),HTTPClient.METHOD_GET,
-		PackedByteArray(),false,false,"")
+		PackedByteArray(),false,false,"",revision)
 
 func download(slot: String,revision: int=0)->bool:
 	if not _can_start("download"):
@@ -296,7 +312,7 @@ func download(slot: String,revision: int=0)->bool:
 		return _reject("download","历史版本号无效",{"slot":slot})
 	var tail: String="" if revision==0 else "/%d" % revision
 	return _start_request("download",slot,_endpoint(slot,tail),HTTPClient.METHOD_GET,
-		PackedByteArray(),false,true,"")
+		PackedByteArray(),false,true,"",revision)
 
 func list_history(slot: String)->bool:
 	if not _can_start("history"):
@@ -311,11 +327,12 @@ func upload(slot: String,raw_bytes: PackedByteArray,base_revision: int)->bool:
 		return false
 	if not is_valid_slot(slot):
 		return _reject("upload","未知存档槽",{"slot":slot})
-	if base_revision<0 or base_revision>MAX_JSON_INT:
+	if base_revision<0 or base_revision>=MAX_JSON_INT:
 		return _reject("upload","基础版本号无效",{"slot":slot})
 	if raw_bytes.is_empty() or raw_bytes.size()>MAX_CFG_BYTES:
 		return _reject("upload","只允许上传不超过 2 MiB 的单份生活存档",{"slot":slot})
 	var validator:=SaveTransfer.new()
+	validator.world_paths=world_paths
 	var verified:=validator.decode_and_validate(raw_bytes,slot)
 	if verified.is_empty():
 		return _reject("upload",validator.last_error,{"slot":slot})
@@ -327,7 +344,7 @@ func upload(slot: String,raw_bytes: PackedByteArray,base_revision: int)->bool:
 	}
 	var body:=JSON.stringify(envelope).to_utf8_buffer()
 	return _start_request("upload",slot,_endpoint(slot),HTTPClient.METHOD_PUT,
-		body,true,false,digest)
+		body,true,false,digest,base_revision+1)
 
 func cancel()->void:
 	if not _active:
@@ -355,6 +372,8 @@ func _exit_tree()->void:
 	_generation+=1
 	_active=false
 	_http=null
+	_sync_code=""
+	_reset_result()
 
 static func _json_int(value: Variant,minimum: int)->int:
 	var number:=0
@@ -424,7 +443,9 @@ func _decode_save_record(root: Dictionary,slot: String)->Dictionary:
 	var digest:=SaveTransfer.sha256_hex(raw)
 	if digest.is_empty() or digest!=(sha_value as String).to_lower():
 		return {"ok":false,"error":"云端存档校验值不匹配"}
-	var safe:=SaveTransfer.new().decode_and_validate(raw,slot,digest)
+	var validator:=SaveTransfer.new()
+	validator.world_paths=world_paths
+	var safe:=validator.decode_and_validate(raw,slot,digest)
 	if safe.is_empty():
 		return {"ok":false,"error":"云端内容不是该槽位的生活存档"}
 	return {"ok":true,"revision":revision,"updated":updated,"sha256":digest,
@@ -447,6 +468,7 @@ func _decode_history(root: Dictionary)->Dictionary:
 	if root.size()!=1 or not root.has("versions") or not root["versions"] is Array:
 		return {"ok":false,"error":"历史列表结构无效"}
 	var source:Array=root["versions"]
+	if source.size()>20:return {"ok":false,"error":"历史版本数量异常"}
 	var versions:Array[Dictionary]=[]
 	var previous:=MAX_JSON_INT+1
 	for item in source:
@@ -477,6 +499,7 @@ func _on_request_completed(result: int,response_code: int,_headers: PackedString
 	var slot:=_pending_slot
 	var decode_payload:=_pending_decode
 	var expected_sha:=_pending_expected_sha
+	var expected_revision:=_pending_revision
 	if result!=HTTPRequest.RESULT_SUCCESS:
 		_complete(false,action,0,{"transport_result":result},"网络连接失败（%d）" % result)
 		return
@@ -499,6 +522,8 @@ func _on_request_completed(result: int,response_code: int,_headers: PackedString
 	match action:
 		"upload":
 			var uploaded:=_decode_upload_reply(root,expected_sha)
+			if uploaded.get("ok",false) and uploaded.revision!=expected_revision:
+				uploaded={"ok":false,"error":"上传回执版本不符，请重新查看云端进度"}
 			if not uploaded.get("ok",false):
 				_complete(false,action,response_code,{"invalid_response":true},str(uploaded.get("error","上传回执无效")))
 				return
@@ -514,6 +539,8 @@ func _on_request_completed(result: int,response_code: int,_headers: PackedString
 			_complete(true,action,response_code,{"slot":slot,"versions":versions},"")
 		"fetch","download":
 			var record:=_decode_save_record(root,slot)
+			if record.get("ok",false) and expected_revision!=0 and record.revision!=expected_revision:
+				record={"ok":false,"error":"收到的进度与所选版本不符，未恢复"}
 			if not record.get("ok",false):
 				_complete(false,action,response_code,{"invalid_response":true},str(record.get("error","云端存档无效")))
 				return

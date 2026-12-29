@@ -38,8 +38,8 @@ func open(g)->void:
 	game.add_child(panel)
 	story_path=game.user_save
 	daily_path=story_path.get_basename()+".daily.cfg"
-	var latest:int=game.autosave.last_activity(daily_path)
-	_choose(latest>0 and latest>game.autosave.last_activity(story_path))
+	var latest:int=0 if game.recovery_errors.has(daily_path) else game.autosave.last_activity(daily_path)
+	_choose(game.recovery_errors.has(story_path) or (latest>0 and latest>game.autosave.last_activity(story_path)))
 	panel.story_tab.pressed.connect(_choose.bind(false))
 	panel.daily_tab.pressed.connect(_choose.bind(true))
 	panel.start.pressed.connect(_enter.bind(false))
@@ -56,6 +56,14 @@ func _choose(to_daily:bool)->void:
 	daily=to_daily
 	var path:=daily_path if daily else story_path
 	game.user_save=path
+	if game.recovery_errors.has(path):
+		panel.present(game,false,false,daily)
+		panel.start.text="检查恢复记录"
+		panel.start.disabled=false
+		panel.alert(game.recovery_errors[path])
+		panel.start.grab_focus()
+		return
+	panel.start.disabled=false
 	if game.autosave.slot!=path:
 		game.autosave.bind(path,daily)
 	var has_save:bool=game.autosave.available(path)
@@ -115,7 +123,16 @@ func touch(event:InputEvent)->void:
 				button.pressed.emit()
 
 func _enter(resume:bool,manual_only:=false)->void:
-	if not active:return
+	if not active or game.managing_saves():return
+	if game.recovery_errors.has(game.user_save):
+		if not resume:
+			cancel_touch()
+			game.open_save_desk()
+		return
+	if not resume and not game.autosave.ready_for_start(game.user_save,daily):
+		panel.alert("存档暂时无法核对，请稍后重试。")
+		panel.start.grab_focus()
+		return
 	if not resume and not confirming_restart and game.autosave.has_auto():
 		confirming_restart=true
 		panel.start.text="确定重新开始"

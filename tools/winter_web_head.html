@@ -1,36 +1,403 @@
 <style>
 html,body,#canvas { touch-action:none; overscroll-behavior:none; -webkit-user-select:none; }
-#winter-note { position:fixed; z-index:10; left:0; right:0; bottom:max(6%,env(safe-area-inset-bottom));
- text-align:center; color:#fff9ea; font: 16px/1.6 system-ui,sans-serif; text-shadow:0 1px 4px #142833; pointer-events:none; }
+body { background:#183044; font-family:system-ui,sans-serif; }
+#winter-safe { position:fixed; inset:0; visibility:hidden; pointer-events:none;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#winter-note,#winter-save { position:fixed; z-index:12; left:50%; transform:translateX(-50%);
+ width:max-content; max-width:min(86vw,620px); border-radius:18px; padding:7px 18px; text-align:center;
+ background:#153e39ed; color:#fff9ea; font:15px/1.5 system-ui,sans-serif; pointer-events:none; }
+#winter-note { bottom:max(5%,env(safe-area-inset-bottom)); }
+#winter-save { top:max(12px,env(safe-area-inset-top)); }
+#winter-save.alert { background:#842d36; }
+#winter-end { position:fixed; inset:0; z-index:15; display:grid; align-content:center;
+ justify-items:center; background:#183044; color:#fff9ea; text-align:center; padding:24px; }
+#winter-end button { color:#173f36; background:#fff2cf; border:0; border-radius:24px;
+ padding:12px 30px; font:600 17px system-ui,sans-serif; cursor:pointer; }
+#winter-quit { border:0; border-radius:20px; background:#fff9ea; color:#4d2c27;
+ max-width:min(88vw,535px); max-height:85vh; padding:20px; text-align:center; font:16px/1.5 system-ui,sans-serif; }
+#winter-quit::backdrop { background:#14283bba; }
+#winter-quit p { margin:6px 0 12px; }
+#winter-quit button { border:0; border-radius:24px; margin:5px; padding:11px 16px;
+ color:white; background:#21594e; font:600 16px system-ui,sans-serif; cursor:pointer; }
+#winter-quit button:disabled { opacity:.55; }
+#winter-quit .leave { background:#952d3f; }
+#status-notice { font:16px/1.6 system-ui,sans-serif; max-width:85vw; overflow-wrap:anywhere; }
 </style>
 <script>
 function winterReady() { document.getElementById("winter-note")?.remove(); }
+function winterProgress(current,total) {
+ const el=document.getElementById("winter-note");
+ if(el) el.textContent=(current>=total ? "正在布置小屋" : "正在下载 " + Math.floor(100*current/total) + "%") + "　·　建议横屏游玩";
+}
 function winterPickSave(done) {
  const input=document.createElement("input");
  input.type="file";
  input.accept=".cfg,application/octet-stream";
+ let finished=false;
+ function finish(bytes,reason) {
+   if(finished) return;
+   finished=true;
+   input.oncancel=input.onchange=null;
+   input.remove();
+   if(reason!=="discard") done(bytes,reason);
+ }
+ input.oncancel=()=>finish(null,"cancel");
  input.onchange=async()=>{
    const file=input.files[0];
-   if (!file || file.size>2097152) return done(null);
-   try { done(await file.arrayBuffer()); } catch { done(null); }
+   if(!file) return finish(null,"cancel");
+   if(!file.size) return finish(null,"empty");
+   if(file.size>2097152) return finish(null,"large");
+   try {
+     const bytes=await file.arrayBuffer();
+     if(bytes.byteLength!==file.size) return finish(null,"error");
+     finish(bytes,"ok");
+   } catch { finish(null,"error"); }
  };
- input.click();
+ input.hidden=true;
+ document.body.appendChild(input);
+ try { input.click(); } catch { finish(null,"error"); }
+ return ()=>finish(null,"discard");
 }
-function winterProgress(current,total) {
- const el=document.getElementById("winter-note");
- if(el) el.textContent = (current>=total ? "正在布置小屋" : "正在下载 " + Math.floor(100*current/total) + "%") + "　·　建议横屏游玩";
-}
-function winterStart(start,fail) {
- const el=document.createElement("div");
- el.id="winter-note";
- el.textContent="初次加载请使用 Wi-Fi　·　清理网站数据前请备份存档";
- document.body.appendChild(el);
- if (!navigator.locks) return start();
- navigator.locks.request("winter-save",{ifAvailable:true},lock=>{
-   if(!lock) return fail("另一页正在使用存档。请先关闭那一页，再刷新。");
-   start().catch(fail);
-   return new Promise(resolve=>window.addEventListener("pagehide",resolve,{once:true}));
- }).catch(fail);
-}
-window.addEventListener("pageshow",e=>{if(e.persisted)location.reload();});
+
+window.WinterWeb=(()=>{
+ let hideGame=null, resizeGame=null, flush=null, release=null, timeout=0;
+ let generation=0, saved=0, manual=0, failed=false, closed=false, entered=false;
+ let tail=Promise.resolve();
+ let confirmation=null, cancelPicker=null, quitPrompt=null;
+ const needsSave=()=>generation>saved || failed;
+ function cancelExit() {
+   if(!quitPrompt) return;
+   clearTimeout(quitPrompt.timer);
+   clearTimeout(quitPrompt.unlock);
+   quitPrompt.dialog.remove();
+   quitPrompt=null;
+ }
+ function showExit(done) {
+   if(quitPrompt || closed) return;
+   if(!needsSave()) { done("exit"); return; }
+   const dialog=document.createElement("dialog"), note=document.createElement("p");
+   const prompt=quitPrompt={dialog,note,timer:0};
+   dialog.id="winter-quit";
+   dialog.setAttribute("aria-label","退出前保存进度");
+   note.setAttribute("role","status");
+   dialog.append(note);
+   function choose(action) {
+     if(quitPrompt!==prompt) return;
+     if(action==="exit" || action==="cancel") cancelExit();
+     done(action);
+   }
+   function button(title,onclick) {
+     const el=document.createElement("button");
+     el.textContent=title;
+     el.onclick=()=>{ if(prompt===quitPrompt) onclick(); };
+     dialog.append(el);
+     return el;
+   }
+   function pendingText() {
+     note.textContent="浏览器还没存好进度。可以先下载备份，检查可用空间后重试。";
+   }
+   const retry=button("重试保存",()=>{
+     if(!needsSave()) { choose("exit"); return; }
+     retry.disabled=true;
+     note.textContent="正在等浏览器保存进度…";
+     prompt.timer=setTimeout(()=>{
+       if(prompt!==quitPrompt) return;
+       retry.disabled=false;
+       pendingText();
+     },30000);
+     if(flush) flush();
+     else settled(generation,true);
+   });
+   button("返回游戏",()=>choose("cancel"));
+   dialog.append(document.createElement("br"));
+   button("下载日常小家",()=>choose("daily"));
+   button("下载圣诞故事",()=>choose("story"));
+   dialog.append(document.createElement("br"));
+   const leave=button("放弃保存…",()=>{
+     if(!needsSave()) { choose("exit"); return; }
+     note.textContent="退出会丢失尚未写入浏览器的进度。建议先下载备份。";
+     leave.hidden=true;
+     confirm.disabled=true;
+     confirm.hidden=false;
+     prompt.unlock=setTimeout(()=>{ confirm.disabled=false; },500);
+   });
+   leave.className="leave";
+   const confirm=button("确定丢弃未保存进度并退出",()=>choose("exit"));
+   confirm.className="leave";
+   confirm.hidden=true;
+   dialog.oncancel=event=>{ event.preventDefault(); choose("cancel"); };
+   prompt.refresh=()=>{
+     clearTimeout(prompt.timer);
+     clearTimeout(prompt.unlock);
+     retry.disabled=false;
+     retry.textContent="重试保存";
+     confirm.hidden=true;
+     leave.hidden=!needsSave();
+     if(needsSave()) pendingText();
+     else {
+       note.textContent="进度已保存在这个浏览器里，可以安全退出。";
+       retry.textContent="退出游戏";
+     }
+   };
+   prompt.refresh();
+   document.body.appendChild(dialog);
+   dialog.showModal();
+ }
+ function cancelConfirmation() {
+   if(confirmation) clearTimeout(confirmation.timer);
+   confirmation=null;
+ }
+ function receipt(version,error) {
+   const ticket=confirmation;
+   if(!ticket || version<ticket.version || closed) return;
+   if(error) {
+     if(ticket.reported) return;
+     ticket.reported=true;
+     clearTimeout(ticket.timer);
+     // 同一事务保留回调。失败后若后台补写成功，面板也能接到这次成功。
+   } else cancelConfirmation();
+   ticket.done(!error);
+ }
+ function message(text,alert=false,hideAfter=0) {
+   clearTimeout(timeout);
+   let note=document.getElementById("winter-save");
+   if(!note) {
+     note=document.createElement("div");
+     note.id="winter-save";
+     note.setAttribute("role","status");
+     document.body.appendChild(note);
+   }
+   note.className=alert ? "alert" : "";
+   note.textContent=text;
+   if(hideAfter) timeout=setTimeout(()=>note.remove(),hideAfter);
+ }
+ function pending(e) {
+   if(generation>saved || failed) { e.preventDefault(); e.returnValue=""; }
+ }
+ function settled(version,error) {
+   if(closed) return;
+   if(error) {
+     failed=true;
+     window.addEventListener("beforeunload",pending);
+     message("浏览器没有保存成功。请先备份进度，检查可用空间，再点保存。",true);
+     quitPrompt?.refresh();
+     receipt(version,true);
+     return;
+   }
+   saved=Math.max(saved,version);
+   if(saved<generation) return;
+   window.removeEventListener("beforeunload",pending);
+   if(manual || failed) message("进度已保存在这个浏览器里",false,2500);
+   failed=false;
+   manual=0;
+   quitPrompt?.refresh();
+   receipt(version,false);
+ }
+ function background() {
+   if(closed) return;
+   hideGame?.();
+   if(failed) flush?.();
+ }
+ document.addEventListener("visibilitychange",()=>{ if(document.hidden) background(); });
+ window.addEventListener("blur",background);
+ window.addEventListener("pagehide",background);
+ window.addEventListener("pageshow",async event=>{
+   if(!event.persisted || closed || !entered) return;
+   // 浏览器可能在页签冻结时停住 IndexedDB。等旧队列排空，失败只重试一次。
+   await tail;
+   if(!closed && (failed || saved<generation)) await flush?.();
+   if(!closed && !failed && saved===generation) location.reload();
+ });
+ window.addEventListener("orientationchange",()=>requestAnimationFrame(()=>resizeGame?.()));
+ window.visualViewport?.addEventListener("resize",()=>resizeGame?.());
+ return {
+   bindGame(hide,resize) { hideGame=hide; resizeGame=resize; },
+   needsSave, guardExit:showExit, cancelExit,
+   backupNotice(ok) {
+     if(quitPrompt) quitPrompt.note.textContent=ok ?
+       "已交给浏览器下载，请在下载列表中核对文件。" : "这个家庭暂时没有可导出的完整进度。";
+   },
+   pickSave(done) {
+     cancelPicker?.();
+     cancelPicker=winterPickSave(done);
+   },
+   cancelPicker() { cancelPicker?.(); cancelPicker=null; },
+   cancelConfirmation,
+   readPack(file,progress,bytes) {
+     // 等浏览器报告整个请求已结束才交给引擎，避免大文件读流后还有未结束的网络任务。
+     return new Promise((resolve,reject)=>{
+       const request=new window.XMLHttpRequest();
+       request.open("GET",file,true);
+       request.responseType="arraybuffer";
+       let idle;
+       function watch() {
+         clearTimeout(idle);
+         idle=setTimeout(()=>request.abort(),90000);
+       }
+       function fail() {
+         clearTimeout(idle);
+         reject(new Error("游戏资源没有下载完整，请检查网络后重试。"));
+       }
+       request.onabort=request.onerror=request.ontimeout=fail;
+       request.onprogress=e=>{
+         progress.loaded=Math.min(bytes,e.loaded);
+         watch();
+       };
+       request.onload=()=>{
+         clearTimeout(idle);
+         if(request.status!==200 || request.response?.byteLength!==bytes) return fail();
+         progress.loaded=bytes;
+         progress.done=true;
+         resolve(request.response);
+       };
+       watch();
+       try { request.send(); } catch { fail(); }
+     });
+   },
+   insets() {
+     const style=getComputedStyle(document.getElementById("winter-safe"));
+     const px=value=>parseFloat(value)||0;
+     return {side:Math.max(px(style.paddingLeft),px(style.paddingRight))/Math.max(1,innerWidth),
+       top:px(style.paddingTop)/Math.max(1,innerHeight),bottom:px(style.paddingBottom)/Math.max(1,innerHeight)};
+   },
+   async readFS(init) {
+     let timer;
+     try {
+       const error=await Promise.race([init, new Promise((_,reject)=>{
+         timer=setTimeout(()=>reject(new Error("读取浏览器存档超时。请关闭其他页面，检查浏览器设置后重试。")),30000);
+       })]);
+       if(error) throw new Error("读不出浏览器存档。请允许本站保存数据，关闭其他页面后重试。");
+     } finally { clearTimeout(timer); }
+   },
+   // 由指定版本的单线程模板在初始化时接入。所有同步共用 Godot 的队列和退出等待。
+   mount(fs,os) {
+     const sync=fs.sync;
+     fs.sync=()=>{
+       const version=generation;
+       tail=tail.then(async ()=>{
+         // 原模板在忙时返回空 Promise。它没有写入，不能视为一次成功确认。
+         if(closed || !fs._idbfs || fs._syncing) return true;
+         try { return await sync.call(fs); }
+         catch(error) {
+           // syncfs 在进入回调之前就抛错时，模板来不及复位。
+           fs._syncing=false;
+           return error || true;
+         }
+       }).then(error=>{
+         settled(version,error);
+         return error;
+       });
+       return tail;
+     };
+     flush=()=>{ os._fs_sync_promise=fs.sync(); return os._fs_sync_promise; };
+   },
+   save(show) {
+     if(closed) return;
+     generation++;
+     quitPrompt?.refresh();
+     window.addEventListener("beforeunload",pending);
+     if(show) {
+       manual=generation;
+       message("正在保存，请稍等一下…");
+     }
+     if(flush) flush();
+     else settled(generation,true);
+   },
+   confirmSave(done) {
+     cancelConfirmation();
+     if(closed) { done(false); return Promise.resolve(); }
+     const version=generation+1;
+     const ticket={version,done,reported:false};
+     confirmation=ticket;
+     ticket.timer=setTimeout(()=>{
+       if(confirmation!==ticket) return;
+       failed=true;
+       message("浏览器保存超时。请先下载备份，再重试。",true);
+       receipt(version,true);
+     },30000);
+     this.save(false);
+     return tail;
+   },
+   async start(start,fail) {
+     const safe=document.createElement("div");
+     safe.id="winter-safe";
+     document.body.appendChild(safe);
+     const el=document.createElement("div");
+     el.id="winter-note";
+     el.textContent="初次加载建议使用 Wi-Fi　·　清理网站数据前请备份存档";
+     document.body.appendChild(el);
+     if(location.protocol==="file:") return fail("请通过本机试玩服务或 HTTPS 链接打开游戏。");
+     const canvas=document.getElementById("canvas");
+     canvas?.addEventListener("webglcontextlost",()=>{
+       if(closed || document.getElementById("winter-end")) return;
+       winterReady();
+       const end=document.createElement("div");
+       end.id="winter-end";
+       const note=document.createElement("p");
+       note.textContent="浏览器暂停了画面。请关闭其他占用显存的页面，再重新打开小屋。";
+       const again=document.createElement("button");
+       again.textContent="重新打开";
+       again.onclick=async()=>{
+         again.disabled=true;
+         let timer;
+         try {
+           const complete=await Promise.race([
+             (async()=>{ await tail; if(failed || generation>saved) await flush?.(); return true; })(),
+             new Promise(resolve=>{ timer=setTimeout(()=>resolve(false),30000); })
+           ]);
+           if(complete && !failed && generation===saved) { location.reload(); return; }
+         } finally {
+           clearTimeout(timer);
+           again.disabled=false;
+           note.textContent="进度尚未存好，请检查浏览器可用空间，再点重试。";
+           again.textContent="重试保存";
+         }
+       };
+       end.append(note,again);
+       document.body.appendChild(end);
+     },{once:true});
+     if(!window.isSecureContext || !navigator.locks?.request)
+       return fail("无法保护多页存档。请使用新版浏览器，通过 HTTPS 或本机试玩服务打开。");
+     try {
+       if(!window.indexedDB) throw new Error("请允许浏览器保存本站数据再重试。");
+       await navigator.locks.request("winter-save",{ifAvailable:true},async lock=>{
+         if(!lock) return fail("另一页正在使用存档。请先关闭那一页，再刷新。");
+         // 仅在启动失败、游戏退出或浏览器销毁页面时放锁。切后台仍持有锁。
+         const untilExit=new Promise(resolve=>{ release=resolve; });
+         try {
+           try { await start(); }
+           catch(error) {
+             if(!entered) throw error;
+             // 已进入原生主循环时，即使后续显示回调失败，也不能把存档交给第二页。
+             try { fail(error); } finally { await untilExit; }
+             return;
+           }
+           await untilExit;
+         }
+         finally { release=null; }
+       });
+     } catch(error) { fail(error); }
+   },
+   enter() { entered=true; },
+   exit(code) {
+     if(closed) return;
+     cancelExit();
+     cancelPicker?.();
+     cancelConfirmation();
+     closed=true;
+     hideGame=resizeGame=flush=null;
+     release?.();
+     const end=document.createElement("div");
+     end.id="winter-end";
+     const note=document.createElement("p");
+     note.textContent=failed || saved<generation ? "最近的进度未能写入浏览器。" :
+       (code ? "游戏已中断，请重新打开。" : "已经离开小屋，可以关闭这一页了。");
+     const again=document.createElement("button");
+     again.textContent="回到封面";
+     again.onclick=()=>location.reload();
+     end.append(note,again);
+     document.body.appendChild(end);
+   }
+ };
+})();
 </script>

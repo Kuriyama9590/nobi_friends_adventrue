@@ -192,6 +192,7 @@ var _round:=-1
 var _rolls:Array[bool]=[]
 var _stacked:=false
 var _submitted:=false
+var wallet_full:=false
 var _sig:=""
 
 func _reset()->void:
@@ -202,6 +203,7 @@ func _reset()->void:
 	_rolls.clear()
 	_stacked=false
 	_submitted=false
+	wallet_full=false
 	_sig=""
 
 ## 开放新局。story=主线；remake=true 仅单纯改装且须已有旧作；两者不得同时为真。
@@ -292,9 +294,10 @@ static func _matches(target:Dictionary,scarf:int,face:int,hat:int)->bool:
 ## 单次提交；重堆（主线/自由重堆）须滚完两球并叠球，单纯改装直接提交。
 ## 提交成功即保存造型并关闭本局；第二次提交、取消后提交、状态已变的旧局均拒绝。
 ## 仅在通关后完整重堆且匹配当前心愿时发币并推进下一轮：
-## 基础 3 枚，两球都好再 +1，受 MAX_COINS 上限约束；满额也推进并解锁。
+## 基础 3 枚，两球都好再 +1，放不下时保留当前局，不换题、不解锁。
 ## 不匹配/未通关/主线/改装的提交仍保存造型，但 0 枚且不换题。
 func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
+	wallet_full=false
 	var fail:=_result(false,false,0,-1)
 	if not _open or _submitted:return fail
 	var parsed:=_read(sim)
@@ -323,13 +326,18 @@ func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 	var added:=0
 	var unlocked:=-1
 	var next_rounds:=int(rec["rounds"])
+	var purse:Variant=null
+	var next_coins:=0
 	if not _story and not _remake and matched and _can_pay(sim):
-		var purse:Variant=_field(_field(sim,"days"),"purse")
+		purse=_field(_field(sim,"days"),"purse")
 		var coins:=int(_field(purse,"coins"))
 		var both_good:=bool(_rolls[0]) and bool(_rolls[1])
-		var reward:=BASE_REWARD+(BONUS_REWARD if both_good else 0)
-		added=mini(reward,maxi(0,Purse.MAX_COINS-coins))
-		if added>0:_set_field(purse,"coins",coins+added)
+		added=BASE_REWARD+(BONUS_REWARD if both_good else 0)
+		if not Purse.can_credit(coins,added):
+			wallet_full=true
+			return fail
+		if next_rounds==9223372036854775807:return fail
+		next_coins=coins+added
 		next_rounds+=1
 		rec["rounds"]=next_rounds
 		unlocked=_unlock_at(int(parsed.rec.rounds),next_rounds)
@@ -347,6 +355,7 @@ func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 	if not done is Dictionary:
 		_reset()
 		return fail
+	if added>0:_set_field(purse,"coins",next_coins)
 	done[KEY]=written
 	_submitted=true
 	_open=false

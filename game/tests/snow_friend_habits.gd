@@ -25,11 +25,11 @@ func check(ok:bool,what:String)->void:
 		failed+=1
 		print("FAIL ",what)
 
-func fresh()->void:
+func fresh(unlocked:=true)->void:
 	sim=Sim.new(paths)
 	habits=sim.days.habits
-	sim.days.tale.key="end"
-	sim.days.purse.unlock()
+	sim.days.tale.key="end" if unlocked else "lunch"
+	if unlocked:sim.days.purse.unlock()
 	sim.minutes=750.
 	sim.date=25
 	sim.teams=[[0],[1],[2],[3],[4]]
@@ -59,9 +59,8 @@ func finish_action(id:int)->void:
 	check(false,"行动超时 "+str(id))
 
 func guard_checks()->void:
-	fresh()
-	sim.days.tale.key="lunch"
-	sim.days.purse=preload("res://snow_street/carrot_purse.gd").new()
+	fresh(false)
+	check(not sim.days.purse.unlocked and sim.days.purse.coins==150 and sim.bag.money==150,"午饭前奖励未解锁，购物本金仍在")
 	sim.days.diary.record(sim,"厨房",[0],"一起做饭")
 	check(not habits.schedule(sim,0) and habits.save().is_empty(),"午饭前沿用原日程，日记不触发新偏好")
 	sim.schedule(0)
@@ -94,7 +93,7 @@ func guard_checks()->void:
 	sim.bag.money=0
 	sim.days.placed=["globe","lamps","tea"]
 	sim.days.using=""
-	sim.days.purse.coins=0
+	check(sim.days.purse.coins==0,"零预算同步到共用钱包")
 	sim.minutes=40.
 	sim.people[1].auto=false
 	sim.people[2].auto=false
@@ -121,6 +120,11 @@ func guard_checks()->void:
 func selection_checks()->void:
 	for lead in 5:
 		fresh()
+		var purse:=sim.days.purse.save()
+		var bag:=sim.bag.dump()
+		var furniture:=sim.days.furniture.save()
+		check(purse.coins==150 and bag.money==150 and sim.days.ledger.owned.is_empty()
+				and sim.days.placed.is_empty(),"邀约前有完整本金且未购置纪念品 %d"%lead)
 		var mate:int=Choices.FAVORITE[lead]
 		sim.selected=(lead+2)%5
 		if sim.selected==mate:sim.selected=(lead+3)%5
@@ -149,7 +153,10 @@ func selection_checks()->void:
 		finish_action(id)
 		var book:Dictionary=sim.days.diary.pages.get(Diary.day(sim),{})
 		check(not book.is_empty() and book.lines.size()==1 and book.lines[0].who==[lead,mate],"共同活动写一次日记 %d"%lead)
-		check(sim.days.purse.coins==0 and sim.days.placed.is_empty(),"不购置或改装 %d"%lead)
+		check(sim.days.purse.save()==purse and sim.bag.dump()==bag
+				and sim.days.ledger.owned.is_empty() and sim.days.placed.is_empty()
+				and sim.days.furniture.save()==furniture and sim.people.all(func(a):return a.look==12),
+				"不购置或改装 %d"%lead)
 
 func weather_checks()->void:
 	fresh()

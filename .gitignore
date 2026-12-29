@@ -11,6 +11,8 @@
 
 # 独立发布的素材包
 /*.zip
+/winter-blender-20261226.zip.sha256
+/winter-blender-20261226.sha256
 
 # Godot 导入缓存和本地导出
 /game/.godot/

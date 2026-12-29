@@ -160,7 +160,7 @@ static func dinner(ui)->void:
 		option(ui,"木屋","一起准备晚饭","两只挂星，两只摆桌，Yesbi 煮汤",ui.prep_together)
 		option(ui,"胡萝卜浓汤","让 "+ui.Sim.HEROES[sim.selected]+" 煮胡萝卜浓汤","需要 2 根胡萝卜和 1 瓶牛奶",ui.task.bind("厨房","烹饪",5.,"胡萝卜浓汤",true))
 		var held:bool=sim.bag.items(sim.selected).has("热可可") or sim.bag.items(5).has("热可可")
-		option(ui,"热可可","端上热可可" if held else "买热可可","从背包取出一杯放上餐桌" if held else "去便利店带回一杯，花费 5 元",cocoa.bind(ui))
+		option(ui,"热可可","端上热可可" if held else "买热可可","从背包取出一杯放上餐桌" if held else "去便利店带回一杯，花 5 枚萝卜币",cocoa.bind(ui))
 	else:
 		var pic:=TextureRect.new()
 		pic.expand_mode=TextureRect.EXPAND_IGNORE_SIZE

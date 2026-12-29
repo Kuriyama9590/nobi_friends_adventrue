@@ -591,7 +591,7 @@ func _test_story_and_remake() -> void:
 	check(fresh_both == fb_before, "新档同时为真不留记录")
 
 # ---------------------------------------------------------------------------
-# 奖励、好球、封顶、推进、解锁
+# 奖励、好球、溢出、推进、解锁
 # ---------------------------------------------------------------------------
 
 func _test_rewards_cap_and_progress() -> void:
@@ -645,32 +645,38 @@ func _test_rewards_cap_and_progress() -> void:
 		_check_record(sim, int(look[0]), int(look[1]), int(look[2]), 2, r0 + 1, "阈值记录[%d]" % r0)
 		check(_wish_ok(Wishes.wish(sim), r0 + 1, exp_hats_after), "阈值后 wish 不用未解锁帽[%d]" % r0)
 
-	# 封顶：9997+4、9998+4、9998+3、9999 满额仍推进并在阈值解锁。
+	# 跨过旧版上限后仍足额结算，恰好填满 int64 也应成功。
 	var cap_cases: Array = [
-		[9997, 0.9, 4, 2, 0, -1],
-		[9998, 0.9, 4, 1, 0, -1],
-		[9998, 0.2, 3, 1, 0, -1],
-		[9999, 0.9, 4, 0, 0, -1],
-		[9999, 0.9, 4, 0, 1, 2],
-		[9999, 0.9, 4, 0, 4, 3],
+		[9997, 0.9, 4, 0, -1], [9998, 0.9, 4, 0, -1], [9998, 0.2, 3, 0, -1],
+		[9999, 0.9, 4, 0, -1], [9999, 0.9, 4, 1, 2], [9999, 0.9, 4, 4, 3],
+		[10050, 0.9, 4, 0, -1], [Purse.MAX_COINS - 4, 0.9, 4, 1, 2],
+		[Purse.MAX_COINS - 3, 0.2, 3, 4, 3],
 	]
-	check(Purse.MAX_COINS == 9999, "参考钱包上限 9999")
+	check(Purse.MAX_COINS == 9223372036854775807, "共用钱包上限")
 	for idx in cap_cases.size():
 		var start_coins: int = cap_cases[idx][0]
 		var g2: float = cap_cases[idx][1]
 		var reward: int = cap_cases[idx][2]
-		var exp_added: int = cap_cases[idx][3]
-		var start_round: int = cap_cases[idx][4]
-		var exp_unlock: int = cap_cases[idx][5]
+		var start_round: int = cap_cases[idx][3]
+		var exp_unlock: int = cap_cases[idx][4]
 		var sim := _sim_with(_valid_record(start_round, 1, 1, 0, 1), true, true, start_coins)
 		var look := _match_look(sim)
 		var res := _run_full(sim, false, 0.9, g2, look)
-		check(reward == 4 or reward == 3, "封顶用例奖励基数")
-		_check_result(res, true, true, exp_added, exp_unlock, "封顶/满额[%d]" % idx)
-		check(_purse_coins(sim) == 9999, "封顶余额 9999[%d]" % idx)
-		check(Wishes.rounds(sim) == start_round + 1, "满额仍推进[%d]" % idx)
-		check(Wishes.hats(sim) == _available_for(start_round + 1), "封顶用例解锁帽数[%d]" % idx)
-		_check_record(sim, int(look[0]), int(look[1]), int(look[2]), 1, start_round + 1, "封顶记录[%d]" % idx)
+		check(reward == (4 if g2 >= 0.75 else 3), "边界用例奖励基数")
+		_check_result(res, true, true, reward, exp_unlock, "足额结算[%d]" % idx)
+		check(_purse_coins(sim) == start_coins + reward, "足额余额[%d]" % idx)
+		check(Wishes.rounds(sim) == start_round + 1, "结算推进[%d]" % idx)
+		check(Wishes.hats(sim) == _available_for(start_round + 1), "结算解锁帽数[%d]" % idx)
+		_check_record(sim, int(look[0]), int(look[1]), int(look[2]), 1, start_round + 1, "结算记录[%d]" % idx)
+
+	for edge in [[0, 0.9, 0], [3, 0.9, 1], [2, 0.2, 4]]:
+		var start_round: int = edge[2]
+		var sim := _sim_with(_valid_record(start_round, 1, 1, 0, 1), true, true, Purse.MAX_COINS - int(edge[0]))
+		var before_overflow := sim.duplicate(true)
+		var look := _match_look(sim)
+		var res := _run_full(sim, false, 0.9, edge[1], look)
+		_check_result(res, false, false, 0, -1, "溢出整笔拒绝")
+		check(sim == before_overflow and Wishes.rounds(sim) == start_round and Wishes.hats(sim) == _available_for(start_round), "溢出不写造型、余额、轮次或解锁")
 
 	_test_progress_loop()
 
@@ -702,7 +708,7 @@ func _test_progress_loop() -> void:
 		check(w.stack(), "循环 stack %d" % r)
 		var res: Dictionary = w.commit(sim, int(look[0]), int(look[1]), int(look[2]))
 		var reward: int = 4 if g2 >= 0.75 else 3
-		var added: int = mini(reward, Purse.MAX_COINS - expected_coins)
+		var added: int = reward
 		expected_coins += added
 		var exp_unlock: int = 2 if r + 1 == 2 else (3 if r + 1 == 5 else -1)
 		_check_result(res, true, true, added, exp_unlock, "循环结算 %d" % r)
@@ -736,8 +742,8 @@ func _test_bad_purse_and_graduation() -> void:
 	check(_purse_coins(s) == 10 and Wishes.rounds(s) == 0, "钱包未解锁不推进/不改币")
 	_check_record(s, int(lk[0]), int(lk[1]), int(lk[2]), 1, 0, "钱包未解锁仍保存")
 
-	# 余额坏值越界：负数、超过上限、非 int。
-	for bad_case in [["负数", -5], ["超上限", 10050], ["浮点", 12.5], ["字符串", "12"], ["布尔", true], ["空值", null]]:
+	# 余额坏值越界：负数、非 int。
+	for bad_case in [["负数", -5], ["整值浮点", 10050.0], ["浮点", 12.5], ["字符串", "12"], ["布尔", true], ["空值", null]]:
 		var label: String = bad_case[0]
 		var bad_val: Variant = bad_case[1]
 		var sb := _sim_with(_valid_record(0, 1, 1, 0, 1), true, true, 20)
@@ -928,9 +934,9 @@ func _test_purse_object_integration() -> void:
 	var look := _match_look(sim)
 	var exp := _matches_look(sim, look)
 	var res := _run_full(sim, false, 0.9, 0.9, look)
-	_check_result(res, true, exp, 2, 2, "真实 Purse 封顶并解锁 2 号帽")
+	_check_result(res, true, exp, 4, 2, "真实 Purse 足额结算并解锁 2 号帽")
 	check(purse.unlocked == true, "真实 Purse unlocked 保持")
-	check(purse.coins == 9999, "真实 Purse coins 封顶 9999")
+	check(purse.coins == 10001, "真实 Purse 越过旧上限")
 	check(Wishes.rounds(sim) == 2 and Wishes.hats(sim) == 3, "真实 Purse 推进并解锁候选帽")
 	check(Wishes.current(sim) == look and Wishes.memory(sim) == 1, "真实 Purse 造型/memory 一致")
 	check(sim["days"]["note"] == "keep" and sim["done"]["keep"] == {"nested": [1, 2, 3]}, "真实 Purse 档其他字段保留")
@@ -938,8 +944,8 @@ func _test_purse_object_integration() -> void:
 	var look2 := _match_look(sim)
 	var exp2 := _matches_look(sim, look2)
 	var res2 := _run_full(sim, false, 0.9, 0.9, look2)
-	_check_result(res2, true, exp2, 0, -1, "真实 Purse 满额仍推进下一轮")
-	check(purse.coins == 9999 and Wishes.rounds(sim) == 3, "真实 Purse 满额余额不变轮次+1")
+	_check_result(res2, true, exp2, 4, -1, "真实 Purse 下一轮足额结算")
+	check(purse.coins == 10005 and Wishes.rounds(sim) == 3, "真实 Purse 余额和轮次同步推进")
 	check(Wishes.hats(sim) == 3, "真实 Purse 3 轮候选帽仍为 3")
 
 	var locked = Purse.new()

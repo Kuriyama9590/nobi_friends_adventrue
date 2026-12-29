@@ -146,7 +146,7 @@ func go()->void:
 	g._update_view()
 	g.ui.render()
 	check(d.st.key=="paper","小屋开场从纸条开始")
-	check(sim.bag.money==150,"开场零钱 150")
+	check(sim.bag.money==150 and sim.days.purse.coins==150,"开场萝卜币 150 枚")
 	for n in 20:g._process(DT)
 	check(d.action=="hello","纸条等主人回应")
 	# 主线：一次从纸条走到散场，途中验雪橇夜、早晨五扇窗与顺序。
@@ -274,11 +274,11 @@ func _slot_enter(key:String)->void:
 				check(sim.save_at(at_parcels_path),"parcels 落点存档")
 		"stockings":
 			if branch=="main":
-				check(not sim.days.purse.unlocked and sim.days.purse.coins==0,"新剧情走到袜子仍没发币没扣钱")
+				check(not sim.days.purse.unlocked and sim.days.purse.coins==snap_money,"新剧情走到袜子仍没发币没扣钱")
 		"prints":
 			if branch=="main" and not stretch_checked:
 				stretch_checked=true
-				check(sim.bag.money==snap_money,"雪橇到袜子：零钱未变")
+				check(sim.bag.money==snap_money,"雪橇到袜子：萝卜币未变")
 				check(_same_bag(sim.bag.dump(),snap_bag),"雪橇到袜子：背包无增减、无消耗")
 				var looks:Array=sim.people.map(func(a):return a.look)
 				check(looks==snap_looks,"雪橇到袜子：没人换衣")
@@ -482,7 +482,7 @@ func _final()->void:
 	check(sim.bag.money==73 and money_expected==73,"150-6-4-27-40=73")
 	check(done_has("tale_visit"),"散场仍记着夜里到访 tale_visit")
 	check(done_has("tale_melody"),"旋律标记保持到散场 tale_melody")
-	check(sim.days.purse.unlocked and sim.days.purse.coins==0,"散场开启自由邀约，不送币")
+	check(sim.days.purse.unlocked and sim.days.purse.coins==money_expected,"散场开启自由邀约，不送币")
 	check(sim.people.map(func(a):return a.look)==snap_looks,"全程没有换衣")
 	check(_index_of(first_seq,"quilt")>=0 and _index_of(first_seq,"quilt")<_index_of(first_seq,"morning"),
 		"睡前是 quilt，起床先进 morning")

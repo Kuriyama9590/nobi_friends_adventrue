@@ -25,10 +25,10 @@ HEADLESS = ["--headless", "--audio-driver", "Dummy"]
 # 仅运行已复核启动条件、输出和写入范围的脚本。新入口需要先审阅。
 CASES = """
 chorus daily_access door eve_choice_controls eve_choice_stage eve_choice_story eve_contacts eve_three_choices
-kitchen_clip kitchen_touch lounge mobile_batches tale_feet mobile_budget mobile_controls mobile_routes photo_seat sofa_ski story_log
+kitchen_clip kitchen_touch lounge mobile_batches tale_feet mobile_budget mobile_controls mobile_routes photo_seat sofa_ski story_log touch_walk
 craft_notes daily_small_home family_snow_book kitchen_collections kitchen_reply kitchen_ticket kitchen_topper market_recipes
 actions afterword arcade arcade_challenge arcade_floor arcade_trip art_loader bank_review bear_pages evening_invite
-buildings_walk camera carrot_purse chatter checkpoint_guard chestnut citrus companions contact_flow
+buildings_walk camera carrot_purse wallet_unified chatter checkpoint_guard chestnut citrus companions contact_flow
 costume_audit counter_fit craft cycle daily_month daily_nav daily_start day_cycle days_review district_walk drum_requests
 duet_home duet_memory duet_round errands eve_biscuit eve_dressing eve_flow eve_holiday eve_hugs eve_keepsakes
 eve_picture eve_reading eve_sound eve_spots eve_story face_align_ink face_hair family_bonds family_bonds_ui
@@ -43,7 +43,7 @@ north_traffic north_walk notebook ogv open_shop open_views open_walk orbit ornam
 outing_note pace pack_outfits pack_title pantry patch_garden patch_garden_clearance patch_garden_library
 patch_garden_scene phone photo_reply planter_walk player_start
 plush_home pose_continuity print_cache print_pairs printbook rehearsal reindeer returns rig_adapter
-river_outings river_paths river_swim river_terrain room_music routes save_guard share_choice shop_errands
+river_outings river_paths river_swim river_terrain room_music routes save_guard save_desk transfer_guard share_choice shop_errands
 shop_glass shop_legacy shop_save_guard shop_shifts shop_walk shops sign_walk sleep sleigh song_review
 square story_return story_spacing street_check subtitle_flow subtitle_input supper tale_guide tale_routes
 tale_run tale_state tale_supper tea_neighbours tea_neighbours_scene terrace_lunch theme_music transit
@@ -71,6 +71,8 @@ SKIP.update(glm_library="需要成对回导资源清单，交素材回导专项"
             spruce_views="需 RenderingServer 绘制帧并保存截图，交隔离渲染专项",
             winter_library="需要外部工具目录、capture/verify 与输出包，交资源库专项")
 SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项",
+            cloud_save="需要隔离回环服务与存档目录，交云存档专项",
+            cloud_roundtrip="两套独立用户目录和临时服务，交 tools/verify_winter_cloud.py",
             save_concurrency="会启动多个持锁工作进程，交存档并发专项",
             save_repair="需要隔离的锁与冲突样本，交 verify_snow_save_repair.ps1 专项",
             upgrade_040="依赖旧包样本和多次启动，交升级专项",
@@ -86,16 +88,17 @@ daily_nav neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb
 room_music shop_errands subtitle_input tale_guide tale_supper terrace_lunch theme_music wash yard
 yard_props
 kitchen_life weekend_market_life""".split())
-ISOLATED = set("""arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+ISOLATED = set("""save_desk transfer_guard arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
 chorus daily_access door eve_choice_stage eve_contacts kitchen_collections kitchen_touch lounge mobile_budget tale_feet mobile_controls mobile_routes photo_seat story_log
 kitchen_life menu_heading neighbor_alias night_bites pack_outfits pack_title story_spacing
 subtitle_input tale_guide tale_supper theme_music weekend_market_life""".split())
-TOUCH = set("""afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
+TOUCH = set("""save_desk afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
 craft_notes family_snow_book kitchen_reply kitchen_ticket
 daily_access eve_choice_stage kitchen_clip lounge story_log subtitle_input
 friend_habits_ui globe journal_layout kitchen_life menu_heading patch_garden_scene
 home_review_new tea_neighbours_scene weekend_market_life""".split())
 ARGS = {
+    "touch_walk": ["--free-life", "--isolated", "--touch-preview", "--touch-walk-test"],
     "door": ["--mobile-budget", "--touch-preview"],
     "tale_feet": ["--mobile-budget", "--touch-preview"],
     "kitchen_touch": ["--mobile-budget", "--touch-preview"],
@@ -137,7 +140,7 @@ FOLDERS = {
     "family_harvest": "glm-days/harvest",
     "family_mail": "agent-family-mail", "family_reading": "glm-reading",
     "family_puzzle": "agent-family-puzzle",
-    "family_savings": "glm-days/c5-savings", "home_games": "agent-home-games",
+    "family_savings": "glm-days/c5-savings", "wallet_unified": "snow-wallet-unified", "home_games": "agent-home-games",
     "kitchen_homecoming": "glm-kitchen-homecoming",
     "kitchen_courses": "glm-kitchen-courses",
     "evening_invite": "agent-evening-invite",
@@ -159,7 +162,7 @@ def snapshot(target):
     # 不复制本机用户数据、编辑器配置、其它构建或验证输出。
     target.mkdir(parents=True)
     # 远程副本只有圣诞篇及其测试依赖，不能要求同步其他篇章。
-    folders = "actor art nobi_study snow_street tests .godot/imported".split()
+    folders = "actor art nobi_study snow_street tests".split()
     folders.extend(f for f in "cards core lab mill_3d mill_hills old_boat world".split()
                    if (GAME / f).is_dir())
     for folder in folders:
@@ -167,7 +170,6 @@ def snapshot(target):
     icons = [p.name for p in GAME.glob("winter_*.png") if p.stem in {
         "winter_arrival", "winter_icon", "winter_adaptive", "winter_monochrome"}]
     for rel in (*icons, *(name + ".import" for name in icons), "project.godot", "play_menu.gd", "play_menu.gd.uid", "play_menu.tscn",
-                ".godot/global_script_class_cache.cfg", ".godot/uid_cache.bin",
                 "builds/verify/street-bake/scene.json", "builds/art-work/menu_items/index.json",
                 "builds/verify/agent-mapdata/report.json",
                 "builds/verify/gate-walk23/walk_head.gd", "builds/verify/gate-walk23/district_head.scn",
@@ -187,6 +189,23 @@ def environment(path):
         env.update(HOME=str(path), TMPDIR=str(path), XDG_DATA_HOME=str(path),
                    XDG_CONFIG_HOME=str(path / "config"), XDG_CACHE_HOME=str(path / "cache"))
     return env
+
+
+def import_project(engine, project, run):
+    # 全新检出与已有工程走同一路径。不复制编辑器缓存，导入只写本轮副本。
+    log = run / "import.log"
+    cmd = [str(engine), *HEADLESS, "--path", str(project), "--import"]
+    with log.open("xb") as out:
+        proc = subprocess.run(cmd, cwd=project, env=environment(run / "import-user"),
+                              stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+                              creationflags=LAUNCH_FLAGS, timeout=1200)
+    output = log.read_text("utf8", errors="replace")
+    errors = [line for line in output.splitlines() if "ERROR:" in line or "FATAL:" in line]
+    receipt = dict(command=cmd, code=proc.returncode, log=log.name, errors=len(errors))
+    dump(run / "import.json", receipt)
+    if proc.returncode or errors or not (project / ".godot/imported").is_dir():
+        raise RuntimeError(f"独立工程导入未通过，请核对 {log} {errors[:2]}")
+    return receipt
 
 
 def fingerprint(path):
@@ -233,6 +252,8 @@ def execute(engine, project, run, key, timeout):
     folder = FOLDERS.get(name, "snow_" + name)
     app = project / "builds/verify" / folder / "appdata"
     env = environment(app)
+    if name == "touch_walk":
+        env["NOBI_TOUCH_WALK_USER"] = str(app) + os.sep
     log = run / (key + ".log")
     cmd = [str(engine), *HEADLESS, "--path", str(project), "--log-file", str(run / (key + ".engine.log")),
            "--script", "res://tests/snow_" + name + ".gd"]
@@ -315,6 +336,7 @@ def main():
         parser.error("需要 Godot 4.8，实际 " + version)
     project = run / "game"
     snapshot(project)
+    imported = import_project(engine, project, run)
     found = {p.stem[5:] for p in (project / "tests").glob("snow_*.gd")}
     selected = set(CASES) if not requested else requested
     keys = sorted(selected & found)
@@ -350,7 +372,7 @@ def main():
             print(media["error"], flush=True)
     skip = {name: SKIP.get(name, "尚未审核的新脚本") for name in sorted(found - set(CASES))}
     pending = sorted((selected - found) | (found - set(CASES) - set(SKIP)))
-    manifest = dict(version=version, keys=keys + variants, skipped=skip, pending=pending,
+    manifest = dict(version=version, imported=imported, keys=keys + variants, skipped=skip, pending=pending,
                     jobs=options.jobs, timeout=options.timeout,
                     engine_sha256=fingerprint(engine), runner_sha256=fingerprint(Path(__file__)), media=media,
                     inputs={p.relative_to(project).as_posix(): fingerprint(p)
@@ -459,6 +481,7 @@ SPECIAL = {
     "family_puzzle": r"^SNOW_FAMILY_PUZZLE [1-9]\d* checks 0 failures$",
     "family_reading": r"^SNOW_FAMILY_READING [1-9]\d* checks 0 failures$",
     "family_savings": r"^C5_FAMILY_SAVINGS mode=logic checks=[1-9]\d* failures=0 report=",
+    "wallet_unified": r"^SNOW_WALLET_UNIFIED checks=[1-9]\d* failures=0$",
     "travel_post": r"^TRAVEL_POST mode=(?:logic|ui|ui-touch) checks=[1-9]\d* failures=0 "
                    r"keys=\d+ mouse=\d+ touch=\d+ report=",
     "friend_habits": r"^SNOW_FRIEND_HABITS checks=[1-9]\d* failures=0$",

@@ -1,5 +1,9 @@
 shader_type spatial;
+#ifdef WINTER_WEB
+render_mode cull_disabled, fog_disabled, unshaded;
+#else
 render_mode cull_disabled, fog_disabled, ambient_light_disabled, specular_disabled;
+#endif
 uniform vec4 sun_ray=vec4(0.);
 // 实例自定义数据保存 sRGB 和原场景的材质编号。
 uniform sampler2D portraits : filter_linear_mipmap, repeat_disable;
@@ -110,6 +114,31 @@ float riverHouseZ(int i){
     if(i==8)return 44.;
     return 56.;
 }
+#ifdef WINTER_WEB
+// 网页的雪镇只有一盏不投影的平行光。按 GLES3 对发光和直射分别做色彩转换，
+// 在这里合成，省掉为每种光源、阴影和实例组合单独编译的通用光照程序。
+vec3 web_linear(vec3 c){
+    return c*(c*(c*.305306011+.682171111)+.012522878);
+}
+vec3 web_sun(vec3 src,vec3 diffuse){
+    vec3 target=web_linear(src)+web_linear(diffuse);
+    vec3 c=max(src,diffuse);
+    // 从较亮的一项起步，反求兼容渲染器变换前的颜色。没有直射时返回原色。
+    c+=(target-web_linear(c))/(c*(.915918033*c+1.364342222)+.012522878);
+    c+=(target-web_linear(c))/(c*(.915918033*c+1.364342222)+.012522878);
+    return c;
+}
+#ifdef WINTER_HOME
+#define house_grid true
+#else
+#define house_grid false
+#endif
+#ifdef WINTER_SHOP
+#define shop_room true
+#else
+#define shop_room false
+#endif
+#endif
 void fragment(){
     vec3 eye=CAMERA_POSITION_WORLD;
     float material=round(color.a);
@@ -188,6 +217,7 @@ void fragment(){
     float light=hall*.68+lane*.96+market*.69+home+store*.7+.72*shopLight;
     if(shop_room)light=0.;
     else base*=mix(vec3(1.),vec3(.48,.55,.72),night);
+#if !defined(WINTER_HOME) && !defined(WINTER_SHOP)
     if(material==4.&&world.y< -2.5){
       vec2 rc=riverCurveW(p.y);
       if(abs(p.x-rc.x)<rc.y+1.4){
@@ -278,6 +308,7 @@ void fragment(){
         light=0.;
       }
     }
+#endif
     base+=vec3(.41,.225,.067)*light*max(.21,lit)*(.36+color.r*.6);
     if(material==12.)base+=vec3(.37,.22,.096)*lane*pow(1.-abs(dot(V,n)),2.);
     if(p.x< -45.&&p.x> -57.&&p.y<=42.&&p.y>=34.86&&world.y<3.)
@@ -709,10 +740,16 @@ void fragment(){
         diffuse=src*share*facing*(sun*sun-tone*tone)*(.64+.42*direct);
         src*=mix(vec3(1.),tone*tone,share*(.38+.62*facing));
     }
+#ifdef WINTER_WEB
+    ALBEDO=web_sun(src,diffuse);
+#else
     EMISSION=src;
     ALBEDO=diffuse;
+#endif
 }
 
+#ifndef WINTER_WEB
 void light(){
     DIFFUSE_LIGHT+=vec3(ATTENUATION);
 }
+#endif

@@ -179,7 +179,7 @@ func install(game,finish:MeshInstance3D)->void:
 		var face:SubViewport=actor.canvas
 		face.size_2d_override=face.size
 		face.size_2d_override_stretch=true
-		face.msaa_2d=Viewport.MSAA_2X
+		face.msaa_2d=Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_2X
 		face.size=Vector2i(512,512)
 		face.render_target_update_mode=SubViewport.UPDATE_ONCE
 	_resize(game)

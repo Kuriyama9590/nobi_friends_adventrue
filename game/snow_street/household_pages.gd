@@ -43,7 +43,7 @@ func _buy_bar()->void:
 	var which:int=ui.preview
 	var key:String=sim.Days.CLOTHES[which-7]
 	var price:int=sim.Days.Ledger.PRICES[key]
-	_line("买下"+ui.Art.OUTFITS[which],"买菜",ui.confirm_look.bind(key),"¥ %d"%price,true)
+	_line("买下"+ui.Art.OUTFITS[which],"买菜",ui.confirm_look.bind(key),"%d 枚萝卜币"%price,true)
 	_line("取消试穿","返回",_clear_preview,"还没有扣款")
 
 func _try(which:int)->void:
@@ -63,10 +63,10 @@ func wardrobe(menu)->void:
 		var offers:=0
 		for which in range(7,10):
 			if sim.days.has_look(which,id):continue
-			if offers==0:paper._note("挑一件先试穿，喜欢再买。　余额 ¥ %d"%sim.bag.money)
+			if offers==0:paper._note("挑一件先试穿，喜欢再买。　萝卜币 %d"%sim.bag.money)
 			offers+=1
 			var price:int=sim.Days.Ledger.PRICES[sim.Days.CLOTHES[which-7]]
-			_line(ui.Art.OUTFITS[which],OUTFIT_ICONS[which],_try.bind(which),"试穿中" if ui.preview==which else "¥ %d"%price)
+			_line(ui.Art.OUTFITS[which],OUTFIT_ICONS[which],_try.bind(which),"试穿中" if ui.preview==which else "%d 枚"%price)
 		if offers==0:paper._note("这批衣服都收进衣橱了。")
 		return
 	if not preview:
@@ -138,7 +138,8 @@ func _preferences()->void:
 	_line("记住跟随镜头","照片",game.remember_view)
 	_line("街景 / 斜俯视","出发",game.toggle_view,"" if ui.phone else "C")
 	if ui.phone:
-		paper._note("左下摇杆控制方向，右下按住跑步。靠近伙伴或物件后，点右下出现的互动键。")
+		paper._note("左下摇杆控制方向。右下并排两只圆键，点左边互动，按住右边跑步。")
+		paper._note("想留张照片时，打开菜单点「拍照」。拍照会自动收起菜单。")
 		paper._note("轻点空地走过去，拖动手指画路线。点伙伴换人，按住轻揉能摸摸它。")
 		paper._note("点「俯看」看清周围，点「复位」回到跟随镜头。")
 	else:

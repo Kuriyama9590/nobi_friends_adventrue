@@ -655,9 +655,12 @@ func life_files(mem:Memory)->void:
 	expect(src.save_at(FIXTURES+"life-v2.cfg"),"v2 存档写盘")
 	var cfg:=ConfigFile.new()
 	expect(cfg.load(ProjectSettings.globalize_path(FIXTURES+"life-v2.cfg"))==OK,"v2 存档读回")
-	# v1 旧格式：去掉 days（即无 eve）。
+	# v1 旧格式没有 days，余额只记在同一份样本的旧背包里。
 	cfg.set_value("life","version",1)
 	cfg.erase_section_key("life","days")
+	var legacy_bag:Dictionary=cfg.get_value("life","bag")
+	legacy_bag.version=1
+	cfg.set_value("life","bag",legacy_bag)
 	expect(cfg.save(ProjectSettings.globalize_path(FIXTURES+"life-v1-no-eve.cfg"))==OK,"v1 旧档写盘")
 	# v2 携带 12 结局历史。
 	var cfg2:=ConfigFile.new()

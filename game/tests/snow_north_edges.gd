@@ -57,7 +57,7 @@ func run()->void:
 	for i in WINDOWS.size():expect(app.north.SHOPS[i]==WINDOWS[i],"窗口名单")
 	for i in SHOPS.size():
 		for face in FACES:probe(i,face)
-	diner()
+	await diner()
 	expect(opened==WINDOWS.size() and tested+blocked==48,"缺项")
 	print("North edges 1x tried ",tested," restricted ",blocked," windows ",opened," errors ",errors)
 	quit(int(errors>0))
@@ -172,6 +172,10 @@ func diner()->void:
 	key(KEY_ESCAPE,false)
 	app._process(dt)
 	expect(app.ui.page=="" and app.north.active=="" and a.p==stop,"点单菜单未关")
+	# _process 只推进模拟，不会替 SceneTree 播放退场动画。
+	expect(app.ui.panel.visible and not app.ground_enabled(),"点单页淡出时不应接收场景输入")
+	await create_timer(.25).timeout
+	expect(not app.ui.panel.visible and app.ground_enabled() and a.p==stop,"点单页淡出后恢复操作")
 	for code in [KEY_ENTER,KEY_KP_ENTER]:
 		key(code,true)
 		key(code,false)

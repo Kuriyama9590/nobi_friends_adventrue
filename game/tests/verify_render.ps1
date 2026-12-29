@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('snow_daily_access','snow_tale_feet','snow_kitchen_touch','snow_mobile_budget','snow_mobile_controls','snow_mobile_routes','snow_eve_flow','snow_photo_resume','snow_photo_seat','snow_story_log','snow_door','snow_lounge','friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_lighting','snow_tale_run','snow_companions','snow_daily_view','snow_face_align','snow_spruce_views','snow_family_puzzle_view','snow_family_snow_book','snow_daily_start','snow_a5_views','snow_yard_stamp')]
+    [ValidateSet('snow_save_desk','snow_patch_garden_views','snow_daily_access','snow_tale_feet','snow_kitchen_touch','snow_mobile_budget','snow_mobile_controls','snow_mobile_routes','snow_eve_flow','snow_photo_resume','snow_photo_seat','snow_story_log','snow_door','snow_lounge','friends_view','friends_lineup','snow_reindeer','nobi_view','hills_preview','hills_riverfront','hills_catalog','hills_scenery','hills_walk','hills_field','hills_farm','hills_grove','hills_meadow','hills_trail','hills_life','mill_interactions','mill_rooms','mill_moments','mill_clearance','mill_focus','mill_3d','mill_street','mill_street_clearance','old_boat_map','old_boat_story','old_boat_preview','daily_poses','battle_preview','preview','poses','showcase_preview','diagonal_poses','snow_indoor_light','snow_lighting','snow_tale_run','snow_companions','snow_daily_view','snow_face_align','snow_spruce_views','snow_family_puzzle_view','snow_family_snow_book','snow_daily_start','snow_a5_views','snow_yard_stamp')]
     [string]$Test,
     [ValidateSet('dressed','eat','nap','revised','movie','approach','pairs','banban','pool')]
     [string]$Pose,
@@ -28,6 +28,13 @@ $exe = (Get-Item -LiteralPath $Godot).FullName
 if ($exe -like '*_console.exe') { throw '请指定 Godot 本体 .exe，避免通过控制台启动器派生窗口。' }
 $game = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
 $work = [IO.Directory]::CreateDirectory("$game\builds\verify").FullName
+if ($Test -in 'snow_save_desk','snow_patch_garden_views') {
+    if (-not $Batch) { $Batch = 'touch' }
+    if ($Batch -notin 'desktop','touch','compact') { throw '实拍批次无效。' }
+    $group = if ($Test -eq 'snow_save_desk') { 'save-desk' } else { 'garden-views' }
+    $work = [IO.Directory]::CreateDirectory("$work\$group\$Batch-$([Guid]::NewGuid().ToString('N'))").FullName
+    Write-Output $work
+}
 if ($Test -eq 'snow_companions') {
     $work = [IO.Directory]::CreateDirectory("$work\friend-proof23\$([Guid]::NewGuid().ToString('N'))").FullName
 }
@@ -78,6 +85,12 @@ if ($Test -in 'snow_reindeer','snow_daily_access','snow_tale_feet','snow_kitchen
 }
 $log = Join-Path $work "$Test.log"
 $arguments = '"{0}" --path "{1}" --audio-driver Dummy --log-file "{2}" --script res://tests/{3}.gd' -f $exe,$game,$log,$Test
+if ($Test -in 'snow_save_desk','snow_patch_garden_views') {
+    $res = if ($Batch -eq 'compact') { '1440x648' } else { '1280x800' }
+    $arguments += " --windowed --resolution $res --max-fps 30 -- --free-life --isolated --shot-dir `"$work`""
+    if ($Batch -ne 'desktop') { $arguments += ' --touch-preview' }
+    if ($Batch -eq 'compact') { $arguments += ' --mobile-budget' }
+}
 if ($Test -eq 'snow_daily_view') {
     $arguments += " --windowed --resolution 1280x800 --max-fps 24 -- --free-life --isolated --batch $Batch"
     if ($Batch -in 'phone','glm-touch') { $arguments += ' --touch-preview' }
@@ -228,7 +241,7 @@ $previousTemp = $env:TEMP
 $previousTmp = $env:TMP
 try {
     $env:APPDATA = [IO.Directory]::CreateDirectory("$work\userdata").FullName
-    if ($Test -in 'snow_lighting','snow_reindeer','snow_daily_access','snow_tale_feet','snow_kitchen_touch','snow_mobile_budget','snow_mobile_controls','snow_mobile_routes','snow_eve_flow','snow_photo_resume','snow_photo_seat','snow_door','snow_story_log','snow_lounge') {
+    if ($Test -in 'snow_save_desk','snow_patch_garden_views','snow_lighting','snow_reindeer','snow_daily_access','snow_tale_feet','snow_kitchen_touch','snow_mobile_budget','snow_mobile_controls','snow_mobile_routes','snow_eve_flow','snow_photo_resume','snow_photo_seat','snow_door','snow_story_log','snow_lounge') {
         $env:LOCALAPPDATA = [IO.Directory]::CreateDirectory("$work\runtime-localappdata").FullName
         $env:TEMP = [IO.Directory]::CreateDirectory("$work\runtime-temp").FullName
         $env:TMP = $env:TEMP
@@ -314,6 +327,12 @@ try {
     }
     if ($Test -eq 'snow_lighting' -and $result -notmatch '(?m)^SNOW_LIGHTING_GPU [1-9]\d* checks, 0 failures\s*$') {
         throw "光照 GPU 检查没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_patch_garden_views' -and ($result -notmatch '(?m)^GARDEN_VIEWS photos=[1-9]\d* album=3 failures=0\s*$' -or !(Test-Path "$work/out-of-frame.png"))) {
+        throw "菜园拍照验证没有完整结束。详见 $log"
+    }
+    if ($Test -eq 'snow_save_desk' -and ($result -notmatch '(?m)^SAVE_DESK [1-9]\d* checks, 0 failures\s*$' -or !(Test-Path "$work/userdata/backups-daily.png"))) {
+        throw "存档面板验证没有完整结束。详见 $log"
     }
     if ($Test -eq 'snow_spruce_views' -and $result -notmatch '(?m)^SPRUCE_VIEWS [1-9]\d* photos, 0 failures\s*$') {
         throw "雪杉定向画面验证没有完整结束。详见 $log"

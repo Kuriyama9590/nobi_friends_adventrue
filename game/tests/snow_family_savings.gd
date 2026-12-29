@@ -64,6 +64,12 @@ func _run() -> void:
 		await progress_suite("easy")
 	else:
 		await progress_suite("focus")
+	# 背包与时钟共用退出路径，打开页面或切换分组失败提前返回时也清理整棵场景树。
+	if is_instance_valid(game):
+		game.queue_free()
+		await frames(2)
+		game = null
+		sim = null
 	report["checks"] = checks
 	report["failures"] = failures
 	report["failures_detail"] = failures_log
@@ -122,12 +128,22 @@ func kitchen_family(sim_state: Sim) -> void:
 	sim_state.select(0)
 
 
+func wallet_is(state: Sim, expected: int) -> bool:
+	return state.bag.money == expected and state.days.purse.coins == expected
+
+
 func buy_material(sim_state: Sim, item: String) -> bool:
+	var before := sim_state.bag.money
 	if Catalog.KITCHEN_ORDER.has(item):
-		return sim_state.days.kitchen.order(sim_state, item)
+		var ordered := sim_state.days.kitchen.order(sim_state, item)
+		check(ordered and wallet_is(sim_state, before - int(Catalog.KITCHEN_ORDER[item])), "厨房订货实扣 " + item)
+		return ordered
 	for shop: String in Catalog.SHOPS:
 		if Catalog.sells(shop, item):
-			return sim_state.bag.buy(sim_state.selected, item, shop)
+			var bought := sim_state.bag.buy(sim_state.selected, item, shop)
+			check(bought and wallet_is(sim_state, before - Catalog.price(shop, item)), "店铺备料实扣 " + item)
+			return bought
+	check(false, "没有备料来源 " + item)
 	return false
 
 
@@ -190,7 +206,7 @@ func savings_catalog() -> void:
 	check(Savings.GOALS.size() == 12, "攒一攒共十二款目标")
 	var expected := {
 		"trim": ["金边桌饰", 2, 1], "rug": ["雪花小地毯", 3, 1], "frame": ["伙伴相框", 4, 1],
-		"globe": ["雪夜水晶球", 32, 0], "lamps": ["星星灯串", 40, 0], "tea": ["冬青茶具", 48, 0],
+		"globe": ["雪夜水晶球", 32, 1], "lamps": ["星星灯串", 40, 1], "tea": ["冬青茶具", 48, 1],
 		"nightlight": ["雪花小夜灯", 6, 2],
 	}
 	for i in 5:
@@ -234,56 +250,62 @@ func kitchen_rewards() -> void:
 	var real_id := cooked(sim_state, Recipes.recipe("胡萝卜浓汤"))
 	var coins := sim_state.days.purse.coins
 	check(real_id >= 0 and sim_state.days.kitchen.share(sim_state, real_id, [0, 1]), "真实菜谱双人分享")
-	check(sim_state.days.purse.coins == coins + Purse.COURSE_REWARD, "首尝奖励 +2", sim_state.days.purse.coins)
+	check(wallet_is(sim_state, coins + Purse.COURSE_REWARD), "首尝奖励 +2", sim_state.days.purse.coins)
 	check(sim_state.days.savings.plates == ["胡萝卜浓汤"], "真实菜谱记入尝鲜簿")
 	var whole := sim_state.days
 	var snapshot := whole.save()
 
 	var resumed := fresh_sim()
-	check(resumed.read_at("user://logic_before_reread.cfg") == false or true, "隔离用户目录可用")
+	check(not resumed.read_at("user://logic_before_reread.cfg") and wallet_is(resumed, 150),
+			"隔离目录没有旧样本，读不存在的档不动本金")
 	check(sim_state.save_at("user://logic_first_course.cfg"), "首尝整档保存")
 	resumed = fresh_sim()
 	check(resumed.read_at("user://logic_first_course.cfg"), "首尝整档读取")
-	check(resumed.days.purse.coins == coins + 2 and resumed.days.savings.plates == ["胡萝卜浓汤"], "重读不重发首尝")
+	check(wallet_is(resumed, coins + 2) and resumed.days.savings.plates == ["胡萝卜浓汤"], "重读不重发首尝")
 	kitchen_family(resumed)
 	stock(resumed, {"胡萝卜": 2, "牛奶": 1})
+	var again_before := resumed.bag.money
 	var again := cooked(resumed, Recipes.recipe("胡萝卜浓汤"))
 	check(again >= 0 and resumed.days.kitchen.share(resumed, again, [0, 1]), "同菜第二次可吃")
-	check(resumed.days.purse.coins == coins + 2, "重读后同菜不刷钱")
+	check(wallet_is(resumed, again_before), "重读后同菜不刷钱")
 	check(resumed.days.savings.plates.size() == 1, "重读后尝鲜簿不重复")
 
 	var rename := fresh_sim()
 	unlock(rename)
 	kitchen_family(rename)
 	stock(rename, Recipes.GINGER)
+	var ginger_before := rename.bag.money
 	var ginger := cooked(rename, Recipes.recipe("姜饼"))
-	check(ginger >= 0 and rename.days.kitchen.share(rename, ginger, [0, 1]) and rename.days.purse.coins == 2, "改名前姜饼首尝")
+	check(ginger >= 0 and rename.days.kitchen.share(rename, ginger, [0, 1]) and wallet_is(rename, ginger_before + 2), "改名前姜饼首尝")
 	check(rename.days.kitchen.rename(ginger, "星星饼干") and rename.days.kitchen.entries[ginger].title == "星星饼干", "菜名可改")
 	stock(rename, Recipes.GINGER)
+	var renamed_before := rename.bag.money
 	var renamed := cooked(rename, Recipes.recipe("姜饼"))
 	check(renamed >= 0 and rename.days.kitchen.share(rename, renamed, [0, 1]), "改名姜饼仍可分食")
-	check(rename.days.purse.coins == 2 and rename.days.savings.plates == ["姜饼"], "改菜名不刷钱")
+	check(wallet_is(rename, renamed_before) and rename.days.savings.plates == ["姜饼"], "改菜名不刷钱")
 
 	var solo := fresh_sim()
 	unlock(solo)
 	kitchen_family(solo)
 	stock(solo, {"鸡蛋": 1})
+	var solo_before := solo.bag.money
 	var egg := cooked(solo, Recipes.recipe("煎蛋"))
 	check(egg >= 0 and solo.days.kitchen.share(solo, egg, [0]), "独吃可执行")
-	check(solo.days.purse.coins == 0 and solo.days.savings.plates.is_empty(), "独吃不发首尝奖")
+	check(wallet_is(solo, solo_before) and solo.days.savings.plates.is_empty(), "独吃不发首尝奖")
 
 	var plain := fresh_sim()
 	unlock(plain)
 	kitchen_family(plain)
 	check(Recipes.table_food(Recipes.BASE_NAME), "基础蛋糕胚是可上桌成品")
 	stock(plain, Recipes.BASE)
+	var plain_before := plain.bag.money
 	var plain_cake := cooked(plain, Recipes.recipe(Recipes.BASE_NAME))
 	check(plain_cake >= 0 and plain.days.kitchen.cut(plain_cake), "基础蛋糕胚可切开")
 	check(plain.days.kitchen.serve(plain, plain_cake)
 			and plain.bag.items(7).has(Recipes.BASE_NAME), "基础蛋糕胚可上桌")
 	check(plain.days.kitchen.entries[plain_cake].used == 1 and plain.days.kitchen.left(plain_cake) == 4,
 			"上桌消耗基础蛋糕胚一片")
-	check(plain.days.kitchen.share(plain, plain_cake, [0, 1]) and plain.days.purse.coins == 2,
+	check(plain.days.kitchen.share(plain, plain_cake, [0, 1]) and wallet_is(plain, plain_before + 2),
 			"基础蛋糕胚双人首尝发奖")
 	check(plain.days.kitchen.entries[plain_cake].used == 3 and plain.days.kitchen.left(plain_cake) == 2,
 			"基础蛋糕胚分食按人次扣减")
@@ -298,15 +320,16 @@ func kitchen_rewards() -> void:
 	kitchen_family(slices)
 	var cake_plan := Recipes.recipe("草莓奶油蛋糕")
 	stock(slices, Recipes.needs(cake_plan))
+	var cake_before := slices.bag.money
 	var cake := cooked(slices, cake_plan)
 	check(cake >= 0 and slices.days.kitchen.cut(cake), "蛋糕可切五片")
-	check(slices.days.kitchen.share(slices, cake, [0, 1]) and slices.days.purse.coins == 2,
+	check(slices.days.kitchen.share(slices, cake, [0, 1]) and wallet_is(slices, cake_before + 2),
 			"草莓蛋糕双人首尝发奖")
 	check(slices.days.kitchen.entries[cake].used == 2 and slices.days.kitchen.left(cake) == 3,
 			"草莓蛋糕前两片结算", {"used": slices.days.kitchen.entries[cake].used,
 			"left": slices.days.kitchen.left(cake)})
 	check(slices.days.savings.plates == ["草莓奶油蛋糕"], "草莓蛋糕按成品名记入")
-	check(slices.days.kitchen.share(slices, cake, [2, 3, 4]) and slices.days.purse.coins == 2,
+	check(slices.days.kitchen.share(slices, cake, [2, 3, 4]) and wallet_is(slices, cake_before + 2),
 			"剩余三片每人一片不刷钱")
 	check(slices.days.kitchen.entries[cake].used == 5 and slices.days.kitchen.left(cake) == 0,
 			"五块蛋糕按人次守恒", {"used": slices.days.kitchen.entries[cake].used,
@@ -317,26 +340,29 @@ func kitchen_rewards() -> void:
 	unlock(free)
 	kitchen_family(free)
 	stock(free, {"胡萝卜": 2, "牛奶": 1, "玉米": 1})
+	var free_before := free.bag.money
 	var free_plan := Recipes.plan("煮汤", {"胡萝卜": 2, "牛奶": 1, "玉米": 1})
 	check(Recipes.resolve(free_plan).dish == "胡萝卜浓汤", "自由菜按原料命名")
 	var free_id := cooked(free, free_plan)
-	check(free_id >= 0 and free.days.kitchen.share(free, free_id, [0, 1]) and free.days.purse.coins == 2, "自由新菜首尝发奖")
+	check(free_id >= 0 and free.days.kitchen.share(free, free_id, [0, 1]) and wallet_is(free, free_before + 2), "自由新菜首尝发奖")
 	var free_named := Recipes.plan("煮汤", {"胡萝卜": 2, "牛奶": 1})
 	check(Recipes.resolve(free_named).dish == "胡萝卜浓汤", "同名配方比较")
 	stock(free, {"胡萝卜": 2, "牛奶": 1})
+	var repeat_before := free.bag.money
 	var free_repeat := cooked(free, free_named)
 	check(free_repeat >= 0 and free.days.kitchen.share(free, free_repeat, [0, 1]), "同名自由菜可吃")
-	check(free.days.purse.coins == 2, "同名自由菜不重复发奖")
+	check(wallet_is(free, repeat_before), "同名自由菜不重复发奖")
 
 	var dark := fresh_sim()
 	unlock(dark)
 	kitchen_family(dark)
 	var dark_plan := Recipes.plan("搅打", {"鲜鱼": 1, "草莓": 1, "浓可可": 1})
 	check(stock(dark, dark_plan.items) and Recipes.resolve(dark_plan).dish == Recipes.DARK, "暗料理配方成立")
+	var dark_before := dark.bag.money
 	var dark_id := cooked(dark, dark_plan)
 	check(dark_id >= 0, "暗料理做出来")
 	check(not dark.days.kitchen.share(dark, dark_id, [0, 1]), "暗料理拒绝分享")
-	check(dark.days.purse.coins == 0 and dark.days.savings.plates.is_empty(), "暗料理不发奖励")
+	check(wallet_is(dark, dark_before) and dark.days.savings.plates.is_empty(), "暗料理不发奖励")
 	check("摇头" in dark.days.kitchen.taste(dark, dark_id, 1), "Bibi 拒绝暗料理")
 	check(dark.days.kitchen.taste(dark, dark_id, 2) != "", "其他伙伴可自愿尝")
 	check(dark.days.kitchen.discard(dark, dark_id), "暗料理可收起")
@@ -345,6 +371,7 @@ func kitchen_rewards() -> void:
 	unlock(picnic)
 	kitchen_family(picnic)
 	stock(picnic, Recipes.BASE)
+	var picnic_before := picnic.bag.money
 	var box_cake := cooked(picnic, Recipes.recipe(Recipes.BASE_NAME))
 	check(box_cake >= 0 and picnic.days.kitchen.cut(box_cake), "便当蛋糕切片")
 	check(picnic.days.kitchen.pack(picnic, box_cake, 0, "竹编盒", 0), "装随身便当")
@@ -352,13 +379,14 @@ func kitchen_rewards() -> void:
 	check(picnic.days.kitchen.share_pack(picnic, 0, 1), "便当可野餐分享")
 	check(picnic.days.kitchen.packs.is_empty() and picnic.days.kitchen.left(box_cake) == 4
 			and picnic.days.kitchen.entries[box_cake].used == 1, "便当份额只扣一次")
-	check(picnic.days.purse.coins == 0, "便当分享不走新菜奖励")
+	check(wallet_is(picnic, picnic_before), "便当分享不走新菜奖励")
 	stock(picnic, {"鸡蛋": 1})
+	var packed_before := picnic.bag.money
 	var packed_egg := cooked(picnic, Recipes.recipe("煎蛋"))
 	check(picnic.days.kitchen.pack(picnic, packed_egg, 0, "兔耳盒", 0), "第二份便当装入")
 	check(picnic.days.kitchen.eat_pack(picnic, 0) and picnic.days.kitchen.packs.is_empty()
 			and picnic.days.kitchen.entries[packed_egg].used == 1, "本人吃便当只扣一次")
-	check(picnic.days.purse.coins == 0, "吃便当不刷钱")
+	check(wallet_is(picnic, packed_before), "吃便当不刷钱")
 	check(snapshot.size() > 0 and snapshot.has("savings"), "厨房快照引用有效")
 
 
@@ -368,14 +396,15 @@ func save_roundtrip() -> void:
 	kitchen_family(sim_state)
 	check(sim_state.days.savings.choose(sim_state, "frame"), "选择相框目标")
 	stock(sim_state, {"鸡蛋": 1})
+	var before := sim_state.bag.money
 	var dish := cooked(sim_state, Recipes.recipe("煎蛋"))
 	check(sim_state.days.kitchen.share(sim_state, dish, [0, 1]), "分享获得首尝奖")
-	check(sim_state.days.purse.coins == 2 and sim_state.days.savings.goal == "frame", "存档前钱包状态")
+	check(wallet_is(sim_state, before + 2) and sim_state.days.savings.goal == "frame", "存档前钱包状态")
 	var path := "user://logic_full_roundtrip.cfg"
 	check(sim_state.save_at(path), "钱包与背包整档保存")
 	var resumed := fresh_sim()
 	check(resumed.read_at(path), "钱包与背包整档读取")
-	check(resumed.days.purse.coins == 2 and resumed.days.purse.unlocked, "萝卜币账本整档恢复")
+	check(wallet_is(resumed, before + 2) and resumed.days.purse.unlocked, "萝卜币账本整档恢复")
 	check(resumed.days.savings.save() == sim_state.days.savings.save(), "目标与尝鲜簿整档恢复")
 	check(resumed.bag.dump() == sim_state.bag.dump(), "八容器背包整档恢复")
 
@@ -384,18 +413,26 @@ func save_roundtrip() -> void:
 	var old := good.duplicate(true)
 	old.erase("savings")
 	old.erase("purse")
-	var old_days := fresh_sim().days
+	var old_sim := fresh_sim()
+	var old_days := old_sim.days
+	check(old_sim.bag.buy(0, "苹果", "红果篮"), "局部恢复前真实采买")
+	var remaining := 150 - Catalog.price("红果篮", "苹果")
 	check(old_days.restore(old), "缺新字段的旧家庭档可读")
 	check(old_days.savings.goal == "" and old_days.savings.plates.is_empty(), "旧档账本空白")
-	check(old_days.purse.unlocked and old_days.purse.coins == 0, "通关旧档补空钱包")
+	check(old_days.purse.unlocked and wallet_is(old_sim, remaining), "通关旧家庭档只补解锁，不清零或重发本金")
+	var standalone := Sim.Days.new()
+	check(standalone.restore(old) and standalone.purse.unlocked and standalone.purse.coins == 0,
+			"无背包的通关旧家庭档补空钱包")
 	var bad := good.duplicate(true)
 	bad.savings = {"version": 1, "goal": "not-a-goal", "plates": []}
 	var guard_days := days.save()
 	check(not days.restore(bad), "坏尝鲜簿整体拒绝")
 	check(days.save() == guard_days, "拒绝后家庭档不变")
 	var bad_purse := good.duplicate(true)
-	bad_purse.purse.coins = Purse.MAX_COINS + 1
+	bad_purse.purse.version = 1
+	bad_purse.purse.coins = Purse.LEGACY_MAX_COINS + 1
 	check(not days.restore(bad_purse), "超上限钱包档拒绝")
+	check(days.save() == guard_days and wallet_is(resumed, before + 2), "拒绝后不污染共用余额")
 	var purse := Purse.new()
 	purse.unlock()
 	purse.coins = 12
@@ -414,26 +451,27 @@ func cap_and_lock() -> void:
 	unlock(sim_state)
 	var purse: Purse = sim_state.days.purse
 	purse.coins = Purse.MAX_COINS
-	check(purse.first_course() == 0 and purse.coins == Purse.MAX_COINS, "首尝奖励在上限截断")
-	check(purse.errand() == 0 and purse.coins == Purse.MAX_COINS, "委托奖励在上限截断")
-	check(purse.kitchen_round() == 0 and purse.coins == Purse.MAX_COINS, "厨房练习在上限截断")
-	check(purse.game_finished("抓娃娃", 1, 0, 1, 1) == 0 and purse.coins == Purse.MAX_COINS, "小游戏奖励在上限截断")
+	check(purse.first_course() == 0 and wallet_is(sim_state, Purse.MAX_COINS), "满额拒绝首尝奖励")
+	check(purse.errand() == 0 and wallet_is(sim_state, Purse.MAX_COINS), "满额拒绝委托奖励")
+	check(purse.kitchen_round() == 0 and wallet_is(sim_state, Purse.MAX_COINS), "满额拒绝厨房练习奖励")
+	check(purse.game_finished("抓娃娃", 1, 0, 1, 1) == 0 and wallet_is(sim_state, Purse.MAX_COINS), "满额拒绝小游戏奖励")
 	var at_max := purse.save()
 	check(at_max.coins == Purse.MAX_COINS, "上限可入档")
 	var reject := Purse.new()
-	check(not reject.restore({"version": 1, "unlocked": true, "coins": Purse.MAX_COINS + 1,
+	check(not reject.restore({"version": 1, "unlocked": true, "coins": Purse.LEGACY_MAX_COINS + 1,
 		"owned": 0, "quest": -1, "ready": false, "cleared": 0}), "超上限档拒绝")
 
 	var locked := fresh_sim()
 	locked.days.tale.key = "lunch"
 	kitchen_family(locked)
 	stock(locked, Recipes.BASE)
+	var locked_before := locked.bag.money
 	var locked_cake := cooked(locked, Recipes.recipe(Recipes.BASE_NAME))
 	check(locked_cake >= 0 and locked.days.kitchen.cut(locked_cake), "主线期可做饭切蛋糕")
 	var locked_ledger: Savings = locked.days.savings
 	check(not locked_ledger.choose(locked, "trim"), "主线期不能选目标")
 	check(locked.days.kitchen.share(locked, locked_cake, [0, 1]), "主线期双人分享仍可吃饭")
-	check(locked.days.purse.coins == 0 and locked.days.savings.plates.is_empty(), "主线期分享不结算钱包")
+	check(wallet_is(locked, locked_before) and locked.days.savings.plates.is_empty(), "主线期分享不结算钱包")
 	check(not locked.days.furniture.buy(locked, Furniture.TRIM), "主线期软装不上架")
 	check(not locked.days.purse.buy(0), "主线期冬装不结算")
 
@@ -554,12 +592,17 @@ func ui_suite(touch: bool) -> void:
 						goal_labels |= 1 << Savings.GOALS.find(goal)
 	check(goal_labels == (1 << Savings.GOALS.size()) - 1, "UI 呈现十二款目标", goal_labels)
 	check(await click_text("从哪里攒", touch, true), "打开收益说明")
-	var income_text := false
+	var coin_tip := false
+	var ticket_tip := false
 	for node: Node in game.ui.content.find_children("*", "Label", true, false):
 		var label := node as Label
-		if label and label.visible and ("萝卜币" in label.text or "奖券" in label.text):
-			income_text = true
-	check(income_text, "收益说明可见")
+		if not label or not label.is_visible_in_tree():
+			continue
+		if "萝卜币" in label.text and "买菜" in label.text and "纪念品" in label.text:
+			coin_tip = true
+		if "奖券" in label.text and "6 张" in label.text and "雪花小夜灯" in label.text:
+			ticket_tip = true
+	check(coin_tip and ticket_tip, "收益说明可见，购物共用萝卜币、六张奖券另兑夜灯")
 
 	check(await click_text("物品", touch, true), "回到物品页")
 	sim.bag.buy(sim.selected, "苹果", "红果篮")
@@ -611,9 +654,10 @@ func ui_suite(touch: bool) -> void:
 	for i in range(2, 5):
 		sim.people[i].p = Vector2(80.0, -80.0)
 	stock(sim, Recipes.BASE)
+	var ui_before := sim.bag.money
 	var ui_base := cooked(sim, Recipes.recipe(Recipes.BASE_NAME))
 	check(ui_base >= 0 and sim.days.kitchen.cut(ui_base), "UI 基础蛋糕准备完成")
-	check(sim.days.purse.coins == 0 and sim.days.savings.plates.is_empty(), "UI 基础蛋糕前账本为空")
+	check(wallet_is(sim, ui_before) and sim.days.savings.plates.is_empty(), "UI 基础蛋糕前余额同步且尚无首尝")
 	game.ui.show_page("家庭厨房")
 	await frames(3)
 	check(game.ui.page == "家庭厨房" and game.ui.kitchen_menu.screen == "首页", "进入家庭厨房")
@@ -621,7 +665,7 @@ func ui_suite(touch: bool) -> void:
 	check(await click_text("手记", touch), "打开厨房手记")
 	check(await click_text(Recipes.BASE_NAME, touch), "打开基础蛋糕胚")
 	check(await click_text("一起吃", touch, true), "UI 基础蛋糕胚双人分享")
-	check(sim.days.kitchen.entries[ui_base].used == 2 and sim.days.purse.coins == 2
+	check(sim.days.kitchen.entries[ui_base].used == 2 and wallet_is(sim, ui_before + 2)
 			and sim.days.savings.plates == [Recipes.BASE_NAME], "UI 基础蛋糕胚结算真实账本")
 
 	kitchen_family(sim)
@@ -646,8 +690,6 @@ func ui_suite(touch: bool) -> void:
 		"touch": touch_count - int(pockets_inputs["touch"])}
 
 	game.ui.render()
-	await frames(2)
-	game.queue_free()
 	await frames(2)
 	if touch:
 		check(touch_count >= 12 and mouse_count == 0, "触摸预览只使用触点", {"touch": touch_count, "mouse": mouse_count})
@@ -948,8 +990,6 @@ func ui_clock(touch: bool) -> void:
 		check(delta["mouse"] >= 3 and delta["touch"] == 0, "时钟专项用鼠标点击", delta)
 	game.ui.render()
 	await frames(2)
-	game.queue_free()
-	await frames(2)
 
 
 func day_key(sim_state: Sim) -> int:
@@ -1079,7 +1119,14 @@ func actual_errand(sim_state: Sim) -> bool:
 	var coins := sim_state.days.purse.coins
 	var ok := check(sim_state.days.finish(sim_state, sim_state.selected, job.token), "完成真实委托", job)
 	if ok:
-		check(sim_state.days.purse.coins == coins + Purse.ERRAND_REWARD, "委托发萝卜币 +3")
+		# 这一组始终接第一栏无货委托，报价已含解锁奖励。
+		var base := -1
+		for task: Dictionary in sim_state.days.Ledger.TASKS[0]:
+			if task.who == job.who and task.place == job.place:
+				base = task.pay
+		check(base > 0, "委托可追溯到原始报酬", job)
+		var reward := base + Purse.ERRAND_REWARD
+		check(job.pay == reward and wallet_is(sim_state, coins + reward), "委托基础报酬另加三枚")
 	pin_idle(sim_state)
 	return ok
 
@@ -1094,7 +1141,7 @@ func actual_shared_dish(sim_state: Sim, dish: String, plan: Dictionary) -> bool:
 	var coins := sim_state.days.purse.coins
 	var ok := check(sim_state.days.kitchen.share(sim_state, id, [0, 1]), "双人分食 " + dish)
 	if ok:
-		check(sim_state.days.purse.coins == coins + Purse.COURSE_REWARD, "首尝发萝卜币 +2 " + dish)
+		check(wallet_is(sim_state, coins + Purse.COURSE_REWARD), "首尝发萝卜币 +2 " + dish)
 	pin_idle(sim_state)
 	return ok
 
@@ -1114,20 +1161,25 @@ func progress_suite(pace: String) -> void:
 	var bought_frame := false
 	var bought_coat := false
 	var coin_sources := {}
+	var materials := 0
 
 	if pace == "easy":
 		for i in 5:
 			advance_minutes(sim_state, 90.0)
 			if not actual_errand(sim_state):
 				return
-			coin_sources["街坊委托×3"] = int(coin_sources.get("街坊委托×3", 0)) + 1
+			coin_sources["街坊委托（基础报酬另加3）"] = int(coin_sources.get("街坊委托（基础报酬另加3）", 0)) + 1
 			events.append({"source": "街坊委托", "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 			if not bought_frame and sim_state.days.purse.coins >= sim_state.days.savings.item(sim_state, "frame").cost:
+				var before_trim := sim_state.bag.money
 				bought_frame = sim_state.days.furniture.buy(sim_state, frame_id)
+				check(wallet_is(sim_state, before_trim - 2), "金边桌饰只扣两枚")
 				check(bought_frame, "轻松进度真实买第一件软装")
 				events.append({"bought": "金边桌饰", "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 		check(sim_state.days.purse.coins >= Purse.PRICE, "轻松进度攒够冬装")
+		var before_coat := sim_state.bag.money
 		bought_coat = sim_state.days.purse.buy(0)
+		check(wallet_is(sim_state, before_coat - Purse.PRICE), "首件冬装只扣一次")
 		check(bought_coat and sim_state.days.has_look(10, 0), "轻松进度真实买首件冬装")
 		events.append({"bought": sim_state.HEROES[0] + " 的冬装", "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 	else:
@@ -1139,16 +1191,22 @@ func progress_suite(pace: String) -> void:
 		]
 		for row: Array in plans:
 			advance_minutes(sim_state, 15.0)
+			var before_stock := sim_state.bag.money
 			if not actual_shared_dish(sim_state, row[0], row[1]):
 				return
+			materials += before_stock + Purse.COURSE_REWARD - sim_state.bag.money
 			coin_sources["双人首尝×2"] = int(coin_sources.get("双人首尝×2", 0)) + 1
 			events.append({"source": row[0], "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 			if not bought_frame and sim_state.days.purse.coins >= sim_state.days.savings.item(sim_state, "frame").cost:
+				var before_trim := sim_state.bag.money
 				bought_frame = sim_state.days.furniture.buy(sim_state, frame_id)
+				check(wallet_is(sim_state, before_trim - 2), "金边桌饰只扣两枚")
 				check(bought_frame, "集中进度真实买第一件软装")
 				events.append({"bought": "金边桌饰", "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 		check(sim_state.days.purse.coins >= Purse.PRICE, "集中进度攒够冬装")
+		var before_coat := sim_state.bag.money
 		bought_coat = sim_state.days.purse.buy(0)
+		check(wallet_is(sim_state, before_coat - Purse.PRICE), "首件冬装只扣一次")
 		check(bought_coat and sim_state.days.has_look(10, 0), "集中进度真实买首件冬装")
 		events.append({"bought": sim_state.HEROES[0] + " 的冬装", "coins": sim_state.days.purse.coins, "game_time": clock(sim_state)})
 
@@ -1163,5 +1221,5 @@ func progress_suite(pace: String) -> void:
 		"coin_sources": coin_sources,
 		"events": events,
 		"final_coins": sim_state.days.purse.coins,
-		"money_spent_on_materials": 150 - sim_state.bag.money,
+		"money_spent_on_materials": materials,
 	}

@@ -5,6 +5,7 @@ extends RefCounted
 ## 所有失败操作保持委托账本和 bag 状态不变，并在 error 写入中文提示；成功清空 error。
 
 const SAVE_VERSION := 1
+const Purse = preload("res://snow_street/carrot_purse.gd")
 const CHARACTER_COUNT := 5
 const PUBLIC_BOX := 5
 const SLOT_COUNT := 3
@@ -47,6 +48,7 @@ var owned: Array = []
 var total: int = 0
 var history: Dictionary = {}
 var _progress: Array[int] = [0, 0, 0]
+var _purse: Purse
 
 
 static func name_of(who: String) -> String:
@@ -61,12 +63,18 @@ static func caption(line: String) -> String:
 	return line
 
 
-func _init() -> void:
+func _init(wallet: Purse = null) -> void:
+	_purse = wallet
 	error = ""
 	owned = []
 	total = 0
 	history = {}
 	_progress = [0, 0, 0]
+
+
+# 信件上的报酬、净收入与实际入账都含解锁后的额外奖励。
+func _pay(task: Dictionary) -> int:
+	return int(task["pay"]) + (Purse.ERRAND_REWARD if _purse != null and _purse.unlocked else 0)
 
 
 func offers() -> Array:
@@ -81,7 +89,7 @@ func offers() -> Array:
 			"label": String(task["label"]),
 			"place": String(task["place"]),
 			"item": String(task["item"]),
-			"pay": int(task["pay"]),
+			"pay": _pay(task),
 		})
 	return list
 
@@ -102,11 +110,16 @@ func finish(token: String, who: int, bag) -> bool:
 		error = "账本对象无效，无法结算委托"
 		return false
 	var task: Dictionary = TASKS[row][_progress[row] % TASKS[row].size()]
+	var reward := _pay(task)
+	var balance: int = bag.get("money")
+	if not Purse.can_credit(balance, reward) or total == 9223372036854775807:
+		error = "暂时无法结算委托，物品和萝卜币都没动。"
+		return false
 	var item: String = String(task["item"])
 	if item != "" and not _deliver(bag, who, item):
 		error = "包里找不到%s要的%s了，带一份再来吧。" % [name_of(task["who"]), item]
 		return false
-	bag.set("money", int(bag.get("money")) + int(task["pay"]))
+	bag.set("money", balance + reward)
 	var client: String = String(task["who"])
 	history[client] = int(history.get(client, 0)) + 1
 	_progress[row] += 1
@@ -128,7 +141,7 @@ func purchase(key: String, bag) -> bool:
 	var price: int = int(PRICES[key])
 	var money: int = int(bag.get("money"))
 	if money < price:
-		error = "钱不够：购买「%s」需要 %d 元，现有 %d 元" % [key, price, money]
+		error = "萝卜币不够，购买「%s」需要 %d 枚，现有 %d 枚" % [key, price, money]
 		return false
 	bag.set("money", money - price)
 	owned.append(key)

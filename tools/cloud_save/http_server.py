@@ -564,6 +564,8 @@ def create_server(
     cors_origins: Iterable[str] = (),
     public_origin: str | None = None,
 ) -> CloudSaveHTTPServer:
+    if host != "127.0.0.1":
+        raise ValidationError("本机存档服务只监听 127.0.0.1")
     if type(port) is not int or not 0 <= port <= 65535:
         raise ValidationError("port must be between 0 and 65535")
     corrected_base_path = validate_base_path(base_path)

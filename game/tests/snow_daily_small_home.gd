@@ -1,5 +1,5 @@
 extends SceneTree
-## 日常小家全新进度中长期验证。真实 tale.begin_daily 入口、默认 150 元与冰箱初始料，
+## 日常小家全新进度中长期验证。真实 tale.begin_daily 入口、默认 150 枚萝卜币与冰箱初始料，
 ## 两路线各 30 个游戏日（cook 居家生产 / social 交往娱乐）。只读生产，独立隔离存档，无头静音。
 
 const Life := preload("res://snow_street/life.tscn")
@@ -9,7 +9,6 @@ const Recipes := preload("res://snow_street/kitchen_recipes.gd")
 const Market := preload("res://snow_street/weekend_market.gd")
 const Shops := preload("res://snow_street/shop_plan.gd")
 const Garden := preload("res://snow_street/patch_garden.gd")
-const Purse := preload("res://snow_street/carrot_purse.gd")
 const Songs := preload("res://snow_street/drum_repertoire.gd")
 const Drum := preload("res://snow_street/drum_song.gd")
 const DrumAudio := preload("res://snow_street/drum_audio.gd")
@@ -337,14 +336,14 @@ func buy(shop: String, item: String) -> bool:
 		return false
 	var price: int = sim.Pantry.Catalog.price(shop, item)
 	if sim.bag.money < price:
-		finding("钱不够", "买不起 " + shop + " " + item + " ¥" + str(price) + "，剩余 ¥" + str(sim.bag.money))
+		finding("钱不够", "买不起 " + shop + " " + item + "，需要 " + str(price) + " 枚萝卜币，剩余 " + str(sim.bag.money) + " 枚")
 		return false
 	var zone: int = Shops.FIRST + Shops.NAMES.find(shop)
 	var old: int = sim.bag.quantity(sim.selected, item)
 	sim.order(zone, Shops.checkout(zone), shop, false, "购物", item, 1.1, true)
 	if not arrive_actor("购买 " + item):
 		return false
-	if not check(sim.bag.quantity(sim.selected, item) == old + 1, "购入 " + shop + " " + item + " ¥" + str(price),
+	if not check(sim.bag.quantity(sim.selected, item) == old + 1, "购入 " + shop + " " + item + " " + str(price) + " 枚萝卜币",
 			{"money": sim.bag.money, "msg": sim.message}):
 		return false
 	expected_money -= price
@@ -369,7 +368,8 @@ func errand_once() -> void:
 	if sim.days.finish(sim, sim.selected, job.token):
 		errand_count += 1
 		expected_money += int(job.pay)
-		check(sim.days.purse.coins == coins + Purse.ERRAND_REWARD, "委托发萝卜币 +" + str(Purse.ERRAND_REWARD))
+		check(sim.days.purse.coins == coins + int(job.pay) and sim.bag.money == expected_money,
+				"委托全额一次到账，萝卜币 +" + str(job.pay))
 	else:
 		finding("委托", "完成失败 " + str(job))
 
@@ -479,7 +479,7 @@ func stats(tag: String) -> void:
 	if bonds_detail.size() > 6:
 		bonds_detail = bonds_detail.slice(bonds_detail.size() - 6)
 	stats_rows.append({"route": route, "tag": tag, "day": Diary.day(sim), "clock": sim.clock_text(),
-			"money": sim.bag.money, "coins": sim.days.purse.coins, "errands": errand_count,
+			"money": sim.bag.money, "errands": errand_count,
 			"market_income": market_income, "diary_dates": diary_dates.size(),
 			"diary_lines": diary_lines, "bonds": sim.days.bonds.events.size(),
 			"bonds_detail": bonds_detail, "invites_total": invites_total,
@@ -493,9 +493,9 @@ func stats(tag: String) -> void:
 			"tea_favorite": String(sim.days.tea.favorite(sim.selected)),
 			"tea_when": String(sim.days.tea.when()), "missed_invites": missed_invites,
 			"script_polls": script_polls, "solo_runs": solo_runs, "pair_runs": pair_runs})
-	print("TRACE ", route, " ", tag, " ", Diary.day(sim), " ", sim.clock_text(), " ¥", sim.bag.money,
-			" 币", sim.days.purse.coins, " 日记", diary_dates.size(), "/", diary_lines, " 经历",
-			sim.days.bonds.events.size(), " 邀约", invites_total, " 收入¥", market_income, " 摊售",
+	print("TRACE ", route, " ", tag, " ", Diary.day(sim), " ", sim.clock_text(), " 萝卜币余额 ", sim.bag.money,
+			" 日记", diary_dates.size(), "/", diary_lines, " 经历",
+			sim.days.bonds.events.size(), " 邀约", invites_total, " 摆摊收入 ", market_income, " 枚 摊售",
 			sim.days.market.sold, " 委托", errand_count)
 
 
@@ -544,8 +544,15 @@ func cook_round(first: bool) -> void:
 	if first:
 		if not kitchen.pack(sim, id, sim.selected, "兔耳盒", 0):
 			finding("便当", "装随身盒失败 " + kitchen.error)
-	elif not kitchen.share(sim, id, [0, 1, 2]):
-		finding("便当", "分食失败 " + kitchen.error)
+	else:
+		var first_taste: bool = "胡萝卜浓汤" not in sim.days.savings.plates
+		if not kitchen.share(sim, id, [0, 1, 2]):
+			finding("便当", "分食失败 " + kitchen.error)
+		else:
+			if first_taste:
+				expected_money += sim.days.Purse.COURSE_REWARD
+			check("胡萝卜浓汤" in sim.days.savings.plates and sim.bag.money == expected_money
+					and sim.days.purse.coins == expected_money, "分餐只在首尝时发萝卜币", sim.bag.money)
 	check(kitchen.left(id) == 0, "浓汤份量守恒", kitchen.left(id))
 
 
@@ -600,7 +607,7 @@ func market_day_a(key: int) -> void:
 			var income: int = sim.bag.money - money_before
 			market_income += income
 			expected_money += income
-			check(sim.bag.money == expected_money, "摆摊收入入账 ¥" + str(income))
+			check(sim.bag.money == expected_money, "摆摊收入入账 " + str(income) + " 枚萝卜币")
 		else:
 			finding("摆摊", "收款失败 " + market.error)
 	if not market.close(sim):
@@ -895,7 +902,7 @@ func boot_route(name: String) -> bool:
 	expected_money = sim.bag.money
 	check(sim.date == 26 and absf(sim.minutes - 540.) < TICK, "入口 12/26 09:00", [sim.date, sim.minutes])
 	check(sim.bag.money == sim.bag.INITIAL_MONEY, "默认钱包 " + str(sim.bag.INITIAL_MONEY), sim.bag.money)
-	check(sim.days.purse.unlocked and sim.days.purse.coins == 0, "萝卜币解锁且为 0", sim.days.purse.coins)
+	check(sim.days.purse.unlocked and sim.days.purse.coins == sim.bag.INITIAL_MONEY, "日常奖励解锁，初始萝卜币与背包一致", sim.days.purse.coins)
 	check(sim.bag.quantity(6, "胡萝卜") == 2 and sim.bag.quantity(6, "牛奶") == 1,
 			"冰箱初始浓汤料与入口提示一致", sim.bag.items(6))
 	var kitchen_zone: int = sim.Plan.PLACES["厨房"][0]
@@ -1025,7 +1032,7 @@ func _run() -> void:
 			checks, failures, findings.size(), ticks])
 	for row in stats_rows:
 		if row.has("tag") and row.has("money"):
-			print("STATS ", row.route, " ", row.tag, " ", row.day, " ¥", row.money, " 币", row.coins,
+			print("STATS ", row.route, " ", row.tag, " ", row.day, " 萝卜币余额 ", row.money,
 					" 日记", row.diary_dates, "/", row.diary_lines, " 经历", row.bonds, " 邀约",
-					row.invites_total, " 收入¥", row.market_income, " 摊售", row.market_sold)
+					row.invites_total, " 摆摊收入 ", row.market_income, " 枚 摊售", row.market_sold)
 	quit(1 if failures > 0 else 0)

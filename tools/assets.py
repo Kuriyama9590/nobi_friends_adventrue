@@ -83,6 +83,18 @@ def handoff_manifest():
 def index(report, rows, manifest=None):
     report["notes"] = [w for w in report["warnings"] if w.startswith("跳过凭据类文件 ")]
     report["warnings"] = [w for w in report["warnings"] if w not in report["notes"]]
+    # 只将已登记、单独交接的 Blender 原件链接另列。拼错的文件名、游戏内引用仍须报缺。
+    from winter_sources import ART, DAILY
+    private = {ART + "/" + name for name in DAILY}
+    report["private_missing"] = [
+        item for item in report["missing"]
+        if item["target"] in private and item["source"].endswith(".md")
+        and item["source"].startswith(("artwork/winter/", "tools/winter_workshop/"))
+    ]
+    if report["private_missing"]:
+        paths = {item["target"] for item in report["private_missing"]}
+        report["notes"].append(f"另有 {len(paths)} 份私有母版链接待接回，完整清单见 winter-sources/status.json")
+        report["missing"] = [item for item in report["missing"] if item not in report["private_missing"]]
     files = {f["path"]: f for f in report["files"]}
     for row in rows:
         f = files.get(row["path"])

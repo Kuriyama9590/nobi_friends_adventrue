@@ -1,13 +1,14 @@
 extends RefCounted
-## 圣诞小屋散场后的「萝卜币衣橱」账本：纯内存规则与校验。
-## 不读写文件、不联网、不碰界面/时钟/音频，也不依赖其他脚本。由主会话接入存档与演出。
-## 约定：未解锁时所有操作均无结果；被拒绝的调用保持全部字段不变并在 error 写入中文提示；
-## 成功调用清空 error。每个返回 int 的结算方法返回实际新增的萝卜币（受 MAX_COINS 上限约束）。
+## 生活存档共用萝卜币。unlocked 只控制冬装、支线和额外奖励。
+## 独立衣橱从 0 开始，旧格式仍须校验原来的上限和未解锁状态。
 
 ## 每只伙伴买下自己的冬装所需萝卜币。
 const PRICE:=12
 const VERSION:=1
-const MAX_COINS:=9999
+const SHARED_VERSION:=2
+const LEGACY_MAX_COINS:=9999
+const MAX_COINS:=9223372036854775807
+const FULL_NOTICE:="萝卜币放不下了，先花掉一些再来吧"
 const MAX_TICKETS:=1000000
 const CLOTHES:=5
 const CLOTHES_MASK:=31
@@ -26,6 +27,8 @@ const FIELDS:=["version","unlocked","coins","owned","quest","ready","cleared"]
 
 var unlocked:bool=false
 var coins:int=0
+var _bound_to_bag:=false
+var _loaded_version:=VERSION
 ## 低五位对应五只是否拥有自己的冬装。
 var owned:int=0
 ## 当前支线：-1 无，0 蜂蜜熊，1 气垫球，2 双鼓舞台。
@@ -35,6 +38,23 @@ var ready:bool=false
 ## 已领过奖励的支线位图（0～2 位）。
 var cleared:int=0
 var error:String=""
+
+func bind_to_bag()->void:
+	_bound_to_bag=true
+
+func uses_shared_balance()->bool:
+	return _bound_to_bag or _loaded_version==SHARED_VERSION
+
+static func can_credit(balance:int,gain:int)->bool:
+	return balance>=0 and gain>=0 and balance<=MAX_COINS-gain
+
+func _credit(gain:int)->bool:
+	if not can_credit(coins,gain):
+		_reject(FULL_NOTICE)
+		return false
+	coins+=gain
+	error=""
+	return true
 
 func unlock()->void:
 	unlocked=true
@@ -87,7 +107,7 @@ func accept(id:int)->bool:
 	error=""
 	return true
 
-## 暂放当前支线：清掉进行中的支线与待交状态，不动金币、已购冬装和已领位图，之后可再接。
+## 暂放当前支线：清掉进行中的支线与待交状态，不动萝卜币、已购冬装和已领位图，之后可再接。
 func cancel()->void:
 	if not unlocked:
 		_reject("还没解锁萝卜币衣橱")
@@ -151,26 +171,21 @@ func game_finished(kind:String,won:int,who:int,mate:int,prize:Variant=-1)->int:
 				gain=4
 		else:
 			gain=4
-	var added:=mini(gain,maxi(0,MAX_COINS-coins))
-	coins+=added
+	# 约定看本局是否做到了。即使钱包暂时放不下，仍然能记住和谁一起玩过。
 	if quest==0 and kind=="抓娃娃" and item==HONEY_BEAR:
 		ready=true
 	elif quest==1 and kind=="气垫球" and ((who==0 and mate==1) or (who==1 and mate==0)):
 		ready=true
 	elif quest==2 and kind=="双鼓舞台" and ((who==3 and mate==4) or (who==4 and mate==3)) and won>0:
 		ready=true
-	error=""
-	return added
+	return gain if _credit(gain) else 0
 
-## 主会话仅在真实的街坊委托完成一次时调用，每次给 3 枚。
+## 独立衣橱保留此接口。生活中的委托由 Errands 将这 3 枚和基础报酬一起结算。
 func errand()->int:
 	if not unlocked:
 		_reject("还没解锁萝卜币衣橱")
 		return 0
-	var added:=mini(ERRAND_REWARD,maxi(0,MAX_COINS-coins))
-	coins+=added
-	error=""
-	return added
+	return ERRAND_REWARD if _credit(ERRAND_REWARD) else 0
 
 ## 只可结算当前已达成且未领过的支线一次：加 8（返回实际新增），清空 quest 与 ready，记入 cleared。
 func claim()->int:
@@ -187,30 +202,23 @@ func claim()->int:
 	if (cleared&bit)!=0:
 		_reject("这条支线已经领过奖励了")
 		return 0
-	var added:=mini(SIDE_REWARD,maxi(0,MAX_COINS-coins))
-	coins+=added
+	if not _credit(SIDE_REWARD):return 0
 	cleared|=bit
 	quest=-1
 	ready=false
-	error=""
-	return added
+	return SIDE_REWARD
 
 func first_course()->int:
 	if not unlocked:return 0
-	error=""
-	var added:=mini(COURSE_REWARD,maxi(0,MAX_COINS-coins))
-	coins+=added
-	return added
+	return COURSE_REWARD if _credit(COURSE_REWARD) else 0
 
 func kitchen_round()->int:
 	if not unlocked:return 0
-	error=""
-	var added:=mini(SPOON_REWARD,MAX_COINS-coins)
-	coins+=added
-	return added
+	return SPOON_REWARD if _credit(SPOON_REWARD) else 0
 
 func save()->Dictionary:
-	return {"version":VERSION,"unlocked":unlocked,"coins":coins,"owned":owned,"quest":quest,"ready":ready,"cleared":cleared}
+	var version:=SHARED_VERSION if uses_shared_balance() or coins>LEGACY_MAX_COINS else VERSION
+	return {"version":version,"unlocked":unlocked,"coins":coins,"owned":owned,"quest":quest,"ready":ready,"cleared":cleared}
 
 ## 严格校验字段、类型、范围与状态关系；任何一项不合格都整体拒绝，不污染现有状态。
 func restore(data:Variant)->bool:
@@ -221,9 +229,10 @@ func restore(data:Variant)->bool:
 	if source.size()!=FIELDS.size() or not source.has_all(FIELDS):
 		_reject("读档失败：萝卜币账本字段缺失或包含多余字段")
 		return false
-	if typeof(source["version"])!=TYPE_INT or int(source["version"])!=VERSION:
+	if typeof(source["version"])!=TYPE_INT or source.version not in [VERSION,SHARED_VERSION]:
 		_reject("读档失败：萝卜币账本版本无效")
 		return false
+	var shared:bool=source.version==SHARED_VERSION
 	if typeof(source["unlocked"])!=TYPE_BOOL:
 		_reject("读档失败：解锁状态类型损坏")
 		return false
@@ -231,7 +240,7 @@ func restore(data:Variant)->bool:
 		_reject("读档失败：萝卜币数量类型损坏")
 		return false
 	var next_coins:int=int(source["coins"])
-	if next_coins<0 or next_coins>MAX_COINS:
+	if next_coins<0 or (not shared and next_coins>LEGACY_MAX_COINS):
 		_reject("读档失败：萝卜币数量越界")
 		return false
 	if typeof(source["owned"])!=TYPE_INT:
@@ -260,8 +269,8 @@ func restore(data:Variant)->bool:
 		return false
 	var next_unlocked:bool=bool(source["unlocked"])
 	var next_ready:bool=bool(source["ready"])
-	if not next_unlocked and (next_coins!=0 or next_owned!=0 or next_quest!=-1 or next_ready or next_cleared!=0):
-		_reject("读档失败：未解锁时不能已有萝卜币、冬装或支线记录")
+	if not next_unlocked and ((not shared and next_coins!=0) or next_owned!=0 or next_quest!=-1 or next_ready or next_cleared!=0):
+		_reject("读档失败：衣橱记录与解锁进度不符")
 		return false
 	if next_quest>=0 and (next_cleared&(1<<next_quest))!=0:
 		_reject("读档失败：当前支线已经领取过奖励")
@@ -270,7 +279,9 @@ func restore(data:Variant)->bool:
 		_reject("读档失败：没有进行中的支线却已达成待交")
 		return false
 	unlocked=next_unlocked
-	coins=next_coins
+	# 局部还原旧衣橱没有配套背包，不可用旧奖励余额覆盖共用余额。
+	if shared or not _bound_to_bag:coins=next_coins
+	_loaded_version=source.version
 	owned=next_owned
 	quest=next_quest
 	ready=next_ready

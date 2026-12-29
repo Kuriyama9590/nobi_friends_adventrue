@@ -9,6 +9,10 @@ var checks:=0
 var failures:=0
 var rounds:=0
 
+func balance_is(gain:int)->bool:
+	var expected:int=sim.bag.INITIAL_MONEY+gain
+	return sim.bag.money==expected and wallet.coins==expected
+
 func _initialize()->void:
 	if DisplayServer.get_name()!="headless" or AudioServer.get_driver_name()!="Dummy" or not "builds/verify/" in OS.get_user_data_dir().replace("\\","/"):
 		quit(2)
@@ -112,30 +116,30 @@ func run()->void:
 		quit(1)
 		return
 	await play_song(false,true)
-	check(sim.arcade.get("tickets",0)==0 and not sim.arcade.has("stub") and wallet.coins==0 and not wallet.ready,"中退无权益")
+	check(sim.arcade.get("tickets",0)==0 and not sim.arcade.has("stub") and balance_is(0) and not wallet.ready,"中退无权益")
 	open("双鼓舞台",3,4,1)
 	await play_song(false)
-	check(sim.arcade.tickets==0 and not sim.arcade.has("stub") and wallet.coins==0 and not wallet.ready,"零券不交差")
+	check(sim.arcade.tickets==0 and not sim.arcade.has("stub") and balance_is(0) and not wallet.ready,"零券不交差")
 	check(sim.days.duet.pairs["3:4"].count==1 and entries("一起敲完")==1 and entries("约定")==0,"零券完曲也记一次合奏")
 	open("双鼓舞台",4,3,0)
 	await play_song(true)
-	check(sim.arcade.tickets==8 and not sim.arcade.has("stub") and wallet.coins==4 and not wallet.ready,"独奏发币无票根")
+	check(sim.arcade.tickets==8 and not sim.arcade.has("stub") and balance_is(4) and not wallet.ready,"独奏发币无票根")
 	open("练习鼓",4,3,2)
 	await play_song(true)
 	var stub:String="%02d/%02d  Yesbi × Banban"%[sim.month,sim.date]
-	check(sim.arcade.get("stub")==stub and wallet.coins==8 and not wallet.ready,"练习鼓合奏首张票根，不交舞台邀约")
+	check(sim.arcade.get("stub")==stub and balance_is(8) and not wallet.ready,"练习鼓合奏首张票根，不交舞台邀约")
 	open("选曲台",3,4,1)
 	await play_song(true)
-	check(sim.arcade.get("stub")==stub and wallet.coins==12 and not wallet.ready,"选曲台共用入口，不交舞台邀约")
+	check(sim.arcade.get("stub")==stub and balance_is(12) and not wallet.ready,"选曲台共用入口，不交舞台邀约")
 	open("双鼓舞台",4,3,2)
 	await play_song(true)
-	check(wallet.ready and wallet.coins==16 and sim.arcade.tickets==32 and sim.arcade.get("stub")==stub,"互换左右双人拿券，原票根保留")
+	check(wallet.ready and balance_is(16) and sim.arcade.tickets==32 and sim.arcade.get("stub")==stub,"互换左右双人拿券，原票根保留")
 	check(entries("约定")==1 and entries("一起敲完")==2,"达成约定时记一笔，同日同序完曲合并")
 	game.after.collect(2)
-	check(wallet.coins==24 and wallet.cleared==4 and wallet.claim()==0,"首奖只领一次")
+	check(balance_is(24) and wallet.cleared==4 and wallet.claim()==0,"首奖只领一次")
 	open("双鼓舞台",3,4,1)
 	await play_song(true)
-	check(wallet.coins==28 and sim.arcade.tickets==40 and sim.arcade.get("stub")==stub,"再次同伴轮奏仍得四枚")
+	check(balance_is(28) and sim.arcade.tickets==40 and sim.arcade.get("stub")==stub,"再次同伴轮奏仍得四枚")
 	check(sim.days.duet.pairs["3:4"].count==5 and entries("约定")==1,"首张票根不重复导入，领币与重赛不重记约定")
 	sim.people[2].zone=5
 	open("双鼓舞台",4,2,1)

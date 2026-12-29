@@ -127,6 +127,9 @@ func _initialize():
 	cfg.load(SLOT)
 	for k in ["days","year","month"]:cfg.erase_section_key("life",k)
 	cfg.set_value("life","version",1)
+	var legacy_bag:Dictionary=cfg.get_value("life","bag")
+	legacy_bag.version=1
+	cfg.set_value("life","bag",legacy_bag)
 	cfg.save(SLOT)
 	sim=Sim.new(roads)
 	check(sim.read_at(SLOT) and sim.bag.money==92 and sim.actor().look==6 and sim.days.ledger.total==0,"旧版进度")

@@ -113,9 +113,9 @@ func go()->void:
 	check(d.st.key=="paper" and sim.date==24 and sim.minutes==620.,"小屋开场 12/24 10:20")
 	check(sim.people.all(func(a):return a.zone==1),"开场五人在屋里")
 	check(not g.ui.bottom.visible and not g.ui.invite_button.visible,"初见只有纸条")
-	check(not sim.days.purse.unlocked,"没散场不发币")
+	check(not sim.days.purse.unlocked and sim.days.purse.coins==150 and sim.bag.money==150,"初始余额 150 枚，邀约未解锁")
 	check(d.st.auto_read,"默认自动阅读")
-	check(sim.bag.money==150,"开场零钱 150")
+	check(sim.bag.money==150,"开场萝卜币 150 枚")
 	for n in 20:g._process(DT)
 	check(d.action=="hello" and d.st.line==0,"纸条等主人回应")
 	while d.st.active() and faults<14 and ticks<CAP_TICKS:
@@ -367,7 +367,7 @@ func _order()->void:
 
 func _kitchen_load()->void:
 	kitchen_load_done=true
-	check(sim.bag.money==140 and money_expected==140,"厨前零钱 150-6-4")
+	check(sim.bag.money==140 and money_expected==140,"厨前萝卜币 150-6-4")
 	check(qty(5,"胡萝卜")==2 and qty(5,"牛奶")==1,"厨前买齐两根萝卜一瓶牛奶")
 	check(sim.days.tale.needed(sim,"胡萝卜")==0 and sim.days.tale.needed(sim,"牛奶")==0,"不再缺菜")
 	check(sim.save_at(g.user_save),"厨前存档")
@@ -438,7 +438,7 @@ func _final()->void:
 	check(sim.days.tale.bowl==1,"碗是一人一半")
 	check(sim.done.get("shared_bed",false),"一起睡过")
 	check(g.art.table_zone==0 and g.art.diners.size()==5,"五只留在大排档")
-	check(sim.days.purse.unlocked and sim.days.purse.coins==0,"散场开启自由邀约，不送币")
+	check(sim.days.purse.unlocked and sim.days.purse.coins==money_expected,"散场开启自由邀约，不送币")
 	check(sim.days.photos.size()==0,"无头环境没有冲洗照片")
 	check(sim.story_seen,"日历记得平安夜")
 	check(rhythm_seen and answer_taps==1,"「等它敲完」只按了一次")
@@ -453,7 +453,7 @@ func _end_load()->void:
 	check(sim.save_at(g.user_save),"收尾存档")
 	check(sim.read_at(g.user_save),"收尾读档")
 	d.loaded()
-	check(sim.days.purse.unlocked and sim.bag.money==73,"读档保留新章与钱")
+	check(sim.days.purse.unlocked and sim.bag.money==73 and sim.days.purse.coins==73,"读档保留新章与钱")
 	check(d.st.key=="end","读档停在散场")
 
 func _old_save()->void:
@@ -465,6 +465,10 @@ func _old_save()->void:
 	var stripped:Dictionary=(days_data as Dictionary).duplicate()
 	stripped.erase("tale")
 	stripped.erase("purse")
+	# 无衣橱的旧档只含 v1 背包。
+	var old_bag:Dictionary=cfg.get_value("life","bag")
+	old_bag.version=1
+	cfg.set_value("life","bag",old_bag)
 	stripped.erase("first_christmas")
 	# 真旧档没有新式针织衫或圣诞礼服。恢复旧版五只各自的普通预搭。
 	var cast:Array=cfg.get_value("life","people")
@@ -475,7 +479,7 @@ func _old_save()->void:
 	check(sim.read_at(old_path),"无 tale 旧档能读")
 	check(sim.days.tale.key=="" and sim.days.tale.line==0,"旧档的故事进度全新")
 	check(not sim.days.purse.unlocked,"旧档没有发过币")
-	check(sim.bag.money==73,"旧档的钱沿用")
+	check(sim.bag.money==73 and sim.days.purse.coins==73,"无衣橱旧档沿用原余额")
 	d.begin()
 	for n in 12:g._process(DT)
 	check(d.st.key=="paper" and sim.date==24 and sim.minutes==620.,"旧档仍能从纸条开场")

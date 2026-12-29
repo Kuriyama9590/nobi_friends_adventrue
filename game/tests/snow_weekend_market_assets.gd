@@ -42,7 +42,7 @@ func _show(kind:String,flavor:String,whole:bool,key:String)->Dictionary:
 	var item:={"kind":kind,"flavor":flavor,"whole":whole}
 	art._rebuild(game,market,[{"item":item,"price":17}])
 	var dish:Node3D=art.display.get_node("Stock0")
-	_check(dish.get_node("PriceText").get_child(0).text=="¥17",key+" 价签")
+	_check(dish.get_node("PriceText").get_child(0).text=="17枚",key+" 价签")
 	return _read(dish,key)
 
 func _run()->void:

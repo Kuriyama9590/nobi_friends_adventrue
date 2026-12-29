@@ -101,7 +101,7 @@ func _rebuild(game,m:Market,shown:Array)->void:
 		dish.position.x=(i-(shown.size()-1)*.5)*.691
 		display.add_child(dish)
 		if item.kind=="蛋糕" and FILLING.has(item.flavor):_tint(dish,{"fef6dd":FILLING[item.flavor]})
-		_label("¥%d"%shown[i].price,dish.get_node("PriceText"),.0021,"6d3223")
+		_label("%d枚"%shown[i].price,dish.get_node("PriceText"),.0021,"6d3223")
 	var person:=m.customer()
 	if not person.is_empty() and not shown.is_empty() and not game.strollers.is_empty():
 		var model:Node3D=game.strollers[person.index%game.strollers.size()]

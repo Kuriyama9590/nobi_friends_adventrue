@@ -453,6 +453,9 @@ func run()->void:
 	check(k.cabinet==null or not k.cabinet.visible,"旧档：柜子不出现")
 	cfg.set_value("life","version",1)
 	cfg.erase_section_key("life","days")
+	var legacy_bag:Dictionary=cfg.get_value("life","bag")
+	legacy_bag.version=1
+	cfg.set_value("life","bag",legacy_bag)
 	check(cfg.save(slot_old1)==OK,"写 v1 旧格式档")
 	check(s.read_at(slot_old1),"v1 旧格式可读")
 	check(not k.installed(),"v1 档：未获得小相册")

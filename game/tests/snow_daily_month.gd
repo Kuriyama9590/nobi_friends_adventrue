@@ -71,7 +71,7 @@ func buy(shop: String, item: String) -> bool:
 	sim.order(zone,Shops.checkout(zone),shop,false,"购物",item,1.1,true)
 	if not arrive(shop):return false
 	expected_money-=price
-	return check(sim.actor().zone==zone and sim.bag.money==expected_money and sim.bag.quantity(sim.selected,item)==old+1,"购入 "+shop+" "+item+" ¥"+str(price))
+	return check(sim.actor().zone==zone and sim.bag.money==expected_money and sim.bag.quantity(sim.selected,item)==old+1,"购入 "+shop+" "+item+" "+str(price)+" 枚萝卜币")
 
 func tick_until(key: int, minute: float) -> bool:
 	var start:=day()
@@ -140,6 +140,10 @@ func start(name: String) -> bool:
 		var cfg:=sim.snapshot()
 		var days: Dictionary=cfg.get_value("life","days")
 		for key in sim.days.FAMILY:days.erase(key)
+		# 模拟当时单独的衣橱和购物钱包，避免给旧记录带上新版的合账标记。
+		days.purse.version=1
+		days.purse.coins=0
+		cfg.set_value("life","bag",sim.bag.dump())
 		cfg.set_value("life","days",days)
 		var path:=PREFIX+"legacy.cfg"
 		if not check(cfg.save(path)==OK,"生成旧档副本"):return false
@@ -154,7 +158,7 @@ func summary(tag: String) -> void:
 	for box in 8:
 		var contents:=sim.bag.items(box)
 		if not contents.is_empty():items.append([box,contents])
-	print("TRACE ",route," ",tag," ",day()," ",sim.clock_text()," ¥",sim.bag.money," 币",sim.days.purse.coins,
+	print("TRACE ",route," ",tag," ",day()," ",sim.clock_text()," 萝卜币余额 ",sim.bag.money,
 		" 食物",items," 收成",sim.days.garden.caption(sim,0),"/",sim.days.garden.caption(sim,1),
 		" 菜谱",sim.days.kitchen.entries.size()," 共同经历",sim.days.bonds.events.size()," 日记",sim.days.diary.dates().size(),
 		" 新信",sim.days.mail.unread(sim)," 茶约",sim.days.tea.when()," 家居",sim.days.placed," 展架",sim.days.craft.displayed(0),
@@ -192,7 +196,10 @@ func cook(dish: String, helper: int) -> bool:
 	var id: int=kitchen.cook(sim,Recipes.recipe(dish),helper)
 	if not check(id>=0 and kitchen.left(id)==1,"实际备料 "+dish+" "+kitchen.error):return false
 	var before:=sim.dirty_dishes
-	return check(kitchen.share(sim,id,[sim.selected,helper]) and kitchen.left(id)==0 and sim.dirty_dishes==before+2 and kitchen.entries[id].tasted==[sim.selected,helper],"两只分食 "+dish)
+	var first:bool=dish not in sim.days.savings.plates
+	if not check(kitchen.share(sim,id,[sim.selected,helper]) and kitchen.left(id)==0 and sim.dirty_dishes==before+2 and kitchen.entries[id].tasted==[sim.selected,helper],"两只分食 "+dish):return false
+	if first:expected_money+=2
+	return check(dish in sim.days.savings.plates and sim.bag.money==expected_money and sim.days.purse.coins==expected_money,"尝鲜只奖励一次 "+dish)
 
 func receive(kind: String) -> bool:
 	var mail=sim.days.mail
@@ -392,7 +399,7 @@ func compare() -> bool:
 	check(Diary.day(a)==LAST and a.days.garden.measured and a.days.market.sold==1 and b.days.market.sold==0 and b.days.craft.displayed(0)==0,"月末两家各有长期进度")
 	check(a.days.calendar.records[FESTIVAL].day==FESTIVAL and b.days.calendar.records[FESTIVAL].day==LAST,"当日参加与后来补玩分开")
 	check(a.days.eve.save()==b.days.eve.save() and a.days.eve.seen("scarf","shared"),"保留相同的平安夜回忆")
-	check(a.bag.money==141 and b.bag.money==76 and a.days.diary.dates().size()==5 and b.days.diary.dates().size()==4,"独立终档收支和日记天数")
+	check(a.bag.money==141+2*2 and b.bag.money==76+2 and a.days.diary.dates().size()==5 and b.days.diary.dates().size()==4,"独立终档收支、两家分别首尝两道和一道、日记天数")
 	return true
 
 func run() -> void:

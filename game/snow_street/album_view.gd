@@ -234,11 +234,8 @@ func setup(owner_menu)->void:
 	if menu!=null:
 		if menu.get("regular") is Font:font_regular=menu.regular
 		if menu.get("bold") is Font:font_bold=menu.bold
-	var fallback:=SystemFont.new()
-	fallback.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
-	fallback.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	if font_regular==null:font_regular=fallback
-	if font_bold==null:font_bold=fallback
+	if font_regular==null:font_regular=preload("res://snow_street/winter_fonts.gd").face()
+	if font_bold==null:font_bold=preload("res://snow_street/winter_fonts.gd").face(true)
 	# 构建时字体可能尚未注入，统一补一次字体并应用。
 	for l in [missing_title,missing_body,counter_label,caption_label,footer_label]:
 		if l!=null:

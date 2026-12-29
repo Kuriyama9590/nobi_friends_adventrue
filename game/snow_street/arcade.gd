@@ -111,9 +111,11 @@ var hockey_touch_hold:={}
 var hockey_mouse_hold:=0
 signal round_finished(place:String,won:int,prize:int)
 var coin_gain:=0
+var coin_blocked:=false
 
 func coin_text()->String:
-	return "   ·   萝卜币 +%d"%coin_gain if coin_gain>0 else ""
+	if coin_blocked:return "   ·   钱包已满，萝卜币未入账"
+	return "   ·   萝卜币 +%d 枚"%coin_gain if coin_gain>0 else ""
 
 static func cabinet(i:int)->Vector3:
 	if i>=10:return Vector3(-44.29+(i-10)*1.795,0,-52.9)
@@ -441,6 +443,7 @@ func finish(won:int,description:String)->void:
 	if phase!="play":return
 	phase="end"
 	coin_gain=0
+	coin_blocked=false
 	if station=="气垫球":
 		clear_hockey_holds()
 		frame_hockey()
@@ -508,13 +511,15 @@ func finish(won:int,description:String)->void:
 		elif is_music() and played_mode>0 and partner>0 and partner<cast.size():other=cast[partner]
 		if station=="气垫球" and other>=0 and maxi(points.x,points.y)>=hockey_target():
 			sim.days.diary.record(sim,"气垫球",[cast[0],other],"一起打完了气垫球，比分 %d 比 %d。"%[points.x,points.y])
-		var promised:bool=remembered and sim.days.purse.quest==2 and not sim.days.purse.ready
+		var was_ready:bool=sim.days.purse.ready
+		var promised:bool=remembered and sim.days.purse.quest==2 and not was_ready
 		coin_gain=sim.days.purse.game_finished(station,won,sim.selected,other,prize)
+		coin_blocked=sim.days.purse.error==sim.days.Purse.FULL_NOTICE
 		if promised and sim.days.purse.ready:
 			var stage:="在双鼓舞台"
 			if piece!=Songs.SNOW:stage+="合奏《%s》"%Songs.title(piece)
 			sim.days.diary.record(sim,"合奏",[cast[0],other],stage+"拿到奖券，完成了「把最后一拍留给我」的约定")
-		if coin_gain:sim.days.wave+=1
+		if coin_gain or was_ready!=sim.days.purse.ready:sim.days.wave+=1
 	round_finished.emit(station,won,prize)
 	queue_redraw()
 
@@ -611,7 +616,7 @@ func start()->void:
 		return
 	if station=="街角歇脚处":
 		if sim.bag.buy(sim.selected,"热可可"):
-			grade="热可可装进了 "+Sim.HEROES[sim.selected]+" 的背包    ·    余额 ¥ %d"%sim.bag.money
+			grade="热可可装进了 "+Sim.HEROES[sim.selected]+" 的背包    ·    剩 %d 枚萝卜币"%sim.bag.money
 			sim.note("在街角买了一杯热可可")
 		else:grade=sim.bag.error
 		return
@@ -1197,7 +1202,7 @@ func machine_ticket()->void:
 	machine_button(1176,63,153,"离开" if app.ui.phone else "Esc  离开",KEY_ESCAPE)
 	if again:
 		ink(640,615,grade,29,INK,true)
-		ink(640,653,"本局 +%d 张奖券    ·    %s × %d    ·    已收集 %d / %d 款"%[reward,title,balance("plush_%d"%machine_id),plush_total(),TOYS.size()]+(coin_text() if coin_gain>0 else "    手帐 › 房间布置" if reward>0 else ""),22,Color("844536"))
+		ink(640,653,"本局 +%d 张奖券    ·    %s × %d    ·    已收集 %d / %d 款"%[reward,title,balance("plush_%d"%machine_id),plush_total(),TOYS.size()]+(coin_text() if coin_gain>0 or coin_blocked else "    手帐 › 房间布置" if reward>0 else ""),22,Color("844536"))
 		machine_button(343,727,212,"拍照",KEY_P)
 		machine_button(569,727,212,"回到大厅",KEY_ESCAPE)
 	else:
@@ -1238,7 +1243,7 @@ func touch_ticket()->void:
 		return
 	var cocoa:=station=="街角歇脚处"
 	ink(640,598,station,29,GOLD,true)
-	var desc:="热可可    ¥ 5    ·    余钱 ¥ %d"%sim.bag.money if cocoa else "和伙伴一起拍一张，放进冬日手帐吧。"
+	var desc:="热可可 5 枚萝卜币  ·  现有 %d 枚"%sim.bag.money if cocoa else "和伙伴一起拍一张，放进冬日手帐吧。"
 	ink(640,647,grade if grade!="" else desc,23)
 	if cocoa:
 		machine_button(488,717,258,"买热可可",KEY_SPACE,true)
@@ -1294,7 +1299,7 @@ func ticket()->void:
 		tag(489,712,162,"2   进阶",KEY_2,challenge)
 		tag(876,712,262,"空格   "+("开始挑战" if challenge else "开始"),KEY_SPACE,true)
 	else:
-		var text:Dictionary={"街角歇脚处":"热可可    ¥ 5     ·     余钱 ¥ %d       /       P 合影"%sim.bag.money,"静雪花园":"在雪花拱门前，和身边的伙伴一起拍张照吧。","抓娃娃":"先定左右，再定前后。让两个夹子都停在金色区域。","合影亭":"把今天一起来玩的伙伴拍进冬日手帐。","观景窗":"从二楼长窗回望整条商店街。","气垫球":"你守左边。按 W / S 移动球拍，先得三分获胜。","兑换台":"雪花小夜灯    /    6 张奖券     ·     现有 %d 张"%balance("tickets")}
+		var text:Dictionary={"街角歇脚处":"热可可 5 枚萝卜币  ·  现有 %d 枚  /  P 合影"%sim.bag.money,"静雪花园":"在雪花拱门前，和身边的伙伴一起拍张照吧。","抓娃娃":"先定左右，再定前后。让两个夹子都停在金色区域。","合影亭":"把今天一起来玩的伙伴拍进冬日手帐。","观景窗":"从二楼长窗回望整条商店街。","气垫球":"你守左边。按 W / S 移动球拍，先得三分获胜。","兑换台":"雪花小夜灯    /    6 张奖券     ·     现有 %d 张"%balance("tickets")}
 		ink(640,590,station,28,GOLD,true)
 		ink(640,633,grade if grade!="" else text[station],19)
 		var verb:="购买热可可" if station=="街角歇脚处" else "拍照" if station in ["合影亭","观景窗","静雪花园"] else "兑换" if station=="兑换台" else "开始"

@@ -252,12 +252,7 @@ func _make_layout_sig() -> String:
 
 
 func _make_sys_font(bold: bool) -> Font:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC"])
-	f.fallbacks = [preload("res://snow_street/diary/ChillRoundF.res"), MarkerFont]
-	if bold:
-		f.font_weight = 700
-	return f
+	return preload("res://snow_street/winter_fonts.gd").face(bold)
 
 
 func _ensure_built() -> void:

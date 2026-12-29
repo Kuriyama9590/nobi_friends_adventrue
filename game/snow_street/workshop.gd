@@ -383,7 +383,7 @@ func paint()->void:
 	var go:=r.ready() and offer_error.is_empty()
 	if pulse>0. and not silent and go:
 		tile(buttons.order.grow(6.+(.36-pulse)*15.),Color(tone,.35*pulse/.36),14)
-	button("order","加入点单    ¥ %d"%r.addition() if r.ready() else "试做好再加入点单",true,go,28)
+	button("order","加入点单  %d 枚萝卜币"%r.addition() if r.ready() else "试做好再加入点单",true,go,28)
 	line("下单才付款",478,670,217,24,SOFT)
 	if not game.ui.phone:
 		var keys:={"cake":"1–3 选配料     ← → 选位置     空格装饰","scale":"1–3 放食材     Z 撤回     回车加入点单","tea":"按住空格注水     ← → 逐勺调节"}

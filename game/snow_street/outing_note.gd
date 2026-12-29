@@ -1,7 +1,7 @@
 extends RefCounted
 ## 小屋通关后邀约笔记的纯内存进度与奖励。
 ## 只读写 sim.done["outing_note"]、sim.days.wave 与 sim.days.purse.coins；
-## 不改约会、现金、衣物、任务或原有领币状态。
+## 不改约会、衣物、任务或其他领币状态。
 
 const KEY:="outing_note"
 const REWARD:=8
@@ -91,8 +91,7 @@ static func pick(sim,shop:int,choice:int)->bool:
 	_set_field(days,"wave",int(_field(days,"wave"))+1)
 	return true
 
-## 通关且 outfit、car 都挑过后可领一次 8 枚萝卜币，受 MAX_COINS 上限约束。
-## 返回实际新增币数；即使钱包已满也记为已领，之后不再发币。
+## 通关且 outfit、car 都挑过后可领一次 8 枚萝卜币，放不下时保留领取资格。
 static func collect(sim)->int:
 	if not _unlocked(sim):return 0
 	var done:Variant=_field(sim,"done")
@@ -107,11 +106,10 @@ static func collect(sim)->int:
 	var coins_value:Variant=_field(purse,"coins")
 	if typeof(coins_value)!=TYPE_INT:return 0
 	var coins:=int(coins_value)
-	if coins<0 or coins>Purse.MAX_COINS:return 0
-	var added:=mini(REWARD,maxi(0,Purse.MAX_COINS-coins))
-	_set_field(purse,"coins",coins+added)
+	if not Purse.can_credit(coins,REWARD):return 0
+	_set_field(purse,"coins",coins+REWARD)
 	note["kept"]=true
 	done[KEY]=note.duplicate()
 	var days:Variant=_days(sim)
 	_set_field(days,"wave",int(_field(days,"wave"))+1)
-	return added
+	return REWARD

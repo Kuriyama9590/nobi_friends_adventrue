@@ -320,11 +320,30 @@ class AssetScanTests(unittest.TestCase):
         self.write("game/main.gd", text='const MODEL="res://plush_%02d.glb"\nconst ICON="res://winter_icon.png"\nconst S="res://with%20space.png"')
         self.write("tools/render_winter_icon.gd", text='icon.save_png("res://winter_icon.png")\nvar path="res://missing.png"')
         self.write("tools/build_winter_android.ps1", text='launcher_icons/main_192x192="res://winter_icon.png"\n')
+        self.write("tools/winter_worker/android.cfg", text='icon="res://winter_adaptive.png"\n')
+        self.write("game/tests/snow_face_align.gd", text='const CACHE:="res://snow_street/winter_cast.res"\n')
+        self.write("game/tests/save_probe.gd", text=(
+            'var base:=ProjectSettings.globalize_path("res://builds/verify/shift-")\n'
+            'var out:=ProjectSettings.globalize_path("res://builds/verify/run/log.txt")\n'
+            'var input:=ProjectSettings.globalize_path("res://builds/verify/missing.json")\n'))
         self.assertEqual(set(self.missing_pairs(self.scan())), {
             ("game/main.gd", "game/winter_icon.png"),
             ("game/main.gd", "game/with space.png"),
             ("tools/render_winter_icon.gd", "game/missing.png"),
+            ("game/tests/save_probe.gd", "game/builds/verify/missing.json"),
         })
+
+    def test_isolated_project_copies(self) -> None:
+        self.write("game/builds/verify/run/game/project.godot", text="[application]")
+        self.write("game/builds/verify/run/game/copied.png", data=b"image")
+        self.write("game/builds/web-work/sample/appdata/profile.bin", data=b"state")
+        self.write("game/builds/verify/run/proof.png", data=b"evidence")
+        self.write("game/builds/web-work/sample/winter-web.zip", data=b"package")
+        paths = self.paths(self.scan())
+        self.assertIn("game/builds/verify/run/proof.png", paths)
+        self.assertIn("game/builds/web-work/sample/winter-web.zip", paths)
+        self.assertNotIn("game/builds/verify/run/game/copied.png", paths)
+        self.assertNotIn("game/builds/web-work/sample/appdata/profile.bin", paths)
 
     def test_ps1_static_assignments_and_dynamic_comments(self) -> None:
         self.build_fixture()
@@ -391,6 +410,16 @@ class AssetScanTests(unittest.TestCase):
         tracked = {item["path"]: item["tracked"] for item in result["files"]}
         self.assertTrue(tracked["game/art/hero.png"])
         self.assertFalse(tracked["game/art/HeroCase.png"])
+
+    @unittest.skipUnless(os.name == "nt", "仅 Windows 支持 NTFS 目录联接")
+    def test_directory_junction_is_not_followed(self) -> None:
+        import _winapi
+        self.build_fixture()
+        alias = self.root / "docs" / "linked"
+        _winapi.CreateJunction(str(self.root / "game"), str(alias))
+        result = self.scan()
+        self.assertFalse(any(path.startswith("docs/linked/") for path in self.paths(result)))
+        self.assertTrue(any("链接或重解析点" in warning and "linked" in warning for warning in result["warnings"]))
 
     def test_symlink_skipped_if_supported(self) -> None:
         self.build_fixture()

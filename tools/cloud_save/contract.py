@@ -14,7 +14,8 @@ SYNC_CODE_LENGTH = 64
 MAX_SAVE_BYTES = 2 * 1024 * 1024
 MAX_BASE64_CHARS = 4 * ((MAX_SAVE_BYTES + 2) // 3)
 MAX_REQUEST_BYTES = 3 * 1024 * 1024
-MAX_REVISION = (1 << 63) - 1
+# Godot JSON 和网页使用双精度表示数字。超过此值的相邻修订号无法可靠区分。
+MAX_REVISION = (1 << 53) - 1
 
 _SYNC_CODE_RE = re.compile(r"[0-9a-f]{64}\Z")
 _SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")

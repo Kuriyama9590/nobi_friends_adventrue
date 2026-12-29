@@ -262,9 +262,10 @@ func next()->void:
 	if not replay:
 		var added:=Note.collect(g.sim)
 		if added>0:end_text="便条贴好啦，收下 %d 枚萝卜币。" % added
-		elif Note.load_note(g.sim).kept:end_text="便条贴好啦，萝卜币已经装满了。"
+		elif Note.load_note(g.sim).kept:end_text="这张便条已经贴好啦。"
 		else:
-			end_text="便条没有贴好，先把这一页留着吧。"
+			end_text="钱包放不下这 %d 枚萝卜币，花掉一些再回来领吧。"%Note.REWARD \
+					if not g.sim.days.Purse.can_credit(g.sim.bag.money,Note.REWARD) else "便条没有贴好，先把这一页留着吧。"
 			leave()
 			return
 	else:end_text="小火车到站啦。"

@@ -77,7 +77,7 @@ func working(sim)->bool:
 	return _playing and is_same(_event,sim.days.garden.event) and not _event.is_empty() \
 		and sim.selected==_event.people[0] and Garden.near(sim.actor())
 
-## 「量身高」不另开镜头。只有尺子已经举起来，才在现有触屏栏借用快门。
+## 「量身高」沿用日常镜头。开菜单拍照时仍以举尺动作和实际入镜的物件为准。
 func posing(sim)->bool:
 	return working(sim) and props.has("尺子") and props["尺子"].is_visible_in_tree()
 

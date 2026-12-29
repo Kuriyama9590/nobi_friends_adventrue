@@ -29,7 +29,7 @@
 - 跳过隐藏目录（.git/.godot/.wx_sticker_tools/.asset-local 等）、根目录的本机模型环境 local_ai、工具依赖与缓存
   （node_modules、venv/site-packages、__pycache__、*.pyc/*.cache 等）、凭据类文件、
   符号链接与 Windows 重解析点。引用检查不跟进目录重解析点，不采纳解码越界的路径。
-- `game/builds` 内的文件照常盘点（媒体、安装包、截图、日志），但不做引用校验：
+- `game/builds` 内的文件照常盘点（媒体、安装包、截图、日志），跳过重复的临时工程及浏览器数据，不做引用校验：
   这些是快照副本，`res://` 的工程根与当前工程不同。
 - `missing` 只收静态的 Godot `res://` 字面量、`.ps1` 静态赋值和 Markdown 本地相对链接；
   外链、锚点、动态占位符（%s、{name}、字符串拼接等）不算缺失。
@@ -101,7 +101,7 @@ _SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
 _DRIVE_RE = re.compile(r"^[A-Za-z]:[\\/]")
 _TEST_OUTPUT_VAR_NAMES = {
     "out", "out_dir", "dir", "directory", "output", "output_dir",
-    "folder", "filename", "file", "path", "tour",
+    "folder", "filename", "file", "path", "tour", "out_root", "out_arg", "log_dir",
 }
 _TEST_WRITE_CALL_RE = re.compile(
     r"\b(?:save_png|save_jpg|save_jpeg|save_webp|save_exr|save_bmp|"
@@ -252,6 +252,14 @@ def _walk(root: Path, warnings: list[str]):
                 # 本机音频服务自带模型和第三方文档。游戏的音频成品仍按 music/ 和 game/ 盘点。
                 if directory == root and entry.name == "local_ai":
                     continue
+                # 验证用的工程副本、临时玩家目录和浏览器资料不属于素材。保留同级报告、截图和成品。
+                relative = path.relative_to(root).parts
+                if relative[:2] == ("game", "builds") and len(relative) >= 4:
+                    if relative[2] in {"verify", "web-work"} and (
+                            entry.name.lower() in {"appdata", "localappdata", "profile", "userprofile", "tabs"}
+                            or entry.name.startswith(("playwright-artifacts-", "winter-web-"))
+                            or (entry.name in {"game", "project"} and (path / "project.godot").is_file())):
+                        continue
                 if not _skip_dir(path, entry.name):
                     stack.append(path)
                 continue
@@ -436,7 +444,13 @@ _WINTER_ICONS = frozenset(f"res://winter_{part}.png" for part in ("icon", "adapt
 _STAGE_OUTPUTS = {
     "tools/render_winter_icon.gd": _WINTER_ICONS | {"res://winter_arrival.png"},
     "tools/build_winter_android.ps1": _WINTER_ICONS,
+    "tools/winter_worker/android.cfg": _WINTER_ICONS,
     "tools/prepare_winter_cast.gd": {"res://snow_street/winter_cast.res"},
+    "game/tests/snow_face_align.gd": {"res://snow_street/winter_cast.res"},
+    "game/tests/snow_river_terrain.gd": {"res://builds/verify/agent-mapdata/report.json"},
+    "tools/pack_snow_audio.gd": {"res://builds/verify/winter-audio/"},
+    "tools/pack_snow_surfaces.gd": {"res://builds/verify/winter-surfaces/"},
+    "tools/winter_workshop/capture.gd": {"res://builds/verify/workbench/"},
 }
 
 
@@ -450,6 +464,12 @@ def _is_test_output_ref(source: str, clean: str, start: int, end: int, ref: str)
         line_end = len(clean)
     prefix = clean[line_start:start]
     suffix = clean[end:line_end]
+    # 隔离校验用的根目录或输出位置。读入的 JSON、图片等实际输入仍要逐件检查。
+    if ref.startswith("res://builds/verify/") and not Path(ref.rstrip("/")).suffix:
+        if (re.search(r"(?:ProjectSettings\.globalize_path\(\s*|\breturn\s+)$", prefix)
+                or re.search(r"\b(?:ROOT|store)\s*:?=\s*$", prefix)):
+            return True
+    prefix = re.sub(r"ProjectSettings\.globalize_path\(\s*$", "", prefix)
     # 测试刻意指定空的机位配置，以隔离玩家的默认视角。
     if (source.startswith("game/tests/") and ref.startswith("res://builds/verify/")
             and ref.endswith(".cfg") and re.search(r"\.camera_file\s*=\s*$", prefix)):

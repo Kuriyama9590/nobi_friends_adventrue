@@ -204,7 +204,7 @@ func run():
 	touch_pet()
 	await touch_multi_sim_gui()
 	drag_nav_orbit()
-	interrupt_rules()
+	await interrupt_rules()
 	save_load_rules()
 	soft_rules()
 	state_invariants()
@@ -922,6 +922,12 @@ func interrupt_rules()->void:
 			flow_tick(.05)
 			check(m.current.is_empty(),"进行中演出被阻断终止 "+block)
 	street_cluster()
+	# 显式打开、收起一次，避免依赖前面阻断矩阵的残留画面。
+	app.ui.show_page("背包")
+	app.ui.show_page("")
+	check(app.ui.panel.visible and not app.ground_enabled(),"侧页淡出期间不接收场景点击")
+	await create_timer(.25).timeout
+	check(not app.ui.panel.visible and app.ground_enabled(),"侧页淡出后可操作")
 	app.toggle_ground()
 	check(not app.allow_ground,"点地开关切换")
 	var face:Vector2=app.camera.unproject_position(head_world(1))

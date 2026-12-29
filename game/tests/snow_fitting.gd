@@ -2,7 +2,7 @@ extends SceneTree
 ## 试衣回归：南街独立「口袋裁缝铺」（Shops.TAILOR=30）与卧室试衣间的交易、状态与界面规则，在真实 life.tscn 上验证。
 ## 覆盖：M 打开菜单与「出发」店铺分区；出发页「口袋裁缝铺」、街面 F、街面 Enter 三种实走进店；
 ## 进门后不自动试衣；店内按 F 走到镜前自动进试衣；镜前按 F 直接进；衣架旁按 F 试旧款；
-## 试穿不改变、退出/切角色/确认/重按不重复扣、余额不足、萝卜币锁定与解锁前后、家庭旧款、
+## 试穿不改变、退出/切角色/确认/重按不重复扣、余额不足、专属冬装锁定与解锁前后、家庭旧款、
 ## 五只各自专属冬装交易与存读；「接着逛店」回店内、Enter 单独出店、镜头与场景状态恢复；
 ## 卧室镜子按 F 试衣只显已有；全队不能绕过未买（衣橱/店内/存档三层）。
 ## 环境节点、试衣台高度与街面/卧室布景可见性不在本单断言：新立体环境美术制作中，另有人复核。
@@ -194,11 +194,12 @@ func go()->void:
 	await process_frame
 	g.user_save="user://fitting_%d.cfg"%Time.get_ticks_usec()
 	sim=g.sim
-	mark("准备：无剧情、钱包 150、萝卜币未解锁")
+	mark("准备：无剧情、萝卜币 150 枚、专属冬装未解锁")
 	check(not g.fitting.active,"试衣初始关闭")
 	check(not g.tale.guiding(),"剧情未引导")
-	check(not sim.days.purse.unlocked and sim.days.purse.coins==0 and sim.days.purse.owned==0,"没散场不发币")
-	check(sim.bag.money==150,"开场零钱 150")
+	check(not sim.days.purse.unlocked and sim.days.purse.coins==150 and sim.days.purse.owned==0,"未散场时保留初始余额，专属冬装未解锁")
+	check(sim.bag.money==150,"开场萝卜币 150 枚")
+	var opening_balance:int=sim.bag.money
 	check(sim.people[0].look==1 and sim.people[1].look==4 and sim.people[4].look==5,"五只初始家庭旧款")
 	check(Fitting.INSIDE==Shops.TAILOR and Shops.TAILOR==30,"独立裁缝铺是商户 30")
 	check(Fitting.SHOP==Shops.TAILOR_STREET,"街面门口点位来自 shop_plan")
@@ -260,8 +261,8 @@ func go()->void:
 	check(g.ui.page=="" and not g.ui.visible,"进试衣收起界面")
 	check(has_button_text(g.fitting.layer,"接着逛店"),"店内退出按钮是接着逛店")
 	check(find_label(g.fitting.layer,"口袋裁缝铺")!=null,"店内标题")
-	var status:=find_label(g.fitting.layer,"零钱")
-	check(status!=null and status.text.contains("¥150") and status.text.contains("萝卜币  0"),"店内余额标签")
+	var status:=find_label(g.fitting.layer,"萝卜币")
+	check(status!=null and status.text=="萝卜币 150 枚","店内余额标签")
 	check(g.fitting.doll!=null and g.fitting.doll.visible,"样角上台")
 	check(g.fitting.look==10,"进店默认试专属冬装")
 	check(grid_has("草莓牛奶") and grid_has("  ·  新"),"专属未拥有标新")
@@ -276,7 +277,7 @@ func go()->void:
 	mark("试穿不扣款，Esc 取消确认并离开")
 	g.fitting.show_item(7)
 	check(g.fitting.look==7 and not g.fitting.owned(7),"选中未购的莓果来信")
-	check(sim.people[0].look==1 and sim.bag.money==150 and sim.days.ledger.owned.is_empty(),"试穿不改变穿着与账本")
+	check(sim.people[0].look==1 and sim.bag.money==opening_balance and sim.days.ledger.owned.is_empty(),"试穿不改变穿着与账本")
 	g.fitting.set_look()
 	check(g.fitting.confirming and g.fitting.message.contains("买下以后"),"第一次按只确认")
 	tap(KEY_ESCAPE)
@@ -287,7 +288,7 @@ func go()->void:
 	check(sim.actor().zone==Shops.TAILOR,"回到店内")
 	check(g.ui.visible and g.ui.page=="","界面恢复")
 	check(g.confined and not g.outdoors.visible and g.scenery.background_mode==Environment.BG_COLOR,"店内场景状态恢复")
-	check(sim.bag.money==150,"离开没有扣款")
+	check(sim.bag.money==opening_balance,"离开没有扣款")
 
 	mark("Enter 单独出店，实走回街面门口")
 	calm()
@@ -300,7 +301,7 @@ func go()->void:
 	check(g.fitting.nearby()==0,"门口可进店")
 	calm()
 	check(g.ui.current.text.contains("口袋裁缝铺") and g.ui.current.text.contains("F 进店"),"街面提示 F 进店")
-	check(sim.bag.money==150 and not g.fitting.active,"出店无扣款无残留")
+	check(sim.bag.money==opening_balance and not g.fitting.active,"出店无扣款无残留")
 
 	mark("街面 Enter 进店；镜前 F 即进，Esc 后镜头恢复；衣架旁 F 试旧款")
 	tap(KEY_ENTER)
@@ -331,31 +332,31 @@ func go()->void:
 	g.fitting.show_item(3)
 	g.fitting.set_look()
 	check(sim.people[0].look==3 and g.fitting.message.contains("换好啦"),"直接换上圣诞礼服")
-	check(sim.bag.money==150,"旧款不扣款")
+	check(sim.bag.money==opening_balance,"旧款不扣款")
 	var wear:=checkout()
 	check(wear!=null and wear.text=="已经穿好啦" and wear.disabled,"穿着中按钮置灰")
 	g.fitting.set_look()
 	tap(KEY_F)
-	check(sim.bag.money==150 and sim.people[0].look==3,"重按不扣款")
+	check(sim.bag.money==opening_balance and sim.people[0].look==3,"重按不扣款")
 	var family:=true
 	for j in 7:family=family and g.fitting.owned(j) and sim.days.has_look(j,4)
 	check(family,"0～6 对五只都视为已有")
 
 	mark("试穿未购冬装：切角色不打断，确认一次只扣一次")
 	g.fitting.show_item(7)
-	check(not sim.days.ledger.owned.has("rose") and sim.people[0].look==3 and sim.bag.money==150,"试穿仍不改变")
+	check(not sim.days.ledger.owned.has("rose") and sim.people[0].look==3 and sim.bag.money==opening_balance,"试穿仍不改变")
 	g.fitting.set_look()
 	check(g.fitting.confirming,"进入待确认状态")
 	check(find_button(g.fitting.layer,"再看看")!=null and find_button_starts(g.fitting.layer,"确认买下")!=null,"确认与再看看按钮")
 	press(g.fitting.layer,"再看看")
-	check(not g.fitting.confirming and g.fitting.message=="" and sim.bag.money==150,"再看看取消确认")
+	check(not g.fitting.confirming and g.fitting.message=="" and sim.bag.money==opening_balance,"再看看取消确认")
 	g.fitting.set_look()
 	g.fitting.show_friend(1)
 	check(g.fitting.who==1 and g.fitting.look==7 and not g.fitting.confirming,"切角色不打断确认，沿用衣架浏览的款式")
-	check(sim.bag.money==150 and sim.days.ledger.owned.is_empty(),"切角色没有扣款")
+	check(sim.bag.money==opening_balance and sim.days.ledger.owned.is_empty(),"切角色没有扣款")
 	g.fitting.show_friend(0)
 	try_buy(7)
-	check(sim.bag.money==122 and sim.days.ledger.owned.has("rose"),"确认买下莓果来信 ¥28")
+	check(sim.bag.money==122 and sim.days.ledger.owned.has("rose"),"确认买下莓果来信 28 枚")
 	check(sim.people[0].look==7 and g.fitting.message.contains("换好啦"),"换穿成功")
 	g.fitting.set_look()
 	tap(KEY_F)
@@ -373,29 +374,31 @@ func go()->void:
 	g.fitting.show_item(8)
 	sim.bag.money=20
 	try_buy(8)
-	check(g.fitting.message.contains("钱不够") and g.fitting.message.contains("36"),"提示缺钱金额")
+	check(g.fitting.message.contains("枚萝卜币，咱们还差") and g.fitting.message.contains("36"),"提示缺钱金额")
 	check(sim.bag.money==20 and not sim.days.ledger.owned.has("mint") and sim.people[0].look==7,"拒绝后分文未动")
 	sim.bag.money=60
 	try_buy(8)
 	check(sim.bag.money==24 and sim.days.ledger.owned.has("mint") and sim.people[0].look==8,"补足后一次扣 36")
 
-	mark("萝卜币锁定与解锁前后")
+	mark("专属冬装锁定与解锁前后")
+	var before_unlock:int=sim.bag.money
 	check(not sim.days.purse.unlocked,"尚未解锁")
 	g.fitting.show_item(10)
 	var locked_btn:=checkout()
 	check(locked_btn!=null and locked_btn.text=="圣诞午饭后开放购买","未解锁只显开放提示")
 	try_buy(10)
-	check(g.fitting.message.contains("攒萝卜币"),"未解锁提示文案")
-	check(sim.days.purse.coins==0 and sim.days.purse.owned==0 and sim.people[0].look==8,"未解锁不扣不换")
+	check(g.fitting.message.contains("圣诞午饭后就能买这件啦"),"未解锁提示文案")
+	check(sim.days.purse.coins==before_unlock and sim.bag.money==before_unlock and sim.days.purse.owned==0 and sim.people[0].look==8,"未解锁不扣不换")
 	sim.days.tale.key="end"
 	sim.days.purse.unlock()
-	check(sim.days.purse.unlocked,"圣诞午饭后解锁")
+	check(sim.days.purse.unlocked and sim.days.purse.coins==before_unlock and sim.bag.money==before_unlock,"圣诞午饭后解锁不改余额")
+	sim.bag.money=0
 	try_buy(10)
 	check(g.fitting.message.contains("还差 12 枚"),"没币提示差额")
-	check(sim.days.purse.owned==0 and sim.people[0].look==8,"没币不记账")
+	check(sim.days.purse.coins==0 and sim.days.purse.owned==0 and sim.people[0].look==8,"没币不记账")
 	sim.days.purse.coins=12
 	try_buy(10)
-	check(sim.days.purse.coins==0 and sim.days.purse.has(0) and sim.people[0].look==10,"12 枚买下 Nobi 的专属")
+	check(sim.bag.money==0 and sim.days.purse.coins==0 and sim.days.purse.has(0) and sim.people[0].look==10,"12 枚买下 Nobi 的专属")
 	g.fitting.set_look()
 	check(sim.days.purse.coins==0 and sim.days.purse.owned==1,"重复确认不再扣")
 
@@ -416,7 +419,7 @@ func go()->void:
 	check(find_button_starts(g.ui.content,"买下姜饼派对")!=null,"预览出现购买按钮")
 	sim.bag.money=0
 	g.ui.confirm_look("ginger")
-	check(sim.message.contains("钱不够") and sim.message.contains("姜饼派对") and not sim.message.contains("ginger"),"衣橱验钱显示中文衣名")
+	check(sim.message.contains("枚萝卜币，咱们还差") and sim.message.contains("姜饼派对") and not sim.message.contains("ginger"),"衣橱验钱显示中文衣名")
 	check(g.ui.preview==9 and sim.bag.money==0,"失败保留预览")
 	sim.bag.money=150
 	g.ui.show_page("")
@@ -446,7 +449,7 @@ func go()->void:
 	check(g.fitting.who==1 and g.fitting.look==4,"按键切到 Bobo")
 	check(grid().size()==11 and grid_has("雾蓝毛衫") and grid_has("胡桃夹子礼兵"),"Bobo 镜前 11 套，无姜饼派对与专属")
 	check(not grid_has("牛角扣"),"专属不上衣架")
-	check(not grid_has("¥"),"衣架没有价签")
+	check(not grid_has("枚"),"衣架没有价签")
 	var keep:int=g.fitting.look
 	g.fitting.show_item(10)
 	g.fitting.show_item(9)
@@ -484,7 +487,7 @@ func go()->void:
 		try_buy(10)
 		ok_all=ok_all and sim.days.purse.has(i) and sim.people[i].look==10
 	check(ok_all,"其余四只逐一买下并换上")
-	check(sim.days.purse.coins==0 and sim.days.purse.owned==31,"48 枚正好扣完，五只齐")
+	check(sim.days.purse.coins==0 and sim.bag.money==0 and sim.days.purse.owned==31,"48 枚正好扣完，五只齐")
 	tap(KEY_ESCAPE)
 	check(not g.fitting.active,"离开试衣")
 
@@ -492,7 +495,7 @@ func go()->void:
 	var p1:="user://fitting_save_%d.cfg"%Time.get_ticks_usec()
 	check(sim.save_at(p1),"存档成功")
 	check(sim.read_at(p1),"读档成功")
-	check(sim.days.purse.unlocked and sim.days.purse.coins==0 and sim.days.purse.owned==31,"账本原样读回")
+	check(sim.days.purse.unlocked and sim.days.purse.coins==0 and sim.bag.money==0 and sim.days.purse.owned==31,"账本原样读回")
 	check(sim.people.map(func(a):return a.look)==[10,10,10,10,10],"五只穿着原样读回")
 	check(sim.days.ledger.owned.has("rose") and sim.days.ledger.owned.has("mint") and not sim.days.ledger.owned.has("ginger"),"家庭冬装账本原样")
 	check(sim.days.has_look(7,3),"莓果来信全家可穿")
@@ -520,7 +523,7 @@ func go()->void:
 
 	mark("收尾状态")
 	check(not g.fitting.active and g.ui.page=="" and not g.confirming_save(),"无残留模态")
-	check(sim.bag.money==150 and sim.days.purse.coins==0 and sim.days.purse.owned==31,"钱包与萝卜币终值")
+	check(sim.bag.money==0 and sim.days.purse.coins==0 and sim.days.purse.owned==31,"五套专属冬装购齐，共用余额为零")
 	write_report()
 	print("FITTING_RUN ",checks," checks ",faults," failures")
 	g.queue_free()

@@ -30,6 +30,8 @@
 
 ### 固定岗位与调度
 
+**仅 2026 年 12 月 29 日（北京时间）有效**　当日新增和续派的开发任务只用 Magpie 的 `codex/gpt-6.3-astra`，档位选 medium 或 high。Sol、Terra、Luna 仅在需要时以 medium 做非开发工作。测试优先用明确免费的 `workbuddy/hy4.1-flash`，不切付费版。当日停用 GLM-5.3 Flash。12 月 30 日起本段自动失效，恢复下方原分工。
+
 **子代理只用 Magpie**。在 Codex 中显式指定模型和档位。Kimi 优先使用套餐，耗尽后用 WorkBuddy 积分。DeepSeek 优先使用 WorkBuddy 积分。只有 Kimi 套餐和 WorkBuddy 积分都耗尽才可使用 Ginka API。所有派单和续派遵守[派单入口与边界](docs/协作工具.md#派单入口与边界)。
 
 - Codex 负责设计、引导、评审、集成和终验，亲自负责性能优化及相关引擎构建。小任务和成员无法完成的工作可自行接手，亲自实现的部分另派独立复核。基准和回归可单独派给测试人员。

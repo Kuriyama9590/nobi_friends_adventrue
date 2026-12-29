@@ -12,6 +12,10 @@ var show:=false
 var store:="res://builds/verify/evening23/post/"
 var flags:=OS.get_cmdline_user_args()
 
+func balance_is(gain:int)->bool:
+	var expected:int=sim.bag.INITIAL_MONEY+gain
+	return sim.bag.money==expected and p.coins==expected
+
 func _initialize()->void:
 	show=DisplayServer.get_name()!="headless"
 	if AudioServer.get_driver_name()!="Dummy" or (show and not ("--isolated" in flags and "evening23" in OS.get_user_data_dir())):
@@ -84,16 +88,16 @@ func play_home()->void:
 			key.pressed=true
 			g._input(key)
 			g._process(.08)
-	check(e.phase=="done" and e.gain==4 and p.coins==4,"过三段得四枚")
+	check(e.phase=="done" and e.gain==4 and balance_is(4),"过三段得四枚")
 	e.answer(0)
 	for i in 45:g._process(.08)
-	check(p.coins==4,"留在最后一页不补发")
+	check(balance_is(4),"留在最后一页不补发")
 	await snap("done")
 	e.again.pressed.emit()
 	listen()
-	check(e.turn==0 and p.coins==4 and e.phase=="answer","可再玩")
+	check(e.turn==0 and balance_is(4) and e.phase=="answer","可再玩")
 	e.leave()
-	check(p.coins==4 and g.ui.visible and not e.active,"中途放下勺子不发币")
+	check(balance_is(4) and g.ui.visible and not e.active,"中途放下勺子不发币")
 
 func run()->void:
 	g=load("res://snow_street/life.tscn").instantiate()
@@ -147,7 +151,7 @@ func run()->void:
 		if i==0:
 			check(g.arcade.machine_id==1,"蜂蜜熊机台")
 			g.arcade.leave()
-			check(not p.ready and p.coins==4,"中途退出保留便条")
+			check(not p.ready and balance_is(4),"中途退出保留便条")
 			book()
 			check(push("去找蜂蜜熊") and arrive(),"可接着玩")
 		else:check(g.arcade.mode==1 and g.arcade.cast[g.arcade.partner]==a.PARTY[i][1],"指名同伴")
@@ -159,7 +163,7 @@ func run()->void:
 		check(g.arcade.phase=="play","等到实际开局")
 		g.arcade.finish([1,0,4][i],"试玩")
 		g.arcade.finish(4,"重复回调")
-		check(p.coins==[6,14,26][i] and p.ready,"机台实际奖励 "+str(i))
+		check(balance_is([6,14,26][i]) and p.ready,"机台实际奖励 "+str(i))
 		g.arcade.leave()
 		check(sim.save_at(g.user_save),"保存回信")
 		g.load_game()
@@ -167,15 +171,15 @@ func run()->void:
 		check(p.ready and p.quest==i,"领取前读回")
 		book()
 		await snap("reply"+str(i))
-		check(push("把便条") and p.quest==-1 and p.coins==[14,22,34][i],"只领一回")
+		check(push("把便条") and p.quest==-1 and balance_is([14,22,34][i]),"只领一回")
 		a.collect(i)
-		check(not p.accept(i) and p.coins==[14,22,34][i],"不能反复领")
+		check(not p.accept(i) and balance_is([14,22,34][i]),"不能反复领")
 		if i==0:
 			check(push("给小熊挑个位置") and g.display_home.room==2 and g.display_home.slot==4,"Bibi 床头")
 			g.ui.show_page("")
 			book()
 	check(sim.teams==[[4],[0,2],[1],[3]],"保留原来的分队")
-	check(p.cleared==7 and p.coins==34,"总额与三份回信")
+	check(p.cleared==7 and balance_is(34),"总额与三份回信")
 	await snap("repeat")
 	if p.cleared==7:
 		check(push("口袋裁缝铺"),"从手帐去试装")
@@ -191,20 +195,20 @@ func run()->void:
 			g.fitting.show_friend(4)
 			g.fitting.set_look()
 			g.fitting.set_look()
-			check(p.coins==22 and p.has(4) and sim.people[4].look==10,"用自己赚的币买衣服")
+			check(balance_is(22) and p.has(4) and sim.people[4].look==10,"用自己赚的币买衣服")
 			g.fitting.leave()
 			check(sim.actor().zone==g.Shops.TAILOR,"退出试衣留在店里")
 			check(sim.save_at(g.user_save),"保存穿戴")
 			g.load_game()
 			p=a.purse
-			check(p.coins==22 and p.has(4) and sim.people[4].look==10 and sim.actor().zone==g.Shops.TAILOR,"重进穿戴")
+			check(balance_is(22) and p.has(4) and sim.people[4].look==10 and sim.actor().zone==g.Shops.TAILOR,"重进穿戴")
 			g.shop_door()
 			for i in 360:
 				g._process(.08)
 				if sim.actor().tasks.is_empty():break
 			check(sim.actor().zone==0 and sim.actor().p.distance_to(g.fitting.SHOP)<.26,"从店内走回原门口")
-	p.coins=9997
-	check(p.kitchen_round()==2 and p.kitchen_round()==0 and p.coins==9999,"背包上限")
+	p.coins=p.MAX_COINS-4
+	check(p.kitchen_round()==4 and p.kitchen_round()==0 and p.coins==p.MAX_COINS and sim.bag.money==p.MAX_COINS,"厨房奖励恰好到上限，不溢出")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.user_save))
 	g.queue_free()
 	await process_frame

@@ -170,7 +170,7 @@ func run():
 				if b==null or not b.is_visible_in_tree() or b.disabled:
 					continue
 				var summary:=b.get_node_or_null("Summary") as Label
-				if summary!=null and summary.text.begins_with("¥ "):
+				if summary!=null and summary.text.ends_with(" 枚"):
 					offer=b
 					break
 			check(offer!=null,"试衣间有未拥有搭配")

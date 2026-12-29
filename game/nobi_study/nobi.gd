@@ -179,7 +179,7 @@ func _init_face() -> void:
 	canvas.name="Expressions"
 	canvas.size=Vector2i(768,768)
 	canvas.disable_3d=true
-	canvas.msaa_2d=Viewport.MSAA_4X
+	canvas.msaa_2d=Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_4X
 	canvas.transparent_bg=true
 	canvas.render_target_update_mode=SubViewport.UPDATE_ONCE
 	add_child(canvas)

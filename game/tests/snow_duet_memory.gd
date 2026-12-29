@@ -27,6 +27,7 @@ func _initialize()->void:
 		quit(2)
 		return
 	sim.date=31
+	var entry_balance:int=sim.bag.money
 	sim.select(3)
 	for i in [3,4]:
 		sim.people[i].zone=1
@@ -154,7 +155,7 @@ func _initialize()->void:
 	check(memory.action=="greet" and memory.greeted==20270109,"另一天空闲自发招呼")
 	restart()
 	wait_idle()
-	check(memory.action=="" and memory.day==20270108 and sim.days.purse.coins==0,"不重复招呼，不改日期与奖励")
+	check(memory.action=="" and memory.day==20270108 and sim.days.purse.coins==entry_balance and sim.bag.money==entry_balance,"不重复招呼，不改日期与奖励")
 	var good:=memory.save()
 	for field in ["version","pairs","state","day","lead","greeted"]:
 		var bad:=good.duplicate(true)

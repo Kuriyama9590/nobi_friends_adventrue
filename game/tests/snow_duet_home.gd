@@ -54,6 +54,7 @@ func run()->void:
 	root.add_child(game)
 	game.set_process(false)
 	sim=game.sim
+	var entry_balance:int=sim.bag.money
 	sim.days.tale.key="end"
 	sim.date=31
 	sim.minutes=1439.
@@ -128,7 +129,7 @@ func run()->void:
 	roundtrip()
 	var page:Dictionary=sim.days.diary.pages.get(20270104,{})
 	check(not page.is_empty() and page.lines.size()==1 and page.lines[0].kind=="合奏" and page.lines[0].who==[3,4] and "最后一拍" in page.lines[0].detail,"家中接拍日记一次，发起者在前")
-	check(sim.arcade.tickets==6 and sim.arcade.stub=="12/31  Banban × Yesbi" and sim.days.purse.coins==0,"读档未补票根、奖励")
+	check(sim.arcade.tickets==6 and sim.arcade.stub=="12/31  Banban × Yesbi" and sim.days.purse.coins==entry_balance and sim.bag.money==entry_balance,"读档未补票根、奖励")
 	book()
 	sim.queue(3,1,sim.PARTY[3],"自己的待办")
 	check(push("和老搭档再去双鼓舞台") and sim.days.purse.quest==-1 and sim.people[3].tasks.front().label=="自己的待办","再约不抢任务")

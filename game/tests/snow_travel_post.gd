@@ -770,7 +770,7 @@ func ui_suite(touch: bool) -> void:
 	game.ui.render()
 	await frames(3)
 	check(await click_text("订货", touch, true), "进入订货页")
-	check(has_button_text(game.ui.content, "已省 2 元"), "周三已拆画折扣可见")
+	check(has_button_text(game.ui.content, "已省 2 枚"), "周三已拆画折扣可见")
 	check(await click_text("一锅暖汤", touch), "查看暖汤篮")
 	var price: int = sim.days.mail.quote(sim, 0)
 	var wallet: int = sim.bag.money

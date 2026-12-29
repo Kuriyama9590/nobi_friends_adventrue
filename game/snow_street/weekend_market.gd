@@ -122,7 +122,7 @@ func _clear_stall() -> void:
 	ticket=""
 
 func _close(sim,reason:String) -> bool:
-	var words:="%s  今天卖出 %d 份，收入 ¥%d。余货留在原处。"%[reason,sold,revenue]
+	var words:="%s  今天卖出 %d 份，收入 %d 枚萝卜币。余货留在原处。"%[reason,sold,revenue]
 	_log(sim,words)
 	_clear_stall()
 	return _change(sim,words)
@@ -237,7 +237,7 @@ func list_good(sim,key:String,price:int) -> bool:
 	if ticket!="":return _fail("先放回已经包好的商品。")
 	var row:=find_row(goods(sim),key)
 	if row.is_empty():return _fail("这件货已不在了，重新看看库存吧。")
-	if price<1 or price>row.cap:return _fail("这件货的价格要在 1 到 %d 元之间。"%row.cap)
+	if price<1 or price>row.cap:return _fail("这件货的价格要在 1 到 %d 枚萝卜币之间。"%row.cap)
 	var offer:=find_row(shelf,key)
 	if offer.is_empty():
 		if shelf.size()>=LIMIT:return _fail("摊上只摆三样，先撤下一样吧。")
@@ -316,7 +316,7 @@ func _quote(sim,key:String) -> Dictionary:
 		return {}
 	var limit:=budget(row,sim)
 	if offer.price>limit:
-		_fail("%s 摇了摇头，最多愿意付 ¥%d。"%[customer().guest,limit])
+		_fail("%s 摇了摇头，最多愿意付 %d 枚萝卜币。"%[customer().guest,limit])
 		return {}
 	return row
 
@@ -352,7 +352,7 @@ func pass_guest(sim) -> bool:
 func checkout(sim,change:int) -> bool:
 	if not _check(sim):return false
 	if not greeted or ticket=="":return _fail("先选一份货打包。")
-	if change!=change_due():return _fail("零钱好像不对，再数一遍吧。")
+	if change!=change_due():return _fail("找回的萝卜币数目不对，再数一遍吧。")
 	var row:=_quote(sim,ticket)
 	if row.is_empty():return false
 	var offer:=find_row(shelf,ticket)
@@ -365,7 +365,7 @@ func checkout(sim,change:int) -> bool:
 		"c":
 			var craft=_craft(sim)
 			if craft!=null:ok=craft.sell(row.id,1)
-	if not ok:return _fail("没能交货，钱和订单都没有动。")
+	if not ok:return _fail("没能交货，萝卜币和订单都没有动。")
 	sim.bag.money+=price
 	var guest:String=customer().guest
 	var shared:bool=not recipe_cards.has(guest) and regulars.get(guest,"")==row.flavor
@@ -375,7 +375,7 @@ func checkout(sim,change:int) -> bool:
 	revenue+=price
 	if row.remaining==1:shelf.erase(offer)
 	_next()
-	var words:="%s 买了%s，收到 ¥%d。"%[guest,row.label,price]
+	var words:="%s 买了%s，收到 %d 枚萝卜币。"%[guest,row.label,price]
 	if shared:
 		recipe_cards[guest]=day
 		words+="送你的「%s」收进了厨房的集市食谱。"%CARDS[guest][0]

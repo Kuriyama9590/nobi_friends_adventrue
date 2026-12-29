@@ -171,7 +171,7 @@ func payment_issue(ui,items:Dictionary)->String:
 		n+=int(items[item])
 		cost+=Catalog.price(ui.shop,item)*int(items[item])
 	if n>24:return "最多 24 份"
-	if cost>ui.sim.bag.money:return "余额不足"
+	if cost>ui.sim.bag.money:return "萝卜币不足"
 	if dine_after_order and not offers_seat(ui):return "座位已变动"
 	if ui.sim.actor().zone!=0 and ui.sim.actor().tasks.size()+n+int(dine_after_order)>24:return "待办已满"
 	return ""
@@ -432,10 +432,10 @@ func product(ui,item:String,price:int)->void:
 	var name_l:=_text(ui,copy,item,name_fs,ink_c,true,kai)
 	name_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var owned:int=ui.sim.bag.items(ui.sim.selected).get(item,0)
-	var desc:="¥ %d"%price
-	if owned>0:desc+="    已有 %d"%owned
+	var desc:="%d 枚"%price
+	if owned>0:desc+="  已有 %d"%owned
 	var poor:bool=price+money()>ui.sim.bag.money
-	if poor:desc+="    余额不足"
+	if poor:desc+="  萝卜币不足"
 	var desc_fs:=22 if is_poster and ui.phone else (20 if ui.phone else (16 if is_poster else 14))
 	var desc_l:=_text(ui,copy,desc,desc_fs,Color("a83428") if poor and ui.sim.open(ui.shop) else ink_c,is_poster)
 	desc_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -454,7 +454,7 @@ func product(ui,item:String,price:int)->void:
 		qty_l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		qty_l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		qty_l.custom_minimum_size=Vector2(34,28) if ui.phone else Vector2(22,22)
-	var add:=_step_button(ui,actions,"＋",change.bind(ui,item,1),"加入购物车  "+item+"    ¥ %d"%price,dim,true)
+	var add:=_step_button(ui,actions,"＋",change.bind(ui,item,1),"加入购物车  "+item+"    %d 枚"%price,dim,true)
 	add.set_meta("product",item)
 	add.set_meta("price",price)
 	var valid:=current(ui)
@@ -542,13 +542,13 @@ func build(ui)->void:
 		_fx_once_delta=fx_delta
 	fx_fresh=false
 
-	# 顶部小笺表头：营业/服务/余额行（文案契约原样）+ 店主手书介绍 + 朱砂印章
+	# 顶部小笺表头：营业/服务/萝卜币余额行+ 店主手书介绍 + 朱砂印章
 	var hours:=Catalog.hours(shop)
 	var opened:bool=sim.open(shop)
 	var state_txt:=state_word(sim,shop)
 	var service:String=("堂食" if seated else ("柜台取货" if inside else "外带"))
 	if dine_after_order:service="取餐后入座"
-	var status:=service+"    /    %02d:00 — %02d:00    ·    %s    ·    余额 ¥ %d"%[hours[0],hours[1],state_txt,sim.bag.money]
+	var status:=service+"  /  %02d:00 — %02d:00  ·  %s  ·  萝卜币 %d 枚"%[hours[0],hours[1],state_txt,sim.bag.money]
 	var note_row:=HBoxContainer.new()
 	note_row.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	note_row.add_theme_constant_override("separation",10)
@@ -638,7 +638,7 @@ func build(ui)->void:
 	_row_seq=0
 
 	# 页脚账单合计与下单印章（文本、禁用与回调契约原样）
-	total=chip(ui,footer,"已选 %d 份    ¥ %d"%[count(),money()] if group!="已选" else "返回菜单    ¥ %d"%money(),choose.bind(ui,"" if group=="已选" else "已选"),false,17)
+	total=chip(ui,footer,"已选 %d 份  %d 枚"%[count(),money()] if group!="已选" else "返回菜单  %d 枚"%money(),choose.bind(ui,"" if group=="已选" else "已选"),false,17)
 	total.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	total.size_flags_stretch_ratio=1.12
 	total.disabled=cart.is_empty()
@@ -671,11 +671,11 @@ func build(ui)->void:
 	checkout.add_theme_color_override("font_pressed_color",Color("fff9ee"))
 	checkout.add_theme_color_override("font_disabled_color",Color("85776a"))
 	checkout.disabled=not can_pay(ui)
-	if opened and not cart.is_empty() and checkout.disabled:checkout.text="余额不足" if money()>sim.bag.money else "待办已满"
+	if opened and not cart.is_empty() and checkout.disabled:checkout.text="萝卜币不足" if money()>sim.bag.money else "待办已满"
 
 	# 金额变化：账单上浮小标签（pointer ignore，短时消散）+ 合计签暖色轻亮
 	if _fx_once_delta!=0 and not ui.motion_off:
-		var fl_txt:=("+¥%d"%_fx_once_delta) if _fx_once_delta>0 else ("−¥%d"%absi(_fx_once_delta))
+		var fl_txt:=("+%d 枚"%_fx_once_delta) if _fx_once_delta>0 else ("−%d 枚"%absi(_fx_once_delta))
 		var fl:=_text(ui,total,fl_txt,20 if ui.phone else 15,accent if _fx_once_delta>0 else Color("9e3d2b"),true)
 		fl.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		fl.anchor_left=0.5

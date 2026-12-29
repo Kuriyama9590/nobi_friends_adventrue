@@ -15,6 +15,8 @@ const SAVE:="user://winter_life_1.cfg"
 const AUTO_A:="user://winter_life_1.auto_a.cfg"
 const AUTO_B:="user://winter_life_1.auto_b.cfg"
 const PT:=preload("res://snow_street/playtest.gd")
+const Store:=preload("res://snow_street/save_store.gd")
+const Transfer:=preload("res://snow_street/save_transfer.gd")
 const DRIVE:=6.0	# > BETWEEN(3)：每次进度变化后一次 tick 轮询 + 间隔兜底必落一次盘
 const PERIOD:=26.0	# > EVERY(25)：验证无变化时的周期 flush 只去重不写第二份
 
@@ -22,6 +24,37 @@ var checks:=0
 var bad:=0
 var app
 var untested:Array[String]=[]
+
+class ReadProbe:
+	extends "res://snow_street/life_state.gd"
+	var target:=""
+	var calls:=0
+	var entered:=false
+
+	func _init(rects:Array)->void:
+		super(rects)
+
+	func read_at(path:String)->bool:
+		var ok:=super.read_at(path)
+		calls+=1
+		var other:=SaveStore.new()
+		if other.acquire(target):
+			entered=true
+			other.release()
+		return ok
+
+class WatchProbe:
+	extends "res://snow_street/winter_checkpoint.gd"
+	var watches:=0
+	var entered:=false
+
+	func _watch_locked(state:Dictionary)->void:
+		watches+=1
+		var other:=SaveStore.new()
+		if other.acquire(slot):
+			entered=true
+			other.release()
+		super._watch_locked(state)
 
 func _initialize()->void:
 	var flags:=OS.get_cmdline_user_args()
@@ -192,6 +225,85 @@ func summary()->void:
 			f.store_line("UNTESTED "+item)
 		f.close()
 
+func locked_reads()->void:
+	var reader:=ReadProbe.new(app.district.get_meta("paths"))
+	reader.target=SAVE
+	var game:={"user_save":SAVE,"sim":reader}
+	var cp:=WatchProbe.new()
+	var other:=Store.new()
+	var transfer:=Transfer.new()
+	cp.bind(SAVE)
+	check(not cp.read(game) and reader.calls==0 and no_parts(),"无档正常失败并放锁")
+	check(app.sim.save_at(SAVE),"准备手动档")
+	var expected:=transfer.fingerprints(SAVE)
+	var known:=cp._known.duplicate()
+	check(other.acquire(SAVE),"另一窗口持有槽锁")
+	check(not other.acquire(SAVE) and not cp.read(game) and not cp.read(game,true,expected),"重入和两种读取不能抢锁")
+	check(reader.calls==0 and cp._known==known,"占用时不读现场也不更换基准")
+	other.release()
+	var pending:=ProjectSettings.globalize_path(SAVE+Store.RESTORE_SUFFIX)
+	check(DirAccess.make_dir_absolute(pending)==OK,"建立未决记录")
+	check(not cp.read(game,true,expected) and reader.calls==0,"未决期间拒绝读取")
+	check(DirAccess.remove_absolute(pending)==OK,"移除本次空夹具")
+	for path:String in [AUTO_A,AUTO_B,SAVE]:
+		var body:=text(SAVE)
+		write_file(path,corrupt_body())
+		check(not cp.read(game,true,expected) and cp._known==known and reader.calls==0,"预期变化不读不认领 "+path)
+		if path==SAVE:write_file(SAVE,body)
+		else:DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var watches:=cp.watches
+	check(cp.read(game,true,expected) and cp._known[SAVE]==expected.manual,"恢复读取与安装指纹一致")
+	check(cp.read(game,true) and cp.read(game),"指定手动和常规继续共用锁")
+	check(not reader.entered and not cp.entered and cp.watches==watches+3 and reader.calls==3,"读取返回与采集基准期间另一窗口均无法进入")
+	check(other.acquire(SAVE),"读取完成已放锁")
+	other.release()
+	var independent:=WatchProbe.new()
+	check(independent.read(game) and independent.loaded==SAVE and independent.slot.is_empty() and not reader.entered,"独立读取锁住手动档且不绑定自动槽")
+	check(app.sim.save_at(AUTO_A,int(Time.get_unix_time_from_system()*1000.)+1000),"准备较新自动档")
+	check(cp.read(game) and cp.loaded==AUTO_A and not reader.entered and not cp.entered,"自动优先读取也在手动槽锁内")
+
+func locked_writes()->void:
+	var cp=app.autosave
+	var other:=Store.new()
+	cp.bind(SAVE)
+	check(cp.read(app,true),"读取待并行替换的手动档")
+	var observed:=Store.fingerprint(SAVE)
+	var original:=text(SAVE)
+	write_file(SAVE,corrupt_body())
+	app.save_guard.mark_current(SAVE)
+	cp.begin(app,false)
+	check(cp._known[SAVE]==observed and app.save_guard.needs_confirmation(SAVE),"读锁释放后 mark_current 不吞掉外来手动档")
+	app.save_guard.cancel()
+	write_file(SAVE,original)
+	app.sim.done["guard_probe"]=71.
+	check(app.sim.save_at(SAVE,0,false,observed,0,Callable(cp,"prepare_save")),"手动写入产生锁内回执")
+	var committed:=Store.fingerprint(SAVE)
+	write_file(SAVE,original)
+	app.save_guard.mark_current(SAVE)
+	check(not cp.manual_saved(SAVE) and cp._known[SAVE]==committed and app.save_guard.needs_confirmation(SAVE),"提交后外来手动档不成为已确认版本")
+	app.save_guard.cancel()
+	check(not cp.manual_saved(SAVE) and cp._known[SAVE]==committed,"不能重复消费回执")
+	check(cp.read(app,true),"重新接管手动档")
+	cp.begin(app,false)
+	check(cp.flush(app),"建立去重现场")
+	check(other.acquire(SAVE),"另一窗口占用去重现场")
+	check(not cp.flush(app),"去重也要取得槽锁")
+	other.release()
+	check(cp.flush(app),"解除占用后现场仍可核实")
+	var next:String=cp._next
+	var seen:={}
+	app.sim.done["guard_probe"]=72.
+	cp.written.connect(func(ok:bool,_usec:int,changed:bool):
+		if ok and changed and other.acquire(SAVE):
+			seen.digest=Store.fingerprint(next)
+			write_file(next,corrupt_body())
+			other.release()
+	,CONNECT_ONE_SHOT)
+	check(cp.flush(app) and seen.has("digest"),"写后回调能模拟另一窗口立即换档")
+	var external:=text(next)
+	check(cp._known[next]==seen.get("digest") and cp._known[next]!=Store.fingerprint(next),"写后基准只认提交内容")
+	check(not cp.flush(app) and text(next)==external,"换档后去重仍报冲突且保留外来原件")
+
 func run()->void:
 	wipe()
 
@@ -313,8 +425,8 @@ func run()->void:
 	check(app.ui.notice_text.contains("最近的存档打不开，已接上前一次的进度"),"回退通知可见",app.ui.notice_text)
 	check(app.sim.done.get("guard_probe",-1.)==6.0,"接上的是自动档进度 6",str(app.sim.done.get("guard_probe",-1.)))
 	write_file(SAVE,manual_keep)
-	app.save_guard.mark_current(SAVE)
-	app.autosave.manual_saved(SAVE)
+	check(not app.autosave.manual_saved(SAVE),"人工放回文件不能冒充手动写入回执")
+	app.load_game()
 
 	section("F · 外部并行修改后拒绝写")
 	var target2:String=app.autosave._next
@@ -346,8 +458,7 @@ func run()->void:
 	check(text(SAVE)==ext_twice,"确认时指纹再次变化则拒绝覆盖",text(SAVE))
 	check(app.ui.notice_text.contains("存档已变化，这次没有覆盖"),"拒绝覆盖有明确提示",app.ui.notice_text)
 	write_file(SAVE,manual_snapshot)
-	app.save_guard.mark_current(SAVE)
-	app.autosave.manual_saved(SAVE)
+	check(not app.autosave.manual_saved(SAVE),"无回执时不确认外来自动档")
 
 	section("G · 重开误点未行动不覆盖")
 	var g_manual:=text(SAVE)
@@ -358,8 +469,18 @@ func run()->void:
 	check(app.title.active and app.autosave.available(SAVE),"有档重开先进标题层且识别已有进度")
 	check(title_button("resume").is_visible_in_tree(),"有档时显示继续上次")
 	check(title_button("manual").is_visible_in_tree(),"手动档与自动档齐备时显示读手动存档")
+	app.title._choose(true)
+	var blocker:=Store.new()
+	check(blocker.acquire(SAVE),"选回故事家庭前由另一窗口持锁")
+	app.title._choose(false)
+	check(app.autosave._known.is_empty() and app.autosave._next.is_empty(),"选家庭占用时不沿用日常基准")
+	title_button("start").pressed.emit()
+	check(app.title.active and not app.autosave.active and app.title.panel.warning.text.contains("重试"),"重试仍被占用时留在封面")
+	check(text(SAVE)==g_manual and text(AUTO_A)==g_a and text(AUTO_B)==g_b,"占用不改三份原件")
+	blocker.release()
 	await start_story()
 	check(not app.title.active,"确认后真正重新开始")
+	check(app.autosave._known.size()==3 and app.autosave._next in [AUTO_A,AUTO_B],"解锁重试重建三档基准和轮换目标")
 	check(app.tale.prior_save,"已有存档时新故事标记 prior_save=true")
 	check(app.sim.days.tale.key=="paper" and app.autosave.active,"误点重新开始进入纸条款且自动存档激活")
 	check(app.autosave._fresh,"重开标记为 fresh")
@@ -434,6 +555,10 @@ func run()->void:
 	check(probe(AUTO_B).get("probe")==45.0 and text(AUTO_A)==newest_bad,
 		"回退后写入健康 B，坏 A 原样留作排查")
 
+	section("I · 同槽读写与恢复基准")
+	wipe()
+	locked_reads()
+	locked_writes()
 	section("Z · 收尾")
 	check(no_parts(),"无临时档残留")
 	await shutdown()

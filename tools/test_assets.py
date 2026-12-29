@@ -66,6 +66,16 @@ class AssetTests(unittest.TestCase):
         with ZipFile(archive) as out:
             self.assertIn("unexpected", out.namelist())
 
+    def test_winter_private_links_never_hide_typos_or_runtime_inputs(self):
+        source = "artwork/winter/library/README.md"
+        name = "artwork/winter/library/wardrobe.blend"
+        missing = [dict(source=source, target=name), dict(source=source, target=name.upper()),
+                   dict(source="game/misc.gd", target=name), dict(source=source, target=name+"1")]
+        report = assets.index(dict(files=[], warnings=[], missing=missing, references={}), [])
+        self.assertEqual(report["private_missing"], missing[:1])
+        self.assertEqual(report["missing"], missing[1:])
+        self.assertEqual(report["summary"]["missing"], 3)
+
     def test_handoff_labels(self):
         raw = json.dumps([self.row]).encode()
         spec = dict(id=42, manifest=hashlib.sha256(raw).hexdigest())

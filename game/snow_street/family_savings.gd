@@ -1,10 +1,12 @@
 extends RefCounted
-## 攒钱只在手上已有的零钱、萝卜币和奖券间做对照。目标可以随时换，不冻结余额。
+## 家庭购物共用萝卜币，电玩城兑奖另看奖券。目标可以随时换，不冻结余额。
 const Recipes = preload("res://snow_street/kitchen_recipes.gd")
 const GOALS := ["trim", "rug", "frame", "coat0", "coat1", "coat2", "coat3", "coat4", "globe", "lamps", "tea", "nightlight"]
 const FURNITURE := {"trim": 2, "rug": 1, "frame": 3}
-const TRACKS := ["零钱", "萝卜币", "奖券"]
-const UNITS := ["元", "枚", "张"]
+const CARROTS := 1
+const TICKETS := 2
+const TRACKS := {CARROTS: "萝卜币", TICKETS: "奖券"}
+const UNITS := {CARROTS: "枚", TICKETS: "张"}
 var goal := ""
 var plates: Array[String] = []
 
@@ -45,16 +47,18 @@ func restore(data: Dictionary) -> bool:
 func shared(sim, dish: String) -> int:
 	if not sim.days.purse.unlocked or sim.days.tale.active() or not _menu(dish) or dish in plates:
 		return 0
+	var earned: int = sim.days.purse.first_course()
+	if earned == 0:
+		return 0
 	plates.append(dish)
 	sim.days.wave += 1
-	return sim.days.purse.first_course()
+	return earned
 
 
 static func balance(sim, currency: int) -> int:
 	match currency:
-		0: return sim.bag.money
-		1: return sim.days.purse.coins
-		2: return sim.arcade.get("tickets", 0)
+		CARROTS: return sim.bag.money
+		TICKETS: return sim.arcade.get("tickets", 0)
 	return 0
 
 
@@ -66,7 +70,7 @@ func item(sim, key: String) -> Dictionary:
 	var cost := 0
 	var owned := false
 	var icon := "礼物"
-	var category := 1
+	var category := CARROTS
 	var where := ""
 	if key in FURNITURE:
 		var id: int = FURNITURE[key]
@@ -85,14 +89,13 @@ func item(sim, key: String) -> Dictionary:
 	elif key == "nightlight":
 		title = "雪花小夜灯"
 		cost = 6
-		category = 2
+		category = TICKETS
 		owned = sim.arcade.get("lamp", false) == true
 		icon = "树灯"
 		where = "到电玩城的兑换台领小夜灯。"
 	else:
 		title = days.LABELS[key]
 		cost = days.Ledger.PRICES[key]
-		category = 0
 		owned = key in days.ledger.owned
 		icon = {"globe": "雪人", "tea": "喝茶", "lamps": "树灯"}[key]
 		where = "到冬日手帐里选购，再带回家布置。"

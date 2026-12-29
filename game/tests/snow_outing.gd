@@ -142,7 +142,8 @@ func run()->void:
 		for i in 3:read_line()
 		check(not sim.done.has(d.BOOKMARK),"贴好便条后撤书签")
 		check(not d.active and p.coins==coins+8 and Note.load_note(sim).kept and p.quest==1,"第一次八枚，旧约仍在")
-		check(before==anchor(),"合流后队伍、衣服、桌子、钱和地点不变")
+		before[1]+=8
+		check(before==anchor(),"合流后只多 8 枚萝卜币，队伍、衣服、桌子和地点不变")
 		restore()
 		p=sim.days.purse
 		before=anchor()

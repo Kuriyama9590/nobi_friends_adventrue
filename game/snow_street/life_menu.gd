@@ -58,8 +58,8 @@ var row:HBoxContainer
 var append:=false
 
 const Paper=preload("res://snow_street/winter_paper.gd")
-var regular:=SystemFont.new()
-var bold:=SystemFont.new()
+var regular:Font=preload("res://snow_street/winter_fonts.gd").face()
+var bold:Font=preload("res://snow_street/winter_fonts.gd").face(true)
 var drawer:=preload("res://snow_street/daily_drawer.gd").new()
 var page_motion:Tween
 var visible_page:=""
@@ -115,7 +115,9 @@ func sync_tray()->void:
 		bottom.hide()
 		prompt.hide()
 		invite_button.hide()
-		if phone and is_instance_valid(touch.actions):touch.actions.hide()
+		if phone and is_instance_valid(touch.actions):
+			touch.actions.hide()
+			if "touch_walk" in game:game.touch_walk.frame(game)
 
 
 func style(color:String,pad:=10)->StyleBoxFlat:
@@ -193,11 +195,6 @@ func setup(app:Node)->void:
 	game=app
 	sim=app.sim
 	Paper.prepare()
-	regular.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
-	regular.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	bold.font_names=regular.font_names
-	bold.fallbacks=regular.fallbacks.duplicate()
-	bold.font_weight=700
 	compact=button(self,"≡   菜单   M",toggle_menu,true,15)
 	compact.position=Vector2(20,17)
 	compact.tooltip_text="队伍、出发、镜头与存档    ·    M"
@@ -330,7 +327,7 @@ func render()->void:
 	var info:="拖动转镜与升降   ·   Shift 画路线   ·   G 开关点地   ·   F 互动" if expanded else ""
 	if game.near_name!="":info=game.near_name+"    ·    F 互动"
 	if game.north.available(game.near_name):info=game.near_name+("    ·    F 坐下烤火" if game.near_name=="雪灯夜市" else "    ·    F 靠近看看")
-	if game.north.active!="":info=game.north.active+"    ·    P 留影    ·    F 返回"
+	if game.north.active!="":info=game.north.active+("    ·    菜单 → 拍照    ·    返回" if phone else "    ·    P 留影    ·    F 返回")
 	if game.arcade.near_lamp():info="雪花小夜灯    ·    F 开关"
 	if game.near_name=="练习鼓":info="雪夜合奏    ·    F 练习"
 	elif game.near_name in ["双鼓舞台","选曲台"]:info="双鼓合奏    ·    F 选曲、找搭档"
@@ -355,7 +352,8 @@ func render()->void:
 	if not phone and shut_shop!="" and not expanded and page=="" and not sim.meeting and n.active<0 and not game.snapping:
 		info=closed_shop_text(shut_shop,false)
 	if sim.days.tracking:
-		info="留影  ·  "+sim.days.postcard(sim)+("    /    按 P 拍照" if sim.days.in_frame(sim) else "    /    在手帐查看地点")
+		var how:="菜单 → 拍照" if phone else "按 P 拍照"
+		info="留影  ·  "+sim.days.postcard(sim)+("    /    "+how if sim.days.in_frame(sim) else "    /    在手帐查看地点")
 	if a.tasks.size():
 		info=Sim.HEROES[i]+"   ·   "+sim.current(i)
 		if expanded:info+="    ·    剩余 %d 项    ·    WASD 接管"%a.tasks.size()
@@ -368,11 +366,11 @@ func render()->void:
 			if simple:
 				speech(who,n.card()[5 if reply else 4])
 				if not n.answer:offer_action(("" if phone else "F    ")+n.card()[6])
-			info="按 P 留影    ·    "+n.card()[2]
+			info=("菜单 → 拍照" if phone else "按 P 留影")+"    ·    "+n.card()[2]
 		elif a.busy==n.WAIT:info="等另一位伙伴来  ·  J 查看邀约"
 	if sim.story>0 and n.ending:
 		var t:=16.-sim.story
-		clock_label.text="围炉   %s   %d×   ¥ %d"%[scene_clock(),sim.pace,sim.bag.money]
+		if expanded:drawer.show_clock("围炉   %s   %d×"%[scene_clock(),sim.pace])
 		var line:=0 if t<2.2 else 1 if t<4.7 else 2 if t<6.9 else 3 if t<9.5 else 4 if t<12.3 else 5
 		var dialogue:=["今天还来得及抱一下吗？","来得及。","先松一下。","刚才那个是昨天的。","圣诞快乐！","下一位。"]
 		if simple:
@@ -428,7 +426,8 @@ func render()->void:
 		offer_action(("" if phone else "F    ")+"周末集市")
 	if garden_here and simple and not phone and not game.snapping and a.tasks.is_empty():
 		offer_action("F    照料菜园")
-		if game.garden_art.posing(sim) and not flash_on:info="把镜头放低看看    ·    P 拍照"
+	if gardening and game.garden_art.posing(sim) and not flash_on:
+		info="把镜头放低看看    ·    "+("菜单 → 拍照" if phone else "P 拍照")
 	if Sim.Swim.near_bay(a) and simple and not game.snapping and a.tasks.is_empty():
 		offer_action(("" if phone else "F    ")+water_action)
 	if home_cook and simple and not game.snapping and a.tasks.is_empty():
@@ -470,7 +469,7 @@ func render()->void:
 				orders.reset()
 				sig=""
 			new_sig+=str([sim.selected,counter,game.art.diners,game.art.meal.since,Meal.available(sim.bag,game.art.diners.keys(),counter),sim.bag.items(i)])
-		if page=="背包":new_sig+=str([sim.selected,sim.bag.items(origin),sim.days.purse.coins,sim.arcade.get("tickets",0)])
+		if page=="背包":new_sig+=str([sim.selected,sim.bag.items(origin),sim.arcade.get("tickets",0)])
 		if page=="时光":new_sig+=game.stats.status()
 		if page=="手帐":new_sig+=str(sim.bag.items(i))+str(sim.bag.items(5))+str(sim.bag.items(6))
 		if page=="生活":
@@ -481,12 +480,10 @@ func render()->void:
 			rebuild.call_deferred()
 
 	if phone:
-		touch.refresh(self,shut_shop,hours_hint)
+		touch.refresh(self,shut_shop,hours_hint,"菜单 → 拍照" in info)
 		if corner!="":
 			touch.first.show()
 			touch.first.text=corner
-			touch.actions.reset_size()
-			touch.actions.position.x=touch.right-touch.actions.size.x
 		if Sim.Swim.near_bay(a):
 			touch.first.show()
 			touch.first.text=water_action
@@ -502,7 +499,6 @@ func render()->void:
 				bottom.position.y=compact.position.y+(compact.size.y-bottom.size.y)*.5
 				if (bottom.size.x-current.get_combined_minimum_size().x)*.5<compact.position.x+compact.size.x+12.:
 					bottom.position.y=compact.position.y+compact.size.y+12.
-				if game.garden_art.posing(sim):touch.shutter.show()
 		if market_here:
 			touch.first.show()
 			touch.first.text="摆摊"
@@ -527,9 +523,7 @@ func render()->void:
 		if last_beat:
 			touch.first.show()
 			touch.first.text="接拍"
-		if last_beat or at_bank or at_park or garden_here or market_here or mail_here or fitting_spot>=0 or episode!="" or game.keepsake.nearby() or game.tale.dawn.near:
-			touch.actions.reset_size()
-			touch.actions.position.x=touch.right-touch.actions.size.x
+		touch.place_actions(self)
 	sync_notice(flash_on)
 	game.eve.invite.refresh(game,episode)
 	game.tale.render(self)
@@ -685,17 +679,23 @@ func rebuild()->void:
 	if page!=visible_page:
 		if page!="":Folio.reset_frame(self)
 		if page_motion:page_motion.kill()
-		page_motion=panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if page=="":
-			page_motion.tween_property(panel,"position:x",942.,.0 if motion_off else .14)
-			page_motion.tween_property(panel,"modulate:a",0.,.0 if motion_off else .13)
-			page_motion.chain().tween_callback(_finish_close.bind(visible_page))
+		if page=="" and motion_off:
+			page_motion=null
+			panel.position.x=942.
+			panel.modulate.a=0.
+			_finish_close(visible_page)
 		else:
-			panel.show()
-			panel.position.x=left+(48. if visible_page=="" else 17.)
-			panel.modulate.a=.12 if visible_page=="" else .7
-			page_motion.tween_property(panel,"position:x",left,.0 if motion_off else .23)
-			page_motion.tween_property(panel,"modulate:a",1.,.0 if motion_off else .17)
+			page_motion=panel.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			if page=="":
+				page_motion.tween_property(panel,"position:x",942.,.14)
+				page_motion.tween_property(panel,"modulate:a",0.,.13)
+				page_motion.chain().tween_callback(_finish_close.bind(visible_page))
+			else:
+				panel.show()
+				panel.position.x=left+(48. if visible_page=="" else 17.)
+				panel.modulate.a=.12 if visible_page=="" else .7
+				page_motion.tween_property(panel,"position:x",left,.0 if motion_off else .23)
+				page_motion.tween_property(panel,"modulate:a",1.,.0 if motion_off else .17)
 		visible_page=page
 	if page=="":return
 	for child in content.get_children():
@@ -945,12 +945,12 @@ func purchase(item:String,source:="",batch:=false)->void:
 		else:sim.say(counter+"已打烊，没扣钱")
 		return
 	if sim.bag.money<Catalog.price(counter,item):
-		sim.say("余额不足，没扣钱")
+		sim.say("萝卜币不够，没有扣款。")
 		return
 	if a.zone==0:
 		if sim.bag.buy(sim.selected,item,counter):
 			sim.days.tea.bought(sim,sim.selected,counter,item)
-			sim.note(counter+" · "+item+" 已放进背包    ¥ "+str(sim.bag.money))
+			sim.note(counter+" · "+item+" 已放进背包    还剩 %d 枚萝卜币"%sim.bag.money)
 			if not batch:show_page("")
 		else:sim.say(sim.bag.error)
 		return
@@ -1090,7 +1090,8 @@ func notebook()->void:
 			var collected:=d.snow_collection()
 			snow_hint=label(content,"",14)
 			header("雪景 "+str(collected.size())+" / 4")
-			for j in d.SNOW_CARDS.size():label(content,("✓  " if j in collected else "○  ")+d.SNOW_CARDS[j],14)
+			var collected_mark:="●  " if OS.has_feature("web") else "✓  "
+			for j in d.SNOW_CARDS.size():label(content,(collected_mark if j in collected else "○  ")+d.SNOW_CARDS[j],14)
 			if not d.photos.is_empty():
 				photo_ix=clampi(photo_ix,0,d.photos.size()-1)
 				var pic:Dictionary=d.photos[photo_ix]
@@ -1133,8 +1134,8 @@ func host_guest()->void:
 			var part:String=item+" × "+str(plan.missing.count(item))
 			if part not in missing:missing.append(part)
 		header("还缺  "+"、".join(missing) if plan.cost else "材料齐了，随时可以准备")
-		var action:String="买齐再做    ¥"+str(plan.cost) if plan.cost else "准备"+plan.dish
-		if plan.dish=="热可可":action="带回热可可    ¥5" if plan.cost else "把热可可端上桌"
+		var action:String="买齐再做    %d 枚萝卜币"%plan.cost if plan.cost else "准备"+plan.dish
+		if plan.dish=="热可可":action="带回热可可    %d 枚萝卜币"%plan.cost if plan.cost else "把热可可端上桌"
 		button(content,Sim.HEROES[sim.selected]+"  ·  "+action,func():d.prepare_guest(sim);rebuild(),true,15)
 	row=bar(content)
 	var join:="一起开饭" if plan.ready else "先喝"+d.warm(sim) if d.warm(sim)!="" else "空手团聚"

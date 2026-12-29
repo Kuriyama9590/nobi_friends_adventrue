@@ -56,7 +56,7 @@ static func visitors(ui)->void:
 static func errands(ui)->void:
 	var sim=ui.sim
 	var d=sim.days
-	words(ui,ui.content,"交给 "+Sim.HEROES[sim.selected]+" 去做    ·    已帮忙 %d 次"%d.ledger.total)
+	words(ui,ui.content,"让 "+Sim.HEROES[sim.selected]+" 帮忙赚萝卜币  ·  已帮忙 %d 次"%d.ledger.total)
 	var number:=0
 	for job in d.ledger.offers():
 		var body:=letter(ui,number,job.who)
@@ -66,22 +66,22 @@ static func errands(ui)->void:
 		var line:HBoxContainer=ui.bar(body)
 		var title:=words(ui,line,who+"   /   "+job.place,19,Folio.RED,true)
 		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		ui.label(line,"+¥"+str(job.pay),19,Folio.PINE).add_theme_font_override("font",Folio.Marker)
+		ui.label(line,"+%d 枚"%job.pay,19,Folio.PINE).add_theme_font_override("font",Folio.Marker)
 		var carrier:int=d.reserve(sim,job.token)
 		var cost:="不花钱  ·  到达后自动帮忙"
 		if job.item!="":
 			var price:int=Sim.Pantry.PRICES[job.item]
 			var held:bool=sim.bag.items(sim.selected).has(job.item) or sim.bag.items(5).has(job.item)
-			cost="交出 "+job.item+" × 1" if held else "先去买"+job.item+" ¥%d    ·    净赚 ¥%d"%[price,job.pay-price]
+			cost="交出 "+job.item+" × 1" if held else "先去买"+job.item+" %d 枚    ·    净赚 %d 枚"%[price,job.pay-price]
 		words(ui,body,cost if carrier<0 else Sim.HEROES[carrier]+" 已接下，可从个人待办取消",16)
 		if carrier<0:ui.button(body,Ledger.caption(job.label),ui.claim.bind(job.token),job.item=="",17)
 		else:ui.button(body,"去看 "+Sim.HEROES[carrier],ui.follow_order.bind(carrier))
-	ui.button(ui.content,"花零钱  ·  家居和新衣",ui.section.bind("家居"))
+	ui.button(ui.content,"用萝卜币买家居和新衣",ui.section.bind("家居"))
 
 static func home(ui)->void:
 	var d=ui.sim.days
 	ui.button(ui.content,"布置房间与玩偶",ui.show_page.bind("房间布置"),true,19)
-	words(ui,ui.content,"冬日小铺    /    已收集 %d 件    ·    ¥ %d"%[d.ledger.owned.size(),ui.sim.bag.money])
+	words(ui,ui.content,"冬日小铺  /  已收集 %d 件  ·  萝卜币 %d 枚"%[d.ledger.owned.size(),ui.sim.bag.money])
 	var index:=0
 	for key in Sim.Days.USE:
 		var action:Array=Sim.Days.USE[key]
@@ -97,8 +97,8 @@ static func home(ui)->void:
 				ui.button(row,choices[key][d.night.settings[key]]+" ↻",ui.cycle_setting.bind(key),false,16)
 		else:
 			words(ui,body,action[0]+"   ·   "+action[1],17)
-			ui.button(body,Sim.Days.LABELS[key]+"     ¥ "+str(Sim.Days.Ledger.PRICES[key]),ui.buy_item.bind(key),true)
+			ui.button(body,Sim.Days.LABELS[key]+"   %d 枚"%Sim.Days.Ledger.PRICES[key],ui.buy_item.bind(key),true)
 	words(ui,ui.content,"全家共用，收起来的物品可以再摆回去",16)
 	var links:HBoxContainer=ui.bar(ui.content)
 	ui.button(links,"去衣橱试试三套新搭配",ui.show_page.bind("衣橱"))
-	ui.button(links,"去看街坊来信赚零钱",ui.section.bind("委托"))
+	ui.button(links,"帮街坊赚萝卜币",ui.section.bind("委托"))

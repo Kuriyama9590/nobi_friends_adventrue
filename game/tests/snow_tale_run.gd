@@ -150,7 +150,7 @@ func go()->void:
 	check(d.st.key=="paper" and sim.date==24 and sim.minutes==620.,"小屋开场")
 	check(sim.people.all(func(a):return a.zone==1),"五人在屋里")
 	check(not g.ui.bottom.visible and not g.ui.invite_button.visible,"初见只有邀请")
-	check(not sim.days.purse.unlocked,"没散场不发币")
+	check(not sim.days.purse.unlocked and sim.days.purse.coins==150 and sim.bag.money==150,"初始余额 150 枚，邀约未解锁")
 	for n in 20:g._process(.08)
 	check(d.action=="hello" and d.st.line==0,"等待主人回应")
 	if film:await shoot("paper")
@@ -215,10 +215,10 @@ func go()->void:
 	check(sim.done.get("tale_album",-1)==0,"餐桌边的礼物")
 	check(sim.done.get("shared_bed",false),"一起睡过")
 	check(g.art.table_zone==0 and g.art.diners.size()==5,"留在大排档")
-	check(sim.days.purse.unlocked and sim.days.purse.coins==0,"自由邀约开启，不送币")
+	check(sim.days.purse.unlocked and sim.days.purse.coins==sim.bag.money,"自由邀约开启，不送币")
 	check(sim.days.photos.size()==int(film),"只冲洗一次合影")
 	check(sim.save_at(g.user_save) and sim.read_at(g.user_save),"午餐读档")
-	check(sim.days.purse.unlocked and sim.bag.money==73,"读档保留新章")
+	check(sim.days.purse.unlocked and sim.bag.money==73 and sim.days.purse.coins==73,"读档保留新章")
 	if film:
 		await shoot("end")
 		if review:

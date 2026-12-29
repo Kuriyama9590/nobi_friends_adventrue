@@ -8,7 +8,7 @@ const STAR_FILL := Color("ffdc78")
 const STAR_SEEN := Color("efb856")
 const STAR_EDGE := Color("995439")
 const PLUM := Color("a22e41")
-var _font := SystemFont.new()
+var _font:Font=preload("res://snow_street/winter_fonts.gd").face(true,true)
 var _sb := StyleBoxFlat.new()
 var _caption := ""
 var _seen := false
@@ -30,9 +30,6 @@ var _text_x := 0.0
 func _init() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	focus_mode=Control.FOCUS_NONE
-	_font.font_names=PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC","SimHei","sans-serif"])
-	_font.fallbacks=[preload("res://snow_street/diary/ChillRoundF.res"),preload("res://snow_street/diary/MaokenAssortedSans-Lite.res")]
-	_font.font_weight=700
 	_sb.bg_color=PAPER; _sb.border_color=EDGE; _sb.set_border_width_all(1); _sb.set_corner_radius_all(9)
 	_sb.shadow_size=5; _sb.shadow_offset=Vector2(0,2); _sb.shadow_color=Color("3d1f1430"); _sb.anti_aliasing=true
 	_poly.resize(10); _ring.resize(11)

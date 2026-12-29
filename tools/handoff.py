@@ -151,7 +151,19 @@ def recover():
                 entries = json.loads(archive.read("manifest.json"))
         restore(ROOT, path, entries)
         print(f"核对完成，共 {len(entries)} 个文件")
+    winter_handoff("restore")
     subprocess.run([sys.executable, "-X", "utf8", "tools/assets.py", "scan"], cwd=ROOT, check=True)
+
+
+def winter_handoff(action):
+    # 只在本机处理私有原件，交接包和参考图包的 Releases 清单保持独立。
+    from winter_sources import handoff
+    report = handoff(ROOT, action)
+    if report["missing"]:
+        print("Blender 原件尚未齐备，缺件见 .asset-local/winter-sources/status.json")
+    elif action == "prepare":
+        print("Blender 私有包留在 .asset-local/winter-sources/outbox，未加入公开上传")
+    return report
 
 
 def selections():
@@ -279,6 +291,7 @@ def sync(command):
     if git("merge-base", "HEAD", "FETCH_HEAD") != git("rev-parse", "FETCH_HEAD"):
         raise ValueError("另一台电脑已更新，请保留本地工作并合并后重试")
     assets.local_dir()
+    winter_handoff("prepare")
     entries = selections()
     spec = json.loads(PACKS.read_text(encoding="utf-8"))
     changed = hashlib.sha256(json.dumps(entries, ensure_ascii=False, indent=2).encode()).hexdigest() != spec["manifest"]
@@ -343,7 +356,7 @@ if __name__ == "__main__":
             sync(command)
         else:
             raise ValueError("用法 python tools/handoff.py pull | push | restore")
-        print("交接完成", git("rev-parse", "--short", "HEAD"))
+        print("项目和配套素材交接完成，私有母版见单独核对结果", git("rev-parse", "--short", "HEAD"))
     except EOFError:
         sys.exit("未收到上传确认，操作已取消")
     except (ValueError, KeyError, OSError, BadZipFile, subprocess.SubprocessError, URLError) as exc:

@@ -204,9 +204,8 @@ func _progress(data: Dictionary) -> void:
 
 func _wallet() -> void:
 	var totals := PackedStringArray()
-	for i in 3:
-		if i != 1 or sim.days.purse.unlocked:
-			totals.append("%s %d" % [Savings.TRACKS[i], Savings.balance(sim, i)])
+	for i in [Savings.CARROTS, Savings.TICKETS]:
+		totals.append("%s %d" % [Savings.TRACKS[i], Savings.balance(sim, i)])
 	var text: Label = menu.label(menu.content, "     ".join(totals), 19, "245546")
 	text.add_theme_font_override("font", menu.bold)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -218,9 +217,9 @@ func _wallet() -> void:
 		_choose_group()
 	_line("从哪里攒", "来信", _how, "收起" if tips else "看看玩法")
 	if tips:
-		_note("零钱可以买食材和纪念品。帮街坊做委托、周末卖自己做的菜和手作，都有收入。")
+		_note("买菜、挑衣服、添家具和纪念品都用萝卜币。帮街坊做委托、周末卖菜和手作，都能攒到。")
 		if sim.days.purse.unlocked:
-			_note("每道新菜头一回两只以上一起分着吃，得 %d 枚萝卜币。帮街坊一次得 %d 枚，抓到娃娃得 2 枚，气垫球获胜或打鼓拿到奖券得 4 枚。" % [sim.days.Purse.COURSE_REWARD, sim.days.Purse.ERRAND_REWARD])
+			_note("每道新菜头一回两只以上一起分着吃，得 %d 枚萝卜币。街坊来信写的报酬已含额外的 %d 枚。抓到娃娃得 2 枚，气垫球获胜或打鼓拿到奖券得 4 枚。" % [sim.days.Purse.COURSE_REWARD, sim.days.Purse.ERRAND_REWARD])
 		_note("电玩城小游戏能赢奖券。攒满 6 张，到兑换台换一盏雪花小夜灯。")
 
 

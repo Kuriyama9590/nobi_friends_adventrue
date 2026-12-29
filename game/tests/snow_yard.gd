@@ -262,7 +262,11 @@ func at_yard() -> void:
 func setup_spring() -> void:
 	g.tale.begin()
 	g.tale.reset()
-	sim.days.purse = preload("res://snow_street/carrot_purse.gd").new()
+	# 重置衣橱与支线时仍用这份生活档的钱包，保留已有购物余额。
+	var balance:int=sim.bag.money
+	check(sim.days.purse.restore(preload("res://snow_street/carrot_purse.gd").new().save()),"重置春夜衣橱")
+	sim.bag.money=balance
+	check(sim.days.purse.coins==balance and not sim.days.purse.unlocked,"主线保留共用余额，奖励仍锁定")
 	g.tale.st.away = false
 	g.tale.st.auto_read = false
 	g.tale.st.key = "spring"
