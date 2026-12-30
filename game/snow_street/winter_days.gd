@@ -88,16 +88,40 @@ func snow_collection()->Array:
 
 var stamps:=0
 var tracking:=false
+# 只跟本次从手帐发出的任务。读档、路过同名地点或撤单都不自动摆拍。
+var _photo_walk:Dictionary={}
+var portrait:Dictionary={}
 var wave:=0
 
 func postcard(sim)->String:
 	return sim.HEROES[stamps%5]+"  ·  "+TRAIL[stamps%TRAIL.size()]
 
-func start_photo(sim,phone:=false)->void:
+# 邀约站在亭前石径、矮篱外和棋桌前。避开亭台、垂铃与玩具屋门边的半墙。
+# 只改手帐邀请的目的地。拉铃、泡澡、玩小火车和旧档的主题半径仍按原地标。
+const PHOTO_SPOTS:={"听雪亭":Vector2(5.46,55.43),"温泉":Vector2(12.6,-4.9),"游戏室":Vector2(13.66,6.26)}
+
+func start_photo(sim,phone:=false)->bool:
+	if sim.selected!=stamps%5:return false
+	var name:String=TRAIL[stamps%TRAIL.size()]
+	var loc:Array=sim.Plan.PLACES[name]
+	var point:Vector2=PHOTO_SPOTS.get(name,Vector2(loc[1],loc[2]))
+	if not sim.order(loc[0],point,name,true,"","",0.,true):return false
+	portrait.clear()
+	_photo_walk=sim.actor().tasks.back()
 	tracking=true
-	sim.visit(TRAIL[stamps%TRAIL.size()],true,"","",0.,true)
 	sim.say("到了以后，找个喜欢的角度，在菜单里点「拍照」。" if phone else "到了以后，找喜欢的角度按 P")
 	wave+=1
+	return true
+
+func finish_walk(sim,i:int,task:Dictionary)->void:
+	if not is_same(task,_photo_walk):return
+	_photo_walk={}
+	if not tracking or i!=sim.selected or not in_frame(sim) or not sim.actor().tasks.is_empty():return
+	portrait={"who":i,"spot":sim.actor().p,"face":sim.actor().face,"aim":NAN,"time":0.}
+
+func release_pose()->void:
+	_photo_walk={}
+	portrait.clear()
 
 func in_frame(sim)->bool:
 	if sim.selected!=stamps%5:return false
@@ -110,6 +134,7 @@ func add_print(id:String,label:String,hit:bool,card:=-1)->void:
 		label="★  "+label
 		stamps+=1
 		tracking=false
+		release_pose()
 	var photo:={"id":id,"label":label}
 	if card>=0:photo.snow=card
 	photos.push_front(photo)
@@ -145,17 +170,27 @@ func invite(who:String)->bool:
 	return true
 
 
+func daily_home()->bool:
+	return tale.key==Tale.DAILY
+
+func _soup_reserved(sim)->bool:
+	return tale.key=="meal" and tale.line==0 and sim.done.get("tale_served",false) and not sim.done.get("tale_soup_shared",shared=="胡萝卜浓汤")
+
+func _can_serve(sim,dish:String)->bool:
+	var reserved:=1 if dish=="胡萝卜浓汤" and _soup_reserved(sim) else 0
+	return sim.bag.quantity(7,dish)>reserved
+
 func party_food(sim)->String:
 	if guest!="":
 		var dish:String=TASTES[guest].dish
-		if sim.bag.items(7).has(dish):return dish
+		if _can_serve(sim,dish):return dish
 	return warm(sim)
 
 # 与厨房取料顺序一致。可可是直接摆上桌的饮品，只看本人和公共包。
 func supper_plan(sim)->Dictionary:
 	if guest=="":return {}
 	var dish:String=TASTES[guest].dish
-	var ready:bool=sim.bag.items(7).has(dish)
+	var ready:=_can_serve(sim,dish)
 	var needs:Dictionary=sim.Pantry.RECIPES.get(dish,{"热可可":1})
 	var missing:=[]
 	var cost:=0
@@ -237,7 +272,10 @@ func offer(token:String)->Dictionary:
 
 func accept(sim,token:String)->bool:
 	var job:=offer(token)
-	if job.is_empty() or reserve(sim,token)>=0:
+	if job.is_empty():
+		sim.say("委托已经换了，请重新看看「街坊来信」。")
+		return false
+	if reserve(sim,token)>=0:
 		sim.say("这封信已经有人接啦")
 		return false
 	var i:int=sim.selected
@@ -273,19 +311,23 @@ func finish(sim,i:int,token:String)->bool:
 		return false
 	if job.place=="雪灯桥" and job.who=="花栗鼠":sim.done.bridge_lights=true
 	thanks[i]={"name":job.who,"p":a.p,"end":sim.time+3.5}
+	var old_serial:=mail.serial
 	mail.thanks(sim,i,job)
 	var again:bool=ledger.history.get(job.who,0)>1
-	sim.note(Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  萝卜币 +%d"%job.pay)
+	var message:String=Ledger.name_of(job.who)+"  「"+("又见到你啦，" if again else "谢谢你，")+sim.HEROES[i]+"！」  萝卜币 +%d"%job.pay
+	if daily_home() and mail.serial>old_serial and Mail.enabled(sim) and Calendar.next_day(Diary.day(sim))>0:
+		message+="　明天到玄关收信吧。"
+	sim.note(message)
 	wave+=1
 	return true
 
 func warm(sim)->String:
 	for food in HOT:
-		if sim.bag.items(7).has(food):return food
+		if _can_serve(sim,food):return food
 	return ""
 
-func promise(sim)->String:
-	if sim.story>0:return "按 P 留一张团聚照"
+func promise(sim,phone:=false)->String:
+	if sim.story>0:return "菜单 → 拍照，留一张团聚照" if phone or daily_home() else "按 P 留一张团聚照"
 	if sim.meeting:return "等最后一只回家"
 	if warm(sim)!="":return "热乎乎的，叫大家回家吧"
 	for i in 5:
@@ -319,8 +361,7 @@ func serve(sim,i:int)->bool:
 
 func reunion(sim)->void:
 	# 晚饭的汤和稍后自由活动招待客人的菜分开记。下一次围炉会覆盖 shared。
-	var supper:bool=tale.key=="meal" and tale.line==0 and sim.done.get("tale_served",false) and not sim.done.get("tale_soup_shared",false)
-	var reserve:bool=supper and not tale.away
+	var reserve:bool=_soup_reserved(sim) and not tale.away
 	shared="胡萝卜浓汤" if reserve else party_food(sim)
 	visiting="" if reserve else guest
 	if not reserve:guest=""
@@ -328,8 +369,9 @@ func reunion(sim)->void:
 	var gift:String=taste.gift if visiting!="" and shared==taste.dish else ""
 	if shared!="" and sim.bag.share_meal(shared,gift):
 		sim.dirty_dishes+=1
+		if daily_home():preload("res://snow_street/breakfast.gd").ate(sim,shared)
 	else:shared=""
-	if supper and shared=="胡萝卜浓汤":sim.done.tale_soup_shared=true
+	if reserve and shared=="胡萝卜浓汤":sim.done.tale_soup_shared=true
 	if visiting=="":
 		last_moment={"热可可":"Bibi 把第一杯热可可递给了 Yesbi","胡萝卜浓汤":"大家分了一锅汤，Banban 舔干净了小碗","":"五小只挤在树旁，暖烘烘的"}[shared]
 	elif shared!="" and gift!="":
@@ -441,6 +483,7 @@ func restore(data:Dictionary)->bool:
 			if not prints.has(id):return false
 	# 背包和委托持有这个钱包。局部读回日程也要保留引用，不在这里叠加余额。
 	if not purse.restore(wallet.save()):return false
+	release_pose()
 	for key in family:set(key,family[key])
 	for key in example:
 		if key!="ledger":set(key,source[key])

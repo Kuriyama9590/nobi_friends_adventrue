@@ -38,8 +38,8 @@ func open(g)->void:
 	game.add_child(panel)
 	story_path=game.user_save
 	daily_path=story_path.get_basename()+".daily.cfg"
-	var latest:int=0 if game.recovery_errors.has(daily_path) else game.autosave.last_activity(daily_path)
-	_choose(game.recovery_errors.has(story_path) or (latest>0 and latest>game.autosave.last_activity(story_path)))
+	var latest:int=0 if game.recovery_errors.has(daily_path) else game.autosave.last_activity(daily_path,true)
+	_choose(game.recovery_errors.has(story_path) or (latest>0 and latest>game.autosave.last_activity(story_path,false)))
 	panel.story_tab.pressed.connect(_choose.bind(false))
 	panel.daily_tab.pressed.connect(_choose.bind(true))
 	panel.start.pressed.connect(_enter.bind(false))
@@ -129,14 +129,17 @@ func _enter(resume:bool,manual_only:=false)->void:
 			cancel_touch()
 			game.open_save_desk()
 		return
-	if not resume and not game.autosave.ready_for_start(game.user_save,daily):
+	if not resume and not game.autosave.ready_for_start(game,daily):
 		panel.alert("存档暂时无法核对，请稍后重试。")
 		panel.start.grab_focus()
 		return
 	if not resume and not confirming_restart and game.autosave.has_auto():
 		confirming_restart=true
 		panel.start.text="确定重新开始"
-		panel.alert(("新日常" if daily else "新故事")+"会更新这边的自动档，手动档会保留。")
+		if game.autosave._both_damaged():
+			panel.alert("两份自动档都需保留。重开后请用菜单里的「保存」手动存档。")
+		else:
+			panel.alert(("新日常" if daily else "新故事")+"会更新这边的自动档，手动档会保留。")
 		panel.resume.grab_focus()
 		return
 	if resume and not game.autosave.read(game,manual_only):

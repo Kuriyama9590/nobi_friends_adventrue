@@ -134,11 +134,20 @@ func open_page() -> void:
 	ui.show_page("")
 	game._update_view()
 	game.interact()
-	# 读完后座位就在电视前。互动键应打开滑雪，仍可从菜单回到生活页。
+	if game.near_name=="冰箱":
+		check(ui.page=="家庭厨房" and ui.kitchen_menu.screen=="冰箱","大冰箱打开库存页")
+		ui.show_page("")
+		if ui.page_motion and ui.page_motion.is_valid():ui.page_motion.custom_step(.5)
+		ui.compact.pressed.emit()
+		check(ui.expanded and ui.drawer.life_card.is_visible_in_tree(),"收起库存后能从菜单进生活")
+		ui.drawer.life_card.pressed.emit()
+	# 读完后座位就在电视前。互动键可以选择滑雪，仍可从菜单回到生活页。
 	if game.lounge.spot(sim.actor()) == "电视机":
+		check(ui.page=="电视机" and push("滑雪 · 雪夜下山"),"电视主动选滑雪")
 		check(game.skiing.visible and game.skiing.stage == "choose", "沙发前互动打开滑雪选角")
 		game.skiing.back()
 		check(not game.skiing.visible and ui.visible and ui.page == "", "退出滑雪回到沙发")
+		if ui.page_motion and ui.page_motion.is_valid():ui.page_motion.custom_step(.5)
 		ui.compact.pressed.emit()
 		check(ui.expanded and ui.drawer.life_card.is_visible_in_tree(), "沙发能打开生活菜单")
 		ui.drawer.life_card.pressed.emit()

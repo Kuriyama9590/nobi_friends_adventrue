@@ -79,8 +79,10 @@ func _card(index:int,texture:Texture2D,full:=false,snow_card:Dictionary={})->voi
 
 func _turn(by:int)->void:
 	if work>=0:
-		var total:int=sim.days.craft.entries.size()
-		work=posmod(work+by,total) if total>0 else -1
+		var entries:Array=sim.days.craft.entries
+		var at:=entries.find_custom(func(item:Dictionary):return item.id==work)
+		if at<0:at=-1 if by>=0 else 0
+		work=int(entries[posmod(at+by,entries.size())].id) if not entries.is_empty() else -1
 	elif photo=="":
 		for step in Puzzle.SCENES.size():
 			scene=posmod(scene+by,Puzzle.SCENES.size())
@@ -106,7 +108,7 @@ func _art_source(kind:String)->void:
 	photo=""
 	work=-1
 	scene=0
-	if kind=="作品册":work=sim.days.craft.entries.size()-1
+	if kind=="作品册" and not sim.days.craft.entries.is_empty():work=int(sim.days.craft.entries.back().id)
 	if kind=="相册" and not sim.days.photos.is_empty():photo=sim.days.photos[0].id
 	ui.rebuild()
 

@@ -36,7 +36,7 @@ func check_throttle()->void:
 	var cap:=b.ceiling
 	var area:=root.get_visible_rect()
 	check(b.active and not b.light and Engine.max_fps==30,"标准画面与 30 帧目标")
-	check(root.msaa_3d==Viewport.MSAA_DISABLED and root.mesh_lod_threshold==2.5,"避免额外的三维抗锯齿")
+	check(root.msaa_3d==Viewport.MSAA_4X and root.mesh_lod_threshold==2.5,"标准档四倍边缘采样")
 	check(is_equal_approx(root.scaling_3d_scale,cap) and cap<=1. and cap>=.24,"分辨率上限")
 	check(root.size.y*cap<=721. and root.size.x*root.size.y*cap*cap<=1100001.,"标准档像素预算")
 	for i in 65:b.frame(g,1./30.)
@@ -69,6 +69,67 @@ func check_throttle()->void:
 	check(root.size.y*reduced<=541. and root.size.x*root.size.y*reduced*reduced<=610001.,"轻量档像素预算")
 	check(area==root.get_visible_rect() and b.display==root.size,"不缩小 UI 或触屏坐标")
 	b.toggle(g)
+
+func check_options()->void:
+	var b:Budget=g.mobile_budget
+	var area:=root.get_visible_rect()
+	var prefs:=ConfigFile.new()
+	prefs.load(g.PREFS)
+	prefs.set_value("sound","music",false)
+	prefs.set_value("camera","view",[1.,2.,3.,.5])
+	check(prefs.save(g.PREFS)==OK,"预置独立的声音和镜头偏好")
+	for level:int in [2,0,1]:
+		b.set_quality(g,level)
+		var scale:float=root.scaling_3d_scale
+		var height:float=[540.,720.,1080.][level]
+		var pixels:float=[610000.,1100000.,2400000.][level]
+		check(b.quality==level and root.mesh_lod_threshold==[4.,2.5,1.5][level],"切换画质和网格细节 %d"%level)
+		check(root.size.y*scale<=height+1. and root.size.x*root.size.y*scale*scale<=pixels+1.,"像素预算 %d"%level)
+		check(is_equal_approx(root.texture_mipmap_bias,-log(scale)/log(2.)),"缩放同步纹理采样 %d"%level)
+		check(root.msaa_3d==(Viewport.MSAA_DISABLED if level==0 else Viewport.MSAA_4X),"几何边缘采样 %d"%level)
+		check(root.screen_space_aa==(Viewport.SCREEN_SPACE_AA_FXAA if level==0 else Viewport.SCREEN_SPACE_AA_DISABLED),"轻量边缘处理 %d"%level)
+		for limit:int in [30,45,60]:
+			b.set_fps(g,limit)
+			check(Engine.max_fps==limit and b.fps_limit==limit and root.get_visible_rect()==area and is_equal_approx(scale,root.scaling_3d_scale),"画质 %d 帧率 %d 不改界面"%[level,limit])
+			check(prefs.load(g.PREFS)==OK and prefs.get_value("graphics","fps_limit")==limit and prefs.get_value("graphics","quality")==level,"分档持久化 %d/%d"%[level,limit])
+	check(not prefs.get_value("sound","music") and prefs.get_value("camera","view")==[1.,2.,3.,.5],"保留声音与镜头设置")
+	b.set_quality(g,99)
+	b.set_fps(g,0)
+	check(b.quality==1 and b.fps_limit==60 and Engine.max_fps==60,"不接受未列出的画质或帧率")
+	for i in 165:b.frame(g,1./40.)
+	check(is_equal_approx(root.scaling_3d_scale,.9*b.ceiling),"60 帧目标下连续 40 帧会降分辨率")
+	b.set_fps(g,45)
+	check(b.slow==0 and b.fast==0 and b.frames==0 and is_equal_approx(root.scaling_3d_scale,.9*b.ceiling),"切换帧率只重置采样窗口")
+	for i in 580:b.frame(g,1./45.)
+	check(is_equal_approx(root.scaling_3d_scale,.95*b.ceiling),"45 帧目标第一个稳定窗口只回升五个百分点")
+	for i in 580:b.frame(g,1./45.)
+	check(is_equal_approx(root.scaling_3d_scale,b.ceiling),"45 帧目标稳定后恢复")
+	b.set_quality(g,2)
+	b.memory_warning(g)
+	b.set_fps(g,60)
+	prefs.load(g.PREFS)
+	check(b.quality==0 and prefs.get_value("graphics","quality")==2 and prefs.get_value("graphics","fps_limit")==60,"内存警报后调整帧率不写回临时画质")
+
+func restart_options()->void:
+	g=load("res://snow_street/life.tscn").instantiate()
+	root.add_child(g)
+	g.set_process(false)
+	await settle()
+	check(g.mobile_budget.quality==2 and Engine.max_fps==60 and root.msaa_3d==Viewport.MSAA_4X,"重开后恢复玩家的高清和 60 帧")
+	g.free()
+	await settle()
+	var prefs:=ConfigFile.new()
+	prefs.set_value("graphics","light",true)
+	prefs.set_value("graphics","fps_limit","60")
+	prefs.set_value("graphics","quality",-1)
+	check(prefs.save("user://winter_camera.cfg")==OK,"写入旧档和无效值")
+	g=load("res://snow_street/life.tscn").instantiate()
+	root.add_child(g)
+	g.set_process(false)
+	await settle()
+	check(g.mobile_budget.light and Engine.max_fps==30 and root.msaa_3d==Viewport.MSAA_DISABLED,"无效值回退到旧档偏好与默认帧率")
+	g.free()
+	await settle()
 
 func live_sheets()->Array:
 	return (Art.SHEETS+[Art.SCENES,BOOK]).filter(func(path):return ResourceLoader.has_cached(path))
@@ -131,7 +192,7 @@ func gallery()->void:
 	cards.clear()
 
 func run()->void:
-	var previous:=[root.scaling_3d_scale,root.msaa_2d,root.msaa_3d,root.mesh_lod_threshold,Engine.max_fps]
+	var previous:=[root.scaling_3d_scale,root.msaa_2d,root.msaa_3d,root.mesh_lod_threshold,Engine.max_fps,root.screen_space_aa,root.texture_mipmap_bias]
 	var early:=Budget.new()
 	early.restore(null)
 	check(not early.active,"首帧装配前退出")
@@ -150,10 +211,12 @@ func run()->void:
 	gallery()
 	await settle()
 	check(live_sheets().is_empty(),"所有手绘小图关闭后都能回收")
+	check_options()
 	print("VIEW_SAVED initial=",previous," local=",g.mobile_budget.prior)
 	g.free()
 	await settle()
-	var restored:=[root.scaling_3d_scale,root.msaa_2d,root.msaa_3d,root.mesh_lod_threshold,Engine.max_fps]
+	await restart_options()
+	var restored:=[root.scaling_3d_scale,root.msaa_2d,root.msaa_3d,root.mesh_lod_threshold,Engine.max_fps,root.screen_space_aa,root.texture_mipmap_bias]
 	print("VIEW_RESTORED ",restored)
 	check(previous==restored,"离开生活场景还原窗口设置")
 	print("MOBILE_BUDGET ",total," checks, ",failed," failures")

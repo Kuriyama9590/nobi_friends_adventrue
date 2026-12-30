@@ -132,9 +132,8 @@ def validate_game(files, read, src, report, android, version="0.5.0"):
         require(files[icon] == src["project/" + icon], "图标不符")
     models = [item["glb_path"].removeprefix("game/") for item in json.loads(read(INDEX))["items"]]
     require(version in ("0.5.0", "0.6.0", "0.6.1", "0.6.2"), "未登记的圣诞篇版本")
-    # 0.6.0 改用 Blender 原件。退役 1 份缝纫机与 11 份场景脚本，新增 94 份。
-    # 实际脚本基数 287 = 211 - 20 + 96，0.5.0 原口径 211 保留。
-    scripts_needed = 211 if version == "0.5.0" else 287
+    # 日常版 211 - 20 + 96。0.6.2 新增十份脚本，退役 eve_input。
+    scripts_needed = {"0.5.0": 211, "0.6.0": 287, "0.6.1": 287, "0.6.2": 296}[version]
     require(len(scripts) == scripts_needed and len(textures) == 512 and len(scenes) == len(models) == 226 and
             set(models) == set(scenes),
             "模型、脚本或贴图数目异常 实际 scripts={} textures={} scenes={} models={} 期望脚本基数={}".format(

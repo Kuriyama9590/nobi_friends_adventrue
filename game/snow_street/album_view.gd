@@ -34,6 +34,46 @@ var counter_label:Label
 var caption_label:Label
 var footer_label:Label
 
+# 依照触碰检测的脸部中心取样。摆姿势和坐下时以关节为准，不能拿寻路位置代替。
+# 普通观景窗、机台特写会收起角色，合影亭和花园则会把同伴移到拍照位。
+static func photo_subjects(game)->int:
+	if game.ui.page=="衣橱":return 0
+	var camera:Camera3D=game.camera
+	var eye:=camera.get_camera_transform().origin
+	var frame:=camera.get_viewport().get_visible_rect()
+	var zone:int=game.sim.actor().zone
+	var framed:=0
+	for i in 5:
+		var model:Node3D=game.art.models[i]
+		if not model.is_visible_in_tree() or game.sim.people[i].zone!=zone:continue
+		# 临时借来打气垫球的对手不属于到场队伍。
+		if game.arcade.active and i not in game.arcade.cast:continue
+		var joint:Node3D=model.root_joint if i==4 else model.parts.head
+		var face:=joint.to_global(Vector3.UP*(10. if i==4 else -6.))
+		if eye.distance_to(face)>16. or not camera.is_position_in_frustum(face):continue
+		var pixel:=camera.unproject_position(face)
+		if not frame.has_point(pixel):continue
+		# 保留街上的 5 厘米限差。正交镜头从该像素沿平行视线检查。
+		if zone==0:
+			var arm:=camera.project_ray_origin(pixel)-face
+			if game.boom.available(game.boom.grids.street,face,arm)<arm.length()-.05:continue
+		if zone==3 and not game.boom.outdoor_clear(face,camera.project_ray_origin(pixel)):continue
+		# 同一条屏幕射线先碰到其他伙伴、墙或家具时，后排不计入成片。
+		var hit:Dictionary=game.contact.pick(game,pixel)
+		# 观景窗的矮柜包围盒含镜头安全余量。中心射线落空时再查脸的上半部
+		# （脸高半径 49 或 53），不靠耳尖补票，也不越过已命中的前排伙伴。
+		if hit.is_empty():
+			var upper:=face+joint.global_basis.y*35.
+			var above:=camera.unproject_position(upper)
+			if frame.has_point(above) and camera.is_position_in_frustum(upper):
+				hit=game.contact.pick(game,above)
+		if hit.get("id",-1)==i:framed|=1<<i
+	return framed
+
+# 站位提示仍用 in_frame。冲印还要核实本次指定的主角确实在成片内。
+static func photo_hit(sim,framed:int)->bool:
+	return framed>0 and framed<=31 and (framed & (1<<sim.selected))!=0 and sim.days.in_frame(sim)
+
 static func fit_rect(area:Rect2,tex_size:Vector2)->Rect2:
 	var tw:float=tex_size.x if tex_size.x>0. else DEFAULT_ASPECT.x
 	var th:float=tex_size.y if tex_size.y>0. else DEFAULT_ASPECT.y

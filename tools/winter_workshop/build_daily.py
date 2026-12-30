@@ -32,14 +32,17 @@ def installed(local, command):
 
 
 def arguments():
-    blender = Path(os.getenv("ProgramFiles", "")) / "Blender Foundation/Blender 5.2/blender.exe"
+    relative = "Blender Foundation/Blender 5.2/blender.exe"
+    blender = Path(os.getenv("ProgramFiles", "")) / relative
+    if not blender.is_file() and os.getenv("LOCALAPPDATA"):
+        blender = Path(os.environ["LOCALAPPDATA"]) / "Programs" / relative
     godot = Path(os.getenv("LOCALAPPDATA", "")) / "Godot/4.8-stable/Godot_v4.8-stable_win64.exe"
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", metavar="NAME", nargs="*", help="原件名，不含扩展名")
     parser.add_argument("--all", action="store_true", help="导出全部普通原件、街坊衣帽和露台午餐")
     parser.add_argument("--library", type=Path, default=LIBRARY, help="要导出的原件所在目录")
     parser.add_argument("--work-root", type=Path, default=ROOT / ".asset-local", help="新工作目录的父目录")
-    parser.add_argument("--blender", type=Path, default=installed(blender, "blender"))
+    parser.add_argument("--blender", type=Path, default=os.getenv("BLENDER_EXE") or installed(blender, "blender"))
     parser.add_argument("--godot", type=Path, default=installed(godot, "godot"))
     args = parser.parse_args()
     if args.all == bool(args.names):

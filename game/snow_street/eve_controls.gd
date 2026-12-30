@@ -6,10 +6,11 @@ var pointer:=IDLE
 var target:=""
 var phase:=""
 var origin:=Vector2.ZERO
+# 同一个动作也可能来自角色热点。只有按下时命中纸签，才保存按钮范围。
+var button_rect:=Rect2()
 var moved:=false
 var age:=0.
 var fingers:={}
-var touch_at:=-1
 
 func reset(st)->void:
 	cancel(st)
@@ -20,11 +21,17 @@ func cancel(st)->void:
 	story.holding=false
 	story.pending=""
 	if story.phase=="ready":story.pull=0.
-	if story.phase=="follow":story.slide=0.
-	pointer=IDLE
-	target=""
+	if story.phase in ["follow","choose"]:story.slide=0.
+	_end_pointer(st)
 	moved=false
 	age=0.
+
+func _end_pointer(st)->void:
+	if button_rect.has_area():
+		if st.hud.has_method("show_press"):st.hud.show_press("")
+		button_rect=Rect2()
+	pointer=IDLE
+	target=""
 
 func pause(st,freeze:bool)->void:
 	reset(st)
@@ -43,6 +50,7 @@ func command(st,e:InputEvent)->void:
 			KEY_SPACE:st.freeze(not st.paused)
 			KEY_H:
 				if not st.paused:
+					if button_rect.has_area():cancel(st)
 					st.hud_hidden=not st.hud_hidden
 					st.redraw()
 			KEY_1,KEY_F,KEY_ENTER,KEY_KP_ENTER,KEY_2,KEY_3,KEY_KP_3:
@@ -57,8 +65,7 @@ func command(st,e:InputEvent)->void:
 				if not st.paused:st.capture(false)
 		return
 	if e is InputEventScreenTouch:
-		touch_at=Time.get_ticks_msec()
-		st.game.contact.last_screen=touch_at
+		st.game.contact.last_screen=Time.get_ticks_msec()
 		if e.pressed and not e.canceled:
 			fingers[e.index]=true
 			if fingers.size()>1:
@@ -74,9 +81,12 @@ func command(st,e:InputEvent)->void:
 		if pointer==e.index:travel(st,e.position)
 		return
 	if not e is InputEventMouse:return
-	if e.device==InputEvent.DEVICE_ID_EMULATION and (not fingers.is_empty() or (touch_at>=0 and Time.get_ticks_msec()-touch_at<160)):return
+	# 五幕直接接收触摸，模拟鼠标即使延迟到下一拍也不能再点一次。
+	if e.device==InputEvent.DEVICE_ID_EMULATION:return
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:
-		if e.pressed:press(st,MOUSE,e.position)
+		if e.canceled:
+			if pointer==MOUSE:cancel(st)
+		elif e.pressed:press(st,MOUSE,e.position)
 		else:release(st,MOUSE,e.position)
 	elif e is InputEventMouseMotion and pointer==MOUSE:
 		if e.button_mask&MOUSE_BUTTON_MASK_LEFT:travel(st,e.position)
@@ -85,6 +95,7 @@ func command(st,e:InputEvent)->void:
 func pick(st,pos:Vector2)->String:
 	if not st.hud_hidden:
 		for key in st.hud.areas:
+			if st.paused and key not in ["return","pause"]:continue
 			if st.hud.areas[key].has_point(pos):return key
 	if st.paused:return ""
 	var best:=""
@@ -92,7 +103,15 @@ func pick(st,pos:Vector2)->String:
 	var view:Vector2=st.get_viewport().get_visible_rect().size
 	var radius:=maxf(22.,view.y*.064)
 	var scale:float=view.y/st.game.camera.size
+	var stars:bool=not st.hud_hidden and st.hud.has_method("star_at")
 	for key in st.hot:
+		# 角色刚入场时，三维投影可能尚在画外。屏内画出的金星同样接受按压。
+		if stars:
+			var star:Vector2=st.hud.star_at(key)
+			var gap:=pos.distance_to(star)
+			if gap<minf(radius,34.) and gap<dist:
+				best=key
+				dist=gap
 		var d:float=pos.distance_to(st.hot[key])
 		var r:=radius
 		if key in ["nobi","bobo","banban","yesbi","reflection"]:
@@ -113,10 +132,13 @@ func press(st,id:int,pos:Vector2)->void:
 		moved=false
 		target=hit
 		phase=st.story.phase
+		if not st.hud_hidden and st.hud.areas.has(hit) and st.hud.areas[hit].has_point(pos):
+			button_rect=st.hud.areas[hit]
+			if st.hud.has_method("show_press"):st.hud.show_press(hit)
 		if target=="ear" and phase=="read":
 			st.story.choose("ear")
 			st.redraw()
-		elif target not in ["return","pause"]:
+		elif target not in ["return","pause","capture"]:
 			st.story.holding=true
 
 func step(st,dt:float)->void:
@@ -125,7 +147,17 @@ func step(st,dt:float)->void:
 	if target=="ear" and phase=="read" and age>=.24:st.story.keep_ear()
 
 func travel(st,pos:Vector2)->void:
-	if pointer==IDLE or st.paused:return
+	if pointer==IDLE:return
+	if button_rect.has_area():
+		# 键内移动不蓄力、不换键。指尖允许少量边缘抖动，明确滑出后本次作废。
+		var margin:=0. if pointer==MOUSE else minf(5.,button_rect.size.y*.08)
+		# 托耳按下即起演，途中按钮会暂时消失。其他键重排后不可沿用旧坐标。
+		var lifting:=target=="ear" and phase=="read"
+		if st.hud_hidden or st.capturing or not button_rect.grow(margin).has_point(pos) \
+				or (not lifting and st.hud.areas.get(target,Rect2())!=button_rect):
+			cancel(st)
+		return
+	if st.paused:return
 	var story=st.story
 	var delta:=pos-origin
 	var unit:float=st.get_viewport().get_visible_rect().size.y
@@ -133,21 +165,23 @@ func travel(st,pos:Vector2)->void:
 	if target=="biscuit" and phase in ["follow","choose"]:
 		story.slide=clampf(delta.x/(unit*.19),-1.,1.)
 	elif target=="nobi" and phase=="ready":
-		story.pull=clampf(delta.x/(unit*.32),0.,1.)
+		# 窄屏和有边缘手势的手机也能在屏内蓄满，常规机位仍沿用原拖程。
+		var width:float=st.get_viewport().get_visible_rect().size.x
+		var reach:=minf(unit*.32,maxf(unit*.075,width-origin.x-maxf(34.,unit*.055)))
+		story.pull=clampf(delta.x/reach,0.,1.)
 
 func release(st,id:int,pos:Vector2)->void:
 	if id!=pointer:return
 	travel(st,pos)
+	if id!=pointer:return
 	var choice:=target
 	var story=st.story
 	var should_drop:bool=age>=.24
-	pointer=IDLE
-	target=""
+	_end_pointer(st)
 	story.holding=false
 	if choice in ["return","pause"]:
-		if not moved and pick(st,pos)==choice:
-			if choice=="return":st.leave()
-			else:st.freeze(not st.paused)
+		if choice=="return":st.leave()
+		else:st.freeze(not st.paused)
 		return
 	if st.paused:return
 	if choice=="ear" and phase=="read":
@@ -158,6 +192,9 @@ func release(st,id:int,pos:Vector2)->void:
 		st.redraw()
 		return
 	if phase!=story.phase:return
+	if choice=="capture":
+		st.capture(false)
+		return
 	if choice=="biscuit" and phase=="choose":
 		response(st,"bobo" if pos.x>=origin.x else "nobi")
 		return

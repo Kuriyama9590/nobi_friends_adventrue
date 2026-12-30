@@ -44,19 +44,30 @@ func _available(game)->bool:
 	if game.sim.pace<=0.:return false
 	return true
 
-func frame(game,delta:=0.)->void:
+func _refresh_enabled(game)->void:
+	var was_enabled:=enabled
 	enabled=_available(game)
 	if not enabled:
+		if was_enabled and is_instance_valid(game):
+			game.contact.cancel_pinch()
+			# 保留仍按着的手指，直到抬手。恢复后不能从先前的按下位置继续转镜。
+			if game.touch_drag and game.pointing:
+				game.contact.cancel(game)
+				game.contact.touch_id=-1
+				game.pointing=false
+				game.orbit_left=false
 		_reset()
+
+func frame(game,delta:=0.)->void:
+	_refresh_enabled(game)
 	running=enabled and run_finger>=0
 	_sync(game)
 
 func handle(game,event:InputEvent)->bool:
 	if event is InputEventMouse:return _handle_mouse(game,event)
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):return false
-	enabled=_available(game)
+	_refresh_enabled(game)
 	if not enabled:
-		_reset()
 		_sync(game)
 	if event is InputEventScreenTouch:
 		var touch:=event as InputEventScreenTouch
@@ -82,6 +93,10 @@ func handle(game,event:InputEvent)->bool:
 		if disk=="":
 			if owned:_sync(game)
 			return false
+		# 缺失抬起事件后，原先转镜的编号可能被摇杆或跑步键复用。
+		if game.contact.fingers.erase(touch.index):
+			game.finish_consumed_touch(touch.index)
+			if game.contact.fingers.is_empty():game.contact.multiple=false
 		# 同一圆盘的额外触点只占用事件，原手指松开后也不接管。
 		if disk=="stick":
 			if stick_finger<0:

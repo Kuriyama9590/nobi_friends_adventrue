@@ -35,6 +35,7 @@ var chatter:=preload("res://snow_street/chatter.gd").new()
 var music:=preload("res://snow_street/winter_music.gd").new()
 var eve:=preload("res://snow_street/eve_stage.gd").new()
 var ui:=PanelUI.new()
+var routes:=preload("res://snow_street/route_guard.gd").new()
 var touch_walk:=preload("res://snow_street/touch_walk.gd").new()
 var camera:=Camera3D.new()
 var yaw:=0.
@@ -60,7 +61,7 @@ var pointing:=false
 var press_point:=Vector2.ZERO
 var dragged:=false
 var queued:=false
-var allow_ground:=true
+var allow_ground:=can_toggle_ground()
 var orbit_left:=false
 var touch_drag:=false
 var contact:=preload("res://snow_street/companion_touch.gd").new()
@@ -88,7 +89,8 @@ var _manual_expected:Variant=null
 var near_name:=""
 var north:=preload("res://snow_street/north_focus.gd").new()
 var checkpoint:=[]
-var display_home=preload("res://snow_street/plush_home.gd").new()
+var display_home=preload("res://snow_street/family_furniture_display.gd").new()
+var tracks:=preload("res://snow_street/family_tracks.gd").new()
 var interior:ShaderMaterial
 var previous_page:=""
 var changing:=0.
@@ -118,7 +120,7 @@ func _ready()->void:
 		music.enabled=bool(prefs.get_value("sound","music",true))
 		eve.audio=bool(prefs.get_value("sound","foley",true))
 		chatter.enabled=bool(prefs.get_value("sound","chatter",eve.audio))
-		allow_ground=bool(prefs.get_value("camera","ground",true))
+		allow_ground=can_toggle_ground() and bool(prefs.get_value("camera","ground",true))
 		var values:Variant=prefs.get_value("camera","view",[])
 		if values is Array and values.size()==4 and values.all(func(x):return x is float and is_finite(x)):
 			checkpoint=values
@@ -141,6 +143,8 @@ func _ready()->void:
 	add_child(music)
 	add_child(chatter)
 	add_child(ui)
+	add_child(routes)
+	routes.game=self
 	eve.invite.install(ui)
 	ui.setup(self)
 	browser.install(self)
@@ -189,7 +193,7 @@ func _ready()->void:
 			sim.people[i].zone=0
 			sim.people[i].p=Vector2(-49,-41 if fast else -48)+Sim.LINE[i]
 		sim.visit("双鼓舞台" if fast else "电玩城")
-		if fast:sim.say("穿过北口广场去二楼，到了鼓前按 F")
+		if fast:sim.say("穿过北口广场去二楼，到了鼓前"+("点「互动」" if ui.phone else "按 F"))
 	if get_tree().has_meta("visit_shop"):
 		var shop_id:int=get_tree().get_meta("visit_shop")
 		get_tree().remove_meta("visit_shop")
@@ -202,6 +206,7 @@ func _ready()->void:
 	touch_walk.sync_view(self)
 
 	welcome.setup(self,false)
+	get_viewport().size_changed.connect(_release_layout_press)
 	if regular_start and not fast:
 		handles_close=true
 		accept_close=get_tree().auto_accept_quit
@@ -311,6 +316,9 @@ func _reading_shift(normal:float)->float:
 		if slot not in [0,1]:return normal
 		focus+=room.SEATS[slot]
 	focus=focus/readers.size()+Vector3.UP*.52
+	return _sidebar_shift(focus,normal)
+
+func _sidebar_shift(focus:Vector3,normal:float)->float:
 	var screen:=get_viewport().get_visible_rect().size
 	var edge:=ui.panel.get_global_transform_with_canvas().origin.x
 	if screen.y<=0. or edge<=0. or edge>=screen.x:return normal
@@ -445,8 +453,12 @@ func _update_view(dt:float=0.)->void:
 		previous_page=ui.page
 		changing=.23
 	var special:bool=north.active!="" or (ui.page=="手帐" and ui.section_name=="布置" and zone==1) or (together and sim.days.night.active in [0,2,5,8,9]) or cooking or bedtime or (bird and indoors) or pavilion or a.stair>=0. or a.busy.begins_with("泡澡") or (zone==1 and (sim.story>0. or (sim.days.using!="" and sim.time<sim.days.until)))
+	var parcel:=Vector3.INF
+	if zone==1 and not (special or dressing or bird or together or snapping) and ui.page=="家庭厨房":
+		parcel=art.left_meals.page_focus(sim,ui.kitchen_menu)
+		if parcel.is_finite():special=true
 	var walking:=not (special or dressing or bird or together)
-	var overhead:bool=oblique and not (zone>=Shops.FIRST and (ui.page=="采买" or order_zoom>0.)) and not bird and not dressing and (walking or a.busy.begins_with("泡澡"))
+	var overhead:bool=oblique and ui.page!="电视机" and not (zone>=Shops.FIRST and (ui.page=="采买" or order_zoom>0.)) and not bird and not dressing and (walking or a.busy.begins_with("泡澡"))
 	var reset:=switched or dt<=0. or ui.motion_off
 	var projection:=Camera3D.PROJECTION_ORTHOGONAL if overhead else Camera3D.PROJECTION_PERSPECTIVE
 	if camera.projection!=projection:
@@ -592,28 +604,61 @@ func _update_view(dt:float=0.)->void:
 				var radius:=clampf(look*.66,2.76 if duo else 2.32,2.82)
 				camera.fov=68. if duo else 64.
 				target=center+offset*radius+Vector3.UP*clampf(height-1.21,1.02,1.52)
-				target.z=clampf(target.z,9.31,13.24)
+				# 单人读左座时画幅向左偏，长镜臂会穿进电视边框。把眼位留在屏幕前。
+				target.z=clampf(target.z,9.31,13.24 if duo else 12.30)
 				target.x=clampf(target.x,.62,5.48)
-			tilt=0.
+			if ui.page!="电视机":tilt=0.
 			special=true
 	lounge.sync(self,dt)
+	# 从沙发后面拍到电视和观众。关页后沿用玩家的原取景。
+	var film_view:=zone==1 and ui.page=="电视机" and ui.visible and not snapping \
+			and lounge.film.step>=lounge.film.Step.PICK
+	if film_view:
+		var film_shot:=lounge.film_menu.shot(self)
+		target=film_shot[0]
+		center=film_shot[1]
+		special=true
+	# 以侧面交代手、餐具和床沿。临时取景不写回转角和远近，手动转镜或俯视优先。
+	if a.busy in Sim.Housework.CHORES and not a.tasks.is_empty() and ui.page=="" and walking and not overhead:
+		var progress:=art.supper.phase(a)
+		var side:=1.-smoothstep(.16,.91,absf(angle_difference(0.,yaw)))
+		var blend:=float(progress>=.17 and progress<=.86) if ui.motion_off else Art.Bath.band(progress,0.,.24,.75,1.)
+		blend*=side
+		if blend>0.:
+			var shot:=Sim.Housework.camera_for(a.busy)
+			center=center.lerp(shot[0],blend)
+			target=target.lerp(shot[1],blend)
+			special=true
+	if parcel.is_finite():
+		var meal_shot:=art.left_meals.shot(self,parcel)
+		center=meal_shot[0]
+		target=meal_shot[1]
+		camera.fov=40.
 	if zone==1 and ui.page in ["饮料冰箱","零食台"]:
 		var cooler:=ui.page=="饮料冰箱"
 		target=Vector3(4.36,2.21,9.68) if cooler else Vector3(8.9,3.18,8.25)
 		center=Vector3(5.29,1.53,12.52) if cooler else Vector3(8.18,1.22,11.61)
 		camera.fov=53.
 		special=true
-		tilt=0.
+	var snack_view := lounge.snack.who >= 0 and not (bird or overhead)
+	if snack_view:
+		var closeup := lounge.snack.shot(self)
+		target = closeup[0]
+		center = closeup[1]
+		special = true
 	if special or zone>=Shops.FIRST:
 		boom.length_m=-1.
 		camera.position=target
 	else:
 		camera.position=boom.follow(center,target,zone,dt,reset)
 	var reach:=camera.position.distance_to(center)
-	camera.look_at(center+Vector3.UP*tilt*minf(1.,reach/3.))
+	var fixed_aim:=snack_view or ui.page in ["零食台","饮料冰箱"] or film_view or parcel.is_finite()
+	camera.look_at(center if fixed_aim else center+Vector3.UP*tilt*minf(1.,reach/3.))
 	var shift:=(.21 if dressing else .55 if ui.page!="" and not bird else .0)*minf(1.,reach/3.)
 	if zone>=Shops.FIRST:shift=0.
 	if book_view:shift=_reading_shift(shift)
+	if film_view:shift=_sidebar_shift(center,shift)
+	if parcel.is_finite():shift=_sidebar_shift(center,shift)
 	var ease_shift:=changing>0. and not ui.motion_off and (not book_view or dt>0.)
 	camera.h_offset=lerpf(camera.h_offset,shift,1.-exp(-dt*24.)) if ease_shift else shift
 	display_home.sync(self)
@@ -644,7 +689,12 @@ func _update_view(dt:float=0.)->void:
 	ambience.set_shader_parameter("halo_strength",lerpf(.26,.365,dusk) if indoors else lerpf(.43,.73,dusk))
 	interior.set_shader_parameter("night",.17*dusk)
 	if not indoors:night_crowd.update(self,dt)
+	if not sim.days.portrait.is_empty():
+		art.face_postcard(self,dt,dressing or together or bird or north.active!="" or arcade.active or yard.active or eve.active)
 	art.paint(camera.position,zone,dressing)
+	if parcel.is_finite():art.left_meals.look_at_meal(self,parcel)
+	tracks.paint(self)
+	if mobile_budget.active:mobile_budget.supper_view(self,zone)
 	if switched and mobile_budget.active:mobile_budget.note("visibility zone=%d street=%d"%[zone,int(district.visible)])
 	if zone in [1,2]:winter_sun.ceiling.visible=a.stair<0. and not (zone==1 and $Rooms/Upper.visible)
 	fitting.sync(dt)
@@ -665,6 +715,8 @@ func _update_view(dt:float=0.)->void:
 	market_art.update(self)
 	tea_art.update(self)
 	furniture_art.update(self)
+	if lounge.snack.who >= 0:lounge.snack.paint(self)
+	if film_view:lounge.film_menu.hold(self)
 	games_art.update(self)
 	art.windows.reflect_friends(self,zone==1)
 	chestnuts.update(self,dt,zone)
@@ -730,7 +782,9 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
-	if managing_saves():return
+	if managing_saves() or routes.visible:return
+	# 演奏的时钟来自曲目，排练与暂停期间保留五人的原始进度和生活倍速。
+	if ui.concert_menu.active():return
 	touch_walk.frame(self,delta)
 	if story_log.opened:return
 	mobile_budget.frame(self,delta)
@@ -804,6 +858,7 @@ func _play_frame(delta:float)->void:
 			tick(span)
 			sim.north_light=north_green
 			sim.update(span/sim.pace,dir,state.walk)
+			tracks.step(sim)
 			left-=span
 	for visitor in sim.people:
 		if visitor.zone==0:press_tiles(visitor.p)
@@ -818,11 +873,11 @@ func _play_frame(delta:float)->void:
 			body.position.z=person.z+sin(person.a)*outset
 	if sim.meeting and sim.people.all(func(person):return person.tasks.is_empty()):
 		sim.meeting=false
-		if sim.people.all(func(person):return person.zone==1 and person.p.distance_to(Vector2(5.75,5.02))<2.):
+		if sim.waiting_for_supper().is_empty():
 			sim.days.night.ending=false
 			sim.days.night.closer=false
 			sim.story=11.
-			sim.tree_on=true
+			if not sim.days.daily_home():sim.tree_on=true
 			sim.days.reunion(sim)
 			for person in sim.people:person.face=0.
 	if not tale.guiding():contact.step(self,dt)
@@ -908,7 +963,12 @@ func save_audio()->void:
 	if prefs.save(PREFS)!=OK:ui.notice("声音设置只在这次游戏里生效。")
 	ui.rebuild()
 
+# 与手机摇杆共用入口判定。ground_enabled 还供伙伴、实物互动和摇杆使用。
+func can_toggle_ground()->bool:
+	return not ui.phone
+
 func toggle_ground()->void:
+	if not can_toggle_ground():return
 	pointing=false
 	allow_ground=not allow_ground
 	var prefs:=ConfigFile.new()
@@ -1014,6 +1074,9 @@ func load_game(manual_only:=false)->void:
 	resume_loaded()
 
 func resume_loaded()->void:
+	mobile_budget.reset_supper_view()
+	tracks.stop()
+	routes.dismiss()
 	yard.walking=false
 	if autosave.loaded==user_save:save_guard.mark_current(user_save)
 	autosave.begin(self,false)
@@ -1059,7 +1122,19 @@ func clear_gesture()->void:
 	touch_drag=false
 	gesture_pos=Vector2.INF
 
+func _release_layout_press()->void:
+	# 窗口换向时可能收不到旧坐标系的松手；不能让它占着下一次触摸。
+	if title.active:title.cancel_touch()
+	if eve.active:eve.controls.reset(eve)
+	if workshop.active:workshop.cancel_press()
+
 func _notification(what:int)->void:
+	if mobile_budget and what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]:
+		mobile_budget.reset_supper_view()
+	var interrupted:=what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]
+	if routes and routes.visible and (interrupted or what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_WM_CLOSE_REQUEST]):
+		routes.dismiss()
+		if what==NOTIFICATION_WM_GO_BACK_REQUEST:return
 	if what==NOTIFICATION_OS_MEMORY_WARNING and mobile_budget:
 		mobile_budget.memory_warning(self)
 		return
@@ -1071,6 +1146,11 @@ func _notification(what:int)->void:
 		return
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and story_log and story_log.back():return
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST and tale:
+		if snapping:return
+		if ui.page=="小家音乐会":
+			if ui.concert_menu.active() and not sim.days.games.concert.paused:ui.concert_menu.pause()
+			else:ui.show_page("")
+			return
 		if tale.sleigh.active:
 			tale.sleigh.back()
 			return
@@ -1083,17 +1163,48 @@ func _notification(what:int)->void:
 		if outing.active:
 			outing.leave()
 			return
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and tale and tale.sleigh.active:
+	if interrupted and tale and tale.sleigh.active:
 		tale.sleigh.cancel_hold()
 		if not tale.sleigh.paused:tale.sleigh.freeze()
 	if skiing and skiing.visible:
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 			skiing.back()
 			return
-		if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED]:skiing.freeze()
-	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ui and ui.page in ["饮料冰箱","零食台"]:
-		ui.show_page("")
-		return
+		if interrupted:skiing.freeze()
+	if what==NOTIFICATION_WM_GO_BACK_REQUEST and ui and not title.active:
+		if welcome.active:
+			welcome.dismiss()
+			return
+		if fitting.active:
+			var back:=InputEventKey.new()
+			back.keycode=KEY_ESCAPE
+			back.pressed=true
+			fitting.keypress(back)
+			return
+		if after.echo.active:
+			after.echo.leave()
+			return
+		if workshop.active:
+			workshop.close()
+			return
+		if arcade.active:
+			if arcade.picker.command(arcade,KEY_ESCAPE):return
+			if arcade.phase in ["play","loading"] and not arcade.paused:arcade.toggle_pause()
+			else:arcade.leave()
+			return
+		if ui.system_back():return
+		if north.active!="":
+			north.active=""
+			return
+		if tale.visible():
+			tale.leave()
+			return
+		if sim.days.river.fisher>=0:
+			sim.days.river.stop(sim)
+			return
+		if sim.days.river.host>=0:
+			sim.days.river.clear_mat(sim)
+			return
 	if handles_close and what in [NOTIFICATION_WM_CLOSE_REQUEST,NOTIFICATION_WM_GO_BACK_REQUEST]:
 		request_quit()
 		return
@@ -1102,21 +1213,29 @@ func _notification(what:int)->void:
 		autosave.flush(self)
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and stats and stats.enabled():
 		stats.keep(true)
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
+	if interrupted:
+		lounge.snack.stop()
 		if title.active:title.cancel_touch()
 		if eve.active:eve.freeze(true)
-	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
+		if workshop.active:workshop.cancel_press()
+		if arcade.active and not arcade.paused:arcade.toggle_pause()
+		if sim and sim.days:sim.days.habits.lost.interrupt()
 		interrupt_moment()
 		clear_gesture()
 		contact.last_screen=-1
-		if what==NOTIFICATION_APPLICATION_FOCUS_OUT:
-			if workshop.active:workshop.cancel_press()
-			if arcade.active and not arcade.paused:arcade.toggle_pause()
 		held.clear()
 		navigating=false
 
 func _input(e:InputEvent)->void:
 	if managing_saves():return
+	if ui.concert_menu.active():
+		if e is InputEventKey:
+			if e.pressed and not e.echo and e.keycode in [KEY_ESCAPE,KEY_SPACE]:ui.concert_menu.pause()
+			get_viewport().set_input_as_handled()
+		return
+	if routes.visible:
+		if routes.intercept(e):get_viewport().set_input_as_handled()
+		return
 	if touch_walk.handle(self,e):
 		get_viewport().set_input_as_handled()
 		return
@@ -1207,15 +1326,28 @@ func orbit_drag(delta:Vector2,pan:bool)->void:
 	elif navigating and not bird:lift(delta.y*.012)
 	else:lift(-delta.y*(.024 if bird else .012))
 
+func pinch_zoom(scale:float)->void:
+	if bird:bird_distance=clampf(bird_distance*scale,2.,24.)
+	elif oblique:map_span=clampf(map_span*scale,6.5,38.)
+	elif street_controls():
+		# 沿当前视线伸缩，保留低机位。刚从室内带出的镜头若已超限，只允许往范围内收。
+		var arm:=Vector2(distance,height_m-AIM)
+		var length_m:=arm.length()
+		var next_length:=clampf(length_m*scale,minf(length_m,4.),maxf(length_m,15.))
+		arm=arm.normalized()*next_length
+		distance=arm.x
+		height_m=clampf(AIM+arm.y,.48,10.)
+	else:distance=clampf(distance*scale,1.35,26.)
+
 func _page_clear()->bool:
 	# 收起时 page 先清空，面板在退场回调中才隐藏。
 	return ui.page=="" and not ui.panel.visible
 
 func ground_enabled()->bool:
-	return _page_clear() and sim.actor().busy!="睡觉" and sim.story<=0.
+	return _page_clear() and sim.actor().busy!="睡觉" and not sim.meeting and sim.story<=0.
 
 func _unhandled_input(e:InputEvent)->void:
-	if managing_saves():
+	if managing_saves() or routes.visible or ui.concert_menu.active():
 		get_viewport().set_input_as_handled()
 		return
 	if story_log.opened:return
@@ -1242,6 +1374,8 @@ func _unhandled_input(e:InputEvent)->void:
 	if e is InputEventMouse and contact.simulated(e):return
 	if not e is InputEventKey and tale.point(e):return
 	if e is InputEventScreenTouch:
+		if e.pressed and not e.canceled and touch_walk.enabled:
+			contact.fingers[e.index]=e.position
 		if contact.multiple or e.canceled:return
 		if e.pressed:
 			contact.touch_id=e.index
@@ -1251,7 +1385,9 @@ func _unhandled_input(e:InputEvent)->void:
 			point_end(e.position)
 		return
 	if e is InputEventScreenDrag:
-		if e.index==contact.touch_id and not contact.multiple and pointing:point_travel(e.position,e.relative,false)
+		# 单指转镜时也要跟踪当前位置，第二指落下后才能用当下的间距开始缩放。
+		if touch_walk.enabled:contact.pinch(self,e)
+		if not contact.multiple and e.index==contact.touch_id and pointing:point_travel(e.position,e.relative,false)
 		return
 	if e is InputEventKey:
 		if not e.pressed or e.echo or e.alt_pressed or e.meta_pressed:return
@@ -1324,6 +1460,7 @@ func _unhandled_input(e:InputEvent)->void:
 
 func interrupt_moment()->void:
 	contact.cancel(self)
+	contact.cancel_pinch()
 	contact.touch_id=-1
 	pointing=false
 	art.moments.halt()
@@ -1333,6 +1470,7 @@ func finish_consumed_touch(id:int)->void:
 		contact.touch_id=-1
 		contact.cancel(self)
 		pointing=false
+		orbit_left=false
 
 func point_begin(screen:Vector2,touch:bool,shift:bool)->void:
 	touch_drag=touch
@@ -1341,17 +1479,19 @@ func point_begin(screen:Vector2,touch:bool,shift:bool)->void:
 	dragged=false
 	press_point=screen
 	gesture_pos=Vector2.INF
-	queued=shift
+	queued=shift and can_toggle_ground()
 	contact.begin(self,screen)
 	eve.invite.begin(self,screen)
 	art.moments.halt()
 
 func point_travel(screen:Vector2,delta:Vector2,ctrl:bool)->void:
 	if contact.travel(self,screen):return
-	if touch_drag or queued:
+	if can_toggle_ground() and (touch_drag or queued):
 		if ground_enabled() and (touch_drag or allow_ground) and screen.distance_to(press_point)>16.:
 			if direct(screen,queued or dragged,false):dragged=true
-	elif orbit_left or screen.distance_to(press_point)>CLICK_RADIUS:
+		return
+	if ui.phone and not touch_walk.enabled:return
+	if orbit_left or screen.distance_to(press_point)>(16. if touch_drag else CLICK_RADIUS):
 		orbit_drag(delta if orbit_left else screen-press_point,ctrl)
 		orbit_left=true
 
@@ -1361,15 +1501,17 @@ func point_end(screen:Vector2)->void:
 	if sim.story>6.5 and sim.story<11. and sim.days.night.ending and ui.page=="" and not dragged and not orbit_left and screen.distance_to(press_point)<=(18. if touch_drag else CLICK_RADIUS):
 		if contact.pick(self,screen).get("id",-1)==1:sim.days.night.closer=true
 	if orbit_left or not ground_enabled():
+		orbit_left=false
 		contact.cancel(self)
 		return
 	if contact.finish(self,screen):return
 	if eve.invite.finish(self,screen):return
 	if not dragged and sim.actor().zone==Shops.LAUNDRY and screen.distance_to(press_point)<=(18. if touch_drag else CLICK_RADIUS) and wash.tap(self,screen,queued):return
 	if not dragged and not touch_drag and screen.distance_to(press_point)>CLICK_RADIUS:return
-	if allow_ground or touch_drag:direct(screen,queued or dragged,true)
+	if can_toggle_ground() and (allow_ground or touch_drag):direct(screen,queued or dragged,true)
 
 func direct(screen:Vector2,append:bool,last:bool)->bool:
+	if not can_toggle_ground():return false
 	var zone:int=sim.actor().zone
 	var ray:=camera.project_ray_normal(screen)
 	if ray.y>=-.018:return false
@@ -1515,8 +1657,28 @@ func interact()->void:
 		return
 	var a:=sim.actor()
 	var spot:=lounge.spot(a)
+	if a.zone==1 and ui.visible and spot=="" and (not sim.days.tale.active() or sim.days.tale.away):
+		if near_name=="冰箱":
+			ui.kitchen_menu.open_fridge(ui)
+			return
+		if near_name=="餐桌":
+			ui.kitchen_menu.open_table(ui)
+			return
+		if sim.days.daily_home():
+			match near_name:
+				"沙发","客厅":
+					sim.days.furniture.section="落座" if near_name=="沙发" else ""
+					ui.show_page("家居布置")
+					return
+				"圣诞树":
+					if not sim.actor().tasks.is_empty():
+						sim.say("等手头的事忙完再拨树灯吧")
+						return
+					if sim.queue(sim.selected,1,a.p,"点树灯","点树灯","",.7):
+						sim.say("关上树灯" if sim.tree_on else "点亮树灯")
+					return
 	if spot=="电视机":
-		skiing.open(self)
+		lounge.open_tv(self)
 	elif spot!="":
 		ui.show_page(spot)
 	elif a.zone>=Shops.FIRST:
@@ -1535,8 +1697,10 @@ func interact()->void:
 	elif arcade.near_lamp():arcade.switch_lamp()
 	elif a.zone==0 and a.p.distance_to(Vector2(-49,-49.3))<3.1:sim.visit("电玩城")
 	elif a.zone==4 and a.p.distance_to(Vector2(-49,-52.2))<2.8:sim.visit("电玩城广场")
-	elif a.zone>=4 and near_name in ["上楼","下楼","一楼电梯","二楼电梯"]:
-		sim.visit({"上楼":"上楼","下楼":"下楼","一楼电梯":"二楼电梯","二楼电梯":"一楼电梯"}[near_name])
+	elif a.zone in [4,5] and near_name in ["一楼电梯","二楼电梯"]:
+		ui.ride_lift("二楼电梯" if near_name=="一楼电梯" else "一楼电梯")
+	elif a.zone>=4 and near_name in ["上楼","下楼"]:
+		sim.visit(near_name)
 	elif a.zone>=4 and near_name in ["双鼓舞台","选曲台","练习鼓","抓娃娃","气垫球","兑换台","合影亭","观景窗"]:
 		arcade.enter(near_name)
 		after.pair(sim.days.purse.quest)
@@ -1551,7 +1715,18 @@ func interact()->void:
 	else:ui.show_page("生活")
 
 func celebrate()->void:
-	if sim.meeting:return
+	if sim.meeting or sim.story>0.:return
+	if tale.guiding() and tale.dinner_pending():
+		if not sim.has_route(range(5)):_call_home()
+		return
+	var plan:=sim.days.supper_plan(sim)
+	var title_text:="叫大家回家团聚？"
+	if not plan.is_empty():
+		var food:=sim.days.party_food(sim)
+		title_text="招待"+Sim.Days.Ledger.name_of(sim.days.guest)+(" · "+food if food!="" else " · 空手团聚")
+	routes.ask(title_text,range(5),_call_home)
+
+func _call_home()->void:
 	sim.days.using=""
 	sim.days.night.ending=false
 	sim.story=0.
@@ -1570,17 +1745,7 @@ func photo_path(id:String)->String:
 	return "user://winter_album/"+id+".png"
 
 func photo_subjects()->int:
-	if ui.page=="衣橱" or arcade.active:return 0
-	var framed:=0
-	for i in 5:
-		if not art.models[i].visible:continue
-		var face:Vector3=art.models[i].position+Vector3.UP*.75*Art.RATIO[i]
-		var arm:=camera.position-face
-		if not camera.is_position_in_frustum(face) or arm.length()>16.:continue
-		if sim.people[i].zone!=sim.actor().zone:continue
-		if sim.actor().zone==0 and boom.available(boom.grids.street,face,arm)<arm.length()-.05:continue
-		framed|=1<<i
-	return framed
+	return PanelUI.AlbumView.photo_subjects(self)
 
 func snow_subjects()->int:
 	return photo_subjects() if snow.visible else 0
@@ -1614,10 +1779,12 @@ func take_photo()->void:
 	for icon in art.icons:icon.hide()
 	art.ring.hide()
 	var id:=str(int(Time.get_unix_time_from_system()*1000.))
-	var hit:=sim.days.in_frame(sim) and ui.page!="衣橱"
 	var album:=sim.days
 	var framed:=photo_subjects()
 	album.bonds.prepare_photo(self,framed)
+	# 合照可能改变站姿。人物星标、雪景卡和双人回忆统一按最终入镜者判定。
+	framed=photo_subjects()
+	var hit:=PanelUI.AlbumView.photo_hit(sim,framed)
 	var card:=album.earned_card(sim.minutes,framed if snow.visible else 0)
 	var subject:String=near_name if near_name!="" else Sim.area_name(place)
 	if everyday and place==3:
@@ -1637,11 +1804,13 @@ func take_photo()->void:
 	var saved:=frame!=null and frame.save_png(photo_path(id))==OK
 	if saved:
 		album.add_print(id,label,hit,card)
-		album.diary.add_photo(sim,id)
+		album.diary.add_photo(sim,id,framed)
 		album.bonds.photo(sim,id,framed)
 		if everyday and photographer==sim.selected and place==sim.actor().zone:art.moments.notice_photo(self)
 		ui.photo_ix=0
 		if card>=0:ui.notice(("★  " if hit else "")+"收下这场雪    ·    "+album.SNOW_CARDS[card])
+		elif album.tracking and album.in_frame(sim) and not hit:
+			ui.notice("照片已收好。"+Sim.HEROES[photographer]+" 被挡住了，换个角度再拍一张吧。")
 		else:ui.notice("拍到了！手帐里多了一颗星星" if hit else "拍好啦，去手帐的「相册」看看吧")
 	else:
 		ui.notice("相片保存失败")

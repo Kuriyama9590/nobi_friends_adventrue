@@ -75,6 +75,20 @@ def _base_rows(rows, version):
         raise ValueError("日常版需完整的 Blender 摆位和街坊零件，不能混入旧街区建模脚本")
     if "art/creatures/winter_looks.res" not in rows or set(RETIRED_WARDROBE).intersection(rows):
         raise ValueError("日常版需完整的街坊衣帽库，不能混入旧衣帽制作脚本")
+    if version == "0.6.2":
+        # 新版操作由 eve_controls 接管。只在历史名单比对时还原已退出的输入脚本。
+        retired = ("snow_street/eve_input.gd", "snow_street/eve_input.gd.uid")
+        current = {
+            f"snow_street/{name}.gd{suffix}"
+            for name in (
+                "cloud_save", "river_cut_gles3", "save_desk", "save_desk_view", "save_payload",
+                "save_transfer", "touch_walk", "touch_walk_view", "winter_fonts", "winter_web",
+            )
+            for suffix in ("", ".uid")
+        }
+        if not current.issubset(rows) or set(retired).intersection(rows):
+            raise ValueError("0.6.2 操作、存档与平台依赖不全，或混入旧输入脚本")
+        rows = [key for key in rows if key not in current] + list(retired)
     # 编辑器第一次打开源码后才生成 UID，只接收本次新增脚本和着色器的同名侧车。
     sidecars = {k + ".uid" for k in required if k.endswith((".gd", ".gdshader"))}
     return [key for key in rows if key not in required and key not in sidecars]

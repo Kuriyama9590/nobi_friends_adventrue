@@ -78,9 +78,14 @@ func find_button(txt:String)->Button:
 
 func open_sound_tab()->bool:
 	var tab:=find_button("声音与操作")
-	if tab==null:return false
+	if tab==null or not tab.is_visible_in_tree() or tab.disabled:return false
 	tab.pressed.emit()
 	return app.ui.daily.clock_tab=="声音与操作"
+
+func press_switch(button:Button,what:String)->void:
+	var ready:=is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled
+	ck(ready,what+" 对应当前页可用按钮")
+	if ready:button.pressed.emit()
 
 func line_summary(b:Button)->String:
 	## 新版纸页把行状态放在同一热区内的 Summary 子标签，不再拼进按钮文本。
@@ -222,8 +227,16 @@ func run()->void:
 	set_actor(1,Vector2(5.5,4.81))
 	settle(m,40)
 	var before_eve:bool=app.eve.audio
+	app.ui.motion_off=true
 	app.ui.show_page("时光")
 	ck(app.ui.page=="时光","进入时光页")
+	var hidden_tab:=find_button("声音与操作")
+	ck(hidden_tab!=null and not hidden_tab.is_visible_in_tree(),"隐藏界面有未显示的标签")
+	if hidden_tab!=null:hidden_tab.pressed.emit()
+	ck(app.ui.daily.clock_tab=="存档与时间" and m.enabled and app.eve.audio==before_eve,"隐藏界面的回调不能切页或改声音")
+	app.ui.show()
+	app.ui.render()
+	await process_frame
 	ck(open_sound_tab(),"时光页进入声音与操作分区")
 	var music_btn:=find_button("背景音乐")
 	var foley_btn:=find_button("互动音效")
@@ -233,7 +246,7 @@ func run()->void:
 	var saved_music:bool=bool(prefs.get_value("sound","music",true))
 	var saved_foley:bool=bool(prefs.get_value("sound","foley",true))
 	ck(saved_music==m.enabled and saved_foley==app.eve.audio,"时光页显示的配置与运行态一致",[saved_music,m.enabled,saved_foley,app.eve.audio])
-	music_btn.pressed.emit()
+	press_switch(music_btn,"关闭背景音乐")
 	ck(app.music.enabled==not saved_music,"时光页切换背景音乐生效")
 	ck(app.eve.audio==before_eve,"背景音乐开关不干扰互动音效")
 	ck(m.selected==m.REST and vol(m,0)==-80. and paused(m,0),"关闭后 silence 立即静音暂停",[m.selected,vol(m,0)])
@@ -243,19 +256,19 @@ func run()->void:
 	app.ui.rebuild()
 	var music_btn2:=find_button("背景音乐")
 	ck(music_btn2!=null and line_summary(music_btn2)=="关","重绘后按钮状态跟随开关",line_summary(music_btn2) if music_btn2!=null else null)
-	music_btn2.pressed.emit()
+	press_switch(music_btn2,"恢复背景音乐")
 	ck(app.music.enabled==saved_music,"时光页可再次打开背景音乐")
 	prefs.load(app.PREFS)
 	ck(bool(prefs.get_value("sound","music",true))==saved_music,"重开也写回隔离配置")
 	foley_btn=find_button("互动音效")
-	foley_btn.pressed.emit()
+	press_switch(foley_btn,"切换互动音效")
 	ck(app.eve.audio==not before_eve,"互动音效开关独立生效")
 	ck(app.music.enabled==saved_music,"互动音效开关不干扰背景音乐")
 	prefs.load(app.PREFS)
 	ck(bool(prefs.get_value("sound","foley",true))==app.eve.audio,"互动音效写入隔离配置")
 	ck(bool(prefs.get_value("sound","music",true))==saved_music,"背景音乐配置未被互动音效开关改写")
 	app.ui.rebuild()
-	find_button("互动音效").pressed.emit()
+	press_switch(find_button("互动音效"),"恢复互动音效")
 	ck(app.eve.audio==before_eve,"互动音效可恢复")
 	app.ui.show_page("")
 	settle(m,40)
@@ -264,6 +277,14 @@ func run()->void:
 
 	phase="journal_switch"
 	app.ui.show_page("手帐")
+	if app.sim.days.daily_home():
+		app.ui.section("平安夜")
+		ck(app.ui.section_name!="平安夜" and not app.ui.showing_eve_notes and find_eve_button("音效")==null,
+				"日常手帐不露出圣诞纸条的音效按钮")
+		app.tale.st.key="end"
+		app._update_view()
+		app.ui.render()
+	ck(not app.sim.days.daily_home() and not app.tale.guiding(),"在故事通关后自由活动时检查圣诞纸条")
 	app.ui.section("平安夜")
 	ck(app.ui.page=="手帐" and app.ui.section_name=="平安夜","手帐平安夜页已打开",[app.ui.page,app.ui.section_name])
 	var page_info:Array[String]=[]
@@ -281,7 +302,7 @@ func run()->void:
 	# 再在时光页核对背景音乐同步与互不干扰。
 	var j_foley_was:bool=app.eve.audio
 	if j_foley:
-		j_foley.pressed.emit()
+		press_switch(j_foley,"手帐音效")
 		ck(app.eve.audio==not j_foley_was,"手帐页互动音效按钮生效")
 		ck(app.music.enabled==saved_music,"手帐页切音效不干扰背景音乐")
 		prefs.load(app.PREFS)
@@ -291,17 +312,17 @@ func run()->void:
 		var j_foley2:=find_eve_button("音效")
 		if j_foley2:
 			ck(("开" in j_foley2.text)==app.eve.audio,"手帐音效按钮文字跟随共用开关",j_foley2.text)
-			j_foley2.pressed.emit()
+			press_switch(j_foley2,"手帐恢复音效")
 		ck(app.eve.audio==j_foley_was,"手帐页可恢复互动音效")
 	app.ui.show_page("时光")
 	ck(open_sound_tab(),"时光页声音与操作分区可复用")
 	var sync_music:=find_button("背景音乐")
 	ck(sync_music!=null and line_summary(sync_music)=="开","时光页显示与手帐一致的背景音乐状态",line_summary(sync_music) if sync_music!=null else null)
 	if sync_music:
-		sync_music.pressed.emit()
+		press_switch(sync_music,"回到时光切换音乐")
 		ck(app.music.enabled==not saved_music,"手帐之后在时光页切换背景音乐仍生效")
 		app.ui.rebuild()
-		find_button("背景音乐").pressed.emit()
+		press_switch(find_button("背景音乐"),"回到时光恢复音乐")
 		ck(app.music.enabled==saved_music,"背景音乐恢复")
 	app.ui.show_page("")
 	settle(m,40)

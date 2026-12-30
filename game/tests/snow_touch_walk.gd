@@ -1,5 +1,5 @@
 extends SceneTree
-## 后台触屏操作回归：摇杆、按住跑步、多指、取消、弹窗接管、松手与原点地/伙伴保留。
+## 后台触屏操作回归：摇杆、跑步、环视、捏合、取消、弹窗接管和伙伴互动。
 var app
 var fail:=0
 var total:=0
@@ -56,6 +56,7 @@ func mouse_press(at:Vector2,pressed:bool)->void:
 func mouse_move(at:Vector2,relative:Vector2)->void:
 	var event:=InputEventMouseMotion.new()
 	event.device=InputEvent.DEVICE_ID_EMULATION
+	event.button_mask=MOUSE_BUTTON_MASK_LEFT
 	event.position=at
 	event.relative=relative
 	root.push_input(event,true)
@@ -154,6 +155,173 @@ func animate_stick(stick_pos:Vector2,index:=1)->Vector2:
 func circle_hits_rect(center:Vector2,radius:float,box:Rect2)->bool:
 	var near:=Vector2(clampf(center.x,box.position.x,box.end.x),clampf(center.y,box.position.y,box.end.y))
 	return center.distance_to(near)<radius
+
+func no_orders()->bool:
+	for person in app.sim.people:
+		if not person.tasks.is_empty() or not person.path.is_empty():return false
+	return true
+
+func camera_checks(ground:Vector2,view:Control)->void:
+	var walk=app.touch_walk
+	var swipe:=Vector2(78,-44)
+	var start:Vector2=app.sim.actor().p
+	var height:float=app.height_m
+	check(not app.can_toggle_ground() and not app.allow_ground,"手机不提供点地开关")
+	app.toggle_ground()
+	check(not app.allow_ground,"手机调用开关也不启用点地")
+	app.allow_ground=true
+	check(not app.direct(ground,false,true) and no_orders(),"旧设置打开时直接调用寻路也不下单")
+	touch(ground,true,6)
+	check(app.pointing and app.contact.touch_id==6,"地面按下保留短点交互判定")
+	touch(ground,false,6)
+	check(contact_is_clear(app) and no_orders(),"点地不创建领队及同行路线")
+	touch(ground,true,6)
+	drag(ground+Vector2(6,0),Vector2(6,0),6)
+	check(is_zero_approx(app.yaw) and no_orders(),"手指轻颤不转镜")
+	drag(ground+swipe,swipe-Vector2(6,0),6)
+	check(app.yaw<-.4 and app.height_m>height and app.orbit_left and no_orders(),"单指横纵拖动环视且不下单")
+	touch(ground+swipe,false,6)
+	app._process(.05)
+	check(contact_is_clear(app) and no_orders() and app.sim.actor().p==start,"松手后没有自动寻路或位移")
+	app.allow_ground=false
+
+	place(open_point)
+	app.contact.last_screen=-1
+	mouse_press(ground,true)
+	mouse_press(ground,false)
+	check(no_orders() and not app.pointing,"单独到达的模拟鼠标点地无效")
+	mouse_press(ground,true)
+	mouse_move(ground+swipe,swipe)
+	mouse_press(ground+swipe,false)
+	check(is_equal_approx(app.yaw,-swipe.x*.007) and no_orders(),"单独到达的模拟鼠标拖动只环视")
+	app.yaw=0.
+	mouse_press(ground,true)
+	touch(ground,true,0)
+	mouse_move(ground+swipe,swipe)
+	drag(ground+swipe,swipe,0)
+	mouse_press(ground+swipe,false)
+	touch(ground+swipe,false,0)
+	check(is_equal_approx(app.yaw,-swipe.x*.007) and no_orders() and contact_is_clear(app),"模拟鼠标先到也只环视一次")
+
+	var a:=display_size*.5-Vector2(110,0)
+	var b:=a+Vector2(220,0)
+	var out:=b+Vector2(90,0)
+	place(open_point)
+	app.reset_camera()
+	var shifted:=a+Vector2(70,0)
+	touch(a,true,1)
+	drag(shifted,shifted-a,1)
+	touch(b,true,2)
+	var turn:float=app.yaw
+	var reach:float=app.distance
+	drag(shifted,Vector2.ZERO,1)
+	check(is_equal_approx(app.distance,reach) and is_equal_approx(app.yaw,turn),"单指转镜接双指时不跳变")
+	drag(out,out-b,2)
+	check(app.distance<reach and is_equal_approx(app.yaw,turn),"缩放从当前两指间距开始")
+	touch(out,false,2)
+	touch(shifted,false,1)
+	place(open_point)
+	app.reset_camera()
+	touch(a,true,5)
+	touch(view.stick_center,true,5)
+	check(walk.stick_finger==5 and contact_is_clear(app),"摇杆复用漏抬的镜头触点时清除旧指向")
+	touch(b,true,6)
+	drag(out,out-b,6)
+	touch(out,false,6)
+	touch(view.stick_center,false,5)
+	check(app.yaw<-.4 and contact_is_clear(app) and no_orders(),"复用后另一指可正常环视")
+	place(open_point)
+	touch(a,true,1)
+	touch(b,true,2)
+	var before_pause:float=app.distance
+	app.pause_game()
+	walk.frame(app)
+	app.pause_game()
+	drag(out,out-b,2)
+	touch(out,false,2)
+	touch(a,false,1)
+	check(is_equal_approx(app.distance,before_pause) and contact_is_clear(app),"暂停后恢复不沿用暂停前的双指间距")
+	touch(a,true,1)
+	app.pause_game()
+	walk.frame(app)
+	drag(a+swipe,swipe,1)
+	app.pause_game()
+	walk.frame(app)
+	drag(a+swipe+Vector2.RIGHT,Vector2.RIGHT,1)
+	touch(a+swipe+Vector2.RIGHT,false,1)
+	check(is_zero_approx(app.yaw) and contact_is_clear(app),"暂停期间的单指位移不会带到恢复后的转镜")
+	app.reset_camera()
+	app.slide_height(.48)
+	var low_distance:float=app.distance
+	touch(a,true,1)
+	touch(b,true,2)
+	drag(b-Vector2.RIGHT,-Vector2.RIGHT,2)
+	check(app.distance>low_distance and absf(app.height_m-.48)<.01,"低机位双指微调不弹高")
+	touch(a,false,1)
+	touch(b-Vector2.RIGHT,false,2)
+	app.reset_camera()
+	touch(a,true,1)
+	touch(b,true,2)
+	touch(b,false,2)
+	drag(a+swipe,swipe,1)
+	touch(a+swipe,false,1)
+	check(is_zero_approx(app.yaw) and contact_is_clear(app) and no_orders(),"先抬第二指也不让第一指误操作")
+	touch(a,true,1)
+	touch(a,true,1,true)
+	check(contact_is_clear(app) and no_orders(),"取消标记优先于按下标记")
+	for mode in ["街头","斜俯","俯看","室内"]:
+		place(open_point)
+		app.reset_camera()
+		app.oblique=mode=="斜俯"
+		app.bird=mode=="俯看"
+		if mode=="室内":app.sim.actor().zone=1
+		var field:="bird_distance" if app.bird else ("map_span" if app.oblique else "distance")
+		var initial:float=app.get(field)
+		touch(a,true,0)
+		touch(b,true,9)
+		drag(out,out-b,9)
+		check(app.get(field)<initial and not app.pointing and is_zero_approx(app.yaw),mode+" 双指张开拉近且不旋转")
+		drag(b,b-out,9)
+		check(is_equal_approx(app.get(field),initial),mode+" 捏合拉远")
+		touch(a,false,0,mode=="俯看")
+		drag(b+swipe,swipe,9)
+		touch(b+swipe,false,9)
+		check(contact_is_clear(app) and no_orders() and is_zero_approx(app.yaw) and is_equal_approx(app.get(field),initial),mode+" 剩余手指不会误触、转镜或走动")
+	app.reset_camera()
+	place(open_point)
+	animate_stick(view.stick_center+Vector2(view.stick_radius,0),1)
+	touch(view.run_center,true,2)
+	touch(a,true,3)
+	drag(a+swipe,swipe,3)
+	app._process(.05)
+	check(walk.running and walk.move_axis().x>.9 and app.sim.actor().p.distance_to(start)>.15 and app.yaw<-.4,"边推摇杆边跑步时第三指环视")
+	var d:float=app.distance
+	touch(b,true,4)
+	drag(out,out-b,4)
+	check(app.distance<d and walk.running and walk.stick_finger==1,"跑步和摇杆不计入镜头双指")
+	touch(out,false,4,true)
+	touch(a+swipe,false,3)
+	check(contact_is_clear(app) and walk.running and walk.stick_finger==1,"取消镜头触点不松开摇杆与跑步")
+	touch(view.run_center,false,2)
+	touch(view.stick_center,false,1)
+
+	place(open_point)
+	d=app.distance
+	touch(a,true,3)
+	touch(b,true,4)
+	app.ui.show_page("生活")
+	drag(out,out-b,4)
+	app.ui.show_page("")
+	drag(b,b-out,4)
+	touch(b,false,4)
+	touch(a,false,3)
+	check(is_equal_approx(app.distance,d) and contact_is_clear(app),"面板打断捏合后旧手指不能继续缩放")
+	touch(a,true,3)
+	touch(b,true,4)
+	app._notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	drag(out,out-b,4)
+	check(is_equal_approx(app.distance,d) and contact_is_clear(app),"失焦打断捏合和后续拖动")
+	app.reset_camera()
 
 func run()->void:
 	app=load("res://snow_street/life.tscn").instantiate()
@@ -272,12 +440,8 @@ func run()->void:
 
 	await isolate_ground(app)
 	var ground_at:=find_ground_screen(app,view)
-	if ground_at.distance_to(view.stick_center)>view.stick_radius+8. and ground_at.distance_to(view.run_center)>view.run_radius+8.:
-		touch(ground_at,true,6)
-		check(app.pointing and app.contact.touch_id==6,"摇杆外触摸仍进入点地手势",[app.pointing,app.contact.touch_id,app.contact.multiple,app.contact.fingers,app.ground_enabled(),app.ui.page,app.sim.story])
-		touch(ground_at,false,6)
-		await frames(1)
-		check(not app.pointing and app.sim.actor().tasks.size()>0,"点地松手仍提交目的地",[app.pointing,app.contact.touch_id,app.contact.multiple,app.contact.fingers,app.sim.actor().tasks])
+	if ground_at.is_finite():
+		camera_checks(ground_at,view)
 	else:
 		check(false,"点地测试点不应落在操作圆盘内",ground_at)
 

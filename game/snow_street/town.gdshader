@@ -139,6 +139,12 @@ vec3 web_sun(vec3 src,vec3 diffuse){
 #define shop_room false
 #endif
 #endif
+#ifndef WINTER_WEB
+vec3 home_srgb(vec3 c) {
+    vec3 positive = max(c, vec3(0.));
+    return mix(12.92 * positive, 1.055 * pow(positive, vec3(1./2.4)) - .055, step(vec3(.0031308), positive));
+}
+#endif
 void fragment(){
     vec3 eye=CAMERA_POSITION_WORLD;
     float material=round(color.a);
@@ -743,8 +749,15 @@ void fragment(){
 #ifdef WINTER_WEB
     ALBEDO=web_sun(src,diffuse);
 #else
-    EMISSION=src;
-    ALBEDO=diffuse;
+    // 原生兼容渲染在合光前把颜色当作 sRGB 解码，Mobile 直接使用线性值。
+    // 先将一楼和二楼的线性分量分别编码，避免把已线性的暗部再次压低。
+    if (OUTPUT_IS_SRGB && house_grid) {
+        EMISSION = home_srgb(src);
+        ALBEDO = home_srgb(diffuse);
+    } else {
+        EMISSION=src;
+        ALBEDO=diffuse;
+    }
 #endif
 }
 

@@ -17,6 +17,7 @@ const MAX_SAVE_REV:=1000000000000
 const AWAIT_RESUME_MESSAGE:="手动档已保存；自动档有未确认的外来进度，已保留原档。请重新继续上次后再自动保存。"
 var slot:=""
 var _daily_slot:=false
+var _enforce_family:=false
 var active:=false
 var auto_paths:Array[String]=[]
 var _store:=SaveStore.new()
@@ -47,15 +48,20 @@ var _fresh:=false
 static func paths_for(path:String)->Array[String]:
 	return [path.get_basename()+".auto_a.cfg",path.get_basename()+".auto_b.cfg"]
 
-func last_activity(path:String)->int:
+func last_activity(path:String,daily:bool)->int:
 	# 两个家庭的修订号分别递增。跨家庭只按最后真实保存的时间选封面，不加载或改写存档。
-	var latest:=_wall_date(path)
-	for p in paths_for(path):latest=maxi(latest,_wall_date(p))
+	var latest:=0
+	for p:String in [path]+Array(paths_for(path)):
+		if not FileAccess.file_exists(p):continue
+		var cfg:=ConfigFile.new()
+		if cfg.load(p)!=OK or not _looks_like_save(cfg) or not _matches_slot(cfg,daily):continue
+		latest=maxi(latest,_config_date(cfg,FileAccess.get_modified_time(p)*1000))
 	return latest
 
 func bind(path:String,daily_slot:=false)->void:
 	slot=path
 	_daily_slot=daily_slot
+	_enforce_family=false
 	auto_paths=paths_for(slot)
 	_revision_floor=0
 	_stamp=0
@@ -87,6 +93,9 @@ func _wall_date(path:String)->int:
 	var modified:=FileAccess.get_modified_time(path)*1000
 	var cfg:=ConfigFile.new()
 	if cfg.load(path)!=OK:return modified
+	return _config_date(cfg,modified)
+
+func _config_date(cfg:ConfigFile,modified:int)->int:
 	var saved:=_saved_ms(cfg,modified)
 	if saved>0:return saved
 	# 0.4.0 旧档没有 saved_ms。结构完整的旧档高于同秒坏档，能解析的残缺内容仍只略高于截断档。
@@ -143,6 +152,23 @@ func _substantial(cfg:ConfigFile)->bool:
 		if cfg.has_section_key("life",key):found+=1
 	return found>=4
 
+# 只限制正式封面的两份进度。独立试玩与旧测试可以使用自定义文件名。
+func _title_slot(game)->bool:
+	if not game is Node or not "title" in game or not "daily_path" in game.title:return false
+	return slot!="" and slot==game.user_save and slot in [game.title.daily_path,game.title.story_path]
+
+func _matches_slot(cfg:ConfigFile,daily:bool)->bool:
+	# 早期故事没有 days 或 tale，日常从第一版就有明确的 daily 键。
+	var days:Variant=cfg.get_value("life","days",{})
+	if not days is Dictionary:return false
+	var tale:Variant=days.get("tale",{})
+	return tale is Dictionary and (tale.get("key","")==LifeState.Days.Tale.DAILY)==daily
+
+func _read_candidate(game,path:String)->bool:
+	if not _title_slot(game):return game.sim.read_at(path)
+	var cfg:=ConfigFile.new()
+	return cfg.load(path)==OK and _matches_slot(cfg,_daily_slot) and game.sim.read_config(cfg)
+
 ## 读档成功后，用独立状态验证其余自动槽，避免改变已经选中的生活进度。
 ## 圣诞故事允许在另一份完整旧档保护下修复缺时间的极小残件。
 ## 日常小家没有 0.4.0 旧档，读不出的自动档即使只剩一行也保留原件。
@@ -158,7 +184,7 @@ func _damaged_auto(game,path:String,fragments:Array[String])->bool:
 	var sim:Variant=game.sim
 	if sim is LifeState:
 		var probe:=LifeState.new(sim.nav.street.paths)
-		return not probe.read_at(path)
+		return (_title_slot(game) and not _matches_slot(cfg,_daily_slot)) or not probe.read_config(cfg)
 	return false
 
 func _protect_other_autos(game,loaded_path:String)->void:
@@ -168,7 +194,7 @@ func _protect_other_autos(game,loaded_path:String)->void:
 			_bad[path]=true
 	# 保留旧版单残件修复规则。两个自动槽都坏时不能在原件上轮写。
 	for path in fragments:
-		if _bad.has(_other(path)) or _other(path) in fragments:_bad[path]=true
+		if loaded_path.is_empty() or _bad.has(_other(path)) or _other(path) in fragments:_bad[path]=true
 	if _bad.has(_next):_next=_other(_next)
 
 func _state(path:String)->Dictionary:
@@ -182,10 +208,17 @@ func _watch()->void:
 		if not state.values().has(SaveStore.UNREADABLE):_watch_locked(state)
 	_store.release()
 
-func ready_for_start(path:String,daily:bool)->bool:
+func ready_for_start(game,daily:bool)->bool:
 	# 仅重试未取得基准的绑定，不能把选好家庭之后的外来改动当成本机已确认。
+	var path:String=game.user_save
 	if slot!=path or _daily_slot!=daily or _known.is_empty():bind(path,daily)
-	return _known.size()==3 and not _next.is_empty() and not _awaiting_resume
+	if _known.size()!=3 or _next.is_empty() or _awaiting_resume:return false
+	# 重新开始没有成功续档这一步。确认重开前也要在槽锁内核对两格，不能轮写到异户原件。
+	if not _store.acquire(slot):return false
+	var ok:=not SaveStore.restore_pending(slot) and _same_files()
+	if ok and _title_slot(game) and has_auto():_protect_other_autos(game,"")
+	_store.release()
+	return ok
 
 func _watch_locked(state:Dictionary)->void:
 	_known={slot:state.manual,auto_paths[0]:state.auto_a,auto_paths[1]:state.auto_b}
@@ -290,6 +323,13 @@ func _confirm_autos()->bool:
 		_stamp=maxi(_stamp,_wall_candidate(p))
 		_revision_floor=maxi(_revision_floor,_file_revision(p))
 	var changed:Array=_conflict_changed.duplicate()
+	# 确认的是手动档。另一户的自动档即使在游玩期间才被换进来，也不能在第二轮写入时覆盖。
+	if _enforce_family:
+		for p:String in changed:
+			if not FileAccess.file_exists(p):continue
+			var cfg:=ConfigFile.new()
+			if cfg.load(p)!=OK or not _looks_like_save(cfg) or not _matches_slot(cfg,_daily_slot):
+				_bad[p]=true
 	_conflict_autos.clear()
 	_conflict_changed.clear()
 	var candidates:Array[String]=[]
@@ -337,7 +377,7 @@ func _read_locked(game,path:String,manual_only:bool,expected:Dictionary)->bool:
 	var failed:=[]
 	for p in paths:
 		if not FileAccess.file_exists(p):continue
-		if not game.sim.read_at(p):
+		if not _read_candidate(game,p):
 			failed.append(p)
 			continue
 		# 同一把锁覆盖选档、实际读取、复核和基准登记。绕过锁的改写也不能成为新基准。
@@ -364,6 +404,7 @@ func begin(game,fresh:bool)->void:
 		_guard._known[loaded]=_read_manual
 	_read_manual=""
 	if slot.is_empty() or game.user_save!=slot:return
+	_enforce_family=_title_slot(game)
 	active=true
 	_fresh=fresh
 	error=""

@@ -50,8 +50,39 @@ func _finish(ok:bool,shut:=false)->void:
 func _cast(which:int)->void:
 	_finish(_log.cast(_sim,which),true)
 
-func _keep(yes:bool)->void:
+func _keep(yes:bool,fish:Dictionary)->void:
+	if not is_same(fish,_log.caught):
+		_ui.notice("鱼获变了，再看一眼吧。")
+		_ui.rebuild()
+		return
 	_finish(_log.decide(_sim,yes))
+
+func _stop()->void:
+	if _log.fisher==_sim.selected:
+		_log.stop(_sim)
+		_ui.notice("收好鱼竿了。")
+	_ui.rebuild()
+
+# 点击时重查全队，不能让后来收到的委托被覆盖。
+func travel(ui,spot:String)->void:
+	var sim=ui.game.sim
+	var river:Records=sim.days.river
+	if not river.active(sim) or ui.game.routes.visible:return
+	var group:Array=sim.team(sim.selected)
+	var append:bool=ui.append or sim.has_route(group)
+	if not sim.visit(spot,append):
+		ui.notice(sim.message)
+		return
+	if river.fisher in group:river.stop(sim)
+	if river.host in group or sim.selected in river.party:river.clear_mat(sim)
+	if not ui.append:ui.show_page("")
+	if append:ui.notice(spot+" 已排在本队待办末尾。")
+	elif spot=="浅水湾":sim.say("去浅水湾玩水，往草坡走就能上岸。")
+	else:sim.say("前往 "+spot)
+
+func _route(title:String,spot:String,primary:=false)->void:
+	if _ui.append or _sim.has_route(_sim.team(_sim.selected)):title+="　·　排到最后"
+	_ui.button(_ui.content,title,travel.bind(_ui,spot),primary)
 
 func _lunch(cloth:int,plate:int)->void:
 	_finish(_log.set_out(_sim,cloth,plate))
@@ -60,13 +91,24 @@ func _pack_up()->void:
 	_log.clear_mat(_sim)
 	chosen={}
 	_ui.show_page("")
+	_sim.say("收好野餐布了，没吃完的便当各自带着。")
 
 func _invite()->void:
+	if not _log.active(_sim) or not Records.at_shelter(_sim.actor()):
+		_ui.notice("到河畔野餐亭再叫大家吧。")
+		return
+	var regroup:bool=_sim.teams.size()>1 or _sim.has_route(range(5))
+	_ui.game.routes.ask("等大家一起野餐？",range(5),_gather,regroup)
+
+func _gather()->void:
+	_log.clear_mat(_sim)
+	chosen={}
 	_sim.gather()
 	_ui.show_page("")
 	_sim.say("等大家到齐了，一起打开便当盒吧。")
 
 func _serve(parcel:Dictionary,guest:int)->void:
+	if _ui.page!=PAGE or tab!=2 or not is_same(chosen,parcel):return
 	var ok:=_log.eat(_sim,parcel,guest)
 	chosen={}
 	_finish(ok,ok)
@@ -88,25 +130,27 @@ func _angler()->void:
 		_text(kind[3])
 		_text("两种选择都会记进鱼册。带回家的鲜鱼可以煎一煎，也可以煮奶香鱼汤。")
 		var pick=_ui.bar(_ui.content)
-		_ui.button(pick,"放回河里",_keep.bind(false),true)
-		_ui.button(pick,"带回厨房",_keep.bind(true))
+		_ui.button(pick,"放回河里",_keep.bind(false,fish),true)
+		_ui.button(pick,"带回厨房",_keep.bind(true,fish))
+		_ui.button(_ui.content,"稍后再决定",_ui.show_page.bind(""))
 		return
 	if _log.fisher>=0:
 		_text("留意红白浮漂。等它被拉下去，再提竿。")
 		_ui.button(_ui.content,"回到水边",_ui.show_page.bind(""),true)
-		_ui.button(_ui.content,"收起鱼竿",func():_log.stop(_sim);_ui.rebuild())
+		_ui.button(_ui.content,"收起鱼竿",_stop)
 		return
 	_text("河湾北岸",true)
 	if not Records.on_bank(_sim.actor()):
 		_text("从草坡下来，走到砂岸北边。站在水线前就可以抛竿。")
-		_ui.button(_ui.content,"去河边钓鱼",_ui.travel.bind("河边钓鱼"),true)
+		_route("去河边钓鱼","河边钓鱼",true)
 	else:
 		_text("挑一份鱼饵抛竿。浮漂先轻轻晃，等它往下沉，再"+("点「提竿」。" if _ui.phone else "按 F 提竿。"))
 		for i in Records.BAIT.size():
 			_ui.button(_ui.content,Records.BAIT[i]+"　·　抛竿",_cast.bind(i),i==0)
 			_text(Records.NOTE[i])
-	_text("湿漉漉的脚印往南走，水浅的那一段可以游泳。")
-	_ui.button(_ui.content,"去浅水湾",_ui.travel.bind("浅水湾"))
+	_text("南边的浅水湾可以游泳、泼水。朝草坡走就能上岸。")
+	if _sim.Swim.wet(_sim.actor()):_route("游回岸上","河畔草地")
+	else:_route("去浅水湾","浅水湾")
 
 func _card(k:int)->void:
 	var art:=FishCard.new()
@@ -119,7 +163,7 @@ func _album()->void:
 	_text("河里的邻居　%d / %d"%[_log.book.size(),Records.FISH.size()],true)
 	for i in Records.FISH.size():
 		if not _log.book.has(i):
-			_text("还没遇见　·　"+(["试试小麦粒","试试米香团","在浅湾北边守一会儿","换上叶片钩","天黑再来","留意大雪天和灯影"][i]))
+			_text("还没遇见　·　"+(["试试小麦粒","试试米香团","在浅湾北边守一会儿","换上叶片钩","天黑再来","每半小时的后十五分钟，或是天黑以后"][i]))
 			continue
 		var record:Dictionary=_log.book[i]
 		var tag:String=Records.FISH[i][0]
@@ -128,10 +172,17 @@ func _album()->void:
 		_text("%s 初次遇见　·　%s\n放生 %d 条　带回 %d 条"%[_sim.HEROES[record.who],_sim.days.Diary.calendar(record.first),record.released,record.kept])
 
 func _picnic()->void:
+	var kitchen=_sim.days.kitchen
+	var portable:Array=kitchen.packs.filter(func(packet):return packet.box!="留饭" and packet.who==_sim.selected)
+	if not portable.any(func(packet):return is_same(packet,chosen)):chosen={}
+	var owner:String=_sim.HEROES[_sim.selected]
+	_text("%s 随身带了 %d 格便当。"%[owner,portable.size()] if not portable.is_empty() else owner+" 没带便当，也可以坐下看河。")
+	if kitchen.packs.any(func(packet):return packet.box=="留饭" and packet.who==_sim.selected):
+		_text("还有给 "+owner+" 的留饭，回家才能吃。")
 	if not Records.at_shelter(_sim.actor()):
 		_text("河畔野餐亭",true)
 		_text("厨房里做好饭，挑几样装进便当。木亭里铺上野餐布，和身边的伙伴分着吃。")
-		_ui.button(_ui.content,"去河畔野餐亭",_ui.travel.bind("河畔野餐亭"),true)
+		_route("去河畔野餐亭","河畔野餐亭",true)
 		_ui.button(_ui.content,"翻开家庭厨房",_ui.show_page.bind("家庭厨房"))
 		return
 	if _log.host<0:
@@ -140,27 +191,31 @@ func _picnic()->void:
 			_ui.button(_ui.content,"铺开"+Records.MATS[i],_lunch.bind(i,_log.dishes),i==_log.mat)
 		_ui.button(_ui.content,"等大家一起",_invite)
 		return
-	_text("野餐布与餐具",true)
+	var names:=PackedStringArray()
+	for i in _log.party:
+		if _log.seated(_sim,i):names.append(_sim.HEROES[i])
+	_text("已入席　"+"、".join(names),true)
 	var mats=_ui.bar(_ui.content)
 	var plates=_ui.bar(_ui.content)
 	for i in Records.MATS.size():
 		_ui.button(mats,Records.MATS[i],_lunch.bind(i,_log.dishes),i==_log.mat)
 		_ui.button(plates,Records.DISHES[i],_lunch.bind(_log.mat,i),i==_log.dishes)
-	var portable:Array=_sim.days.kitchen.packs.filter(func(packet):return packet.box!="留饭" and packet.who==_sim.selected)
-	if portable.is_empty():
-		_text("这一只手边没有便当。坐着看一会儿河，也很好呀。")
-	else:
-		_text("带来的便当",true)
+	if _log.party.size()<5:
+		_ui.button(_ui.content,"等大家一起",_invite)
+		_text("伙伴到亭里后，再点一次野餐布就能一起坐。")
+	if not portable.is_empty() and _log.seated(_sim,_sim.selected):
 		for item in portable:
-			var e:Dictionary=_sim.days.kitchen.entries[item.id]
+			var e:Dictionary=kitchen.entries[item.id]
 			var dish:String=Recipes.resolve(e.plan).dish if e.title=="" else e.title
-			_ui.button(_ui.content,item.box+"　"+dish,_select.bind(item),is_same(chosen,item))
+			_ui.button(_ui.content,item.box+" · "+kitchen.SLOT_NAMES[item.slot]+"　"+dish,_select.bind(item),is_same(chosen,item))
 		if not chosen.is_empty():
 			_text("这一格给谁？")
 			var people=HFlowContainer.new()
 			_ui.content.add_child(people)
 			for i in _log.party:
+				if not _log.seated(_sim,i):continue
 				_ui.button(people,"自己吃" if _sim.selected==i else "给 "+_sim.HEROES[i],_serve.bind(chosen,i),i==_sim.selected)
+			_ui.button(people,"先不分",_select.bind({}))
 	var row=_ui.bar(_ui.content)
 	_ui.button(row,"合影",_pic,true)
 	_ui.button(row,"坐一会儿",_ui.show_page.bind(""))
@@ -182,6 +237,8 @@ func page(ui)->void:
 		0:_angler()
 		1:_album()
 		2:_picnic()
+	if Records.on_bank(_sim.actor()) or Records.at_shelter(_sim.actor()) or _sim.Swim.near_bay(_sim.actor()):
+		_route("本队回家","客厅")
 
 class FishCard extends Control:
 	var fish:=0

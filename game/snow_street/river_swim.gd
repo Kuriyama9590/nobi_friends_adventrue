@@ -71,14 +71,22 @@ func update(sim,dt:float)->void:
 func play(sim)->bool:
 	var i:int=sim.selected
 	var a:Dictionary=sim.actor()
-	if not near_bay(a) or sim.meeting or sim.story>0. or a.busy!="":return false
-	if not wet(a):
-		sim.visit("浅水湾")
-		sim.say("去浅水湾游一小圈吧。")
+	if not near_bay(a) or not sim.days.river.active(sim):return false
+	if sim.pace<=0.:
+		sim.say("让时间继续走，再来玩水吧。")
 		return true
-	if sim.pace<=0. or sim.time-splashed[i]<1.5:return true
-	if not a.tasks.is_empty():
+	if not wet(a):
+		# 岸边互动会给整队派路。领队先到岸时，不能顺手清掉后面伙伴的待办。
+		if sim.has_route(sim.team(i)):
+			sim.say("本队还有行程，等大家停下再去游泳吧。")
+		elif sim.visit("浅水湾"):
+			sim.say("去浅水湾游一圈，往草坡走就能上岸。")
+		return true
+	if not a.tasks.is_empty() or a.busy!="":
 		sim.say("游到落脚点再泼水吧。")
+		return true
+	if sim.time-splashed[i]<1.5:
+		sim.say("等水花落下再泼吧。往草坡走就能上岸。")
 		return true
 	var friend:=-1
 	var best:=2.18

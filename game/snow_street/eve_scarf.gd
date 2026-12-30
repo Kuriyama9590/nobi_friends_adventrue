@@ -4,6 +4,10 @@ const Eve=preload("res://snow_street/eve_dressing.gd")
 const Cuddle=preload("res://nobi_study/rabbit_cuddle.gd")
 var pull:=0.
 var shared:=false
+var reduced:=false
+var held:=false
+var _last_clock:=0.
+var _wait_time:=0.
 var points:={}
 var opened:=false
 var cloth:MeshInstance3D
@@ -32,8 +36,8 @@ void vertex(){
 }
 void fragment(){
 	float stripe=abs(fract(UV.x*3.4)-.5);
-	vec3 c=mix(vec3(.67,.048,.078),vec3(1.,.72,.38),1.-smoothstep(.039,.047,stripe));
-	c=mix(c,vec3(1.,.93,.71),1.-smoothstep(.008,.016,abs(stripe-.089)));
+	vec3 c=mix(vec3(1.,.93,.71),vec3(.67,.048,.078),1.-smoothstep(.039,.047,stripe));
+	c=mix(c,vec3(1.,.72,.38),1.-smoothstep(.008,.016,abs(stripe-.089)));
 	float rows=.97+.03*cos(UV.x*387.+sin(UV.y*43.));
 	ALBEDO=c*rows*COLOR.r;
 }"""
@@ -106,6 +110,16 @@ func knit(path:PackedVector3Array,width:float,clock:float)->void:
 		tip.scale=Vector3(.016,end.distance_to(start)*.56,.016)
 	points.tassel=to_global(fringe[3].position)
 
+func _sway(phase:String,u:float,clock:float)->float:
+	# 单幕等满后 u 不再变化，环境时钟仍走。扣住时不累计，取消也不追帧。
+	var dt:=maxf(0.,clock-_last_clock)
+	_last_clock=clock
+	if phase=="give" or reduced:_wait_time=0.
+	if phase=="wait" and not held and not reduced:_wait_time+=dt
+	var weight:=1. if phase=="wait" else 0.
+	if phase in ["unwrap","wrist"]:weight=1.-smoothstep(0.,.16,u)
+	return weight*smoothstep(0.,.34,_wait_time)*sin(_wait_time*TAU/2.6)
+
 func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 	show()
 	global_position=center
@@ -115,6 +129,11 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 	var close:=smoothstep(.49,.99,u) if phase=="unwrap" else float(passed)
 	var tuck:=smoothstep(.13,.84,u) if phase=="tuck" else float(phase=="rest" and shared)
 	var wave:=sin(TAU*2.*u)*sin(PI*u) if phase=="wrist" else 0.
+	var sway:=_sway(phase,u,clock)
+	# 递到掌下，选绕腕才抬到腕心。拆圈时由原来的解围巾动作接手。
+	var loose:=send*(1.-undo)
+	if phase=="wrist":loose=1.-smoothstep(.03,.54,u)
+	if phase=="rest":loose=0.
 	var dip:=sin(PI*smoothstep(0.,.55,u)) if phase=="unwrap" else 0.
 	var reach:=sin(PI*tuck)
 	var pair:=Cuddle.sample(false,1.8+clock*.10)
@@ -148,6 +167,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		path.append(n+Vector3(.337*sin(a),.272-.09*f*(1.-undo)-.041*cos(a),.291*cos(a)))
 	var wrist:=offer.lerp(paw,send)
 	var loop:=wrist.lerp(b+Vector3(0,.249,0),undo)
+	loop+=Vector3(0,-.038,-.032)*loose
 	var radius:=Vector3(.081,0,.088).lerp(Vector3(.337,0,.288),undo)
 	var first:=path[-1]
 	var goal:=loop+Vector3(0,-.036*undo,radius.z)
@@ -156,11 +176,13 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		path.append(first.lerp(goal,f)+Vector3(0,sin(PI*f)*(-.079+.175*sin(PI*undo)),.045*sin(PI*f)))
 	for i in range(1,35):
 		var a:=TAU*i/34.*send
-		path.append(loop+Vector3(radius.x*sin(a),-.036*undo*cos(a),radius.z*cos(a)))
+		path.append(loop+Vector3(radius.x*sin(a),-.036*undo*cos(a)+.008*sway*sin(a),radius.z*cos(a)))
 	var last:=path[-1]
-	var tip:=last+Vector3(-.052-.032*wave,-.127+.047*undo,.035)
+	var tail:=Vector3(-.052-.032*wave,-.127+.047*undo,.035)
+	var tip:=last+tail.rotated(Vector3.BACK,-.32*loose+.15*sway)
 	tip=tip.lerp(n+Vector3(.173,.22,.33),tuck)
 	for i in range(1,21):
 		var f:=float(i)/20.
 		path.append(last.lerp(tip,f)+Vector3(0,-.055*sin(PI*f)*tuck,.03*sin(PI*f)))
-	knit(path,.106,clock)
+	# 穗随末端的切线一起摆，第一幕不再另叠一层按绝对时间抖动的流苏。
+	knit(path,.106,0.)

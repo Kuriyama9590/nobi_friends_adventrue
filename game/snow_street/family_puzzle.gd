@@ -29,7 +29,7 @@ static func _valid_state(data:Dictionary)->bool:
 	if not data.scene is int or data.scene<0 or data.scene>=SCENES.size():return false
 	if not data.photo is String or (data.photo!="" and not Diary._photo_id(data.photo)):return false
 	if data.has("work"):
-		if not data.work is int or data.work<0 or data.work>=Craft.MAX_WORKS:return false
+		if not data.work is int or data.work<0 or data.work>=Craft.MAX_ARCHIVE:return false
 		if data.scene!=0 or data.photo!="":return false
 	if not data.pieces is Array or data.pieces.size() not in SIZES:return false
 	var n:int=data.pieces.size()

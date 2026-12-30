@@ -8,6 +8,8 @@ var _sim
 var _garden:Garden
 var _message:=""
 var _owner:=-1
+var _generation:=0
+var _day:=-1
 
 class SeedTag extends Control:
 	var crop:=""
@@ -60,10 +62,18 @@ func _label(words:String,large:=false,color:="3d594d")->void:
 	l.add_theme_font_override("font",Folio.Marker if large else Folio.RoundFace)
 
 func _button(parent:Control,words:String,callback:Callable,active:=false)->Button:
-	var b:Button=_ui.button(parent,words,callback,active)
+	var b:Button=_ui.button(parent,words,_press.bind(_generation,callback),active)
 	Folio.dress(b,active,_ui.phone,17)
 	b.mouse_filter=Control.MOUSE_FILTER_PASS
 	return b
+
+# 同一帧切地块、换档或过午夜时，旧按钮不能作用到另一箱或新的一天。
+func _press(generation:int,callback:Callable)->void:
+	if generation!=_generation or _ui.page!=Garden.PLACE:return
+	if _sim!=_ui.game.sim or _garden!=_sim.days.garden or _day!=Garden.today(_sim):
+		_ui.rebuild()
+		return
+	callback.call()
 
 func _select(i:int)->void:
 	selected=i
@@ -96,17 +106,26 @@ func point_to(garden:Garden,index:int)->void:
 	_message=""
 
 func page(ui)->void:
+	_generation+=1
 	_ui=ui
 	_sim=ui.game.sim
 	_garden=_sim.days.garden
-	if _garden.get_instance_id()!=_owner:
+	var changed:=_garden.get_instance_id()!=_owner
+	if changed:
 		_owner=_garden.get_instance_id()
 		selected=0
+	if changed or _day!=Garden.today(_sim):
+		_day=Garden.today(_sim)
 		_message=""
 	if not _sim.days.purse.unlocked or _sim.days.tale.active():
 		_label("等大家吃完圣诞午饭，再来揭开暖箱吧。")
 		return
-	_label("沿田埂从 1 号走到 4 号，尽头是苹果树和茶花圃。")
+	var dish:=_dish()
+	if dish!="":
+		_label("回厨房继续做"+dish+"　·　配方已留好",true)
+		_button(ui.content,"去厨房看看食谱",_kitchen,true)
+	else:
+		_label("沿田埂从 1 号走到 4 号，尽头是苹果树和茶花圃。")
 	_pickers()
 	if _message!="":_label(_message,false,"9e4933")
 	if not Garden.near(_sim.actor()):
@@ -125,6 +144,9 @@ func page(ui)->void:
 	else:
 		var title:=Garden.site(selected) if perennial else "%s 种的%s"%[_sim.HEROES[bed.owner],bed.crop]
 		_label(title+"　·　"+_garden.caption(_sim,selected),true)
+		if stage!=Garden.EMPTY:
+			var points:=_garden.growth_points(_sim,selected)
+			_label("生长 %d/6　·　过一夜长两格，浇水多长一格。"%points)
 		if perennial and stage==Garden.EMPTY:
 			_label("浇第一壶水，过两三夜就能摘苹果。摘完还会再结。" if selected==Garden.TREE else "浇水唤醒茶树，等白花开了采嫩叶。留着花，嫩叶还会再长。")
 		if stage==Garden.READY:
@@ -139,7 +161,7 @@ func page(ui)->void:
 			_label("收下 %d 份%s放进冰箱。晚些来收也不会坏。"%[Garden.yield_of(bed.crop),bed.crop])
 			if bed.crop=="胡萝卜":_label("Yesbi 说，有根萝卜快赶上它高了。")
 		elif _garden.watered(_sim,selected):
-			_label("今天已浇水。"+("明天就能收啦！" if bed.water.size()==2 else "明天再来看看吧。"))
+			_label("今天已浇水。"+("明天就能收啦！" if _garden.growth_points(_sim,selected)>=4 else "明天再来看看吧。"))
 		else:
 			_button(ui.content,"自己浇水",_act.bind("water",-1),true)
 			if friends.is_empty():_label("把伙伴带到身边，等它闲下来，也可以请它帮忙。")
@@ -156,7 +178,12 @@ func page(ui)->void:
 	for item in Garden.CROPS+Garden.PERENNIALS:
 		stock.append("%s %d 份"%[item,_sim.bag.quantity(_sim.bag.FRIDGE_BOX,item)])
 	_label("冰箱里有"+"、".join(stock)+"。")
-	_button(ui.content,"去厨房看看食谱",_kitchen)
+	if dish=="":_button(ui.content,"去厨房看看食谱",_kitchen)
+
+func _dish()->String:
+	var k=_ui.kitchen_menu
+	if not k.pending or not k.has_draft(_sim.days.kitchen):return ""
+	return k.stock._title(k,k.draft)
 
 func _act(what:String,value:Variant)->void:
 	if _ui.page!=Garden.PLACE or _garden!=_sim.days.garden:return
@@ -167,6 +194,8 @@ func _act(what:String,value:Variant)->void:
 		"harvest":ok=_garden.harvest(_sim,selected,value)
 		"portrait":ok=_garden.portrait(_sim,value)
 	_message=_garden.message if ok else _garden.error
+	if ok and what=="harvest" and _dish()!="":
+		_sim.say(_message+"\n再打开菜园，就能回厨房继续做"+_dish()+"。")
 	if ok and what in ["portrait","harvest"]:
 		_ui.show_page("")
 		return
@@ -174,6 +203,10 @@ func _act(what:String,value:Variant)->void:
 
 func _kitchen()->void:
 	if _ui.page!=Garden.PLACE:return
-	_sim.visit("厨房",true)
+	if not _sim.visit("厨房",true):
+		_message=_sim.message
+		_ui.rebuild()
+		return
+	var dish:=_dish()
 	_ui.show_page("")
-	_sim.say("已把去厨房排在本队待办末尾。")
+	_sim.say("已把去厨房排在本队待办末尾。" if dish=="" else "到料理台旁互动，继续做"+dish+"。")

@@ -541,8 +541,14 @@ func _preview() -> void:
 
 
 func _turn_page(delta: int) -> void:
+	if _book.entries.is_empty():
+		return
+	var at := _book.entries.find_custom(func(work: Dictionary): return work.id == _selected)
+	if at < 0:
+		at = _book.entries.size() - 1 if delta < 0 else 0
+	at = posmod(at + delta, _book.entries.size())
 	_note = -1
-	_selected = posmod(_selected + delta, _book.entries.size())
+	_selected = int(_book.entries[at].id)
 	_refresh()
 
 
@@ -747,7 +753,7 @@ func _collection(back_to_market: Callable) -> void:
 		_button(_ui.content, "开始制作", _go.bind(0), true)
 		return
 	if _book.entry(_selected).is_empty():
-		_selected = _book.entries.size() - 1
+		_selected = int(_book.entries.back().id)
 	if _browsing:
 		_directory()
 		return

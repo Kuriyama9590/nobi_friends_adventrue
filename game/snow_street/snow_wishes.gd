@@ -194,6 +194,7 @@ var _stacked:=false
 var _submitted:=false
 var wallet_full:=false
 var _sig:=""
+var _source:Dictionary={}
 
 func _reset()->void:
 	_open=false
@@ -205,6 +206,7 @@ func _reset()->void:
 	_submitted=false
 	wallet_full=false
 	_sig=""
+	_source={}
 
 ## 开放新局。story=主线；remake=true 仅单纯改装且须已有旧作；两者不得同时为真。
 ## 新局总先关闭旧会话；记录损坏或条件不满足时保持未开局。
@@ -218,6 +220,7 @@ func begin(sim,story:bool,remake:bool)->void:
 	_remake=remake
 	_round=int(parsed.rec.rounds)
 	_sig=_signature(parsed)
+	_source=_field(sim,"done")
 	_open=true
 
 ## 完整滚出球后调用一次；每局最多受理两次（身体、头）。越界或非有限值拒绝且不计数。
@@ -291,6 +294,19 @@ static func _matches(target:Dictionary,scarf:int,face:int,hat:int)->bool:
 	if need_hat>=0 and need_hat!=hat:return false
 	return true
 
+## 纸签和提交共用同一份发放条件。旧档可能已开钱包，故事却还没结束。
+static func available_wish(sim)->Dictionary:
+	if not _can_pay(sim) or not _read(sim).ok:return {}
+	return wish(sim)
+
+func _reward(matched:bool)->int:
+	if not _open or _story or _remake or not _stacked or not matched:return 0
+	return BASE_REWARD+(BONUS_REWARD if good_count()==2 else 0)
+
+func reward_for(target:Dictionary,look:Array)->int:
+	if target.is_empty() or not valid_look(look):return 0
+	return _reward(_matches(target,look[0],look[1],look[2]))
+
 ## 单次提交；重堆（主线/自由重堆）须滚完两球并叠球，单纯改装直接提交。
 ## 提交成功即保存造型并关闭本局；第二次提交、取消后提交、状态已变的旧局均拒绝。
 ## 仅在通关后完整重堆且匹配当前心愿时发币并推进下一轮：
@@ -305,7 +321,7 @@ func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 		_reset()
 		return fail
 	# 开局后存档状态被改写（或读成了另一份档）：旧局失效，不能领奖或覆盖。
-	if _signature(parsed)!=_sig or int(parsed.rec.rounds)!=_round:
+	if not is_same(_source,_field(sim,"done")) or _signature(parsed)!=_sig or int(parsed.rec.rounds)!=_round:
 		_reset()
 		return fail
 	if not _remake and (_rolls.size()!=2 or not _stacked):return fail
@@ -323,16 +339,14 @@ func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 	if _story and int(rec["memory"])<0:
 		rec["memory"]=scarf
 		rec["keepsake"]=[face,-1 if bare else hat]
-	var added:=0
+	var added:=_reward(matched) if _can_pay(sim) else 0
 	var unlocked:=-1
 	var next_rounds:=int(rec["rounds"])
 	var purse:Variant=null
 	var next_coins:=0
-	if not _story and not _remake and matched and _can_pay(sim):
+	if added>0:
 		purse=_field(_field(sim,"days"),"purse")
 		var coins:=int(_field(purse,"coins"))
-		var both_good:=bool(_rolls[0]) and bool(_rolls[1])
-		added=BASE_REWARD+(BONUS_REWARD if both_good else 0)
 		if not Purse.can_credit(coins,added):
 			wallet_full=true
 			return fail
@@ -359,4 +373,5 @@ func commit(sim,scarf:int,face:int,hat:int,bare:=false)->Dictionary:
 	done[KEY]=written
 	_submitted=true
 	_open=false
+	_source={}
 	return _result(true,matched,added,unlocked)

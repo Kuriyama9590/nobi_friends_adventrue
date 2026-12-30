@@ -107,7 +107,7 @@ func _appointments(sim, key: int, lines: Array) -> Array:
 	if days.habits.invite.get("day", 0) == key:
 		var invite: Dictionary = days.habits.invite
 		var spec := Choices.activity(invite.lead, invite.index, true)
-		result.append("%s 和 %s 约好去%s。" % [sim.HEROES[invite.lead], sim.HEROES[invite.mate], spec[0]])
+		result.append("%s 想约 %s 去%s。" % [sim.HEROES[invite.lead], sim.HEROES[invite.mate], spec[0]])
 	if days.bonds.invite.get("date", 0) == key:
 		var pair: Dictionary = days.bonds.invite
 		result.append("%s 和 %s 想重温共同回忆。" % [sim.HEROES[pair.lead], sim.HEROES[pair.mate]])

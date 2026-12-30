@@ -73,6 +73,11 @@ func run()->void:
 	root.add_child(app)
 	app.set_process(false)
 	app.tale.begin_daily()
+	if app.eve.start("midnight"):
+		failures+=1
+		printerr("FAIL 独立日常档误进零点")
+		app.eve.leave()
+	app.sim.days.tale.key="end"
 	await sweep("photo","catch",["invite","turn","pick","rush","snap","after"],[3,4])
 	for branch in ["center","sit"]:await sweep("photo",branch,["rush","snap","after"],[3,4])
 	for branch in ["hug","cheek"]:await sweep("midnight",branch,["next","group","finish"],[0,1,2,3,4])

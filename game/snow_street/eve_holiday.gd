@@ -9,6 +9,7 @@ var _watched:=-1
 var _offered:=-1
 var _leaned:=-1
 var _greeted:=-1
+var _daily_greeted:=-1
 var _pending:=-1
 
 func watched()->void:
@@ -31,6 +32,11 @@ func can_join(game)->bool:
 	return inviting and idle_at_home(game) and pair_near(game) and not game.contact.multiple
 
 func tick(game,delta:float,local:Dictionary={})->void:
+	var daily:bool=game.sim.days.tale.key==game.sim.days.tale.DAILY
+	if daily:
+		inviting=false
+		pulse=-1.
+		_pending=-1
 	if pulse>=0.:
 		pulse+=delta
 		if pulse>2.9:pulse=-1.
@@ -39,6 +45,13 @@ func tick(game,delta:float,local:Dictionary={})->void:
 	_wait=1.
 	# 查日期的频率与游戏倍速无关。测试注入本地日期，不操作设备时间。
 	if local.is_empty():local=Time.get_datetime_dict_from_system()
+	# 日常只在零点空闲时留一句祝福。错过不补，不占用故事的邀请和祝福次数。
+	if daily:
+		if local.month==12 and local.day==25 and local.hour==0 and local.minute==0 and local.second<6:
+			if _daily_greeted<local.year and can_greet(game):
+				_daily_greeted=local.year
+				game.ui.notice("圣诞快乐！")
+		return
 	inviting=false
 	if local.month!=12 or local.day not in [24,25]:
 		_pending=-1
@@ -69,17 +82,20 @@ func tick(game,delta:float,local:Dictionary={})->void:
 		_pending=-1
 		return
 	if seconds<6:_pending=_year
-	if _pending!=_year:return
-	# 正在忙就等，不能拿祝福盖住保存确认、合影结果或台词。
-	if game.eve.active or game.workshop.active or game.arcade.active or game.confirming_save() or game.snapping:return
-	if game.sim.story>0. or game.sim.meeting or game.sim.days.night.playing() or game.sim.pace<=0.:return
-	if game.sim.actor().busy!="" or (game.sim.days.using!="" and game.sim.time<game.sim.days.until):return
-	if moments.petting or game.contact.rubbing or not moments.pending.is_empty():return
-	if not game.ui.visible or game.ui.page!="" or game.ui.expanded or game.pointing or game.contact.multiple:return
-	if Time.get_ticks_msec()*.001<game.sim.flash_until:return
+	if _pending!=_year or not can_greet(game):return
 	_pending=-1
 	_greeted=_year
 	game.ui.notice("圣诞快乐！")
 	if seconds<6 and idle_at_home(game):
 		pulse=0.
 		if game.eve.audio:game.eve.sound.cue("clock")
+
+# 不能拿祝福盖住保存确认、合影结果或台词。
+func can_greet(game)->bool:
+	if game.eve.active or game.workshop.active or game.arcade.active or game.confirming_save() or game.snapping:return false
+	if game.sim.story>0. or game.sim.meeting or game.sim.days.night.playing() or game.sim.pace<=0.:return false
+	if game.sim.actor().busy!="" or (game.sim.days.using!="" and game.sim.time<game.sim.days.until):return false
+	var moments=game.art.moments
+	if moments.petting or game.contact.rubbing or not moments.pending.is_empty():return false
+	if not game.ui.visible or game.ui.page!="" or game.ui.expanded or game.pointing or game.contact.multiple:return false
+	return Time.get_ticks_msec()*.001>=game.sim.flash_until

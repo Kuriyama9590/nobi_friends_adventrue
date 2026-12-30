@@ -77,7 +77,8 @@ func run()->void:
 	sim.minutes=760.
 	app.tale.complete()
 	if app.mobile_budget.active:
-		check(root.msaa_3d==Viewport.MSAA_DISABLED and Engine.max_fps==30,"移动端设置")
+		var samples:=Viewport.MSAA_DISABLED if app.mobile_budget.light else Viewport.MSAA_4X
+		check(root.msaa_3d==samples and Engine.max_fps==30,"移动端抗锯齿和默认帧率")
 		var start:float=root.scaling_3d_scale
 		for i in 108:app.mobile_budget.frame(app,.05)
 		check(root.scaling_3d_scale<start,"持续低帧降档")
@@ -123,6 +124,9 @@ func run()->void:
 	check(app.near_name=="电视机" and app.lounge.angle> -1.46,"电视角关门")
 	app.interact()
 	var ski=app.skiing
+	check(ui.page=="电视机" and not ski.visible,"先选片或滑雪，不自动开赛")
+	await snap("tv")
+	select_item("滑雪 · 雪夜下山")
 	check(ski.visible,"电视打开")
 	await snap("select")
 	tap(Vector2(400,368),true)

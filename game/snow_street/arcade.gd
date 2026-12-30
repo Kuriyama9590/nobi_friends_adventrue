@@ -85,6 +85,8 @@ var directions:={}
 var axis:=0
 var locked:=0.
 var buttons:={}
+var play_buttons:={}
+var claw_touch:=-1
 var souvenir:=Node3D.new()
 var lantern:MeshInstance3D
 var halo:MeshInstance3D
@@ -174,6 +176,8 @@ func _exit_tree()->void:
 	if worker.is_started():worker.wait_to_finish()
 
 func prepare_music()->void:
+	# 调鼓中失焦也要等玩家继续，不能在后台接上新曲。
+	if paused and phase=="loading":return
 	if worker.is_started():
 		if worker.is_alive():return
 		var tune=worker.wait_to_finish()
@@ -186,6 +190,7 @@ func prepare_music()->void:
 		if OS.has_feature("web") or worker.start(synthesize.bind(mode,easy,piece))!=OK:play_track(synthesize(mode,easy,piece))
 
 func play_track(tune)->void:
+	buttons.clear()
 	song=tune
 	for player:AudioStreamPlayer in clicks:
 		player.max_polyphony=4 if song.song_id==Songs.SNOW else 1
@@ -381,6 +386,9 @@ func leave()->void:
 	app.surface.set_shader_parameter("beat",0.)
 	app.surface.set_shader_parameter("seconds",app.clock)
 	active=false
+	buttons.clear()
+	play_buttons.clear()
+	claw_touch=-1
 	waiting=false
 	challenge=false
 	last_record=false
@@ -440,8 +448,10 @@ func claw_settle()->void:
 	t=0.
 
 func finish(won:int,description:String)->void:
-	if phase!="play":return
+	if not active or paused or phase!="play":return
 	phase="end"
+	buttons.clear()
+	claw_touch=-1
 	coin_gain=0
 	coin_blocked=false
 	if station=="气垫球":
@@ -576,7 +586,7 @@ func claw_marks()->String:
 	return text
 
 func claw_status()->String:
-	return "三星连抓  %s   连数 ×%d   得分 %d   奖券 +%d"%[claw_marks(),claw_streak()+1,claw_score,claw_hits]
+	return "三星连抓  %s   连中 %d 次   得分 %d   奖券 +%d"%[claw_marks(),claw_streak(),claw_score,claw_hits]
 
 func hockey_status()->String:
 	var record:="还没有个人纪录"
@@ -628,12 +638,20 @@ func start()->void:
 			sim.arcade.lamp=true
 			grade="小夜灯放进客厅啦"
 		return
+	# 同一帧的第二个触点不能把旧页的「开始」当作锁定或暂停。
+	buttons.clear()
+	play_buttons.clear()
+	claw_touch=-1
+	reward=0
+	coin_gain=0
+	coin_blocked=false
 	phase="play"
 	if is_music():aim(Vector3(-49,8.34,-58.4),Vector3(-49,6.19,-66.25))
 	for device in mechanism.values():device.position=Vector3.ZERO
 	grade=""
 	t=0.
 	axis=0
+	locked=0.
 	grab=0.
 	end_claw=0.
 	caught=false
@@ -661,6 +679,8 @@ func start()->void:
 	cheer_ix=0
 	elapsed=0.
 	if is_music():
+		track.stop()
+		for player in clicks:player.stop()
 		phase="loading"
 		request_id+=1
 		waiting=true
@@ -688,6 +708,7 @@ func strike(lane:int,rim:bool,auto:=false)->void:
 	clicks[lane].play()
 
 func update_game(delta:float)->void:
+	if not active:return
 	prepare_music()
 	if paused:return
 	elapsed+=delta
@@ -1010,21 +1031,35 @@ func hockey_play_hud()->void:
 
 func claw()->float:return sin(t*(2.2 if axis==0 else 2.84))
 
+const PAUSE_KEYS:={
+	Rect2(355,471,180,68):KEY_SPACE,
+	Rect2(550,471,180,68):KEY_R,
+	Rect2(745,471,180,68):KEY_ESCAPE,
+}
+
 func toggle_pause()->void:
-	if phase!="play":return
+	if not active or phase not in ["play","loading"]:return
 	paused=not paused
 	track.stream_paused=paused
-	directions.clear()
-	hockey_touch_hold.clear()
-	hockey_mouse_hold=0
+	clear_hockey_holds()
+	claw_touch=-1
+	# 输入先于下一帧绘制。即时切换整套热区，防止旧按键穿透暂停页。
+	if paused:
+		play_buttons=buttons
+		buttons=PAUSE_KEYS.duplicate()
+	else:
+		buttons=play_buttons
+		play_buttons={}
 	queue_redraw()
 
 func command(e:InputEvent)->void:
-	if app.snapping:return
+	if not active or app.snapping:return
+	if e.device==InputEvent.DEVICE_ID_EMULATION:return
+	if e is InputEventScreenTouch and (not e.pressed or e.canceled):
+		hockey_touch_hold.erase(e.index)
+		if e.index==claw_touch:claw_touch=-1
+		return
 	if station=="气垫球":
-		if e is InputEventScreenTouch and (not e.pressed or e.canceled):
-			hockey_touch_hold.erase(e.index)
-			return
 		if e is InputEventScreenDrag:
 			if hockey_touch_hold.has(e.index):
 				hockey_touch_hold[e.index]=hockey_hold_key_at(get_global_transform_with_canvas().affine_inverse()*e.position)
@@ -1037,7 +1072,6 @@ func command(e:InputEvent)->void:
 			return
 	var key:=0
 	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
-		if e.device==InputEvent.DEVICE_ID_EMULATION:return
 		var at:Vector2=get_global_transform_with_canvas().affine_inverse()*e.position
 		for rect in buttons:
 			if rect.has_point(at):
@@ -1057,6 +1091,10 @@ func command(e:InputEvent)->void:
 	else:return
 	if picker.command(self,key):return
 	if key==KEY_ESCAPE:leave();return
+	if paused:
+		if key==KEY_SPACE:toggle_pause()
+		elif key==KEY_R and phase=="play":start()
+		return
 	if phase=="loading":return
 	if key==KEY_P and phase!="play":app.take_photo();return
 	if phase!="play":
@@ -1080,12 +1118,14 @@ func command(e:InputEvent)->void:
 			offset=clampi(offset+(10 if key==KEY_RIGHT else -10),-200,200)
 			sim.arcade.delay=offset
 		return
-	if key==KEY_SPACE and (station!="抓娃娃" or paused):toggle_pause();return
+	if key==(KEY_P if station=="抓娃娃" else KEY_SPACE):toggle_pause();return
 	if station=="气垫球" and key==KEY_R:start();return
-	if paused:return
 	if is_music():
 		if key in [KEY_D,KEY_F,KEY_J,KEY_K]:strike(int(key in [KEY_J,KEY_K]),key in [KEY_F,KEY_K])
 	elif station=="抓娃娃" and key in [KEY_SPACE,KEY_ENTER]:
+		if e is InputEventScreenTouch:
+			if claw_touch>=0:return
+			claw_touch=e.index
 		if axis==0:
 			locked=claw()
 			axis=1
@@ -1371,10 +1411,11 @@ func _draw()->void:
 			ink(640,77,claw_status(),18,GOLD,true)
 		box(290,558,700,183,INK)
 		buttons[Rect2(290,558,700,183)]=KEY_SPACE
+		machine_button(104,63,153,"暂停" if app.ui.phone else "P  暂停",KEY_P)
 		machine_button(1176,63,153,"离开",KEY_ESCAPE)
 		var hint:String="点这里  " if app.ui.phone else "空格  "
 		ink(640,592,hint+"锁定左右" if axis==0 else hint+"锁定前后" if axis==1 else ("抓起来了！" if caught and grab>.42 else "落爪中…"),21,PAPER,true)
-		if challenge:ink(640,620,"当前连数 ×%d · 已得 %d 星" %[claw_streak()+1,claw_hits],17,ICE)
+		if challenge:ink(640,620,"下次抓中 +%d 分 · 已得 %d 星" %[claw_streak()+1,claw_hits],17,ICE)
 		for i in 2:
 			var y:=654.+i*44
 			box(387,y-7,506,14,Color("365466"))
@@ -1386,20 +1427,17 @@ func _draw()->void:
 		cheer_bar(116. if station=="抓娃娃" else 178.)
 	if paused:
 		draw_rect(Rect2(0,0,1280,800),Color("091a32aa"))
+		buttons.clear()
+		box(320,290,640,340,INK,16)
+		ink(640,352,"已暂停",30,GOLD,true)
 		if station=="气垫球":
-			buttons.clear()
-			box(320,290,640,340,INK,16)
-			ink(640,352,"已暂停",30,GOLD,true)
 			ink(640,400,"%s  %d : %d  %s"%[Sim.HEROES[sim.selected],points.x,points.y,Sim.HEROES[hockey_right_hero()]],20,PAPER,true)
-			machine_button(445,505,180,"继续" if app.ui.phone else "空格 继续",KEY_SPACE,true)
-			machine_button(640,505,180,"重赛",KEY_R)
-			machine_button(835,505,180,"离开",KEY_ESCAPE)
-			ink(640,590,"重赛会清零比分，重新开局" if app.ui.phone else "Esc 直接离开机台 · 重赛将清零比分重新开局",22 if app.ui.phone else 18,PAPER)
-		elif app.ui.phone:
-			buttons.clear()
-			box(335,275,610,250,INK,18.)
-			ink(640,346,"已暂停",31,GOLD,true)
-			machine_button(514,449,208,"接着玩",KEY_SPACE,true)
-			machine_button(766,449,208,"离开",KEY_ESCAPE)
-		else:
-			ink(640,394,"空格    继续这一局",30,PAPER,true)
+		else:ink(640,400,station,22,PAPER,true)
+		var labels:={KEY_SPACE:"继续",KEY_R:"重赛" if station=="气垫球" else "重新开始",KEY_ESCAPE:"离开"}
+		for rect in PAUSE_KEYS:
+			var key:int=PAUSE_KEYS[rect]
+			if phase=="loading" and key==KEY_R:continue
+			var label:String=labels[key]
+			if not app.ui.phone:label={KEY_SPACE:"空格 ",KEY_R:"R ",KEY_ESCAPE:"Esc "}[key]+label
+			machine_button(rect.get_center().x,rect.get_center().y,rect.size.x,label,key,key==KEY_SPACE)
+		if phase=="play":ink(640,590,"重来或离开都不会结算这一局",22 if app.ui.phone else 18,PAPER)

@@ -2,8 +2,12 @@ extends RefCounted
 
 const Steps = preload("res://snow_street/kitchen_steps.gd")
 const Diary = preload("res://snow_street/family_diary.gd")
-const LABELS := {"零食台":"吃零食", "饮料冰箱":"开冰箱", "电视机":"雪夜下山"}
+const LABELS := {"零食台":"吃零食", "饮料冰箱":"开冰箱", "电视机":"选片 / 滑雪"}
 const SNACKS := ["爆米花", "星星饼干", "小蛋糕", "水果"]
+var film := preload("res://snow_street/family_film.gd").new()
+var film_menu := preload("res://snow_street/family_film_menu.gd").new()
+var snack := preload("res://snow_street/lounge_snack.gd").new()
+var _revision := 0
 var hinge: Node3D
 var seat: Node3D
 var angle := 0.
@@ -67,7 +71,20 @@ static func spot(a:Dictionary)->String:
 	if p.x>10.73 and p.x<11.55 and p.y>=10.84 and p.y<12.95:return "零食台"
 	return ""
 
+func open_tv(game)->void:
+	if game.skiing.visible or game.snapping or spot(game.sim.actor())!=film.PAGE:return
+	if game.ui.page==film.PAGE:return
+	film.open(game.sim)
+	game.ui.show_page(film.PAGE)
+
+func close_tv(ui)->void:
+	film.close(ui.sim)
+
 func sync(game,dt:float)->void:
+	if snack.who >= 0:
+		snack.advance(game,dt,spot(game.sim.actor())=="零食台")
+	if film.step!=film.Step.CLOSED:
+		film_menu.sync(game.ui,film)
 	if not is_instance_valid(hinge):return
 	var here := spot(game.sim.actor())
 	if game.ui.page in ["饮料冰箱","零食台"] and game.ui.page!=here:game.ui.show_page("")
@@ -76,21 +93,31 @@ func sync(game,dt:float)->void:
 	hinge.rotation.y = angle
 
 func page(ui)->void:
+	snack.stop()
+	_revision += 1
+	if ui.page==film.PAGE:
+		film_menu.page(ui,film)
+		return
 	var drinks:bool = ui.page=="饮料冰箱"
 	var sim = ui.sim
 	var date := Diary.day(sim)
 	var who:int = sim.selected
-	ui.header("每种每天一瓶，放进随身包。" if drinks else "坐一会儿，挑一样喜欢的点心。")
+	ui.header("每种每天一瓶，放进随身包。" if drinks else "这里的点心当场吃。看电影想带饮料，可以去小冰箱拿一瓶。")
 	for item:String in (sim.bag.DRINKS if drinks else SNACKS):
 		var empty:bool = drinks and sim.bag.taken.get(item,0)==date
-		var b:Button = ui.button(ui.content,item+("  ·  已取" if empty else ""),_pick.bind(ui,ui.page,item,who,date),false,22)
+		var b:Button = ui.button(ui.content,item+("  ·  已取" if empty else ""),_pick.bind(ui,ui.page,item,who,date,_revision),false,22)
 		b.custom_minimum_size.y = 64
 		b.disabled = empty
-	ui.button(ui.content,"关上冰箱" if drinks else "吃好啦",ui.show_page.bind(""),true,20).custom_minimum_size.y=62
+	ui.button(ui.content,"关上冰箱" if drinks else "吃好啦",_close.bind(ui,_revision),true,20).custom_minimum_size.y=62
 
-func _pick(ui,place:String,item:String,who:int,date:int)->void:
+func _close(ui,revision:int)->void:
+	if revision==_revision and ui.page in ["零食台","饮料冰箱"]:
+		ui.show_page("")
+
+func _pick(ui,place:String,item:String,who:int,date:int,revision:int)->void:
+	if revision!=_revision or ui.page!=place:return
 	var sim = ui.sim
-	if ui.page!=place or spot(sim.actor())!=place or sim.selected!=who or Diary.day(sim)!=date:
+	if spot(sim.actor())!=place or sim.selected!=who or Diary.day(sim)!=date:
 		ui.rebuild()
 		return
 	var note := "在窗边吃了"+item+"。"
@@ -99,6 +126,16 @@ func _pick(ui,place:String,item:String,who:int,date:int)->void:
 			ui.rebuild()
 			return
 		note="从小冰箱拿了"+item+"，放进了随身包。"
+	elif place=="零食台" and item in SNACKS:
+		if not snack.ready(ui.game):
+			ui.show_page("")
+			sim.say("等手头的事忙完再来吃吧。")
+			return
+		if not snack.begin(ui.game,item):return
+	else:
+		return
 	sim.days.diary.record(sim,place,[who],note)
 	ui.show_page("")
+	# 零食台当场交回摇杆。走原退场回调，让菜单同步释放遮罩和手势。
+	if place=="零食台" and ui.page=="" and ui.page_motion:ui.page_motion.custom_step(1.)
 	sim.note(sim.HEROES[who]+note)

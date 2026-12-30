@@ -44,7 +44,7 @@ const TOUCH:={
 
 static func objective(d)->String:
 	var st=d.st
-	if d.wait_for=="blocked":return "等大家到齐再出发"
+	if d.wait_for=="blocked":return "一起喝萝卜浓汤" if st.key=="meal" else "等大家到齐再出发"
 	if d.wait_for=="rhythm":return "听 Yesbi 敲完这一段"
 	if d.wait_for=="lunch":return "等大家坐好"
 	if d.moving:

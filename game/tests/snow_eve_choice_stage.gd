@@ -113,10 +113,9 @@ func check_choice_surface()->void:
 		check(eve.hot.has(id),"Visible choice hotspot "+eve.story.scene+"/"+id)
 		if eve.hot.has(id):
 			check(eve.controls.pick(eve,eve.hot[id])==id,"Hotspot hit "+eve.story.scene+"/"+id)
-		if i<2:
-			check(eve.hud.areas.has(id),"Choice button "+eve.story.scene+"/"+id)
-			if eve.hud.areas.has(id):
-				check(eve.controls.pick(eve,eve.hud.areas[id].get_center())==id,"Button hit "+eve.story.scene+"/"+id)
+		check(eve.hud.areas.has(id),"Choice button "+eve.story.scene+"/"+id)
+		if eve.hud.areas.has(id):
+			check(eve.controls.pick(eve,eve.hud.areas[id].get_center())==id,"Button hit "+eve.story.scene+"/"+id)
 
 func perform(scene:String,outcome:String,target:String)->void:
 	match scene:
@@ -161,6 +160,16 @@ func verify_wait(scene:String,phase:String)->void:
 	for i in 80:eve.step(.1)
 	check(eve.active and eve.story.scene==scene and eve.story.phase==phase,"Timeout holds "+scene+"/"+phase)
 	check(eve.story.result=="" and eve.story.u()>=.999,"Full pose and empty result "+scene+"/"+phase)
+	if scene=="scarf":
+		var hint:String=eve.hud._line_label.text
+		check("按钮" in hint and ("1、2" in hint)==(not app.ui.phone),"围巾提示随输入平台切换")
+		check(eve.spoken_line==["",""] and not eve.hud._speaker_label.visible,"操作提示不冒充角色对白")
+		eve.note="演出提示测试"
+		eve.note_until=eve.story.clock+.15
+		eve.step(.1)
+		check(eve.hud._line_label.text==eve.note,"临时通知优先于操作提示")
+		eve.step(.1)
+		check(eve.hud._line_label.text==hint,"通知结束恢复操作提示")
 
 func go()->void:
 	app=load("res://snow_street/life.tscn").instantiate()
@@ -220,6 +229,8 @@ func go()->void:
 	var guard:=0
 	while eve.active and guard<1600:
 		if not eve.story.auto_play:auto_ok=false
+		if eve.story.scene=="scarf" and eve.story.phase=="wait" and eve.story.u()>.5:
+			check(not eve.hud._line_label.visible,"连播不提示必须选择")
 		eve.step(.1)
 		guard+=1
 	check(not eve.active and auto_ok,"Automatic sequence finishes unattended")

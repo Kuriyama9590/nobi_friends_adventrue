@@ -308,7 +308,9 @@ func tap_pin(id:String,touch:bool,label:String)->void:
 			pt=invite.target
 		press_at(pt,touch)
 		check(not eve.active,label+" 隐藏纸签位置误入 "+id)
-		if sim.actor().tasks.size()>tasks0:
+		if touch:
+			check(sim.actor().tasks.size()==tasks0,"手机点隐藏纸签位置误走路 "+id)
+		elif sim.actor().tasks.size()>tasks0:
 			note("地面点击照常落令")
 		ensure_hero0()
 		sim.cancel()
@@ -391,7 +393,7 @@ func desktop_pass(spot:Dictionary)->void:
 	pin_asserts(id,spot,"复位后纸签")
 	check(sim.actor().tasks.is_empty(),"桌面收尾仍有任务 "+id)
 
-# ---------- 手机通道：触屏按钮/纸签/多指/路线/摸人/隐藏/菜单/拍照 ----------
+# ---------- 手机通道：触屏按钮/纸签/多指/环视/摸人/隐藏/菜单/拍照 ----------
 func phone_pass(spot:Dictionary)->void:
 	var id:String=spot["id"]
 	await settle()
@@ -450,19 +452,24 @@ func phone_pass(spot:Dictionary)->void:
 		sim.cancel()
 		app.clear_gesture()
 		refresh()
-	# 触屏拖动画路线：起手压纸签也不许抢走。
+	# 恢复探索操作，拖过纸签只转镜头，不进演出或画路线。
 	await settle()
 	var tasks1:int=sim.actor().tasks.size()
+	var turn:float=app.yaw
+	var height:float=app.height_m
+	sim.pace=1.
 	f_dn(4,invite.target)
 	route_drag(invite.target,true,route_end())
-	check(not eve.active,"触屏路线误入 "+id)
-	if not check(sim.actor().tasks.size()>tasks1,"触屏拖动没有落令"):
-		note("路线诊断 tasks=%s pressed=%s dragged=%s pointing=%s touch_drag=%s"%[
-			str(sim.actor().tasks),invite.pressed,app.dragged,app.pointing,app.touch_drag])
+	check(not eve.active,"触屏环视误入 "+id)
+	check(sim.actor().tasks.size()==tasks1,"手机拖动纸签误走路 "+id)
+	check(app.yaw!=turn or app.height_m!=height,"手机拖动纸签没有转镜 "+id)
+	app.yaw=turn
+	app.height_m=height
+	sim.pace=0.
 	sim.cancel()
 	app.clear_gesture()
 	refresh()
-	pin_asserts(id,spot,"路线后纸签")
+	pin_asserts(id,spot,"环视后纸签")
 	# 摸人：点伙伴换人、长按揉摸，这些点按不得溜进五段；伙伴若恰好压住纸签判定点，纸签让位。
 	var partner:Dictionary=sim.people[1]
 	partner.p=sim.position_for(1,sim.people[0].p,1)
@@ -647,7 +654,32 @@ func switch_phone()->void:
 	# 与 life_menu._ready 的手机分支同一条安装路径；ui.phone 置位后渲染即走手机 HUD。
 	ui.phone=true
 	ui.touch.install(ui)
+	app.touch_walk.install(app)
 	refresh()
+
+## 同一组落脚点在日常不发纸签。实际按键仍交给家具，不能仅靠藏掉提示规避。
+func daily_pass()->void:
+	app.tale.begin_daily()
+	check(sim.days.tale.key==sim.days.tale.DAILY,"日常反例已进入厨房新档")
+	for spot in SPOTS:
+		var id:String=spot.id
+		for touch in [false,true]:
+			await settle()
+			fixture(spot)
+			var label:=id+(" 触屏" if touch else " 键盘")
+			check(not invite.available(app) and eve.nearby()=="",label+" 日常无五幕邀请")
+			check(invite.shown=="" and not invite.pin.is_visible_in_tree(),label+" 日常无纸签")
+			if touch:
+				var btn:Button=ui.touch.first
+				if not check(btn.is_visible_in_tree() and not btn.disabled,label+" 日常互动钮可用"):
+					give_up(label+" 日常互动")
+					continue
+				press_at(btn.get_global_transform_with_canvas()*(btn.size*.5),true)
+			else:tap_key(KEY_F)
+			check(not eve.active and sim.story_log.is_empty() and sim.days.eve.count()==0,label+" 主操作未触发演出或留痕")
+			if eve.active:eve.leave()
+			if ui.page!="":ui.show_page("")
+			app.clear_gesture()
 
 func run()->void:
 	print("ENV viewport=",root.get_visible_rect().size," window=",root.size,
@@ -686,6 +718,7 @@ func run()->void:
 	check(sim.story<=0. and not sim.meeting,"剧情/集合状态被改动")
 	check(sim.time<6.9,"试验累计推进生活时钟过多（%.2f 秒）"%sim.time)
 	sim.pace=1.
+	await daily_pass()
 	print("EVE SPOTS ",checks," checks, ",bad," errors, ",missed.size()," missed")
 	for m in missed:print("MISSED ",m)
 	app.queue_free()

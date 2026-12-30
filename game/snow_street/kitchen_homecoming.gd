@@ -6,6 +6,8 @@ const Words=preload("res://snow_street/kitchen_thanks.gd")
 const DAILY_LIMIT:=4
 const CARD_LIMIT:=24
 const KEEP_LIMIT:=12
+const PLACES:=["餐桌","冰箱"]
+const PAPERS:=["回来啦？先坐下吃点吧。","这一份特意给你留的。","慢慢吃，等你讲今天的事。"]
 var waiting:Array=[]
 var cards:Array=[]
 var seen_day:=0
@@ -24,10 +26,43 @@ func _match(parcel:Dictionary)->Dictionary:
 			if _same(row,parcel):return row
 	return {}
 
-func leave(sim,parcel:Dictionary)->void:
+func leave(sim,parcel:Dictionary,paper:=-1)->void:
 	if parcel.box!="留饭" or parcel.who==parcel.sender or home(sim.people[parcel.who]):return
-	waiting.append({"id":parcel.id,"who":parcel.who,"sender":parcel.sender,"slot":parcel.slot,
-		"left":Diary.day(sim),"found":0})
+	var row:={"id":parcel.id,"who":parcel.who,"sender":parcel.sender,"slot":parcel.slot,
+		"left":Diary.day(sim),"found":0}
+	if parcel.has("place"):
+		row.paper=paper
+		row.unsealed=0
+	waiting.append(row)
+
+# 近身范围与生活页访问冰箱、餐桌一致。进屋、走近或看菜单都不代开。
+static func near(sim,place:String)->bool:
+	if place not in PLACES:return false
+	var point:Array=sim.Plan.PLACES[place]
+	var actor:Dictionary=sim.actor()
+	return actor.zone==point[0] and actor.p.distance_to(Vector2(point[1],point[2]))<2.8
+
+func late_error(sim,parcel:Dictionary,action:String)->String:
+	var row:=_match(parcel)
+	if not row.has("paper"):return "这份留饭已经收走了。"
+	if action=="取回":
+		if parcel.sender!=sim.selected:return "只有留饭的人能取回。"
+		if row.unsealed!=0:return "盒子已经打开，留给对方慢慢吃吧。"
+	else:
+		if parcel.who!=sim.selected:return "这是留给别人的。"
+		if not near(sim,parcel.place):return "到一楼的%s旁再%s吧。"%[parcel.place,action]
+		if action=="开盒" and row.unsealed!=0:return "已经打开了。"
+		if action=="吃饭" and row.unsealed==0:return "先亲手打开饭盒吧。"
+	if not _ready(sim.actor()) or _quiet(sim):return "等手头的事忙完再来吧。"
+	if Diary.day(sim)<maxi(row.left,row.unsealed):return "留饭的日期还没到。"
+	return ""
+
+func _unseal(sim,parcel:Dictionary)->void:
+	var row:=_match(parcel)
+	row.unsealed=Diary.day(sim)
+	sim.days.wave+=1
+	sim.note("%s 在%s旁打开饭盒，%s 写着「%s」"%[
+		sim.HEROES[row.who],parcel.place,sim.HEROES[row.sender],PAPERS[row.paper]])
 
 func forget(parcel:Dictionary)->void:
 	var row:=_match(parcel)
@@ -63,7 +98,8 @@ func _discover(sim,book,row:Dictionary)->bool:
 		return false
 	row.found=day
 	# 同一趟进门只发现一次，临近午夜时也不让剩下的格子顺延成第二天的事件。
-	waiting=waiting.filter(func(other):return other.who!=row.who or other.found!=0)
+	# 有纸条的各格要等本人吃完才结算。旧盒的自动发现不能抹掉它们的归属。
+	waiting=waiting.filter(func(other):return other.has("paper") or other.who!=row.who or other.found!=0)
 	seen.append(code)
 	var words:=Words.found(sim,book.entries[row.id],row)
 	# 不改当前对白、行动队列或选中角色。家庭日记同时刷新生活页的饭盒提示。
@@ -76,7 +112,7 @@ func update(sim,book,dt:float)->void:
 	_pause=maxf(0.,_pause-dt)
 	if waiting.is_empty() or _pause>0. or _quiet(sim):return
 	for row in waiting:
-		if row.found!=0 or not _ready(sim.people[row.who]):continue
+		if row.has("paper") or row.found!=0 or not _ready(sim.people[row.who]):continue
 		# 每次只处理一个到家事件，避免几个伙伴同帧把日记挤满。
 		_discover(sim,book,row)
 		return
@@ -90,15 +126,24 @@ func thanks(sim,book,parcel:Dictionary)->String:
 func eaten(sim,book,parcel:Dictionary)->void:
 	var row:=_match(parcel)
 	if row.is_empty():return
-	# 到家第一帧就手动打开背包，也只结算实际吃掉的那一格。
-	if row.found==0:_discover(sim,book,row)
+	# 有纸条的格子由本人开盒。旧盒自动发现占用的日记名额不能代替新格的用餐。
+	if row.has("paper"):
+		if row.unsealed==0 or sim.selected!=row.who or book.packs.any(func(p):return _same(row,p)):return
+		row.found=row.unsealed
+	elif row.found==0:_discover(sim,book,row)
 	waiting.erase(row)
 	var day:=Diary.day(sim)
 	if row.found==0 or day<row.found:return
 	for card in cards:
 		if card.day==day and _pair(card)==_pair(row):return
-	# 只存制作编号、当时的名字与参与者。画面、文字按原配方重现。
+	# 同一对每天一张，保留真正吃到的第一格。纸条仍按编号重现。
 	var note:=row.duplicate()
+	if row.has("paper"):
+		note.erase("unsealed")
+		note.place=parcel.place
+		var words:String="%s 吃完了%s留的%s。「谢谢你给我留饭！」"%[
+			sim.HEROES[row.who],sim.HEROES[row.sender],Recipes.resolve(book.entries[row.id].plan).dish]
+		sim.days.diary.record(sim,"留饭",[row.sender,row.who],words)
 	note.day=day
 	note.title=book.entries[row.id].title
 	note.opened=false
@@ -164,6 +209,8 @@ func awaiting_open(sim)->bool:
 func hint(sim)->String:
 	var day:=Diary.day(sim)
 	for row in waiting:
+		if row.has("paper") and row.left<=day and row.who==sim.selected and home(sim.actor()):
+			return "有你的留饭" if row.unsealed==0 else "饭盒打开了"
 		if row.found>0 and row.found<=day and row.who==sim.selected and home(sim.actor()):
 			return "有你的留饭"
 	for card in cards:
@@ -187,8 +234,11 @@ static func _valid_row(row:Variant,entries:Array)->bool:
 	if not Diary._date_ok(row.left):return false
 	return row.found==0 or (Diary._date_ok(row.found) and row.found>=row.left)
 
+static func _valid_paper(row:Dictionary)->bool:
+	return row.get("paper") is int and row.paper in range(PAPERS.size())
+
 func restore(data:Dictionary,entries:Array,packs:Array)->bool:
-	if data.is_empty():return true
+	if data.is_empty():return not packs.any(func(p):return p.has("place"))
 	if data.size()!=4 or not data.get("waiting") is Array or not data.get("cards") is Array or not data.get("seen") is Array or not data.get("day") is int:return false
 	if data.waiting.size()>15 or data.cards.size()>CARD_LIMIT or data.seen.size()>DAILY_LIMIT:return false
 	if data.day!=0 and not Diary._date_ok(data.day):return false
@@ -204,7 +254,8 @@ func restore(data:Dictionary,entries:Array,packs:Array)->bool:
 	var kept:=0
 	for row in data.waiting+data.cards:
 		if not _valid_row(row,entries):return false
-		if row.found==0:continue
+		# 新回信的 found 是本人开盒日，不是旧流程的自动发现日。
+		if row.found==0 or row.has("place"):continue
 		var code:int=row.sender*5+row.who
 		if row.found>data.day or (row.found==data.day and code not in codes):return false
 		var on_day:Array=arrivals.get(row.found,[])
@@ -212,12 +263,22 @@ func restore(data:Dictionary,entries:Array,packs:Array)->bool:
 		on_day.append(code)
 		arrivals[row.found]=on_day
 	for row in data.waiting:
-		if row.size()!=6 or not packs.any(func(p):return _same(row,p)):return false
+		var index:=packs.find_custom(func(p):return _same(row,p))
+		if index<0:return false
+		if packs[index].has("place"):
+			if row.size()!=8 or row.found!=0 or not _valid_paper(row):return false
+			if not row.get("unsealed") is int or (row.unsealed!=0 and (not Diary._date_ok(row.unsealed) or row.unsealed<row.left)):return false
+		elif row.size()!=6:return false
 		var slot:int=row.who*3+row.slot
 		if slots.has(slot):return false
 		slots[slot]=true
+	for parcel in packs:
+		if parcel.has("place") and not slots.has(parcel.who*3+parcel.slot):return false
 	for card in data.cards:
-		if card.size()!=10 or not Diary._date_ok(card.get("day")) or card.found==0 or card.day<card.found:return false
+		if card.has("place"):
+			if card.size()!=12 or card.place not in PLACES or not _valid_paper(card):return false
+		elif card.size()!=10:return false
+		if not Diary._date_ok(card.get("day")) or card.found==0 or card.day<card.found:return false
 		if not card.get("opened") is bool or not card.get("kept") is bool or (card.kept and not card.opened):return false
 		if not card.get("title") is String or card.title.length()>16 or "\n" in card.title or "\r" in card.title or "\t" in card.title:return false
 		var entry:Dictionary=entries[card.id]

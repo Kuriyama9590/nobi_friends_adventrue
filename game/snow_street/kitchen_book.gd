@@ -1,4 +1,6 @@
 extends RefCounted
+const Breakfast=preload("res://snow_street/breakfast.gd")
+var portion_revision:=0
 ## 料理台只保留尚未分出的份数。装盒是预留一份，上桌则彻底转给旧账本。
 ## entries 的下标是稳定的制作编号。菜名与口味永远由计划重算，自取名只用于展示。
 const Recipes = preload("res://snow_street/kitchen_recipes.gd")
@@ -55,7 +57,12 @@ func _local(entry:Dictionary,ingredients:Dictionary)->String:
 	for item in ingredients:entry.harvest[item]=int(entry.harvest.get(item,0))+ingredients[item]
 	return "用上了"+Pantry.harvest_note(ingredients)+"。"
 
-func cook(sim, plan:Dictionary, helper:=-1) -> int:
+static func _valid_relay(record:Variant,chef:int,helper:int,dish:String)->bool:
+	return record is Dictionary and record.size()==2 and record.has_all(["ladle","helped"]) \
+		and record.ladle is int and record.ladle in [chef,helper] and record.helped is bool \
+		and helper in range(5) and chef!=helper and dish=="胡萝卜浓汤"
+
+func cook(sim, plan:Dictionary, helper:=-1, relay:Dictionary={}) -> int:
 	error=""
 	var receipt:={}
 	if not at_counter(sim):
@@ -64,6 +71,8 @@ func cook(sim, plan:Dictionary, helper:=-1) -> int:
 		error="选好做法和原料，每种最多六份，共八种。"
 	elif helper!=-1 and (helper==sim.selected or not _present(sim,helper)):
 		error="搭档不在身边，换一位或自己做吧。"
+	elif not relay.is_empty() and not _valid_relay(relay,sim.selected,helper,Recipes.resolve(plan).get("dish","")):
+		error="分工变了，先和伙伴重新接一勺吧。"
 	elif not sim.bag.take_ingredients(sim.selected,Recipes.needs(plan),receipt):
 		error=sim.bag.error
 	if error!="":
@@ -80,9 +89,11 @@ func cook(sim, plan:Dictionary, helper:=-1) -> int:
 	var cooks:Array = [sim.selected]
 	if helper>=0:
 		cooks.append(helper)
+	if not relay.is_empty():entries[id].relay=relay.duplicate()
 	sim.done["烹饪"]=true
 	var source:=_local(entries[id],receipt)
-	_note(sim,cooks,"做了"+result.dish+("，先放在料理台上。" if result.dish!=Recipes.DARK else "，锅里咕嘟咕嘟冒起怪泡。")+source)
+	var action:="做了" if relay.is_empty() else "一起接力做了"
+	_note(sim,cooks,action+result.dish+("，先放在料理台上。" if result.dish!=Recipes.DARK else "，锅里咕嘟咕嘟冒起怪泡。")+source)
 	return id
 
 func rescue(sim,id:int) -> bool:
@@ -223,6 +234,7 @@ func box_pieces(who:int,box:String)->Dictionary:
 
 # 先把要分的实物挪过预留的饭盒，分完后仍是同一格对应同一块。
 func _use_plate(id:int,count:int,pick:=-1)->void:
+	portion_revision+=1
 	var entry:Dictionary=entries[id]
 	if not entry.cut:
 		entry.used+=count
@@ -238,6 +250,11 @@ func _use_plate(id:int,count:int,pick:=-1)->void:
 
 # 调用处先完成食用、取回或寄出的资格检查。取回时不计消耗，原块放回盘子前面。
 func take_parcel(index:int,eaten:bool)->void:
+	# 旅行商人等外部调用只能动普通盒。指定地点的留饭须经下方的本人校验。
+	if index<0 or index>=packs.size() or packs[index].has("place"):return
+	_take_parcel(index,eaten)
+
+func _take_parcel(index:int,eaten:bool)->void:
 	var parcel:Dictionary=packs[index]
 	var entry:Dictionary=entries[parcel.id]
 	if entry.cut:
@@ -369,6 +386,7 @@ func share(sim,id:int,people:Array,piece:=-1) -> bool:
 		names.append(sim.HEROES[who])
 	for who in people:_remember(sim,entry,who)
 	_use_plate(id,people.size() if entry.cut else 1,piece)
+	Breakfast.ate(sim,result.dish)
 	sim.dirty_dishes+=people.size()
 	sim.done["吃饭"]=true
 	var words:String="、".join(names)+(" 分着吃了" if people.size()>1 else " 吃了")+result.dish+"。"
@@ -395,7 +413,14 @@ func pack(sim,id:int,who:int,box:String,slot:int) -> bool:
 	return pack_meal(sim,[{"id":id,"slot":slot}],who,box)
 
 # 先按整盒清点可用份数。预览时的菜可能已经上桌、卖出、被其他人装走。
-func pack_meal(sim,choices:Array,who:int,box:String)->bool:
+func pack_meal(sim,choices:Array,who:int,box:String,place:="",paper:=-1)->bool:
+	if place!="" or paper!=-1:
+		if box!="留饭" or place not in Homecoming.PLACES or paper not in range(Homecoming.PAPERS.size()):
+			return _fail("给留饭选好位置和纸条吧。")
+		if who not in range(5) or who==sim.selected or Homecoming.home(sim.people[who]):
+			return _fail("只给还没回家的伙伴留这一份。")
+		if not Homecoming._ready(sim.actor()) or Homecoming._quiet(sim):
+			return _fail("等手头的事忙完再留饭吧。")
 	if choices.is_empty() or choices.size()>SLOT_NAMES.size():
 		return _fail("一只饭盒能装一到三格。")
 	var pending:Array=[]
@@ -424,21 +449,37 @@ func pack_meal(sim,choices:Array,who:int,box:String)->bool:
 	if box!="留饭" and not _present(sim,who):return _fail("伙伴不在身边，改成留饭吧。")
 	for id:int in slices:_keep_order(entries[id],slices[id])
 	for parcel:Dictionary in pending:
+		if place!="":parcel.place=place
 		packs.append(parcel)
-		homecoming.leave(sim,parcel)
+		homecoming.leave(sim,parcel,paper)
 	var note:=" 留了一份饭。" if box=="留饭" else " 装好了便当。"
 	if pending.size()>1:note=" 装好了 %d 格%s。"%[pending.size(),"留饭" if box=="留饭" else "便当"]
+	if place!="":note=" 的饭放在"+place+"了，纸条也夹好了。"
 	sim.note("给 "+sim.HEROES[who]+note)
 	error=""
 	return true
 
 func reclaim(sim,index:int) -> bool:
-	if index<0 or index>=packs.size() or not at_counter(sim):return _fail("先回厨房。")
+	if index<0 or index>=packs.size():return _fail("这份已经收走了。")
 	var parcel:Dictionary = packs[index]
+	if not at_counter(sim) and not (parcel.has("place") and Homecoming.near(sim,parcel.place)):
+		return _fail("先回厨房。")
+	if parcel.has("place"):
+		var reason:=homecoming.late_error(sim,parcel,"取回")
+		if reason!="":return _fail(reason)
 	if parcel.who!=sim.selected and (parcel.box!="留饭" or parcel.sender!=sim.selected):
 		return _fail("只能取回自己的便当或自己留的饭。")
 	homecoming.forget(parcel)
-	take_parcel(index,false)
+	_take_parcel(index,false)
+	error=""
+	return true
+
+func open_leave(sim,parcel:Dictionary)->bool:
+	if not parcel.has("place") or not packs.any(func(p):return is_same(p,parcel)):
+		return _fail("这份留饭已经收走了。")
+	var reason:=homecoming.late_error(sim,parcel,"开盒")
+	if reason!="":return _fail(reason)
+	homecoming._unseal(sim,parcel)
 	error=""
 	return true
 
@@ -447,10 +488,14 @@ func eat_pack(sim,index:int) -> bool:
 	var parcel:Dictionary = packs[index]
 	if parcel.who!=sim.selected:return _fail("这是留给别人的。")
 	if parcel.box=="留饭" and sim.actor().zone!=1:return _fail("到家才能吃留饭。")
+	if parcel.has("place"):
+		var reason:=homecoming.late_error(sim,parcel,"吃饭")
+		if reason!="":return _fail(reason)
 	var entry:Dictionary = entries[parcel.id]
 	_remember(sim,entry,sim.selected)
-	take_parcel(index,true)
+	_take_parcel(index,true)
 	homecoming.eaten(sim,self,parcel)
+	Breakfast.ate(sim,Recipes.resolve(entry.plan).dish)
 	sim.done["吃饭"]=true
 	if parcel.box=="留饭":sim.dirty_dishes+=1
 	error=""
@@ -475,6 +520,7 @@ func share_pack(sim,index:int,target:int) -> bool:
 	_remember(sim,entry,target)
 	favorites[target]=parcel.id
 	take_parcel(index,true)
+	Breakfast.ate(sim,result.dish)
 	sim.done["吃饭"]=true
 	error=""
 	_note(sim,people,words)
@@ -536,13 +582,14 @@ func save() -> Dictionary:
 	return data
 
 func _valid_entry(e:Dictionary) -> bool:
-	if e.size()!=8+int(e.has("harvest"))+int(e.has("prepared"))+int(e.has("slice_order")) or not e.has_all(["plan","chef","helper","title","cut","used","tasted","prints"]):return false
+	if e.size()!=8+int(e.has("harvest"))+int(e.has("prepared"))+int(e.has("slice_order"))+int(e.has("relay")) or not e.has_all(["plan","chef","helper","title","cut","used","tasted","prints"]):return false
 	if e.has("prepared") and not Diary._date_ok(e.prepared):return false
 	if not e.plan is Dictionary or not Recipes.valid(e.plan):return false
 	if e.has("harvest") and not Pantry.valid_harvest(e.harvest,Recipes.needs(e.plan)):return false
 	if not e.chef is int or e.chef not in range(5) or not e.helper is int or e.helper not in range(-1,5) or e.chef==e.helper:return false
 	if not e.title is String or not _valid_title(e.title) or not e.cut is bool or not e.used is int:return false
 	var result := Recipes.resolve(e.plan)
+	if e.has("relay") and (not e.has("prepared") or not _valid_relay(e.relay,e.chef,e.helper,result.dish)):return false
 	if e.used<0 or e.used>result.portions or (e.cut and result.portions==1):return false
 	if e.has("slice_order"):
 		if not e.cut or result.portions!=CUT_ORDER.size() or not e.slice_order is Array or e.slice_order.size()!=CUT_ORDER.size():return false
@@ -580,8 +627,10 @@ func restore(data:Dictionary) -> bool:
 			return _fail("偏爱记录找不到对应的试吃。")
 	var checked:Array = []
 	for parcel in data.packs:
-		if not parcel is Dictionary or parcel.size()!=5 or not parcel.has_all(["id","who","sender","box","slot"]):
+		if not parcel is Dictionary or parcel.size()!=5+int(parcel.has("place")) or not parcel.has_all(["id","who","sender","box","slot"]):
 			return _fail("饭盒记录不完整。")
+		if parcel.has("place") and (parcel.box!="留饭" or parcel.place not in Homecoming.PLACES or not data.has("homecoming")):
+			return _fail("留饭的位置或纸条不完整。")
 		if not parcel.id is int or parcel.id<0 or parcel.id>=remaining.size() or remaining[parcel.id]<=0:
 			return _fail("饭盒份数有误。")
 		if not parcel.sender is int or parcel.sender not in range(5) or not parcel.who is int or not parcel.box is String or not parcel.slot is int or not _slot_free(checked,parcel.who,parcel.box,parcel.slot):

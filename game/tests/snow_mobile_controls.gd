@@ -283,6 +283,16 @@ func shutter_checks()->void:
 	await frames()
 	var badge:Label=ui.touch.hours_label
 	var log:Button=g.story_log.entry
+	check(g.sim.days.daily_home() and not g.sim.story_log.is_empty() and not log.is_visible_in_tree(),"日常旧档有回忆也不常驻演出总览")
+	check(badge.is_visible_in_tree() and "已打烊" in badge.text and not g.eve.start("photo"),"日常只看店内打烊，不进圣诞近景")
+	await shot("hours-daily")
+	# 保持同一间店、同一时刻和同一条记录，仅切到通关后自由活动的测试条件。
+	g.tale.st.key="end"
+	g._update_view()
+	ui.render()
+	g.story_log.refresh_entry()
+	await frames()
+	check(not g.sim.days.daily_home() and not g.tale.guiding(),"故事通关后可自由回看")
 	check(is_instance_valid(badge) and badge.is_visible_in_tree() and "已打烊" in badge.text and log.is_visible_in_tree(),"店内同时显示打烊提示和回顾")
 	check(not rect(badge).intersects(rect(log)) and not rect(badge).intersects(rect(ui.compact)),"打烊提示不碰菜单和演出总览")
 	check(area.encloses(rect(badge)) and area.encloses(rect(log)),"营业提示、总览在屏内")

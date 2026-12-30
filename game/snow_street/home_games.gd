@@ -1,7 +1,18 @@
 extends RefCounted
-## 在家躲猫猫。只借用空闲伙伴，以普通寻路任务去藏身点。找人只认当前玩家的走动和确认。
+## 家庭游戏。小火车复用生活待办计时，躲猫猫只借用空闲伙伴。
 const Choices = preload("res://snow_street/companion_choices.gd")
+const Concert = preload("res://snow_street/family_concert.gd")
+var concert := Concert.new()
 const PAGE := "家庭游戏"
+const READY_MESSAGE := "藏好了！走近可疑的地方，再按 F 找人。"
+const TOY := "木质小火车"
+const TRAIN := "玩小火车"
+const TOY_SHOP := 25
+const TRAIN_TIME := 5.
+const STOP_BEGIN := .40
+const STOP_END := .59
+const PARKED := .92
+enum Ride { NONE, WALK, START }
 const SOLO := [[0], [1], [2], [3], [4]]
 const WALK_JOB := "躲猫猫·藏好"
 const RETURN_JOB := "躲猫猫·回去"
@@ -38,8 +49,80 @@ func active() -> bool:
 	return not session.is_empty()
 
 
+static func near_train(sim, person: Dictionary) -> bool:
+	if person.zone != 2 or person.stair >= 0.:
+		return false
+	var room: Array = sim.Plan.PLACES["游戏室"]
+	var platform := Vector2(room[1], room[2])
+	return person.p.distance_to(platform) < 1.45 and sim.nav.clear(2, person.p, platform)
+
+
+static func train_driver(sim) -> int:
+	for i: int in sim.people.size():
+		var person: Dictionary = sim.people[i]
+		if person.busy != TRAIN or person.tasks.is_empty() or person.remaining <= 0.:
+			continue
+		var job: Dictionary = person.tasks[0]
+		# 兼容旧菜单的五秒任务和伙伴自主安排的八秒日常。
+		if job.kind in [TRAIN, "日常"] and job.label == TRAIN and job.z == 2 \
+				and job.duration >= person.remaining and near_train(sim, person):
+			return i
+	return -1
+
+
+static func train_progress(person: Dictionary) -> float:
+	return 1. - person.remaining / person.tasks[0].duration
+
+
+static func train_friend(sim, driver: int) -> int:
+	if not sim.days.habits.runs.is_empty() or not sim.days.bonds.action.is_empty() or sim.days.night.playing():
+		return -1
+	var idle: Array = []
+	for i: int in sim.people.size():
+		if i != driver and Choices.free_to_play(sim.people[i]):
+			idle.append(i)
+	return Choices.best_friend(sim, idle, driver)
+
+
+func ride_action(sim, shortcut: bool) -> Ride:
+	var actor: Dictionary = sim.actor()
+	if active() or concert.running or sim.manual or sim.pace <= 0. or not Choices.free_to_play(actor):
+		return Ride.NONE
+	var near := near_train(sim, actor)
+	if not near and shortcut:
+		if sim.bag.quantity(sim.selected, TOY) == 0:
+			return Ride.NONE
+		var foyer: bool = actor.zone == 1 and actor.p.distance_to(sim.Plan.door(0, 1)) < 2.3
+		var outside: bool = actor.zone == 0 and sim.Plan.Shops.nearby(actor.p) == TOY_SHOP
+		if not foyer and not outside and actor.zone != TOY_SHOP:
+			return Ride.NONE
+	if not _quiet(sim) or sim.days.furniture.reading.active() or train_driver(sim) >= 0:
+		return Ride.NONE
+	return Ride.START if near else Ride.WALK
+
+
+func ride(sim, action: Ride) -> bool:
+	if action == Ride.NONE or action != ride_action(sim, false):
+		return false
+	if action == Ride.START:
+		return sim.visit("游戏室", true, TRAIN, "", TRAIN_TIME, true)
+	# 和身边的空闲同队伙伴一起走。有人在忙或分处两地时只带自己，不改他人待办。
+	var solo := false
+	for i: int in sim.team(sim.selected):
+		var person: Dictionary = sim.people[i]
+		if person.zone != sim.actor().zone or not Choices.free_to_play(person) \
+				or (person.zone == 0 and not sim.nearby(sim.selected, i)):
+			solo = true
+			break
+	return sim.visit("游戏室", true, "", "", 0., solo)
+
+
 func save() -> Dictionary:
-	return {"version": 1, "rounds": rounds, "wins": wins, "last": last, "session": session.duplicate(true)}
+	var data := {"version": 1, "rounds": rounds, "wins": wins, "last": last, "session": session.duplicate(true)}
+	if not concert.program.is_empty():
+		data.version = 2
+		data.concert = concert.program.duplicate(true)
+	return data
 
 
 static func _ids(values: Variant, limit: int, required: int) -> bool:
@@ -89,9 +172,13 @@ static func _valid_session(data: Dictionary) -> bool:
 
 
 func restore(data: Variant) -> bool:
-	if not data is Dictionary or data.size() != 5 or not data.has_all(["version", "rounds", "wins", "last", "session"]):
+	if not data is Dictionary or not data.has_all(["version", "rounds", "wins", "last", "session"]):
 		return false
-	if not data.version is int or data.version != 1 or not data.rounds is int or not data.wins is int:
+	if not data.version is int or data.version not in [1, 2] or not data.rounds is int or not data.wins is int:
+		return false
+	if data.version == 1 and data.size() != 5:
+		return false
+	if data.version == 2 and (data.size() != 6 or not Concert.valid_program(data.get("concert"))):
 		return false
 	if data.rounds < 0 or data.rounds > 1000000000 or data.wins < 0 or data.wins > data.rounds:
 		return false
@@ -103,6 +190,9 @@ func restore(data: Variant) -> bool:
 	wins = data.wins
 	last = data.last
 	session = data.session.duplicate(true)
+	concert = Concert.new()
+	if data.version == 2:
+		concert.program = data.concert.duplicate(true)
 	message = ""
 	revision += 1
 	return true
@@ -135,7 +225,7 @@ func _reachable(sim, from: Array, to: Array) -> bool:
 func start(sim) -> bool:
 	if active():
 		return _fail("这轮还在玩呢。")
-	if not _quiet(sim) or sim.pace <= 0. or sim.manual:
+	if not _quiet(sim) or sim.pace <= 0. or sim.manual or concert.running or sim.days.furniture.reading.active():
 		return _fail("等午饭后的空闲时间，大家都忙完再玩吧。")
 	var origins: Array = []
 	var flags: Array = []
@@ -170,10 +260,7 @@ func start(sim) -> bool:
 	return true
 
 
-func _own_job(person: Dictionary, spot: int) -> bool:
-	if person.tasks.is_empty():
-		return false
-	var task: Dictionary = person.tasks[0]
+func _own_job(task: Dictionary, spot: int) -> bool:
 	return task.label == WALK_JOB and task.item == "家里躲猫猫" and task.kind == "" \
 			and task.z == SPOTS[spot][0] and task.goal == SPOTS[spot][1] and task.duration == 0.
 
@@ -191,12 +278,19 @@ func _end(sim, won: bool) -> void:
 		if i == result.seeker:
 			continue
 		var idx: int = result.order.find(i)
-		if _own_job(person, result.spots[idx]):
+		# 玩家可在待办页调序。撤走原来的藏身任务，保留当前行程和它的寻路。
+		for j: int in range(person.tasks.size() - 1, 0, -1):
+			if _own_job(person.tasks[j], result.spots[idx]):
+				person.tasks.remove_at(j)
+		if not person.tasks.is_empty() and _own_job(person.tasks[0], result.spots[idx]):
 			if person.stair >= 0. and person.tasks.size() == 1:
 				# 过梯中途不能清空任务，否则存档校验会拒绝该角色。直接改为落脚任务。
 				var landing_zone: int = 3 - person.zone
 				person.tasks[0] = {"z": landing_zone, "goal": sim.Plan.door(2, landing_zone),
 						"label": RETURN_JOB, "kind": "", "item": "", "duration": 0.}
+				var home: Array = result.origins[i]
+				if return_home and _reachable(sim, [landing_zone, person.tasks[0].goal], home):
+					sim.queue(i, home[0], home[1], RETURN_JOB)
 				continue
 			person.tasks.pop_front()
 			person.path = PackedVector2Array()
@@ -232,46 +326,48 @@ func cancel(sim) -> bool:
 	return true
 
 
-func update(sim, dt: float) -> void:
-	if not active() or dt <= 0.:
-		return
+func _intact(sim) -> bool:
 	if not _quiet(sim) or sim.teams != SOLO or sim.selected != session.seeker or sim.actor().zone not in [1, 2]:
-		cancel(sim)
-		return
+		return false
 	var seeker: Dictionary = sim.actor()
 	if not seeker.tasks.is_empty() and (seeker.tasks[0].kind != "" or seeker.tasks[0].z not in [1, 2]):
-		cancel(sim)
-		return
+		return false
 	for person: Dictionary in sim.people:
 		if person.auto:
-			cancel(sim)
-			return
-	var waiting := false
+			return false
 	for i: int in session.order.size():
 		var who: int = session.order[i]
 		var person: Dictionary = sim.people[who]
 		var spot: int = session.spots[i]
-		if not session.ready and _own_job(person, spot) and person.tasks.size() == 1:
-			waiting = true
+		if not session.ready and person.tasks.size() == 1 and _own_job(person.tasks[0], spot):
 			continue
 		if not person.tasks.is_empty() or person.stair >= 0. or person.busy != "" or person.zone != SPOTS[spot][0] \
 				or person.p.distance_to(SPOTS[spot][1]) > .02:
-			cancel(sim)
-			return
-	if waiting:
+			return false
+	return true
+
+
+func update(sim, dt: float) -> void:
+	if not active() or dt <= 0.:
+		return
+	if not _intact(sim):
+		cancel(sim)
 		return
 	var actor: Dictionary = sim.actor()
 	if not session.ready:
+		for who: int in session.order:
+			if not sim.people[who].tasks.is_empty():
+				return
 		session.ready = true
 		session.start = [actor.zone, actor.p]
-		message = "藏好了！走近可疑的地方，再按 F 找人。"
+		message = READY_MESSAGE
 		revision += 1
 	elif not session.moved and (actor.zone != session.start[0] or actor.p.distance_to(session.start[1]) >= .32):
 		session.moved = true
 		revision += 1
 
 
-func clue(sim) -> String:
+func clue(sim, detail := false) -> String:
 	if not active():
 		return ""
 	if not session.ready:
@@ -282,14 +378,20 @@ func clue(sim) -> String:
 			continue
 		var place: Array = SPOTS[session.spots[i]]
 		var floor_name: String = "一楼" if place[0] == 1 else "二楼"
-		return "%s · %s\n%s%s" % [sim.HEROES[who], floor_name, VOICES[who], place[3]]
+		var hint: String = "%s · %s\n%s%s" % [sim.HEROES[who], floor_name, VOICES[who], place[3]]
+		if detail:
+			match place[2]:
+				"北窗边": hint += "\n沿沙发往北走，到一楼北窗边看看。"
+				"游戏室北窗": hint += "\n从小火车旁绕过桌子，去游戏室北窗看看。"
+				_: hint += "\n去%s的%s看看吧。" % [floor_name, place[2]]
+		return hint
 	return ""
 
 
 func target(sim) -> int:
 	if not active() or not session.ready or not session.moved or sim.selected != session.seeker or sim.pace <= 0.:
 		return -1
-	if not _quiet(sim) or sim.teams != SOLO:
+	if not _intact(sim):
 		return -1
 	var actor: Dictionary = sim.actor()
 	if actor.stair >= 0. or actor.busy != "" or not actor.tasks.is_empty() or actor.waiting:
@@ -311,14 +413,8 @@ func target(sim) -> int:
 
 
 func discover(sim) -> bool:
-	if not _quiet(sim):
-		return false
 	var who := target(sim)
 	if who < 0:
-		return false
-	var person: Dictionary = sim.people[who]
-	var place: Array = SPOTS[session.spots[session.order.find(who)]]
-	if person.zone != place[0] or person.stair >= 0. or not person.tasks.is_empty() or person.p.distance_to(place[1]) > .02:
 		return false
 	session.found.append(who)
 	if session.found.size() == 4:

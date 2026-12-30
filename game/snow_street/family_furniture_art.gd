@@ -187,7 +187,10 @@ func _sit(game, who: int, slot: int) -> void:
 		pose.head = Transform3D(Basis(Vector3.UP, inward * .135 * blend) * Basis(Vector3.RIGHT, .125 * blend), Vector3.DOWN * blend)
 		pose.left_hand = Transform3D(Basis.IDENTITY, Vector3(5., 13., 23.) * blend)
 		pose.right_hand = Transform3D(Basis.IDENTITY, Vector3(-5. - 8. * turn, 13. + 9. * turn, 23.) * blend)
-	model.animate(pose, "smile", sim.time, false)
+	var cel := "smile"
+	if game.ui.page == "电视机":
+		cel = game.lounge.film_menu.seated_pose(game, who, pose)
+	model.animate(pose, cel, sim.time, false)
 	game.art.shadows[who].hide()
 	game.art.bags[who].hide()
 	game.art.icons[who].position += model.position - foot

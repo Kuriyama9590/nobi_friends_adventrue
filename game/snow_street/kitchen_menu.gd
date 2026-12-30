@@ -10,6 +10,7 @@ const Folio = preload("res://snow_street/journal_folio.gd")
 const Picture = preload("res://snow_street/kitchen_print.gd")
 const Cake = preload("res://snow_street/kitchen_cake.gd")
 const Hands = preload("res://snow_street/kitchen_hands.gd")
+const Relay = preload("res://snow_street/kitchen_relay.gd")
 const Course = preload("res://snow_street/kitchen_course.gd")
 const Stove = preload("res://snow_street/kitchen_stove.gd")
 const Oven = preload("res://snow_street/kitchen_oven.gd")
@@ -19,6 +20,9 @@ const Diary = preload("res://snow_street/family_diary.gd")
 const Thanks = preload("res://snow_street/kitchen_thanks.gd")
 const Market = preload("res://snow_street/weekend_market.gd")
 const Garden = preload("res://snow_street/patch_garden.gd")
+const Stock = preload("res://snow_street/kitchen_stock_page.gd")
+const Leave = preload("res://snow_street/kitchen_leave_page.gd")
+const Breakfast = preload("res://snow_street/breakfast.gd")
 const DELIVERY := "已送到冰箱。"
 const PIN_OK := "冰箱贴    ·    "
 const GROUPS := {"蔬菜":Recipes.VEGETABLES,"水果":Recipes.FRUIT,"谷物":Recipes.DRY,
@@ -62,6 +66,8 @@ var _sim
 var _book:Book
 var _paper_day:=-1
 var _pantry_revision:=0
+var stock:=Stock.new()
+var leave:=Leave.new()
 
 func _bind(ui) -> void:
 	_ui=ui
@@ -69,6 +75,8 @@ func _bind(ui) -> void:
 	_book=_sim.days.kitchen
 	if _owner!=_book.get_instance_id():
 		_owner=_book.get_instance_id()
+		stock=Stock.new()
+		leave=Leave.new()
 		screen="首页"
 		market_guest=""
 		recipient=_sim.selected
@@ -137,6 +145,9 @@ func _refresh(top:=false) -> void:
 	_ui.rebuild()
 
 func _go(where:String,words:="",show_box:=false,piece:=-1) -> void:
+	if where not in ["菜谱","食谱"]:stock.choose_from=""
+	var continuing:=stock.resume==where
+	if continuing:stock.resume=""
 	# 从装盒页或回执点「去看饭盒」时，先看到刚才那只。背包和普通入口仍按原顺序。
 	if where=="饭盒" and (just_packed or screen=="装盒"):
 		_focus_box=Vector2i(recipient,Book.BOXES.find(box))
@@ -145,7 +156,7 @@ func _go(where:String,words:="",show_box:=false,piece:=-1) -> void:
 	screen=where
 	just_packed=show_box
 	_chosen_slice=-1
-	if where=="装盒":bento.begin(self,piece)
+	if where=="装盒" and not continuing:bento.begin(self,piece)
 	drawer=""
 	ingredient=""
 	message=words
@@ -154,6 +165,34 @@ func _go(where:String,words:="",show_box:=false,piece:=-1) -> void:
 func _fold(key:String) -> void:
 	drawer="" if drawer==key else key
 	_refresh()
+
+# 返回只切换纸页，不重新开锅、重开装盒或确认交易。收起仍保留当前操作。
+func parent_screen()->String:
+	if drawer!="" or (screen=="配料" and ingredient!=""):return screen
+	match screen:
+		"首页":return ""
+		"配料","合做","装饰":return "料理台"
+		"裱花台":return "装饰"
+		"菜谱":return stock.choose_from if stock.choose_from!="" else "食谱"
+		"家常菜","集市食谱":return "食谱"
+		"食谱":return stock.choose_from if stock.choose_from!="" else "首页"
+		"料理台":
+			if origin in ["菜谱","家常菜","集市食谱"]:return origin
+			if origin=="出锅" and selected>=0:return "出锅"
+			if origin=="家庭日记":return ""
+		"取名","装盒","成品画":
+			if selected>=0:return "出锅"
+		"拿手菜","怪味画册":return "手记"
+		"回礼":return "饭盒"
+	return "首页"
+
+func return_one()->void:
+	if drawer!="":
+		_chosen_slice=-1
+		_fold(drawer)
+		return
+	var parent:=parent_screen()
+	if parent!="":_go(parent)
 
 func _link(words:String,action:Callable,parent:Control=null) -> Button:
 	return Paper.link(_ui,_ui.content if parent==null else parent,words,action)
@@ -170,10 +209,12 @@ func _pick(key:String,value:Variant) -> void:
 
 func _open_plan(plan:Dictionary,base_id:=-1) -> void:
 	if screen in ["首页","菜谱","出锅","家常菜","集市食谱"]:origin=screen
+	Breakfast.select(_sim,plan)
 	_prepare(plan,base_id)
 	_go("料理台")
 
 func _prepare(plan:Dictionary,base_id:int) -> void:
+	stock.resume=""
 	pending=true
 	_handwork={}
 	brush="奶油花"
@@ -201,6 +242,7 @@ func from_diary(ui,day:int,id:int,replace:=false)->void:
 	_ui.show_page("家庭厨房")
 
 func _open_entry(id:int,words:="") -> void:
+	if baked>=0 or stock.resume=="装盒":stock.resume=""
 	selected=id
 	if baked>=0:pending=false
 	if origin=="出锅":origin="首页"
@@ -220,11 +262,31 @@ func _short(needs:Dictionary) -> Dictionary:
 
 func next_morning()->bool:
 	# 日期变了再看收成。保留正在确认的旧单、换纸条的选择和操作到一半的案板。
-	return _paper_day>=0 and drawer=="" and (screen=="首页" or (screen=="配料" and ingredient=="")) \
+	return _paper_day>=0 and drawer=="" and (screen in ["首页","冰箱"] or (screen=="配料" and ingredient=="")) \
 		and _paper_day!=Diary.day(_sim)
+
+func open_fridge(ui)->void:
+	_bind(ui)
+	stock.open(self,"冰箱")
+
+func open_breakfast(ui)->void:
+	_bind(ui)
+	var soup:=Recipes.recipe(Breakfast.SOUP)
+	# 只看目标时不冲掉半成品或待装盒的那一份。
+	if pending or baked>=0 or screen in ["合做","装盒","裱花台","装饰"] or stock.resume!="":
+		stock.open(self,"冰箱")
+		if draft!=soup:stock.pick(self,soup)
+		return
+	draft=soup
+	stock.open(self,"冰箱")
+
+func open_table(ui)->void:
+	_bind(ui)
+	stock.open(self,"餐桌")
 
 func page(ui) -> void:
 	_bind(ui)
+	_pantry_revision+=1
 	_paper_day=Diary.day(_sim)
 	if selected>=_book.entries.size() or baked>=_book.entries.size():
 		screen="手记"
@@ -233,12 +295,25 @@ func page(ui) -> void:
 	if screen=="裱花台":
 		_studio()
 		return
-	if screen!="回礼" and not _book.at_counter(_sim):
+	if screen not in ["回礼","冰箱","餐桌"] and not _book.at_counter(_sim):
 		_button(_ui.content,"去厨房    ·    路上能看手记、吃便当",_ui.travel.bind("厨房"),true)
 	if message!="":
-		var positive:=(screen=="出锅" and message!=_book.error) or message.begins_with(DELIVERY) or message.begins_with(PIN_OK)
+		var positive:=(screen=="出锅" and message!=_book.error) or message.begins_with(DELIVERY) or message.begins_with(PIN_OK) \
+			or message.begins_with("已转入") or leave.just_ate(self) or (screen=="餐桌" and "吃了" in message)
 		_label(message,Folio.PINE if positive else Folio.RED)
+	if screen in ["冰箱","配料"] and drawer=="交接":
+		stock.confirmation(self)
+		return
+	if screen=="冰箱" and drawer=="换菜":
+		stock.replace_prompt(self)
+		return
 	match screen:
+		"冰箱":
+			leave.nearby(self,screen)
+			stock.fridge(self)
+		"餐桌":
+			leave.nearby(self,screen)
+			stock.table(self)
 		"首页":_home()
 		"食谱":_categories()
 		"菜谱":_recipes()
@@ -252,7 +327,8 @@ func page(ui) -> void:
 		"出锅":_finished()
 		"饭盒":_parcels(false)
 		"回礼":_reply_page()
-		"装盒":bento.page(self)
+		"装盒":
+			if not leave.packing(self):bento.page(self)
 		"合做":_together()
 		"装饰":_icing()
 		"成品画":_album()
@@ -270,8 +346,10 @@ func page(ui) -> void:
 
 func _recommend(card:Dictionary={}) -> String:
 	card.clear()
+	if Breakfast.status(_sim) in ["active","folded"] and Breakfast.focus(_sim).step=="冰箱":
+		return Breakfast.SOUP
 	# 第一次进日常时，封面说的那锅汤应当就在手边。用掉材料后仍按实际库存挑菜。
-	if _sim.days.tale.key==_sim.days.tale.DAILY and _book.entries.is_empty():
+	if _sim.days.tale.key==_sim.days.tale.DAILY and not _sim.done.has(Breakfast.KEY) and _book.entries.is_empty():
 		if _short(Recipes.needs(Recipes.recipe("胡萝卜浓汤"))).is_empty():return "胡萝卜浓汤"
 	# 同一天反复打开不抽签。口味、收成、试味主意和普通食谱轮流出现。
 	var day:int=Time.get_unix_time_from_datetime_dict({"year":_sim.year,"month":_sim.month,"day":_sim.date})/86400
@@ -543,6 +621,11 @@ func _recipe_line(caption:String,symbol:String,action:Callable,detail:String,pla
 	return _ui.daily._line(caption,symbol,action,detail,false,null,stamp,diameter)
 
 func _recipes() -> void:
+	if stock.choose_from!="":
+		_link("返回"+stock.choose_from+"    ·    保留当前配方",_go.bind(stock.choose_from))
+		if drawer=="换菜":
+			stock.replace_prompt(self)
+			return
 	var names:=Recipes.MENU.keys()
 	var dishes:=[]
 	for i in names.size():
@@ -565,7 +648,8 @@ func _recipes() -> void:
 	for i in range(recipe_page*6,mini(recipe_page*6+6,dishes.size())):
 		var dish:Array=dishes[i]
 		var detail:="可以做" if dish[2]==0 else "缺 %d 种原料"%dish[2]
-		_recipe_line(dish[0],"",_open_plan.bind(dish[1]),detail,dish[1])
+		var action:=_open_plan.bind(dish[1]) if stock.choose_from=="" else stock.pick.bind(self,dish[1])
+		_recipe_line(dish[0],"",action,detail,dish[1])
 	if dishes.is_empty():_label("冰箱里还差点东西。选个分类，挑好菜再看去哪儿买。")
 
 func _change_method(method:String) -> void:
@@ -631,17 +715,17 @@ func _worktop() -> void:
 	Paper.gap(_ui)
 	_label("确认做好或出炉时，才从随身包、公共包和冰箱取料。")
 	if baked>=0:
-		_button(_ui.content,"抹好奶油，完成装饰",_make,ready).disabled=not ready
+		_button(_ui.content,"抹好奶油，完成装饰",_confirm_cook(),ready).disabled=not ready
 	elif cake:
 		_button(_ui.content,"亲手烤胚    ·    打发、炉温和分工",_start,ready)
 	elif ready:
 		var row:=_flow()
-		_button(row,"直接做好    ·    确认用料",_make,true)
+		_button(row,"直接做好    ·    确认用料",_confirm_cook(),true)
 		_button(row,"一起动手",_start)
 	_button(_ui.content,"配料与采买",_go.bind("配料"),not ready)
 	if cake:_button(_ui.content,"模具、夹心与装饰  ·  "+draft.mold+" "+draft.filling,_go.bind("装饰"))
 	if baked<0:
-		if cake or not ready:_link("直接做好    ·    确认用料",_make).disabled=not ready
+		if cake or not ready:_link("直接做好    ·    确认用料",_confirm_cook()).disabled=not ready
 		if _more("做法","切换做法与口感    ·    "+draft.method):
 			for i in [0,4]:
 				var line:=_flow()
@@ -680,7 +764,34 @@ func _handled(board:Hands,step:int,owner:int) -> void:
 		_handwork.done=true
 		_refresh()
 
+func _pair(revision:int,chef:int,who:int)->void:
+	if not stock.current(self,revision) or screen!="合做" or stage!=2 or chef!=_sim.selected:return
+	if who!=-1 and not Relay.available(_sim,chef,who):
+		_go("合做","等伙伴忙完再接力，或自己做完这一勺吧。")
+		return
+	helper=who
+	drawer="接力"
+	message=""
+	_refresh(true)
+
+func _relay()->void:
+	if not Relay.available(_sim,_sim.selected,helper):
+		_label("选一位在厨房的搭档。洒了能擦干，确认出锅才用料。",Folio.PINE)
+		var options:=_flow()
+		for i in 5:
+			if Relay.available(_sim,_sim.selected,i):
+				_button(options,"和 "+_sim.HEROES[i]+" 接力",_pair.bind(_pantry_revision,_sim.selected,i),true)
+		if options.get_child_count()==0:_label("身边还没有空闲的伙伴。稍后再来，或自己舀汤。")
+	else:
+		_label(_sim.HEROES[_sim.selected]+" 和 "+_sim.HEROES[helper]+"　·　厨房接力",Folio.PINE,true)
+		Relay.new().setup(self)
+		_link("再选一位搭档",_pair.bind(_pantry_revision,_sim.selected,-1))
+	_link("回到舀汤",_go.bind("合做"))
+
 func _together() -> void:
+	if stage==2 and drawer=="接力" and Recipes.resolve(draft).get("dish","")=="胡萝卜浓汤":
+		_relay()
+		return
 	var caption:String="自己来" if helper<0 else _sim.HEROES[helper]
 	_label("主厨  "+_sim.HEROES[_sim.selected]+"    ·    "+caption,Folio.PINE,true)
 	if _more("搭档","更换搭档与分工"):
@@ -719,8 +830,10 @@ func _together() -> void:
 	var label:String=actions[stage]
 	if stage==2:
 		label="确认做好，取用食材" if _handwork.get("done",false) else label+"  ·  确认用料"
-	_button(_ui.content,label,_make if stage==2 else _move_on,true)
-	if helper>=0:_button(_ui.content,"交给"+partner+"收尾  ·  确认用料",_make)
+		if recipe.get("dish","")=="胡萝卜浓汤":
+			_button(_ui.content,"和伙伴接力",_pair.bind(_pantry_revision,_sim.selected,helper))
+	_button(_ui.content,label,_confirm_cook() if stage==2 else _move_on,true)
+	if helper>=0:_button(_ui.content,"交给"+partner+"收尾  ·  确认用料",_confirm_cook())
 	_button(_ui.content,"回料理台调整",_go.bind("料理台"))
 
 func _bake_value(key:String,value:String) -> void:
@@ -765,25 +878,37 @@ func _baking() -> void:
 		_label(draft.bake.mix+"   ·   "+draft.bake.heat)
 		if Recipes.failed_bake(draft):_label("中间凹下去了！夹心先留着，可以加苹果丁做杯装甜点。",Folio.RED)
 		else:_label("蛋糕鼓起来了，出炉后再切开藏夹心吧。")
-		_button(_ui.content,"戴手套出炉  ·  确认用料",_make,true)
-	if helper>=0:_button(_ui.content,"交给"+_sim.HEROES[helper]+"收尾  ·  确认用料",_make)
+		_button(_ui.content,"戴手套出炉  ·  确认用料",_confirm_cook(),true)
+	if helper>=0:_button(_ui.content,"交给"+_sim.HEROES[helper]+"收尾  ·  确认用料",_confirm_cook())
 	_button(_ui.content,"回料理台调整",_go.bind("料理台"))
 
-func _make() -> void:
+func _confirm_cook()->Callable:
+	var revision:=_pantry_revision
+	var chef:int=_sim.selected
+	var mate:=helper
+	var plan:=draft.duplicate(true)
+	return func():
+		if stock.current(self,revision) and chef==_sim.selected and helper==mate and plan==draft:_make()
+
+func _make(relay:Dictionary={}) -> void:
 	if screen not in ["料理台","合做"]:return
+	if drawer=="接力" and relay.is_empty():return
+	if not relay.is_empty() and (drawer!="接力" or screen!="合做" or stage!=2 or baked>=0):return
 	var id := baked
 	if id>=0:
 		if not _book.decorate(_sim,id,draft):
 			_go("料理台",_book.error)
 			return
 	else:
-		id=_book.cook(_sim,draft,helper)
+		id=_book.cook(_sim,draft,helper,relay)
 		if id<0:
 			_go("料理台",_book.error)
 			return
 	baked=-1
 	helper=-1
 	pending=false
+	stock.resume=""
+	stock.receipt=""
 	_open_entry(id,"这只胚还能救。" if Recipes.failed_bake(draft) and not draft.bake.rescued else "做好了！")
 
 func _portion(item:String,step:int) -> void:
@@ -806,17 +931,19 @@ func _portion(item:String,step:int) -> void:
 func _order(item:String,who:int,revision:int,shown:Dictionary) -> void:
 	if _ui.page!="家庭厨房" or screen!="配料" or revision!=_pantry_revision:return
 	if not is_same(_book,_ui.game.sim.days.kitchen) or who!=_sim.selected:return
-	# 缺料行只补这次的缺口。手动选中的食材允许多买一份备着。
-	var ok:=_book.order(_sim,item) if shown.is_empty() else _book.fill_ticket(_sim,draft,baked,shown,item)
-	if not ok:
+	if not stock.order_allowed(self,shown,item):
+		_go("配料","家里已经有了，先看看能不能转交。")
+		return
+	if not _book.fill_ticket(_sim,draft,baked,shown,item):
 		_go("配料",_book.error)
 		return
 	message=DELIVERY+item+" ×1"
 	_refresh()
 
-func _unit_order(item:String,row:Control,slip:Dictionary={}) -> void:
+func _unit_order(item:String,row:Control,slip:Dictionary) -> void:
 	var price:int=Catalog.KITCHEN_ORDER[item]
-	var label:="订 %d 枚"%price if row!=null else "缺 %s ×1   ·   订一份 %d 枚"%[item,price]
+	var amount:int=stock.uncovered(self,slip.items).get(item,0)
+	var label:="订 %d 枚"%price if row!=null else "缺 %s ×%d   ·   订一份 %d 枚"%[item,amount,price]
 	var press:=_order.bind(item,_sim.selected,_pantry_revision,slip)
 	var lack:int=price-_sim.bag.money
 	var full:bool=_sim.bag.quantity(Book.Pantry.FRIDGE_BOX,item)>=Book.Pantry.MAX_AMOUNT
@@ -843,21 +970,24 @@ func _field(need:Dictionary) -> void:
 		var crop:String=garden.plot(i).crop
 		list.append("%s  %s ×%d"%[Garden.site(i),crop,Garden.yield_of(crop)])
 	_label("后院熟了    "+"、".join(list),Folio.PINE)
-	_link("去菜园看看    ·    保留配方",_gather.bind(_owner,_sim.selected,sites.front(),garden.plot(sites.front()).crop))
+	_link("去菜园看看    ·    保留配方",_gather.bind(_pantry_revision,_sim.selected,sites.front(),garden.plot(sites.front()).crop))
 
-func _gather(owner:int,who:int,index:int,crop:String)->void:
-	if _ui.page!="家庭厨房" or screen!="配料" or owner!=_owner or not is_same(_book,_ui.game.sim.days.kitchen):return
+func _gather(revision:int,who:int,index:int,crop:String)->void:
+	if screen not in ["冰箱","配料"] or not stock.current(self,revision):return
 	var garden:Garden=_sim.days.garden
-	var missing:=_short(Recipes.needs(draft,baked>=0))
+	var missing:=stock.uncovered(self,_short(Recipes.needs(draft,baked>=0)))
 	if who!=_sim.selected or index not in garden.ready_for(_sim,missing) or garden.plot(index).crop!=crop:
-		_go("配料","收成或配料变了，先看看现在还缺什么。")
+		_go(screen,"收成或配料变了，先看看现在还缺什么。")
 		return
+	if not stock.can_leave(self):return
 	_ui.garden_menu.point_to(garden,index)
 	_ui.travel(Garden.PLACE)
 
-func _deliver(shown:Dictionary,only:="")->void:
-	if _ui.page!="家庭厨房" or screen!="配料" or drawer!="订货单":return
-	if not is_same(_book,_ui.game.sim.days.kitchen):return
+func _deliver(revision:int,shown:Dictionary,only:="")->void:
+	if not stock.current(self,revision) or screen!="配料" or drawer!="订货单":return
+	if not stock.order_allowed(self,shown,only):
+		_go("配料","家里有些食材可以转交，重新核对一下。")
+		return
 	if not _book.fill_ticket(_sim,draft,baked,shown,only):
 		_go("配料",_book.error)
 		return
@@ -871,7 +1001,7 @@ func _open_bill()->void:
 	_refresh(true)
 
 func _bill(slip:Dictionary)->void:
-	if slip.is_empty():
+	if not stock.order_allowed(self,slip):
 		_label("这份配方暂时没有要订的食材。")
 		_link("回到配料",_go.bind("配料"))
 		return
@@ -882,18 +1012,17 @@ func _bill(slip:Dictionary)->void:
 	var enough:bool=_sim.bag.money>=total
 	if not enough:_label("整单还差 %d 枚。"%[total-_sim.bag.money],Folio.RED)
 	var can_order:=_book.at_counter(_sim)
-	_button(_ui.content,"确认订货    ·    %d 枚"%total,_deliver.bind(slip),enough and can_order).disabled=not enough or not can_order
+	_button(_ui.content,"确认订货    ·    %d 枚"%total,_deliver.bind(_pantry_revision,slip),enough and can_order).disabled=not enough or not can_order
 	_link("先不订，回到配料",_go.bind("配料"))
 	Paper.gap(_ui)
 	_label("想少买一点？可以单订。")
 	for item in slip.items:
 		var price:int=Catalog.KITCHEN_ORDER[item]
-		var line:=_link("%s    ·    单订一份 %d 枚"%[item,price],_deliver.bind(slip,item))
+		var line:=_link("%s    ·    单订一份 %d 枚"%[item,price],_deliver.bind(_pantry_revision,slip,item))
 		Paper.stock_line(line,_ui.phone,item)
 		line.disabled=not can_order or price>_sim.bag.money
 
 func _pantry() -> void:
-	_pantry_revision+=1
 	_label("配料    ·    萝卜币 %d 枚"%_sim.bag.money,Folio.PINE,true)
 	var slip:=_book.ticket(_sim,draft,baked)
 	if drawer=="订货单":
@@ -903,22 +1032,19 @@ func _pantry() -> void:
 	_label("已选  "+_amounts(needed) if not needed.is_empty() else "点食材选择份量。加减不扣料，订货会立即付款。")
 	_button(_ui.content,"回料理台    ·    确认配比",_go.bind("料理台"),true)
 	var missing:=_short(needed)
+	var rest:=stock.uncovered(self,missing)
 	if not missing.is_empty():
-		_field(missing)
+		stock.partners(self,missing)
+	if not rest.is_empty():
+		_field(rest)
 		_label("缺料  ·  订货直接送进冰箱，到店另买。",Folio.RED)
-	var grouped:bool=slip.get("count",0)>1
+	var grouped:bool=slip.get("count",0)>1 and stock.order_allowed(self,slip)
 	if grouped:
 		_link("看订货单    ·    %d 份   %d 枚"%[slip.count,slip.cost],_open_bill)
-	for item in missing:
-		if Catalog.KITCHEN_ORDER.has(item):
-			if grouped:continue
-			if not slip.is_empty():_unit_order(item,null,slip)
-		else:
-			for shop in Catalog.SHOPS:
-				if not Catalog.sells(shop,item):continue
-				var room:int=_sim.AREAS.find(shop)
-				_link("%s ×%d   ·   去%s %d 枚/份"%[item,missing[item],shop,Catalog.price(shop,item)],_ui.visit_shop.bind(room))
-				break
+	for item in rest:
+		if Catalog.KITCHEN_ORDER.has(item) and not grouped and not slip.is_empty():_unit_order(item,null,slip)
+	stock.shops(self,rest)
+	if not missing.is_empty():stock.alternatives(self)
 	if baked>=0:return
 	Paper.gap(_ui)
 	if _more("分类","切换食材    ·    "+shelf):
@@ -927,13 +1053,13 @@ func _pantry() -> void:
 		return
 	if ingredient!="":
 		var n:int=draft.items.get(ingredient,0)
-		var stock:int=_sim.bag.kitchen_stock(_sim.selected,ingredient)
-		_label("%s   ·   已选 %d   /   库存 %d"%[ingredient,n,stock],Folio.PINE,true)
+		var available:int=_sim.bag.kitchen_stock(_sim.selected,ingredient)
+		_label("%s   ·   已选 %d   /   库存 %d"%[ingredient,n,available],Folio.PINE,true)
 		var row:=_flow()
 		_button(row,"减一份",_portion.bind(ingredient,-1)).disabled=n==0
 		_button(row,"加一份",_portion.bind(ingredient,1)).disabled=n>=6
-		if Catalog.KITCHEN_ORDER.has(ingredient):
-			_unit_order(ingredient,row)
+		if Catalog.KITCHEN_ORDER.has(ingredient) and rest.has(ingredient) and not slip.is_empty():
+			_unit_order(ingredient,row,slip)
 		_link("继续挑食材",_pick.bind("ingredient",""))
 		return
 	_label("食材   ·   已选 / 库存")
@@ -1121,6 +1247,10 @@ func _finished() -> void:
 		var flavor:String=result.flavor.trim_prefix(e.plan.finish+" · ")
 		Paper.new().note(_ui,"成品",chefs+"  ·  "+variant,_caption(e),method+"\n"+flavor,e.plan)
 	if e.has("harvest"):_label("用了"+Book.Pantry.harvest_note(e.harvest),Folio.PINE)
+	if e.has("relay"):
+		var who:int=e.relay.ladle
+		var other:int=e.helper if who==e.chef else e.chef
+		_label("厨房接力　·　%s 舀汤，%s 接碗%s。"%[_sim.HEROES[who],_sim.HEROES[other],"，一起托稳" if e.relay.helped else ""],Folio.PINE)
 	if e.plan.has("bake"):
 		var note:String=e.plan.bake.mix+"   ·   "+e.plan.bake.heat
 		if e.helper>=0:note+="   ·   "+_sim.HEROES[e.helper]+"帮忙"+e.plan.bake.job
@@ -1145,16 +1275,16 @@ func _finished() -> void:
 				if _sim.nearby(_sim.selected,i) and _sim.people[i].busy!="睡觉":nearby.append(i)
 			if not dark:
 				var row := _flow()
-				_button(row,"我来吃",_share.bind([_sim.selected]),nearby.size()==1 or (e.cut and left<nearby.size()))
 				if nearby.size()>1:
-					_button(row,"一起吃",_share.bind(nearby),true).disabled=e.cut and left<nearby.size()
+					_button(row,"一起吃",_share.bind(nearby,_pantry_revision,selected,_sim.selected),true).disabled=e.cut and left<nearby.size()
+				_button(row,"我来吃",_share.bind([_sim.selected],_pantry_revision,selected,_sim.selected),nearby.size()==1 or (e.cut and left<nearby.size()))
 				_button(row,"便当与留饭",_go.bind("装盒"))
 				_label("在身边  ·  "+_names(nearby))
 				if _more("分餐","上桌、送给伙伴或试味"):
 					row=_flow()
-					_button(row,"上餐桌",_act.bind("上桌"))
+					_button(row,"上餐桌",_serve.bind(_pantry_revision,selected,_sim.selected))
 					for i in nearby:
-						if i!=_sim.selected:_button(row,"给 "+_sim.HEROES[i],_share.bind([i]))
+						if i!=_sim.selected:_button(row,"给 "+_sim.HEROES[i],_share.bind([i],_pantry_revision,selected,_sim.selected))
 			else:_button(_ui.content,"保留记录，收起这锅",_act.bind("收起"))
 			if drawer=="分餐" or dark:
 				var tasters := _flow()
@@ -1239,12 +1369,20 @@ func _act(key:String) -> void:
 	match key:
 		"补救":_after(_book.rescue(_sim,selected),"苹果丁和蛋糕碎，一口能吃到两种口感。")
 		"切开":_after(_book.cut(selected),"第一块给谁呢？")
-		"上桌":_after(_book.serve(_sim,selected),_sim.message)
 		"收起":_after(_book.discard(_sim,selected),"手帐留好了，下次换种搭配。")
 		"留影":_after(_book.photograph(selected),"画片夹进手帐啦。")
 
-func _share(people:Array) -> void:
-	_after(_book.share(_sim,selected,people),_sim.message)
+func _serve(revision:int,id:int,who:int)->void:
+	if not stock.current(self,revision) or screen!="出锅" or id!=selected or who!=_sim.selected:return
+	var served:=_book.serve(_sim,selected)
+	if served:stock.receipt=""
+	_after(served,_sim.message)
+
+func _share(people:Array,revision:int,id:int,who:int) -> void:
+	if not stock.current(self,revision) or screen!="出锅" or id!=selected or who!=_sim.selected:return
+	var shared:=_book.share(_sim,selected,people)
+	if shared:stock.remember_meal(self)
+	_after(shared,_sim.message)
 
 func _taste(who:int) -> void:
 	var words := _book.taste(_sim,selected,who)
@@ -1316,6 +1454,7 @@ func _parcels(portable:bool,who:=-1) -> void:
 		for parcel:Dictionary in boxes[key]:_portion_row(parcel,portable)
 
 func _portion_row(parcel:Dictionary,portable:bool)->void:
+	if leave.portion(self,parcel,portable):return
 	var entry:Dictionary=_book.entries[parcel.id]
 	var name:String=entry.title if entry.title!="" else _caption(entry)
 	var title:String=Book.SLOT_NAMES[parcel.slot]+"　"+name

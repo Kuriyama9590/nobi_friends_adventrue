@@ -63,6 +63,7 @@ static func tabs(ui)->void:
 	bind_script.new().attach(divider,"divider")
 
 	for key in TABS:
+		if key=="平安夜" and ui.sim.days.daily_home():continue
 		var target:String=ui.game.after.first() if key=="心愿" else key
 		var active:bool=target==ui.section_name or (key=="留影" and ui.section_name=="小相册")
 		var b:Button=ui.button(side,TABS.get(target,target),ui.show_page.bind("房间布置") if key=="布置" else ui.section.bind(target),active,26 if big else 19)

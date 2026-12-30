@@ -16,6 +16,8 @@ const MAX_MARKS := 48
 const MAX_POINTS := 160
 const MAX_UNDO := 16
 const MAX_WORKS := 96
+const MAX_ARCHIVE := 4096
+const VERSION := 2
 const MAX_EVENTS := 128
 const HOME := "收藏"
 const SHELF := "展架"
@@ -26,6 +28,7 @@ const MADE := "制作"
 
 var draft := blank()
 var entries: Array = []
+var next_id := 0
 var error := ""
 var revision := 0
 var _past: Array = []
@@ -220,7 +223,24 @@ func _reset_draft() -> void:
 
 
 func entry(id: int) -> Dictionary:
-	return entries[id] if _choice(id, entries.size()) else {}
+	if id >= 0 and id < entries.size() and entries[id].id == id:
+		return entries[id]
+	for work: Dictionary in entries:
+		if work.id == id:
+			return work
+	return {}
+
+
+func unsold_count() -> int:
+	var total := 0
+	for work: Dictionary in entries:
+		if work.state != SOLD:
+			total += 1
+	return total
+
+
+func can_make() -> bool:
+	return unsold_count() < MAX_WORKS and next_id < MAX_ARCHIVE
 
 
 func label(id: int, number_first := false) -> String:
@@ -297,8 +317,9 @@ enum ShelfView { ALL, LETTERS, SNOWMEN, OWNED }
 func directory(view: int, who: int, today: int) -> Array[int]:
 	var ids: Array[int] = []
 	var dates := {}
-	for id in range(entries.size() - 1, -1, -1):
-		var work: Dictionary = entries[id]
+	for index in range(entries.size() - 1, -1, -1):
+		var work: Dictionary = entries[index]
+		var id: int = work.id
 		match view:
 			ShelfView.LETTERS:
 				var replies := notes(work, today)
@@ -366,8 +387,8 @@ func _remember(sim, work: Dictionary, action: String, target: int = -1) -> void:
 
 
 func finish(sim) -> int:
-	if entries.size() >= MAX_WORKS:
-		_fail("手工册放满了。")
+	if not can_make():
+		_fail("手工册放满了。" if unsold_count() >= MAX_WORKS else "留给新作品的编号已经用完了。")
 		return -1
 	if not _person(sim.selected) or not _valid_design(draft) or (draft.marks.is_empty() and draft.photo == ""):
 		_fail("先画一笔、贴上图案或选一张照片。")
@@ -375,10 +396,11 @@ func finish(sim) -> int:
 	if draft.photo != "" and not sim.days.photos.any(func(p): return p.id == draft.photo):
 		_fail("这张照片已不在家庭相册里，请重新选一张。")
 		return -1
-	var id := entries.size()
+	var id := next_id
 	var work := {"id": id, "design": draft.duplicate(true), "owner": sim.selected,
 			"state": HOME, "slot": -1, "history": []}
 	entries.append(work)
+	next_id += 1
 	_reset_draft()
 	_record(sim, work, MADE)
 	return id
@@ -421,10 +443,10 @@ func gift(sim, id: int, recipient: int) -> bool:
 
 ## 出门前翻到最近一件自己能交摊的作品。只翻页，寄售仍由玩家单独确认。
 func for_market(who: int) -> int:
-	for id in range(entries.size() - 1, -1, -1):
-		var work: Dictionary = entries[id]
+	for index in range(entries.size() - 1, -1, -1):
+		var work: Dictionary = entries[index]
 		if work.owner == who and work.state == HOME and work.history.size() + 2 <= MAX_EVENTS:
-			return id
+			return work.id
 	return -1
 
 
@@ -487,7 +509,7 @@ func sell(id: int, count: int) -> bool:
 
 
 func save() -> Dictionary:
-	return {"version": 1, "draft": draft.duplicate(true), "entries": entries.duplicate(true)}
+	return {"version": VERSION, "next_id": next_id, "draft": draft.duplicate(true), "entries": entries.duplicate(true)}
 
 
 static func _valid_entry(work: Variant, id: int, slots: Array) -> bool:
@@ -554,15 +576,34 @@ static func _valid_entry(work: Variant, id: int, slots: Array) -> bool:
 
 func restore(data: Dictionary) -> bool:
 	if data.is_empty():
-		data = {"version": 1, "draft": blank(), "entries": []}
-	if data.size() != 3 or not is_same(data.get("version"), 1) or not _valid_design(data.get("draft")) \
-			or not data.get("entries") is Array or data.entries.size() > MAX_WORKS:
+		entries = []
+		next_id = 0
+		_reset_draft()
+		revision += 1
+		error = ""
+		return true
+	var version: Variant = data.get("version")
+	if not version is int or version not in [1, VERSION] or not _valid_design(data.get("draft")) \
+			or not data.get("entries") is Array:
 		return _fail("手工册格式有误。")
+	var saved_entries: Array = data.entries
+	var count: int = saved_entries.size()
+	var counter := count
+	if version == 1:
+		if data.size() != 3 or count > MAX_WORKS:
+			return _fail("手工册格式有误。")
+	else:
+		var saved_next: Variant = data.get("next_id")
+		if data.size() != 4 or not saved_next is int or saved_next < 0 or saved_next > MAX_ARCHIVE \
+				or not is_same(saved_next, count):
+			return _fail("手工册格式有误。")
+		counter = saved_next
 	var slots := []
-	for id in data.entries.size():
-		if not _valid_entry(data.entries[id], id, slots):
+	for id in count:
+		if not _valid_entry(saved_entries[id], id, slots):
 			return _fail("作品或归属记录有误。")
-	entries = data.entries.duplicate(true)
+	entries = saved_entries.duplicate(true)
+	next_id = counter
 	_reset_draft()
 	draft = data.draft.duplicate(true)
 	revision += 1

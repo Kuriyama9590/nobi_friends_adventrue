@@ -2,6 +2,7 @@ extends CanvasLayer
 ## 电视小游戏独占输入。退出不挪动客厅中的角色或镜头。
 const Faces=preload("res://snow_street/badges.res")
 const Run=preload("res://snow_street/sofa_ski_run.gd")
+const Preview=preload("res://snow_street/ski_preview.gd")
 const HOME:=Rect2(38,26,182,78)
 const PAUSE:=Rect2(1070,26,168,78)
 const GO:=Rect2(445,605,390,97)
@@ -17,6 +18,8 @@ var font:Font
 var scale_ui:=1.
 var margin:=Vector2.ZERO
 var styles:Dictionary={}
+var preview:Preview
+var hud_hidden:=false
 
 func _init()->void:
 	hide()
@@ -54,6 +57,10 @@ func _layout()->void:
 
 func leave()->void:
 	hide()
+	hud_hidden=false
+	if preview:
+		preview.queue_free()
+		preview=null
 	finger=-1
 	game.camera.cull_mask=mask
 	game.ui.show()
@@ -75,14 +82,22 @@ func back()->void:
 func advance(dt:float)->void:
 	_layout()
 	if stage=="running":
-		run.step(minf(dt,.1),finger!=-1)
+		var step:=minf(dt,.1)
+		run.step(step,finger!=-1)
+		preview.sample(run,step,game.ui.motion_off)
 		if run.state!="playing":
 			stage=run.state
 			finger=-1
 	board.queue_redraw()
 
 func _go()->void:
-	if stage!="pause":run.reset()
+	if stage!="pause":
+		run.reset()
+		if not preview:
+			preview=Preview.new()
+			add_child(preview)
+			preview.setup(hero)
+		preview.restart(run)
 	stage="running"
 	finger=-1
 	board.queue_redraw()
@@ -135,7 +150,7 @@ func command(e:InputEvent)->void:
 	if stage=="running":
 		if finger==-1:
 			finger=id
-			run.press()
+			if run.press():preview.sample(run,0.,game.ui.motion_off)
 	elif GO.has_point(p):_go()
 	elif stage=="choose":
 		for i in 2:
@@ -211,10 +226,8 @@ func _paint()->void:
 				board.draw_circle(Vector2(x+23,y-14),12,Color("efb570"))
 			else:_peak(x,y+3,29,45,Color("526582"))
 		for i in 8:board.draw_circle(Vector2(run.danger*240.-i*24,465.-i*23),63.+i*9.,Color("f8ffff"))
-		board.draw_set_transform(Vector2(306,497.-run.height*20.),run.angle)
-		board.draw_line(Vector2(-49,-4),Vector2(51,-4),berry,10.,true)
-		_face(hero,Vector2(0,-49),112)
-		board.draw_set_transform(Vector2.ZERO)
+		if preview:preview.paint(board,berry)
+		if hud_hidden:return
 		_pill(Rect2(256,26,775,78),ink)
 		_text("%d / 900 米    ·    空翻 %d    ·    雪浪 %d%%"%[mini(900,int(run.distance)),run.flips,roundi(run.danger*100)],643,76,29,gold)
 		if stage=="running":

@@ -335,6 +335,8 @@ func _ensure_built() -> void:
 	daily_tab = _make_button("DailyTab", "日常小家")
 	Icon.new().attach(story_tab,"雪人",32.,12.)
 	Icon.new().attach(daily_tab,"木屋",32.,12.)
+	_mode_hint(story_tab, "两天剧情")
+	_mode_hint(daily_tab, "自由生活")
 	story_tab.tooltip_text = "从平安夜开始，慢慢过两天圣诞故事。"
 	daily_tab.tooltip_text = "另开一份日常进度，做饭、种菜、去河边玩水。"
 	resume = _make_button("ResumeButton", "继续上次")
@@ -441,17 +443,38 @@ func _apply_button_roles() -> void:
 			b.add_theme_stylebox_override("pressed", _sb_q_p)
 
 
+func _mode_hint(button: Button, words: String) -> void:
+	var hint := Label.new()
+	hint.name = "ModeHint"
+	hint.text = words
+	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	hint.add_theme_font_override("font", regular)
+	button.add_child(hint)
+
+
 func _tab(button: Button, selected: bool, rect: Rect2, scale_ui: float) -> void:
-	var diameter := clampf(rect.size.x * .21, 22., 34.)
+	var diameter := clampf(rect.size.x * .21, 22., maxf(34., rect.size.y * .58))
 	var offset := diameter + 5.
-	var font_size := _fit_font(Folio.RoundFace, button.text, roundi(20.*scale_ui), 13, rect.size.x - offset - 14.)
+	var text_width := rect.size.x - offset - 14.
+	var font_size := _fit_font(Folio.RoundFace, button.text, roundi(20.*scale_ui), 13, text_width)
 	button.add_theme_font_override("font", Folio.RoundFace)
 	button.add_theme_font_size_override("font_size", font_size)
-	button.accessibility_name = button.text + ("，已选" if selected else "")
+	var hint: Label = button.get_node("ModeHint")
+	hint.visible = game != null and game.ui.phone
+	button.accessibility_name = button.text + "，" + hint.text + ("，已选" if selected else "")
+	# 两行文字都在原书签热区内，提示和重开警告各占自己的位置。
+	var hint_h := rect.size.y * .42 if hint.visible else 0.
+	if hint.visible:
+		hint.add_theme_font_size_override("font_size", _fit_font(regular, hint.text, roundi(15.*scale_ui), 13, text_width))
+		hint.add_theme_color_override("font_color", PINE if selected else NARR_INK)
+		_place(hint, Rect2(offset + 2., rect.size.y - hint_h - 3.*scale_ui, rect.size.x - offset - 4., hint_h))
 	for state in ["normal","hover","pressed"]:
 		var style := (_sb_s_n if selected else _sb_q_n).duplicate() as StyleBoxFlat
 		style.content_margin_left = offset + 2.
 		style.content_margin_right = 2.
+		style.content_margin_bottom = hint_h
 		style.bg_color = Color("d9efdc" if selected else "fff9e9")
 		style.border_color = PINE if selected else Color("c9b18b")
 		if state != "normal":style.border_color = Color("be713b")
@@ -463,7 +486,9 @@ func _tab(button: Button, selected: bool, rect: Rect2, scale_ui: float) -> void:
 	_place(button, rect)
 	button.pivot_offset = rect.size * .5
 	var picture: Control = button.get_node("DailyIcon")
-	var left := (rect.size.x - _measure(Folio.RoundFace,button.text,font_size) - offset) * .5
+	var line_width := _measure(Folio.RoundFace,button.text,font_size)
+	if hint.visible:line_width = maxf(line_width, _measure(regular, hint.text, hint.get_theme_font_size("font_size")))
+	var left := (rect.size.x - line_width - offset) * .5
 	_place(picture, Rect2(roundf(left),roundf((rect.size.y-diameter)*.5),diameter,diameter))
 
 
@@ -513,10 +538,28 @@ func _layout() -> void:
 	_art.position = Vector2.ZERO
 	_art.size = vs
 
+	var order: Array[Button] = []
+	if _has_save:
+		order.append(resume)
+		if manual.visible:order.append(manual)
+	order.append(start)
+	order.append(quit_button)
+	var n := order.size()
+	var phone: bool = game != null and game.ui.phone
 	var s := clampf(vs.y / 800.0, 0.72, 1.15)
 	var margin_x := maxf(26.0, vs.x * 0.062)
 	# 主视觉构图严格控制在左 40% 一带，不进入右侧 55% 的合影区。
 	var patch_w := clampf(minf(vs.x * 0.34, 430.0 * s), 230.0, maxf(220.0, vs.x * 0.40 - margin_x - 24.0))
+	var safe_top := 0.
+	var safe_h := vs.y
+	if phone:
+		# 封面是独立 CanvasLayer。安全边距已是视口坐标，不再加游戏手帐的偏移量。
+		var hud = game.ui.touch
+		safe_top = hud.safe_top
+		safe_h -= safe_top + hud.safe_bottom
+		s = clampf(safe_h / 800., .68, 1.6)
+		margin_x = maxf(hud.pad, vs.x * .048)
+		patch_w = vs.x * .388 - margin_x
 	var inner_pad := 28.0 * s
 	var text_w := maxf(160.0, patch_w - inner_pad * 2.0)
 
@@ -524,9 +567,11 @@ func _layout() -> void:
 	_title.add_theme_font_size_override("font_size", title_sz)
 	var title_h := maxf(38.0, float(title_sz) * 1.42)
 
-	var sub_sz := _fit_font(Folio.RoundFace, _sub.text, maxi(15, roundi(22.0*s)), 13, text_w-2.)
+	var subtitle_size := maxi(15, roundi(22.0*s))
+	var sub_sz := _fit_font(Folio.RoundFace, _sub.text, subtitle_size, 13, text_w-2.)
 	_sub.add_theme_font_size_override("font_size", sub_sz)
-	var sub_h := maxf(24.0, float(sub_sz) * 1.55)
+	# 日常副标题更长，缩字时仍保留同一行高度，避免书签跟着跳动。
+	var sub_h := maxf(24.0, float(subtitle_size if phone else sub_sz) * 1.55)
 
 	var patch_y := maxf(34.0 * s, vs.y * .143)
 	var patch_h := inner_pad * 1.85 + title_h + 4.0 * s + sub_h
@@ -535,11 +580,24 @@ func _layout() -> void:
 	var gap := maxf(7.0, 14.0 * s)
 	var tab_h := maxf(42., 52. * s)
 	var warn_h := maxf(36., 46. * s)
-	var max_stack := 4. * bh + 3. * gap
 	var top_gap := maxf(11., 39. * s)
-	var free_y := vs.y - patch_h - max_stack - tab_h - warn_h - 22.
-	top_gap = clampf(free_y * .25, 9., top_gap)
-	patch_y = maxf(8., minf(patch_y, free_y - top_gap))
+	if phone:
+		# 书签在切换进度时不跳动，下面的操作区按实际可见的两至四行分配。
+		patch_y = safe_top + safe_h * .12
+		top_gap = 48. * s
+		tab_h = 80. * s
+		warn_h = 70. * s
+		gap = (24. if n == 2 else 15.) * s
+		var action_y := patch_y + patch_h + top_gap + tab_h + warn_h + 6.
+		var room := safe_top + safe_h - action_y - gap * (n - 1)
+		# 有四行时先收底部留白，尽量保住每行 64 个设计单位。
+		var bottom := clampf(room - n * 64. * s, 16. * s, 52. * s)
+		bh = minf(108. * s, (room - bottom) / n)
+	else:
+		var max_stack := 4. * bh + 3. * gap
+		var free_y := vs.y - patch_h - max_stack - tab_h - warn_h - 22.
+		top_gap = clampf(free_y * .25, 9., top_gap)
+		patch_y = maxf(8., minf(patch_y, free_y - top_gap))
 	var patch_rect := Rect2(Vector2(margin_x, patch_y), Vector2(patch_w, patch_h))
 
 	_place(_title, Rect2(margin_x + inner_pad, patch_y + inner_pad * 0.90, text_w, title_h))
@@ -549,25 +607,17 @@ func _layout() -> void:
 	_art.ui_scale = s
 	_art.queue_redraw()
 
-	var order: Array[Button] = []
-	if _has_save:
-		order.append(resume)
-		if manual.visible:order.append(manual)
-	order.append(start)
-	order.append(quit_button)
-
-	for b in [resume, start, quit_button]:
-		b.visible = (b == resume and _has_save) or b != resume
-
 	var bw := clampf(patch_w * 0.84, 210.0, 348.0 * s)
 	bw = minf(bw, maxf(160.0, vs.x * 0.40 - margin_x))
-	var n := order.size()
+	if phone:bw = patch_w
 	var tab_width := minf(patch_w, maxf(bw, 216.))
 	var tab_left := margin_x + (patch_w - tab_width) * .5
 	var tab_y := patch_rect.end.y + top_gap
-	var half := (tab_width - 10.) * .5
-	_tab(story_tab, not _daily, Rect2(tab_left, tab_y, half, tab_h), s)
-	_tab(daily_tab, _daily, Rect2(tab_left + half + 10., tab_y, half, tab_h), s)
+	var tab_gap := 16. * s if phone else 10.
+	var half := (tab_width - tab_gap) * .5
+	var tab_scale := 1.45 * s if phone else s
+	_tab(story_tab, not _daily, Rect2(tab_left, tab_y, half, tab_h), tab_scale)
+	_tab(daily_tab, _daily, Rect2(tab_left + half + tab_gap, tab_y, half, tab_h), tab_scale)
 	var btn_top := tab_y + tab_h + warn_h + 6.
 	var selected := daily_tab if _daily else story_tab
 	for tab in [story_tab,daily_tab]:
@@ -580,11 +630,12 @@ func _layout() -> void:
 		var b: Button = order[i]
 		var by := btn_top + float(i) * (bh + gap)
 		var fsz := maxi(17, roundi(21.0 * s))
+		if phone:fsz = roundi(minf((34. if i == 0 else 29.) * s, bh * .46))
 		b.add_theme_font_size_override("font_size", fsz)
 		_place(b, Rect2(margin_x + (patch_w - bw) * 0.5, by, bw, bh))
 		# 重新同步 pivot，保证悬停弹性缩放围绕按钮中心。
 		b.pivot_offset = b.size * 0.5
 
-	warning.add_theme_font_size_override("font_size", maxi(13, roundi(15.0 * s)))
+	warning.add_theme_font_size_override("font_size", maxi(13, roundi((22. if phone else 15.) * s)))
 	var warn_w := minf(patch_w, maxf(160.0, vs.x * 0.42 - margin_x))
 	_place(warning, Rect2(margin_x, btn_top - warn_h - 3., warn_w, warn_h))

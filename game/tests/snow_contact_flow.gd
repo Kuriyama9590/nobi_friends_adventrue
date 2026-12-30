@@ -3,7 +3,7 @@ extends SceneTree
 ##
 ## 全部输入经 root.push_input 真实管道投递（_input → GUI → _unhandled_input），
 ## 不直调任何输入处理函数，覆盖此前直调 _input 漏掉的冲突：
-##   S1  鼠标点地走（真实按下/松手，只允许一条走路任务）
+##   S1  鼠标点地（桌面各一条走路任务，手机不生成任务）
 ##       S1b 原失败点 SPAWN+(1.1,0) 回归样本：射线落在 2 号 Bibi 肚子，
 ##           必须由伙伴接管（短点招呼），不得生成路标
 ##   S2  鼠标短点伙伴 → 换人 + 招呼
@@ -329,7 +329,7 @@ func preflight()->bool:
 	return true
 
 func s1_mouse_ground()->void:
-	section("S1 · 鼠标点地走")
+	section("S1 · 鼠标点地")
 	cluster()
 	var ground:=Vector2.ZERO
 	var dest:=Vector2.ZERO
@@ -354,11 +354,12 @@ func s1_mouse_ground()->void:
 			mbutton(true,ground)
 			if guard(app.pointing and app.contact.target.is_empty(),"按下起手且目标为空"):
 				mbutton(false,ground)
-				check(s.actor().tasks.size()==1,"点地只生成一条走路任务（实际 %d）"%int(s.actor().tasks.size()))
+				var expected:=0 if touch_preview else 1
+				check(s.actor().tasks.size()==expected,"点地领队任务应为 %d 条（实际 %d）"%[expected,s.actor().tasks.size()])
 				var team_ok:=true
 				for i in range(1,5):
-					team_ok=team_ok and int(s.people[i].tasks.size())==1
-				check(team_ok,"同行四只各一条同行任务")
+					team_ok=team_ok and int(s.people[i].tasks.size())==expected
+				check(team_ok,"点地同行四只应各有 %d 条任务"%expected)
 				check(not app.pointing,"松手结束指向")
 		s.cancel()
 	# S1b 原失败点回归样本：SPAWN+(1.1,0) 射线落在 2 号 Bibi 肚子，点按由伙伴接管，不得生成路标

@@ -53,6 +53,16 @@ func press_exact(words:String)->bool:
 	b.pressed.emit()
 	return true
 
+func double_press(words:String,label:String)->bool:
+	var b:Button=find(words)
+	var ready:=b!=null and b.is_visible_in_tree() and not b.disabled
+	check(ready,label)
+	if not ready:return false
+	# 第一次点击重建菜单，第二次必须仍发给同一帧的旧按钮。
+	b.pressed.emit()
+	b.pressed.emit()
+	return true
+
 func has_label(part:String)->bool:
 	for l in ui.content.find_children("*","Label",true,false):
 		if l is Label and is_instance_valid(l) and part in l.text:return true
@@ -198,26 +208,31 @@ func run()->void:
 	check(km.draft==clip.plan,"续做还原配方")
 
 	# S3 磁贴旧回调双点防护：同一帧内二次触发只算一次。
-	var remove_btn:Button=find("取下来")
-	check(remove_btn!=null,"同草稿同猜菜磁贴为取下来")
+	reset_pantry(150,[{},{},{},{},{},{},{"番茄":1}])
+	var pantry3:Dictionary=sim.bag.dump()
 	var clip3:Dictionary=sim.days.kitchen.fridge.duplicate(true)
-	remove_btn.pressed.emit()
-	remove_btn.pressed.emit()
+	if not double_press("取下来","同草稿同猜菜磁贴为取下来"):
+		await finish()
+		return
+	check(is_same(sim.days.kitchen.fridge,clip) and sim.days.kitchen.fridge==clip3 and sim.bag.dump()==pantry3,"同帧双点不换贴、不扣钱料")
 	await process_frame
-	check(sim.days.kitchen.fridge==clip3,"取下双点不改磁贴")
+	check(is_same(sim.days.kitchen.fridge,clip) and sim.days.kitchen.fridge==clip3,"取下双点不改磁贴")
+	check(sim.bag.dump()==pantry3 and km.draft==clip3.plan,"确认前保留钱料和草稿")
 	check(find("取下来")!=null,"双点后磁贴仍在")
-	find("取下来").pressed.emit()
-	var confirm_rm:Button=find("取下冰箱贴")
-	check(confirm_rm!=null,"取下需确认")
-	confirm_rm.pressed.emit()
-	confirm_rm.pressed.emit()
+	# 抽屉已打开，再点新建的「取下来」会把它收起。
+	check(km.drawer=="换冰箱贴" and has_label("把冰箱上的纸条取下来吗？"),"旧按钮第二次点击不收起确认")
+	if not double_press("取下冰箱贴","取下需确认"):
+		await finish()
+		return
 	await process_frame
-	check(sim.days.kitchen.fridge.is_empty() and km.message==PIN_OK+"取下来啦，配方还在料理台上。","取下只执行一次且保留配方")
-	var pin2:Button=find("贴冰箱")
-	pin2.pressed.emit()
-	pin2.pressed.emit()
+	check(sim.days.kitchen.fridge.is_empty() and km.draft==clip3.plan and km.message==PIN_OK+"取下来啦，配方还在料理台上。","取下只执行一次且保留配方")
+	if not double_press("贴冰箱","取下后可重新贴冰箱"):
+		await finish()
+		return
 	await process_frame
-	check(sim.days.kitchen.fridge.plan==clip3.plan and km.message==PIN_OK+"贴好了。下次可以接着做，食材还没动。","贴贴只执行一次")
+	check(sim.days.kitchen.fridge==clip3 and km.message==PIN_OK+"贴好了。下次可以接着做，食材还没动。","贴贴只执行一次")
+	check(not sim.days.kitchen.unpin(sim,clip) and sim.days.kitchen.fridge==clip3,"过期取下请求不能移除同配方的新贴")
+	check(sim.bag.dump()==pantry3,"取下和重新贴回不消费钱料")
 
 	# S4 新草稿与磁贴冲突：首页先问再换，可回退。
 	km._open_plan(R.recipe("蘑菇浓汤"))
@@ -367,6 +382,9 @@ func run()->void:
 	check(km.next_morning()==false,"刷新后提示消失")
 	check(sim.bag.money==money0 and cbook.practice(0)==pr7,"看推荐不花钱不记厨艺")
 
+	await finish()
+
+func finish()->void:
 	print("snow_kitchen_clip checks=",checks," failures=",failed)
 	app.queue_free()
 	await process_frame

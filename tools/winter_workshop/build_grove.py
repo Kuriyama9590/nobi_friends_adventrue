@@ -20,8 +20,17 @@ def default_engine():
 
 
 def default_blender():
-    return Path(shutil.which("blender") or
-                Path(os.environ.get("ProgramFiles", "")) / "Blender Foundation/Blender 5.2/blender.exe")
+    if os.getenv("BLENDER_EXE"):
+        return Path(os.environ["BLENDER_EXE"])
+    relative = "Blender Foundation/Blender 5.2/blender.exe"
+    system = Path(os.environ.get("ProgramFiles", "")) / relative
+    if system.is_file():
+        return system
+    if os.getenv("LOCALAPPDATA"):
+        local = Path(os.environ["LOCALAPPDATA"]) / "Programs" / relative
+        if local.is_file():
+            return local
+    return Path(shutil.which("blender") or system)
 
 
 def build(args):

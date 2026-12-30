@@ -9,6 +9,8 @@ var _ui
 var _sim
 var _m:Market
 var _book_id:=-1
+var _revision:=0
+var _shown:Array=[]
 var _feedback:=""
 var _editor:=false
 var _key:=""
@@ -32,8 +34,20 @@ func _row()->HFlowContainer:
 	_ui.content.add_child(line)
 	return line
 
+func _dispatch(version:int,fn:Callable)->void:
+	# 同一摊的下一包可能恰好也找相同的零钱。旧按钮不能替新订单确认。
+	if version!=_revision or _ui.page!="周末集市":return
+	if _ui.game.sim.days.market!=_m or _shown!=_state():
+		_redraw()
+		return
+	fn.call()
+
+func _guard(fn:Callable)->Callable:
+	# 备货入口直接交给手工台或厨房，独立显示时也不依赖摊位菜单的寿命。
+	return _dispatch.bind(_revision,fn) if fn.get_object()==self else fn
+
 func _button(parent:Control,words:String,fn:Callable,primary:=false)->Button:
-	var b:Button=_ui.button(parent,words,fn,primary)
+	var b:Button=_ui.button(parent,words,_guard(fn),primary)
 	Folio.dress(b,primary,_ui.phone,17)
 	b.mouse_filter=Control.MOUSE_FILTER_PASS
 	return b
@@ -49,7 +63,7 @@ func _pick(field:String,value:int)->void:
 	_redraw(false)
 
 func _link(label:String,fn:Callable,parent:Control=null)->Button:
-	return Paper.link(_ui,_ui.content if parent==null else parent,label,fn)
+	return Paper.link(_ui,_ui.content if parent==null else parent,label,_guard(fn))
 
 func _fold(which:String)->void:
 	_panel="" if _panel==which else which
@@ -96,11 +110,13 @@ func _select(item:Dictionary)->void:
 	_redraw()
 
 func _travel(i:int)->void:
+	var queued:bool=_sim.has_route(_sim.team(_sim.selected))
 	if not _m.travel(_sim,i):
+		_feedback=_sim.message
 		_redraw()
 		return
 	_ui.show_page("")
-	_sim.say("到了摊前，点「周末集市」就能布摊。")
+	_sim.say(("已排在本队待办末尾。" if queued else "")+"到了摊前，点「周末集市」就能布摊。")
 
 func _look()->void:
 	var here:=Market.spot(_sim)
@@ -150,6 +166,7 @@ func _do(action:String,arg:Variant=null)->void:
 	_redraw()
 
 func page(ui)->void:
+	_revision+=1
 	_ui=ui
 	_sim=ui.game.sim
 	_m=_sim.days.market
@@ -162,11 +179,12 @@ func page(ui)->void:
 		mate=-1
 		_feedback=""
 	_m.update(_sim,0.)
+	_shown=_state()
 	var here:=Market.spot(_sim)
 	# 仅在本页挂时钟。到点收摊、队友离开、行程抵达都要刷新当前按钮。
 	var clock:=Timer.new()
 	clock.wait_time=.4
-	clock.timeout.connect(_refresh.bind(_state()))
+	clock.timeout.connect(_refresh.bind(_shown))
 	ui.content.add_child(clock)
 	clock.start()
 	var day:="%d 月 %d 日   周%s"%[_sim.month,_sim.date,WEEK[Market.weekday(_sim)]]
@@ -174,6 +192,7 @@ func page(ui)->void:
 	if not live:
 		_editor=false
 		_key=""
+		if _m.day!=Market.date(_sim) and _panel=="管理":_panel=""
 		if _panel not in ["布置","搭档","摊位","管理","熟客"]:_panel=""
 	elif _m.ticket!="" or _m.turn>=Market.CAP:
 		_editor=false
@@ -224,7 +243,7 @@ func _manage(day:String,here:int)->void:
 func _stock_tip()->void:
 	var book:Craft=_sim.days.craft
 	var work:=book.for_market(_sim.selected)
-	if not _sim.days.purse.unlocked or (work<0 and book.entries.size()>=Craft.MAX_WORKS):
+	if not _sim.days.purse.unlocked or (work<0 and not book.can_make()):
 		_text("还没备货。可以做份家常菜，或带上收好的蔬果。")
 		_link("看看家庭厨房",_ui.show_page.bind("家庭厨房"))
 		return
@@ -241,7 +260,13 @@ func _prepare(here:int,day:String)->void:
 	if not _m.available(_sim) or not Market.daytime(_sim):
 		_panel=""
 		Paper.new().note(_ui,"摊车",day,"北口西段","周六、周日   09:00 – 17:00")
-		_text("今天的六组客人都逛完了。下个集市日再见。" if not _m.available(_sim) else "还没到摆摊时间。先准备料理、蔬果或手作吧。原摊车照常点单。")
+		var next:=_m.next_session(_sim)
+		if not _m.available(_sim):_text("今天的六组客人都逛完了。")
+		elif Market.weekday(_sim) in [0,6] and _sim.minutes>=Market.HOURS[1]*60:
+			_text("今天已收摊，没卖出的货还在原处。")
+		if next>0:
+			_text("下次摆摊  ·  %d 月 %d 日 09:00。先准备料理、蔬果或手作吧。原摊车照常点单。"%[next/100%100,next%100])
+			_link("去家庭厨房备货",_ui.show_page.bind("家庭厨房"))
 		_regulars()
 		return
 	if here<0:

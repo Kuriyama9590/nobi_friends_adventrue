@@ -3,14 +3,22 @@ extends RefCounted
 const TRACE:="user://winter_street.log"
 const PREVIOUS:="user://winter_street.previous.log"
 const TRACE_LIMIT:=32768
-var active := OS.has_feature("android") or OS.has_feature("web") or "--mobile-budget" in OS.get_cmdline_user_args()
-var light:=false
+const FRAME_LIMITS:=[30,45,60]
+const HEIGHTS:=[540.,720.,1080.]
+const PIXELS:=[610000.,1100000.,2400000.]
+const LOD:=[4.,2.5,1.5]
+var active := OS.has_feature("android") or OS.has_feature("ios") or OS.has_feature("web") or "--mobile-budget" in OS.get_cmdline_user_args()
+var quality:=1
+var fps_limit:=30
+var light:bool:
+	get:return quality==0
 var _trace:FileAccess
 var _pending:=""
 var _remaining:=0
 var _started:=0
 var _checkpoint_delay:=0
 var _deferred_time:=0.
+var _supper_mark:=-1
 var prior := {}
 var ceiling := 1.
 var elapsed := 0.
@@ -48,7 +56,14 @@ func start(game)->void:
 	var prefs:=ConfigFile.new()
 	prefs.load(game.PREFS)
 	var ram:=int(OS.get_memory_info().get("physical",-1))
-	light=prefs.get_value("graphics","light",OS.has_feature("web") or (ram>0 and ram<=4096*1048576))==true or "--light-street" in OS.get_cmdline_user_args()
+	var legacy:bool=prefs.get_value("graphics","light",OS.has_feature("web") or (ram>0 and ram<=4096*1048576))==true
+	quality=0 if legacy else 1
+	if not OS.has_feature("web"):
+		var level:Variant=prefs.get_value("graphics","quality",quality)
+		var limit:Variant=prefs.get_value("graphics","fps_limit",30)
+		if level is int and level>=0 and level<HEIGHTS.size():quality=level
+		if limit is int and limit in FRAME_LIMITS:fps_limit=limit
+	if "--light-street" in OS.get_cmdline_user_args():quality=0
 	# 网页的 user:// 持久化到 IndexedDB，不持续写入诊断日志。
 	if OS.has_feature("web"):return
 	_open_trace(false)
@@ -56,7 +71,7 @@ func start(game)->void:
 	game.autosave.written.connect(_written)
 	var version:=str(ProjectSettings.get_setting("application/config/version",""))
 	if version.is_empty():version="dev"
-	note("boot build=%s light=%d ram=%d units=ms,MiB"%[version,int(light),_mib(ram)])
+	note("boot build=%s quality=%d fps=%d ram=%d units=ms,MiB"%[version,quality,fps_limit,_mib(ram)])
 
 func _mib(bytes:int)->int:
 	return roundi(bytes/1048576.) if bytes>0 else -1
@@ -82,6 +97,40 @@ func _writing()->void:
 
 func _written(ok:bool,usec:int,changed:bool)->void:
 	note("save.end ok=%d changed=%d us=%d"%[int(ok),int(changed),usec])
+
+func reset_supper_view()->void:
+	_supper_mark=-1
+
+# 围炉只在阶段、画质、树灯变化或重新进场时取一次场景状态。
+# 这是送绘前的节点和材质计数，不能用来判断设备最后是否画出了像素。
+func supper_view(game,zone:int)->void:
+	if not _trace:return
+	if zone!=1 or game.sim.days.tale.key!="meal":
+		_supper_mark=-1
+		return
+	var phase:=0
+	if game.sim.days.tale.away:phase=4
+	elif game.sim.done.get("tale_soup_shared",false):phase=3
+	elif game.tale.wait_for=="blocked":phase=2
+	elif game.tale.wait_for=="loaded":phase=1
+	var mark:=phase*8+quality*2+int(game.sim.tree_on)
+	if mark==_supper_mark:return
+	_supper_mark=mark
+	var rooms:Node3D=game.get_node("Rooms")
+	var visible:=0
+	var shared:=0
+	for batch in rooms.find_children("*","MultiMeshInstance3D",true,false):
+		if not batch.is_visible_in_tree():continue
+		visible+=1
+		if batch.material_override==game.interior:shared+=1
+	var grid=game.interior.get_shader_parameter("radiance_grid")
+	var lights=game.interior.get_shader_parameter("home_lights")
+	var night=game.interior.get_shader_parameter("night")
+	note("supper.view phase=%s backend=%s quality=%d rooms=%d upper=%d batches=%d shared=%d grid=%d tree=%d fire=%d night=%.3f"%[
+		["dinner","loaded","blocked","shared","away"][phase],RenderingServer.get_current_rendering_method(),quality,
+		int(rooms.is_visible_in_tree()),int(rooms.get_node("Upper").is_visible_in_tree()),visible,shared,
+		grid.get_depth() if grid is ImageTexture3D else -1,int(lights.x) if lights is Vector2 else -1,
+		int(lights.y) if lights is Vector2 else -1,night if night is float else -1.])
 
 func crossing(game,previous:int,zone:int)->void:
 	if not active:return
@@ -127,16 +176,35 @@ func checkpoint(game,dt:float)->void:
 	game.autosave.tick(game,_deferred_time)
 	_deferred_time=0.
 
+func _save_option(game,key:String,value:int)->void:
+	# 只写这次手动改的选项。自动降档后改帧率，不能把临时画质存成玩家偏好。
+	var prefs:=ConfigFile.new()
+	var result:=prefs.load(game.PREFS)
+	if result!=OK and result!=ERR_FILE_NOT_FOUND:
+		game.ui.notice("无法读取原设置，这次调整仅在本次游戏生效。")
+		return
+	if key=="quality":prefs.set_value("graphics","light",value==0)
+	if not OS.has_feature("web"):prefs.set_value("graphics",key,value)
+	if prefs.save(game.PREFS)!=OK:game.ui.notice("画面设置只在这次游戏里生效。")
+	note("%s=%d"%[key,value])
+
+func set_fps(game,limit:int)->void:
+	if not active or limit not in FRAME_LIMITS or OS.has_feature("web"):return
+	fps_limit=limit
+	Engine.max_fps=limit
+	_reset_sample()
+	_save_option(game,"fps_limit",limit)
+
+func set_quality(game,level:int)->void:
+	if not active or level<0 or level>=HEIGHTS.size():return
+	if quality!=level:
+		quality=level
+		_apply_quality(game)
+	_save_option(game,"quality",level)
+
 func toggle(game)->void:
 	if not active:return
-	light=not light
-	_resize(game)
-	game.get_viewport().mesh_lod_threshold=4. if light else 2.5
-	var prefs:=ConfigFile.new()
-	prefs.load(game.PREFS)
-	prefs.set_value("graphics","light",light)
-	if prefs.save(game.PREFS)!=OK:game.ui.notice("画面设置只在这次游戏里生效。")
-	note("light=%d"%int(light))
+	set_quality(game,1 if light else 0)
 	game.ui.rebuild()
 
 func memory_warning(game)->void:
@@ -144,11 +212,10 @@ func memory_warning(game)->void:
 	note("memory.warning light=%d"%int(light))
 	# 只在本次运行减轻负担，不覆盖玩家的画面偏好。已经降过分辨率时不能反向调高。
 	if light:return
-	light=true
+	quality=0
 	if prior.is_empty():return
 	var view:Viewport=game.get_viewport()
-	_resize(game,view.scaling_3d_scale)
-	view.mesh_lod_threshold=4.
+	_apply_quality(game,view.scaling_3d_scale)
 	note("memory.reduced scale=%.2f"%view.scaling_3d_scale)
 
 func copy_trace(game)->void:
@@ -162,11 +229,10 @@ func copy_trace(game)->void:
 func install(game,finish:MeshInstance3D)->void:
 	if not active:return
 	var view:Viewport = game.get_viewport()
-	prior = {"scale":view.scaling_3d_scale,"aa":view.msaa_3d,"canvas":view.msaa_2d,"fps":Engine.max_fps,"lod":view.mesh_lod_threshold}
+	prior = {"scale":view.scaling_3d_scale,"aa":view.msaa_3d,"canvas":view.msaa_2d,"fps":Engine.max_fps,"lod":view.mesh_lod_threshold,
+		"post":view.screen_space_aa,"bias":view.texture_mipmap_bias}
 	view.msaa_2d = Viewport.MSAA_DISABLED
-	view.msaa_3d = Viewport.MSAA_DISABLED
-	view.mesh_lod_threshold = 4. if light else 2.5
-	Engine.max_fps = 30
+	Engine.max_fps=fps_limit
 	# 避免每像素的双向深度搜索、反射追踪及全屏多级模糊，保留角色脚底阴影。
 	finish.hide()
 	# 街景和室内已使用烘焙光照格。天空保留原画，不再为环境反射生成大立方图。
@@ -182,7 +248,16 @@ func install(game,finish:MeshInstance3D)->void:
 		face.msaa_2d=Viewport.MSAA_DISABLED if OS.has_feature("web") else Viewport.MSAA_2X
 		face.size=Vector2i(512,512)
 		face.render_target_update_mode=SubViewport.UPDATE_ONCE
-	_resize(game)
+	_apply_quality(game)
+
+func _apply_quality(game,upper:=1.)->void:
+	var view:Viewport=game.get_viewport()
+	view.mesh_lod_threshold=LOD[quality]
+	# 屋檐、窗格和电线主要是几何边缘。轻量档避免分配多重采样目标。
+	view.msaa_3d=Viewport.MSAA_DISABLED if light or OS.has_feature("web") else Viewport.MSAA_4X
+	if not OS.has_feature("web"):
+		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if light else Viewport.SCREEN_SPACE_AA_DISABLED
+	_resize(game,upper)
 
 func _split_rest(root:Node)->void:
 	# 休息区原批次横跨约 80 米，站在家门口会把另一头的装饰也送进绘制。
@@ -248,10 +323,19 @@ func street_view(game,zone:int)->void:
 
 func _resize(game,upper:=1.)->void:
 	display = game.get_window().size
-	var height:=540. if light else 720.
-	var area:=610000. if light else 1100000.
+	var height:float=HEIGHTS[quality]
+	var area:float=PIXELS[quality]
 	ceiling = clampf(minf(height/maxi(display.y,1),sqrt(area/maxf(display.x*display.y,1.))),.24,1.)
-	game.get_viewport().scaling_3d_scale = minf(upper,ceiling)
+	_set_scale(game.get_viewport(),minf(upper,ceiling))
+	_reset_sample()
+
+func _set_scale(view:Viewport,scale:float)->void:
+	view.scaling_3d_scale=scale
+	# Godot 下采样时会给纹理叠加 log2(scale) 的负偏移。按真实像素覆盖范围选 mip，
+	# 避免细木纹和招牌在远处继续读取超出当前画面分辨率的细节。
+	if not OS.has_feature("web"):view.texture_mipmap_bias=-log(scale)/log(2.)
+
+func _reset_sample()->void:
 	elapsed=0.
 	frames=0
 	slow=0
@@ -266,14 +350,14 @@ func frame(game,dt:float)->void:
 	frames+=1
 	if elapsed<2.:return
 	var fps:=frames/elapsed
-	slow=slow+1 if fps<26. else 0
-	fast=fast+1 if fps>29. else 0
+	slow=slow+1 if fps<fps_limit*(26./30.) else 0
+	fast=fast+1 if fps>fps_limit*(29./30.) else 0
 	var view:Viewport=game.get_viewport()
 	if slow>=2:
-		view.scaling_3d_scale=maxf(ceiling*.70,view.scaling_3d_scale-ceiling*.10)
+		_set_scale(view,maxf(ceiling*.70,view.scaling_3d_scale-ceiling*.10))
 		slow=0
 	elif fast>=6:
-		view.scaling_3d_scale=minf(ceiling,view.scaling_3d_scale+ceiling*.05)
+		_set_scale(view,minf(ceiling,view.scaling_3d_scale+ceiling*.05))
 		fast=0
 	elapsed=0.
 	frames=0
@@ -293,6 +377,8 @@ func restore(game)->void:
 	view.scaling_3d_scale=prior.scale
 	view.msaa_2d=prior.canvas
 	view.msaa_3d=prior.aa
+	view.screen_space_aa=prior.post
+	view.texture_mipmap_bias=prior.bias
 	view.mesh_lod_threshold=prior.lod
 	Engine.max_fps=prior.fps
 	prior.clear()

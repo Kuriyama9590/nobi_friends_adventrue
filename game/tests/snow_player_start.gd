@@ -3,7 +3,7 @@ extends SceneTree
 ## 主测 game/snow_street/player_card.gd + welcome.gd 在真实 life.tscn 首启链路里的行为。
 ## 新设计（标题层先行）：首启与已登记回访都先进独立标题层 title.active，此时 welcome.active=false、
 ## tale.guiding()=false，开局剧情冻结、时钟不走、输入不穿透；title.panel.start（Button）点下才进原流程——
-## 首次弹登记（提交后进入纸条），已有偏好直接开始主线；title.panel.resume 仅有存档才显示，恢复保存进度。
+## 首次弹登记，已有偏好不再弹卡。有自动档时要再确认一次才能重开，继续按钮恢复保存进度。
 ## 其余断言：首启默认未勾、换一个、输入/非法/重复 Enter、按键遮断与开局剧情、未同意或无地址不联网、
 ## 再次设置与取消、勾选后离线不传、撤回、二次进入与读档无关、详情页与横屏窄屏布局、Esc/取消策略。
 ## 与 snow_share_choice.gd（数据层字段与持久化）互补，不重复其断言；该文件由主会话维护，本单不改。
@@ -19,6 +19,7 @@ extends SceneTree
 ##     --log-file "$work\logs\snow_player_start.log" --script res://tests/snow_player_start.gd
 
 const PT:=preload("res://snow_street/playtest.gd")
+const Checkpoint:=preload("res://snow_street/winter_checkpoint.gd")
 const LIFE:="res://snow_street/life.tscn"
 const LOOPBACK_PORT:=48210
 const LOOPBACK_URL:="http://127.0.0.1:%d/v1/playtest"%LOOPBACK_PORT
@@ -44,7 +45,13 @@ func _initialize()->void:
 		printerr("ABORT: user:// 未落在 game/builds/verify/evening23/ 隔离目录，拒绝运行：",OS.get_user_data_dir())
 		quit(2)
 		return
-	slot="user://snow_player_start_slot_%d.cfg"%OS.get_process_id()
+	# 封面在 _ready 时已经选好槽。正式链路从显示到读写都用同一个隔离槽。
+	slot=SAVE_PATH
+	for p:String in [slot,PT.PLAYER,PT.METRICS,PT.STOPPED]+Array(Checkpoint.paths_for(slot)):
+		if FileAccess.file_exists(p):
+			printerr("ABORT: 请使用空的 evening23 隔离目录，已有原件保留。")
+			quit(2)
+			return
 	print("隔离 user:// = ",ud)
 	print("环境: godot=",Engine.get_version_info().string," editor=",OS.has_feature("editor")," pid=",OS.get_process_id()," slot=",slot)
 	run.call_deferred()
@@ -91,6 +98,7 @@ func type_char(ch:String)->void:
 
 func uclick(c:Control)->void:
 	# 真实鼠标路径：按下与抬起是不同事件，都走 viewport.push_input。
+	if not check(is_instance_valid(c) and c.is_visible_in_tree(),"鼠标落点对应现有可见控件"):return
 	var at:Vector2=c.get_global_transform_with_canvas()*(c.size*.5)
 	var mv:=InputEventMouseMotion.new()
 	mv.position=at
@@ -189,6 +197,25 @@ func press_start()->void:
 	await frames(2)
 
 
+func saved_files()->Dictionary:
+	var result:={}
+	for p:String in [slot]+Array(Checkpoint.paths_for(slot)):
+		if FileAccess.file_exists(p):result[p]=FileAccess.get_sha256(p)
+	return result
+
+
+func keep_autos(stage:String)->bool:
+	# 主动分出「只有手动档」的子例，保留本组自己生成的自动档副本，避免坏手动档回退到健康自动档。
+	for p:String in Checkpoint.paths_for(slot):
+		if not FileAccess.file_exists(p):continue
+		var kept:=p+"."+stage+".bak"
+		var digest:=FileAccess.get_sha256(p)
+		if not check(not FileAccess.file_exists(kept) and DirAccess.rename_absolute(
+				ProjectSettings.globalize_path(p),ProjectSettings.globalize_path(kept))==OK
+				and FileAccess.get_sha256(kept)==digest,stage+" 原样保留本组自动档"):return false
+	return true
+
+
 func submit_enter()->void:
 	# 聚焦输入框后按真实回车提交；卡片已关时为空操作。
 	var c=card()
@@ -226,7 +253,7 @@ func boot()->void:
 		return
 	app=current_scene
 	app.set_process(false)
-	app.user_save=slot
+	check(app.user_save==slot and app.autosave.slot==slot,"标题、手动存档与自动档绑定同一隔离槽")
 	app.ui.motion_off=true
 	app.art.moments.delay=9999.
 	app.tick(0.)
@@ -528,11 +555,8 @@ func run()->void:
 	check(not save_text.contains("bobo_02") and not save_text.contains("winter_player") and not save_text.contains("playtest"),"游戏存档不含报名数据")
 	check(app.stats.request==null,"存读档无网络对象")
 
-	section("A12 · 二次进入先回标题层，点开始直接主线，选择持久")
+	section("A12 · 二次进入先回标题层，确认重开后进主线，选择持久")
 	await shutdown()
-	# 标题层「继续」按真实启动时序判断存档：真实二启时默认档位已在盘上，这里先把槽位档同步到默认路径。
-	if FileAccess.file_exists(slot):
-		DirAccess.copy_absolute(ProjectSettings.globalize_path(slot),ProjectSettings.globalize_path(SAVE_PATH))
 	await boot()
 	check(not app.welcome.active,"二次正式启动不再弹卡")
 	check(prefs_text()==prefs2 and app.stats.owner==null,"封面保留原偏好，不启动统计会话")
@@ -547,7 +571,13 @@ func run()->void:
 		check(title_resume()!=null and title_resume().is_visible_in_tree(),"有存档时标题层显示继续按钮（resume 为 Button）")
 		check(title_resume().get_global_rect().end.y<title_start().get_global_rect().position.y,"继续和重新开始各有一行")
 		check(title_resume().has_focus(),"有存档时聚焦继续上次")
-		# 点「开始」进入原流程：已有偏好直接开始主线，不再弹登记卡。
+		var previous:=saved_files()
+		check(app.autosave.has_auto() and previous.has(slot),"第一次离开时手动和自动档都在")
+		await press_start()
+		check(title_layer()!=null and app.title.confirming_restart and title_start().text=="确定重新开始"
+				and title_resume().has_focus(),"第一下只询问，焦点退回继续按钮")
+		check(saved_files()==previous and prefs_text()==prefs2 and not app.tale.guiding()
+				and not app.welcome.active and app.stats.owner==null,"未确认时不动存档和偏好，不提前登记或开场")
 		await press_start()
 		check(title_layer()==null,"点开始后标题层退场")
 		check(not app.welcome.active,"已有偏好点开始直接开始主线，不弹报名卡")
@@ -558,7 +588,10 @@ func run()->void:
 	app.ui.show_page("时光")
 	await frames(1)
 	entry=journal_entry()
-	check(entry!=null,"时光入口显示已保存 ID")
+	if not check(entry!=null,"时光入口显示已保存 ID"):
+		await shutdown()
+		bail()
+		return
 	await uclick(entry)
 	c=card()
 	check(c!=null and c.edit.text=="bobo_02" and not c.opt.button_pressed,"再次设置入口预填正确")
@@ -660,6 +693,9 @@ func run()->void:
 	await shutdown()
 
 	section("A12c · 剧情中途和损坏的存档")
+	if not keep_autos("manual"):
+		bail()
+		return
 	await boot()
 	if check(title_start()!=null,"能从封面开始一段新故事"):
 		title_start().grab_focus()
@@ -676,6 +712,9 @@ func run()->void:
 		check(app.tale.guiding() and app.tale.st.key=="paper","剧情中的存档恢复后主线接管")
 		check(app.ui.visible and not app.eve.active and not app.welcome.active,"首页不残留合影演出或登记卡")
 	await shutdown()
+	if not keep_autos("corrupt"):
+		bail()
+		return
 	await boot()
 	if check(title_resume()!=null,"坏档仍能看到继续入口"):
 		var damaged:=FileAccess.open(slot,FileAccess.WRITE)
@@ -688,10 +727,18 @@ func run()->void:
 		check(title_layer()!=null and not app.title.panel.warning.text.is_empty(),"有明确读档反馈")
 		check(digest==FileAccess.get_sha256(slot),"未改动损坏的原档")
 		await press_start()
+		check(title_layer()!=null and not app.tale.guiding() and digest==FileAccess.get_sha256(slot),
+				"封面打开后档案被外部改写，不能把变动当成已确认")
+		await shutdown()
+		await boot()
+		await press_start()
 		check(app.tale.guiding() and digest==FileAccess.get_sha256(slot),"开始新故事不会覆盖损坏的档")
 	await shutdown()
 
 	section("A12d · 真实触屏路径")
+	if not keep_autos("touch"):
+		bail()
+		return
 	await boot()
 	if check(title_start()!=null,"封面触摸入口可用"):
 		var touch_at:Vector2=title_start().get_global_transform_with_canvas()*(title_start().size*.5)
@@ -717,6 +764,9 @@ func run()->void:
 	if not OS.has_feature("editor"):
 		untested.append("回环注入分支需 editor 特性，本进程 OS.has_feature(\"editor\")=false，在线卡片未测")
 	else:
+		if not keep_autos("offline"):
+			bail()
+			return
 		wipe()
 		await boot()
 		if not check(title_layer()!=null,"注入前首启先进标题层（title.active）"):
@@ -786,8 +836,6 @@ func run()->void:
 	check(PT.VERSION==1 and PT.BUILD=="winter1","版本与构建标记未变")
 	if FileAccess.file_exists(slot):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot))
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
 	summary()
 	quit(1 if bad else 0)
 

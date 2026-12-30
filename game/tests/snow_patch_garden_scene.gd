@@ -98,6 +98,18 @@ func unblocked(tag:String)->void:
 	for a in areas:
 		check(not a[1].has_point(screen),"%s 的%s 不挡 Yesbi 投影 %s"%[tag,a[0],screen])
 
+func tap_menu(button:Button,label:String)->void:
+	var area:Rect2=(button.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,button.size)).intersection(root.get_visible_rect())
+	check(button.is_visible_in_tree() and not button.disabled and area.has_area(),"视口内可点 "+label)
+	if not area.has_area():return
+	for down in [true,false]:
+		var touch:=InputEventScreenTouch.new()
+		touch.index=1
+		touch.position=area.get_center()
+		touch.pressed=down
+		root.push_input(touch,true)
+		await process_frame
+
 ## 日常快门只允许出现在打开的菜单里。点击后菜单立即收起，再交给 life.take_photo。
 func menu_photo(label:String)->void:
 	ui.render()
@@ -110,16 +122,28 @@ func menu_photo(label:String)->void:
 		check(is_instance_valid(ui.touch.shutter) and ui.touch.shutter==ui.drawer.photo_button,"快门别名指向菜单拍照 "+label)
 		check(not ui.touch.shutter.is_visible_in_tree(),"未开菜单不透出日常快门 "+label)
 	check(ui.compact.is_visible_in_tree(),"菜单入口可见 "+label)
-	ui.compact.pressed.emit()
+	# step() 推进生活时间，侧页退场则由真实帧上的 Tween 完成。
+	# 退场中的触点不能穿透，关闭后只按一次就应展开。
+	if ui.drawer.guard.closing:
+		await tap_menu(ui.compact,"退场时的菜单 "+label)
+		check(not ui.expanded,"退场时不透点 "+label)
+	for i in 90:
+		if not ui.drawer.guard.closing:break
+		await process_frame
+	check(not ui.drawer.guard.closing and not ui.panel.visible,"侧栏退场完成 "+label)
+	await tap_menu(ui.compact,"日常菜单 "+label)
 	await process_frame
 	await process_frame
 	check(ui.expanded and ui.drawer.drawer.is_visible_in_tree(),"日常菜单已展开 "+label)
 	check(ui.drawer.photo_button.is_visible_in_tree(),"拍照键在菜单内可见 "+label)
 	check(ui.drawer.photo_button.get_global_rect().intersects(ui.drawer.drawer.get_global_rect()),"拍照键随菜单遮挡 "+label)
-	ui.drawer.photo_button.pressed.emit()
+	var photos:Array=sim.days.photos.duplicate(true)
+	ui.notice_text=""
+	await tap_menu(ui.drawer.photo_button,"拍照 "+label)
 	await process_frame
 	await process_frame
 	check(not ui.expanded and not ui.drawer.drawer.is_visible_in_tree(),"菜单拍照后自动收起 "+label)
+	check(not app.snapping and ui.notice_text=="请在图形试玩中拍照" and sim.days.photos==photos,"确实到达快门，无头拒拍不写相册 "+label)
 	if ui.phone:
 		check(not ui.touch.shutter.is_visible_in_tree(),"收起后不残留日常快门 "+label)
 	check(ui.compact.is_visible_in_tree(),"拍照后菜单入口恢复 "+label)

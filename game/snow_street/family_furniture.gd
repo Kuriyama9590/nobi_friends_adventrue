@@ -239,6 +239,18 @@ func collect(item: int) -> bool:
 	return true
 
 
+func collect_all() -> bool:
+	if placed.is_empty():
+		return _fail("客厅软装已经收好了。")
+	_remember()
+	placed.clear()
+	preview.clear()
+	samples.clear()
+	revision += 1
+	message = "客厅软装已收回，配色和照片都留着。"
+	return true
+
+
 func undo() -> bool:
 	if undo_stack.is_empty():
 		return _fail("还没有可以撤销的摆放。")

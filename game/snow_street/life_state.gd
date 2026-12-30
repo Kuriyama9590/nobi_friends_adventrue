@@ -1,8 +1,10 @@
 extends RefCounted
+const Housework=preload("res://snow_street/family_housework.gd")
 const Spacing=preload("res://snow_street/party_spacing.gd")
 const Plan=preload("res://snow_street/home_plan.gd")
 const Pantry=preload("res://snow_street/pantry.gd")
 const Days=preload("res://snow_street/winter_days.gd")
+const Overnight=preload("res://snow_street/family_overnight.gd")
 const Swim=preload("res://snow_street/river_swim.gd")
 var swim:=Swim.new()
 const SaveStore=preload("res://snow_street/save_store.gd")
@@ -65,6 +67,25 @@ var last_save_result:=SaveStore.Result.OK
 ## 同一份生活对象复用锁服务，使 350ms 手动重试能累计单调宽限；不跨对象共享。
 var _save_store:=SaveStore.new()
 
+func waiting_for_supper()->Array[String]:
+	var waiting:Array[String]=[]
+	for i in people.size():
+		var a:Dictionary=people[i]
+		if a.zone!=1 or a.p.distance_to(Vector2(5.75,5.02))>=2. or a.stair>=0. or (not a.tasks.is_empty() and a.p.distance_to(PARTY[i])>.3):
+			waiting.append(HEROES[i])
+	return waiting
+
+func leave_supper()->void:
+	if not meeting:return
+	meeting=false
+	# 只撤回本次叫饭。途中另排的采买、送信和其他队伍的任务要继续。
+	for i in people.size():
+		var a:Dictionary=people[i]
+		if a.tasks.is_empty() or a.tasks[0].kind!="围炉":continue
+		var rest:Array=a.tasks.slice(1)
+		clear(i)
+		a.tasks=rest
+
 func _init(rects:Array)->void:
 	nav=Plan.new(rects)
 	for i in 5:
@@ -88,6 +109,7 @@ static func area_name(zone:int)->String:
 
 func clear(i:int)->void:
 	var a:Dictionary=people[i]
+	if i==days.stamps%5:days.release_pose()
 	if days.night.active>=0 and i in days.night.pair():days.night.cancel(self)
 	a.tasks=[]
 	a.path=PackedVector2Array()
@@ -107,6 +129,7 @@ func cancel(all_members:=true)->void:
 	manual=false
 
 func select(i:int)->void:
+	if selected!=i:days.release_pose()
 	selected=i
 	manual=false
 	history.clear()
@@ -200,24 +223,40 @@ func choose_preset(which:int)->void:
 		var a:Dictionary=people[t[0]]
 		for j in range(1,t.size()):gather_one(t[j],a.zone,a.p,j)
 
-func queue(i:int,zone:int,goal:Vector2,what:String,kind:="",item:="",duration:=0.)->void:
+const TASK_LIMIT:=24
+
+func room_for_tasks(group:Array,count:=1)->bool:
+	for i in group:
+		if people[i].tasks.size()+count>TASK_LIMIT:
+			say(HEROES[i]+" 的待办已满，先完成或移走一件吧")
+			return false
+	return true
+
+func has_route(group:Array)->bool:
+	for i in group:
+		var a:Dictionary=people[i]
+		if not a.tasks.is_empty() or a.busy!="" or a.stair>=0.:return true
+	return false
+
+func queue(i:int,zone:int,goal:Vector2,what:String,kind:="",item:="",duration:=0.)->bool:
 	var a:Dictionary=people[i]
-	if a.tasks.size()>=24:
-		say("待办已满，先完成几件吧")
-		return
+	if not room_for_tasks([i]):return false
 	if story>0.:
 		story=0.
 		days.night.ending=false
 	a.tasks.append({"z":zone,"goal":goal,"label":what,"kind":kind,"item":item,"duration":duration})
 	a.trail=false
-	a.bath_wait=false
+	if a.tasks.size()==1:a.bath_wait=false
 	a.next_idle=time+14.
+	return true
 
-func order(zone:int,goal:Vector2,label:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->void:
+func order(zone:int,goal:Vector2,label:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->bool:
 	if not nav.allows(zone,goal):
 		say("这里没有落脚处")
-		return
+		return false
 	var t:=[selected] if solo else team(selected).duplicate()
+	# 先查全组，再改动任何人的任务、路线或手动跟随状态。
+	if append and not room_for_tasks(t):return false
 	t.erase(selected)
 	t.push_front(selected)
 	manual=false
@@ -228,20 +267,32 @@ func order(zone:int,goal:Vector2,label:String,append:=false,kind:="",item:="",du
 		if j==0 or together:
 			queue(t[j],zone,position_for(zone,goal,j),label,kind,item,duration)
 		else:queue(t[j],zone,position_for(zone,goal,j),"同行 · "+label)
+	return true
 
 func is_bedtime()->bool:
 	return people.any(func(a):return a.tasks.any(func(t):return t.kind=="睡觉"))
 
-func sleep_together()->void:
-	if is_bedtime():return
-	if people.any(func(a):return a.tasks.size()>=24):
-		say("有人待办已满，先完成几件吧")
-		return
+func sleep_together(wake_day:=-1)->bool:
+	var overnight:=wake_day!=-1
+	if overnight or days.daily_home():
+		var why:=Overnight.reason(self,overnight)
+		if why=="" and overnight and wake_day!=Overnight.tomorrow(self):why="日期变了，请重新确认起床时间。"
+		if why!="":
+			say(why)
+			return false
+	elif is_bedtime() or not room_for_tasks(range(5)):return false
 	# 不合并分队，不覆盖在途委托。五个站位都在原有床尾通道。
-	for i in 5:queue(i,2,Vector2(3.+1.5*i,4.98),"睡觉","睡觉","",18.)
+	var label:="小憩" if days.daily_home() else "睡觉"
+	for i in 5:
+		queue(i,2,Vector2(3.+1.5*i,4.98),"一起过夜" if overnight else label,"睡觉","",18.)
+		# 随原任务存读，撤掉任务或提前起床就不再跳时。
+		if overnight:people[i].tasks.back().wake_day=wake_day
 	manual=false
 	history.clear()
-	say("等大家到齐，一起钻进大被窝")
+	if overnight:say("各自忙完再上床，睡到%s 09:00。"%Overnight.Diary.calendar(wake_day))
+	elif days.daily_home():say("一起小憩一会儿，时钟照常走。")
+	else:say("等大家到齐，一起钻进大被窝")
+	return true
 
 func settle_beds()->void:
 	if not people.any(func(a):return a.busy=="等伙伴上床"):return
@@ -262,20 +313,26 @@ func settle_beds()->void:
 		a.remaining=a.tasks[0].duration
 		a.face=0.
 
-func visit(place:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->void:
+func visit(place:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->bool:
+	if kind=="洗碗" or (append and kind in Housework.CHORES):
+		var reason:=Housework.blocked(self,kind)
+		if reason!="":
+			say(reason)
+			return false
 	var loc:Array=Plan.PLACES[place]
+	if place in ["一楼电梯","二楼电梯"] and not append and has_route([selected] if solo else team(selected)):
+		say("本队还有行程，先确认换乘或排到待办最后")
+		return false
 	if kind=="烹饪" and item=="胡萝卜浓汤":
 		loc=[1,14.21,3.12]
 	var text:=place if kind=="" else kind+(" · "+item if item!="" else "")
 	# 上楼、下楼走到另一层平台内侧，正常寻路仍以梯口为交接点。
 	if not append and place=="上楼":
-		order(5,Plan.DOORS[5][0]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
-		return
+		return order(5,Plan.DOORS[5][0]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
 	if not append and place=="下楼":
-		order(4,Plan.DOORS[5][1]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
-		return
-	if lift(place,append,kind,item,duration,solo):return
-	order(loc[0],Vector2(loc[1],loc[2]),text,append,kind,item,duration,solo)
+		return order(4,Plan.DOORS[5][1]+ARCADE_CLEAR,text,append,kind,item,duration,solo)
+	if lift(place,append,kind,item,duration,solo):return true
+	return order(loc[0],Vector2(loc[1],loc[2]),text,append,kind,item,duration,solo)
 
 ## 电梯直接换层：站在电玩城一层点了二楼电梯，或站在二层点了一楼电梯，本队当层的人随电梯过去。
 func lift(place:String,append:bool,kind:String,item:String,duration:float,solo:bool)->bool:
@@ -291,6 +348,7 @@ func lift(place:String,append:bool,kind:String,item:String,duration:float,solo:b
 		loc=[1,14.21,3.12]
 	var text:=place if kind=="" else kind+(" · "+item if item!="" else "")
 	var t:Array=[selected] if solo else team(selected).duplicate()
+	if has_route(t):return false
 	t.erase(selected)
 	t.push_front(selected)
 	manual=false
@@ -439,9 +497,24 @@ func note(s:String)->void:
 	if book.size()>28:book.pop_back()
 	say(s)
 
+# 两只分别完成，先结束的一只只在对方同一次任务上留个标记。旧档没有配对信息，不猜搭档。
+func _clap_done(i:int,task:Dictionary)->void:
+	var parts:PackedStringArray=task.item.split(":")
+	if parts.size()!=3 or parts[0] not in ["0","1","2","3","4"] or parts[1] not in ["0","1","2","3","4"]:return
+	var pair:=[int(parts[0]),int(parts[1])]
+	if pair[0]==pair[1] or i not in pair or not days.bonds.enabled(self):return
+	var j:int=pair[1] if i==pair[0] else pair[0]
+	var peer:Dictionary=people[j]
+	if not nearby(i,j) or people[i].p.distance_to(peer.p)>1.1 or not nav.clear(peer.zone,people[i].p,peer.p):return
+	if task.get("met",-1)==j:
+		days.diary.record(self,"击掌",pair,"面对面伸出手，啪地击了个掌。")
+	elif peer.busy=="击掌" and not peer.tasks.is_empty() and peer.tasks[0].kind=="击掌" and peer.tasks[0].item==task.item:
+		peer.tasks[0].met=i
+
 func complete(i:int)->void:
 	var a:Dictionary=people[i]
 	var task:Dictionary=a.tasks.pop_front()
+	if task.kind=="":days.finish_walk(self,i,task)
 	var result:String=task.label
 	var ok:=true
 	match task.kind:
@@ -483,24 +556,36 @@ func complete(i:int)->void:
 				if not receipt.is_empty():result+="，用上了"+Pantry.harvest_note(receipt)
 		"吃饭":
 			ok=bag.eat(7,task.item)
-			if ok:dirty_dishes+=1
+			if ok:
+				dirty_dishes+=1
+				preload("res://snow_street/breakfast.gd").ate(self,task.item)
 			else:say(bag.error)
 		"备餐":
 			if i==1:tree_on=true
-		"扫地":dirt=false
-		"洗碗":dirty_dishes=0
-		"叠被子":done["folded"]=true
-		"铺被子":done["folded"]=false
+		"扫地","洗碗","叠被子","铺被子":
+			result=Housework.finish(self,task)
+			ok=result!=""
+			if not ok:say("碗都洗干净了")
+		"泡澡":
+			result="泡完温泉，上岸了" if task.z==3 else "洗好澡，离开浴缸了"
 		"点树灯":tree_on=not tree_on
 		"拉铃":done["bell"]=time
 		"送礼":
 			var recipient:=int(task.item)
-			if not nearby(i,recipient) or bag.items(i).is_empty():
+			var gift:String=task.get("gift","")
+			# 旧版没记礼物名。仅当包内只有一种物品时才有唯一答案。
+			if not task.has("gift"):
+				var options:=bag.items(i)
+				if options.size()==1:gift=options.keys()[0]
+			if recipient not in range(5) or recipient==i or not nearby(i,recipient):
 				ok=false
-				say("需要带上礼物，走到伙伴身边")
+				say("伙伴走远了，礼物还在随身包里")
+			elif gift=="" or bag.quantity(i,gift)<1:
+				ok=false
+				say("找不到选好的礼物，请重新选一件")
 			else:
-				var gift:String=bag.items(i).keys()[0]
 				ok=bag.transfer(i,recipient,gift)
+				if not ok:say(bag.error)
 				result="把"+gift+"送给了"+HEROES[recipient]
 	if ok and task.kind!="" and (task.kind!="睡觉" or i==selected):
 		done[task.kind]=true
@@ -508,6 +593,7 @@ func complete(i:int)->void:
 			"烹饪":days.diary.record(self,"厨房",[i],result+"。")
 			"送礼":days.diary.record(self,"送礼",[i,int(task.item)],result+"。")
 			"拉铃":days.diary.record(self,"散步",[i],"在听雪亭摇响了铃铛。")
+			"击掌":_clap_done(i,task)
 		note(HEROES[i]+" · "+result)
 	a.busy=""
 	a.remaining=0.
@@ -673,6 +759,11 @@ func advance(i:int,dt:float,green:bool)->void:
 		a.tasks[0].seat=aim if aim in spots else spots.front()
 		a.moving=false
 	var task:Dictionary=a.tasks[0]
+	if task.kind=="洗碗":
+		task.wash_count=dirty_dishes
+		if dirty_dishes<=0:
+			complete(i)
+			return
 	if task.kind=="烹饪" and task.item=="胡萝卜浓汤":
 		for other in people:
 			if other.busy=="烹饪 · 胡萝卜浓汤":return
@@ -775,7 +866,11 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	dt=minf(.12,dt*pace)
 	time+=dt
 	# 故事里等玩家看纸条、逛店会用掉真实时间，日历由场景转换推进。
-	if not days.tale.active() or days.tale.away:minutes+=dt
+	if not days.tale.active() or days.tale.away:
+		var wake:=-1.
+		if people[0].busy=="睡觉" and people[0].remaining<=dt and direction.length()<=.001:
+			wake=Overnight.wake_minutes(self,dt)
+		minutes=wake if wake>=0. else minutes+dt
 	if minutes>=1440.:
 		var old:=Time.get_unix_time_from_datetime_dict({"year":year,"month":month,"day":date})
 		var tomorrow:=Time.get_date_dict_from_unix_time(old+86400)
@@ -784,20 +879,21 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 		date=tomorrow.day
 		minutes-=1440.
 		dirt=true
-		if month==12 and date==25 and not story_seen:
+		if month==12 and date==25 and not story_seen and not days.daily_home():
 			note("圣诞快乐！在时光里可以重温平安夜")
 			story_seen=true
 	if story>0.:
 		var previous_story:=story
 		story=maxf(0.,story-dt)
-		if story==0. and not days.night.ending and not (days.tale.key=="meal" and not days.tale.away) and people.all(func(a):return a.zone==1 and a.tasks.is_empty()):
+		if story==0. and not days.night.ending and not days.daily_home() and not days.tale.active() and people.all(func(a):return a.zone==1 and a.tasks.is_empty()):
 			days.night.ending=true
 			story=16.
 			midnight_settled=false
 		if days.night.ending and not midnight_settled and ((previous_story>3.5 and story<=3.5) or (previous_story>0. and story<=0.)):
 			_settle_eve_midnight()
 		if story==0.:days.night.ending=false
-	var motion:bool=direction.length()>.001 and actor().stair<0.
+	# follow() 会接管并取消整队任务，集合期间只接受明确的暂离。
+	var motion:bool=not meeting and story<=0. and direction.length()>.001 and actor().stair<0.
 	var followed:Array=[]
 	if motion:followed=follow(dt,direction,green)
 	else:
@@ -822,7 +918,7 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	days.tea.update(self,dt)
 
 func _settle_eve_midnight()->void:
-	if midnight_settled:return
+	if midnight_settled or days.daily_home():return
 	midnight_settled=true
 	if days.eve.remember("midnight","hug" if days.night.closer else "cheek"):
 		days.wave+=1
@@ -1023,7 +1119,14 @@ func read_config(cfg:ConfigFile)->bool:
 			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
 			if not task.z is int or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
 			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float or not is_finite(task.duration):return false
-			if task.kind=="送礼" and int(task.item) not in range(5):return false
+			if task.kind=="送礼" and (task.item not in ["0","1","2","3","4"] or int(task.item)==person_index):return false
+			if task.has("gift") and (task.kind!="送礼" or not task.gift is String or task.gift.is_empty()):return false
+			if task.has("wash_count") and (task.kind!="洗碗" or not task.wash_count is int or task.wash_count<=0):return false
+			if task.has("met"):
+				if task.kind!="击掌" or not task.met is int or task.met not in range(5) or task.met==person_index:return false
+				var pair:PackedStringArray=task.item.split(":")
+				if pair.size()!=3 or not pair[2].is_valid_float():return false
+				if [pair[0],pair[1]] not in [[str(task.met),str(person_index)],[str(person_index),str(task.met)]]:return false
 			if task.has("seat") and (task.kind!="泡澡" or not task.seat is int or task.seat<0 or task.seat>=(2 if task.z==2 else 5)):return false
 		if a.busy.begins_with("泡澡"):
 			if a.zone not in occupied or a.tasks.is_empty() or a.tasks[0].kind!="泡澡":return false
@@ -1050,6 +1153,11 @@ func read_config(cfg:ConfigFile)->bool:
 	year=y
 	v.erase("bag")
 	for k in v:set(k,v[k])
+	# 603 日常待客可能误入零点。只结束这段自动演出，已得到的回礼、对白和收藏不动。
+	if days.daily_home() and days.night.ending:
+		story=0.
+		days.night.ending=false
+		days.night.closer=false
 	arcade=new_arcade
 	restore_arrival=is_same(cfg.get_value("life","arriving",false),true)
 	manual=false

@@ -430,6 +430,7 @@ func run()->void:
 
 	section("F · 外部并行修改后拒绝写")
 	var target2:String=app.autosave._next
+	var healthy_before_conflict:=text(target2)
 	check(not app.autosave._bad.has(target2),"自动保存目标槽不在坏档名单",target2)
 	var ext:="[life]\nversion=2\nshop_plan=2\nsaved_ms=9999999999999\n"
 	write_file(target2,ext)
@@ -460,11 +461,23 @@ func run()->void:
 	write_file(SAVE,manual_snapshot)
 	check(not app.autosave.manual_saved(SAVE),"无回执时不确认外来自动档")
 
+	section("F2 · 重开不能用双坏槽轮写")
+	await shutdown()
+	await boot()
+	await start_story()
+	check(not app.title.active and app.tale.prior_save,"有旧档仍能确认重开故事")
+	app.sim.pace=1.
+	app.tale.choose()
+	await frames(1)
+	check(not app.tale.prior_save and not app.autosave.flush(app),"翻页后没有健康槽时保留原件")
+	check(app.autosave.error.contains("保存") and text(target2)==ext and text(other_slot)==other_keep and text(SAVE)==manual_snapshot,"双坏槽明确请手动保存且三份原件不变")
+	await shutdown()
+	# F 破坏了仅剩的健康槽。把同一份夹具还原，再单验重开确认与首张纸条的保护期。
+	write_file(target2,healthy_before_conflict)
 	section("G · 重开误点未行动不覆盖")
 	var g_manual:=text(SAVE)
 	var g_a:=text(AUTO_A)
 	var g_b:=text(AUTO_B)
-	await shutdown()
 	await boot()
 	check(app.title.active and app.autosave.available(SAVE),"有档重开先进标题层且识别已有进度")
 	check(title_button("resume").is_visible_in_tree(),"有档时显示继续上次")
@@ -498,6 +511,7 @@ func run()->void:
 	await frames(1)
 	check(not app.tale.prior_save,"翻过第一张纸条后 prior_save 清除")
 	check(flush_once(),"行动后自动保存恢复写盘")
+	check(text(target2)!=healthy_before_conflict and text(other_slot)==other_keep,"行动后仅轮写恢复的健康格")
 	check(text(SAVE)==g_manual,"行动后自动保存仍不覆盖手动档")
 
 	section("H · 0.4.0 缺 saved_ms 与同秒坏档")

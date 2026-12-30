@@ -70,6 +70,20 @@ func index_scene(scene:Node3D)->void:
 					grid[key].append(box)
 		grids[group]=grid
 
+# 跟随镜头要忽略紧贴角色的小物体，拍照时却不能从矮篱内部向外穿透。
+# 用原尺寸的烘焙盒，看从脸中心到镜头的线段是否经过实物，去掉机臂的 19 厘米余量。
+func outdoor_clear(face:Vector3,eye:Vector3)->bool:
+	var grid:Dictionary=grids.street
+	for x in range(floori(minf(face.x,eye.x)/CELL),floori(maxf(face.x,eye.x)/CELL)+1):
+		for z in range(floori(minf(face.z,eye.z)/CELL),floori(maxf(face.z,eye.z)/CELL)+1):
+			for box:Obstacle in grid.get(Vector2i(x,z),[]):
+				var bounds:=box.bounds.grow(-.19)
+				if not bounds.has_volume():continue
+				var start:=box.inverse*(face-box.center)
+				var finish:=box.inverse*(eye-box.center)
+				if bounds.intersects_segment(start,finish)!=null:return false
+	return true
+
 func available(grid:Dictionary,center:Vector3,arm:Vector3)->float:
 	var end:=center+arm
 	var limit:=arm.length()

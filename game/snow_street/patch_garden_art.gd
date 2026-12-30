@@ -115,8 +115,8 @@ func _water(tip:Vector3,target:Vector3,t:float)->void:
 func _sync(game,garden:Garden)->void:
 	var sim=game.sim
 	var date:int=sim.year*10000+sim.month*100+sim.date
-	var changed:=_date!=date and _owner==garden.get_instance_id()
-	if not changed and _owner==garden.get_instance_id() and _revision==garden.revision:return
+	var changed:=_date!=date or _owner!=garden.get_instance_id()
+	if not changed and _revision==garden.revision:return
 	_owner=garden.get_instance_id()
 	_revision=garden.revision
 	_date=date

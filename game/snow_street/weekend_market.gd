@@ -87,10 +87,14 @@ static func shortcut(sim) -> bool:
 	return here>=0 and (here==m.cart or (here==m.destination and m.traveler==sim.selected))
 
 func travel(sim,index:int) -> bool:
-	if index not in range(4) or not daytime(sim):return false
+	if index not in range(4) or not daytime(sim) or not available(sim):return false
+	if sim.meeting or sim.story>0.:
+		sim.say("等大家忙完，再去摆摊吧。")
+		return false
+	# 先让整队追加成功，再登记快捷入口。满载不能覆盖原行程或留下假目的地。
+	if not sim.order(0,landing(index),"周末集市 · %d 号摊"%(index+1),true):return false
 	destination=index
 	traveler=sim.selected
-	sim.order(0,landing(index),"周末集市 · %d 号摊"%(index+1))
 	return true
 
 func _fail(words:String) -> bool:
@@ -115,6 +119,8 @@ func assisting(sim) -> bool:
 
 func _clear_stall() -> void:
 	cart=-1
+	destination=-1
+	traveler=-1
 	owner=-1
 	helper=-1
 	shelf=[]
@@ -137,6 +143,21 @@ func update(sim,_dt:float) -> void:
 
 func available(sim) -> bool:
 	return day<=date(sim) and (day!=date(sim) or turn<CAP)
+
+## 今天未开市或仍有客人就指向今天。周六收摊后仍可赶周日那一场。
+func next_session(sim) -> int:
+	var today:=date(sim)
+	var start:=maxi(today,day)
+	var stamp:=_stamp(start)
+	for offset in 8:
+		var civil:=Time.get_date_dict_from_unix_time(stamp+offset*86400)
+		if civil.year>9999:return 0
+		if civil.weekday not in [0,6]:continue
+		var key:int=civil.year*10000+civil.month*100+civil.day
+		if key==today and sim.minutes>=HOURS[1]*60:continue
+		if key==day and turn>=CAP:continue
+		return key
+	return 0
 
 func _check(sim) -> bool:
 	update(sim,0.)

@@ -37,15 +37,19 @@ func _initialize()->void:
 		return
 	go.call_deferred()
 
-func check(ok:bool,title:String)->void:
+func check(ok:bool,title:String)->bool:
 	checks+=1
 	if ok:
 		lines.append("ok   "+title)
-		return
+		return true
 	faults+=1
 	printerr("FAIL ",title)
 	lines.append("FAIL "+title)
 	lines.append("     状态: "+snap())
+	lines.append("     page=%s area=%s closing=%s panel=%s zone=%d p=%s tasks=%s"%[
+		g.ui.page,g.ui.daily.area,g.ui.drawer.guard.closing,g.ui.panel.visible,
+		sim.actor().zone,str(sim.actor().p),str(sim.actor().tasks)])
+	return false
 
 func mark(title:String)->void:
 	lines.append("")
@@ -80,15 +84,41 @@ func find_button_starts(from:Node,head:String)->Button:
 func has_button_text(from:Node,text:String)->bool:
 	return find_button(from,text)!=null
 
-func open_departure_shop()->bool:
-	if g.ui.page!="出发":return false
-	return press(g.ui.content,"店铺")
+# Esc 先清页名，退场结束才隐藏旧按钮并解除防穿透。只等正式回调，不重发输入。
+func page_ready(page:String)->bool:
+	if g.ui.page!=page:return false
+	for frame in 240:
+		if not g.ui.page_motion or not g.ui.page_motion.is_running():break
+		await process_frame
+	return g.ui.page==page and g.ui.panel.visible==(page!="") and not g.ui.drawer.guard.closing \
+		and (not g.ui.page_motion or not g.ui.page_motion.is_running())
 
 func press(from:Node,text:String)->bool:
+	# 容器重排后从根视口按下、松开，只接受当前可见且实际接住按压的按钮。
+	await process_frame
+	await process_frame
 	var b:=find_button(from,text)
-	if b==null:return false
-	b.pressed.emit()
-	return true
+	if not b or not b.is_visible_in_tree() or b.disabled or g.ui.drawer.guard.closing:return false
+	var at:Vector2=b.get_global_transform_with_canvas()*(b.size*.5)
+	if not root.get_visible_rect().has_point(at):return false
+	var down:=false
+	for held in [true,false]:
+		var e:=InputEventMouseButton.new()
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.button_mask=MOUSE_BUTTON_MASK_LEFT if held else 0
+		e.position=at
+		e.global_position=at
+		e.pressed=held
+		root.push_input(e,true)
+		if held:down=is_instance_valid(b) and b.is_pressed()
+	return down
+
+func open_menu_page(page:String)->bool:
+	tap(KEY_M)
+	return g.ui.expanded and await press(g.ui.tray,page) and await page_ready(page)
+
+func open_departure_shop()->bool:
+	return g.ui.page=="出发" and await press(g.ui.content,"店铺") and g.ui.daily.area=="店铺"
 
 func find_label(from:Node,part:String)->Label:
 	for l in from.find_children("*","Label",true,false):
@@ -102,15 +132,6 @@ func views()->void:
 func calm()->void:
 	sim.flash_until=0.
 	views()
-
-func stand(zone:int,p:Vector2)->void:
-	sim.cancel()
-	var a=sim.actor()
-	a.zone=zone
-	a.p=p
-	a.moving=false
-	a.waiting=false
-	a.stair=-1.
 
 func all_idle()->bool:
 	for a in sim.people:
@@ -171,13 +192,13 @@ func view_kept(before:Dictionary)->bool:
 
 func try_buy(look:int)->void:
 	g.fitting.show_item(look)
-	g.fitting.set_look()
-	g.fitting.set_look()
+	tap(KEY_F)
+	tap(KEY_ENTER)
 
 func write_report()->void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT))
 	lines.append("")
-	lines.append("命令: godot --headless --audio-driver Dummy --path game --quit-after 9000 --script res://tests/snow_fitting.gd（APPDATA=tryTwo/appdata，--log-file=tryTwo/fitting-run.log）")
+	lines.append("入口: res://tests/snow_fitting.gd  user://="+ProjectSettings.globalize_path("user://"))
 	lines.append("范围: 三种进店与试衣/交易/状态/UI 逻辑；环境节点、高度、布景可见性与导航观感另有人复核")
 	lines.append("合计: %d 项检查，%d 项失败"%[checks,faults])
 	var f:=FileAccess.open(OUT+"/report.txt",FileAccess.WRITE)
@@ -188,6 +209,16 @@ func write_report()->void:
 	else:printerr("FAIL 报告 report.json 写出失败")
 
 func go()->void:
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+	root.size=Vector2i(1280,800)
+	await run_checks()
+	write_report()
+	print("FITTING_RUN ",checks," checks ",faults," failures")
+	g.queue_free()
+	await process_frame
+	quit(1 if faults else 0)
+
+func run_checks()->void:
 	g=load("res://snow_street/life.tscn").instantiate()
 	root.add_child(g)
 	g.set_process(false)
@@ -213,36 +244,35 @@ func go()->void:
 	tap(KEY_M)
 	check(g.ui.visible and g.ui.expanded,"M 展开菜单")
 	check(g.ui.PAGES.size()==8 and g.ui.PAGES[0]=="出发" and g.ui.tools.size()==8,"出发是第一个页签")
-	g.ui.tools[0].pressed.emit()
-	check(g.ui.page=="出发","页签打开出发页")
+	if not check(await press(g.ui.tray,"出发") and await page_ready("出发"),"页签打开出发页"):return
 	check(g.ui.panel.visible,"出发页可见")
-	check(open_departure_shop(),"出发页进入店铺分区")
+	if not check(await open_departure_shop(),"出发页进入店铺分区"):return
 	check(has_button_text(g.ui.content,"口袋裁缝铺") and has_button_text(g.ui.content,"卧室试衣间"),"出发页有两处试衣入口")
 	check(find_button_starts(g.ui.content,"直接出发")!=null,"出发页默认直接出发")
 	tap(KEY_ESCAPE)
-	check(g.ui.page=="","Esc 关闭出发页")
+	if not check(await page_ready(""),"Esc 关闭出发页"):return
 	tap(KEY_M)
 	check(g.ui.expanded,"M 再次展开")
 	tap(KEY_M)
 	check(not g.ui.expanded,"M 再按收起")
 
 	mark("出发页选口袋裁缝铺，全队实走进店")
-	stand(0,Fitting.SHOP)
+	if not check(sim.order(0,Fitting.SHOP,"走到裁缝铺门口") and wait_settled(),"全队走到街面门口"):return
 	calm()
 	check(g.fitting.nearby()==0,"门口可进店")
 	check(g.ui.current.text.contains("口袋裁缝铺") and g.ui.current.text.contains("F 进店"),"提示 F 进店")
-	tap(KEY_M)
-	g.ui.tools[0].pressed.emit()
-	check(open_departure_shop(),"出发页再次进入店铺分区")
-	check(press(g.ui.content,"口袋裁缝铺"),"出发页下达逛裁缝铺行程")
+	if not check(await open_menu_page("出发"),"M 再开菜单，首次点按打开出发页"):return
+	if not check(await open_departure_shop(),"出发页再次进入店铺分区"):return
+	if not check(await press(g.ui.content,"口袋裁缝铺"),"出发页下达逛裁缝铺行程"):return
 	var lead=sim.actor()
 	check(not g.fitting.active and g.fitting.asked<0,"出发进店不直接开试衣")
 	check(lead.zone==0,"下达时仍在街面")
-	check(lead.tasks.size()>0 and lead.tasks[0].z==Shops.TAILOR and lead.tasks[0].label=="逛裁缝铺","行程走向裁缝铺 zone 30")
-	check(g.ui.page=="","出发页已收起")
-	check(wait_settled(),"全队实走进店并停稳")
+	if not check(lead.tasks.size()>0 and lead.tasks[0].z==Shops.TAILOR and lead.tasks[0].label=="逛裁缝铺","行程走向裁缝铺 zone 30"):return
+	if not check(await page_ready(""),"出发页已收起"):return
+	if not check(wait_settled(),"全队实走进店并停稳"):return
 	lead=sim.actor()
-	check(lead.zone==Shops.TAILOR and lead.tasks.is_empty(),"走进独立裁缝铺 zone 30")
+	if not check(lead.zone==Shops.TAILOR and lead.tasks.is_empty(),"走进独立裁缝铺 zone 30"):return
+	if not check(sim.people.all(func(a):return a.zone==Shops.TAILOR and a.tasks.is_empty()),"五只全部抵达店内"):return
 	check(lead.p.distance_to(Shops.TAILOR_LANDING)<1.2,"停在店内落脚点旁")
 	check(not g.fitting.active,"进门后不自动试衣")
 	check(g.fitting.nearby()==2,"店内按 F 可试衣")
@@ -253,10 +283,11 @@ func go()->void:
 	calm()
 	tap(KEY_F)
 	lead=sim.actor()
-	check(g.fitting.asked==sim.selected and not g.fitting.active,"F 记下照镜请求，先走过去")
+	if not check(g.fitting.asked==sim.selected and not g.fitting.active,"F 记下照镜请求，先走过去"):return
 	check(lead.tasks.size()==1 and lead.tasks[0].label=="照照试衣镜" and lead.tasks[0].z==Shops.TAILOR,"单人行程走向试衣镜")
 	check(sim.people[1].tasks.is_empty(),"同行伙伴不跟去镜子")
-	check(wait_fitting(),"走到镜前后自动进入试衣")
+	if not check(wait_fitting(),"走到镜前后自动进入试衣"):return
+	if not check(is_instance_valid(g.fitting.layer) and is_instance_valid(g.fitting.body),"试衣界面挂载"):return
 	check(g.fitting.shop,"店内试衣模式")
 	check(g.ui.page=="" and not g.ui.visible,"进试衣收起界面")
 	check(has_button_text(g.fitting.layer,"接着逛店"),"店内退出按钮是接着逛店")
@@ -294,8 +325,8 @@ func go()->void:
 	calm()
 	tap(KEY_ENTER)
 	lead=sim.actor()
-	check(lead.tasks.size()==1 and lead.tasks[0].label=="回到裁缝铺门口" and lead.tasks[0].z==0,"Enter 下达出店行程")
-	check(wait_settled(),"实走出店并停稳")
+	if not check(lead.tasks.size()==1 and lead.tasks[0].label=="回到裁缝铺门口" and lead.tasks[0].z==0,"Enter 下达出店行程"):return
+	if not check(wait_settled(),"实走出店并停稳"):return
 	check(sim.actor().zone==0,"回到街面")
 	check(sim.actor().p.distance_to(Fitting.SHOP)<1.2,"停在裁缝铺门口")
 	check(g.fitting.nearby()==0,"门口可进店")
@@ -306,8 +337,8 @@ func go()->void:
 	mark("街面 Enter 进店；镜前 F 即进，Esc 后镜头恢复；衣架旁 F 试旧款")
 	tap(KEY_ENTER)
 	lead=sim.actor()
-	check(lead.tasks.size()==1 and lead.tasks[0].z==Shops.TAILOR and lead.tasks[0].label=="逛裁缝铺","Enter 下达进店行程")
-	check(wait_settled(),"实走进店并停稳")
+	if not check(lead.tasks.size()==1 and lead.tasks[0].z==Shops.TAILOR and lead.tasks[0].label=="逛裁缝铺","Enter 下达进店行程"):return
+	if not check(wait_settled(),"实走进店并停稳"):return
 	check(sim.actor().zone==Shops.TAILOR and not g.fitting.active,"Enter 进店后不自动试衣")
 	sim.order(Fitting.INSIDE,Fitting.MIRROR,"走近试衣镜",false,"","",0.,true)
 	check(wait_settled(),"普通行程走到镜前")
@@ -316,17 +347,17 @@ func go()->void:
 	calm()
 	var mirror_view:=baseline()
 	tap(KEY_F)
-	check(g.fitting.active and g.fitting.shop and g.fitting.look==10,"镜前 F 直接进试衣，默认专属")
+	if not check(g.fitting.active and g.fitting.shop and g.fitting.look==10,"镜前 F 直接进试衣，默认专属"):return
 	tap(KEY_ESCAPE)
 	tap(KEY_ESCAPE)
 	views()
 	check(not g.fitting.active and view_kept(mirror_view),"Esc 离开后镜头与场景状态恢复")
-	stand(Shops.TAILOR,Fitting.RACK+Vector2(0,.5))
+	if not check(sim.order(Shops.TAILOR,Fitting.RACK+Vector2(0,.5),"走近衣架",false,"","",0.,true) and wait_settled(),"从镜前走到衣架旁"):return
 	calm()
 	check(g.fitting.nearby()==2,"衣架旁在店内")
 	check(g.ui.current.text.contains("翻翻衣架"),"提示 F 翻翻衣架")
 	tap(KEY_F)
-	check(g.fitting.active and g.fitting.shop and g.fitting.look==7,"衣架旁 F 试旧款莓果来信")
+	if not check(g.fitting.active and g.fitting.shop and g.fitting.look==7,"衣架旁 F 试旧款莓果来信"):return
 
 	mark("家庭旧款 0～6 全员已有，穿上不扣款")
 	g.fitting.show_item(3)
@@ -348,7 +379,7 @@ func go()->void:
 	g.fitting.set_look()
 	check(g.fitting.confirming,"进入待确认状态")
 	check(find_button(g.fitting.layer,"再看看")!=null and find_button_starts(g.fitting.layer,"确认买下")!=null,"确认与再看看按钮")
-	press(g.fitting.layer,"再看看")
+	if not check(await press(g.fitting.layer,"再看看"),"点再看看"):return
 	check(not g.fitting.confirming and g.fitting.message=="" and sim.bag.money==opening_balance,"再看看取消确认")
 	g.fitting.set_look()
 	g.fitting.show_friend(1)
@@ -364,11 +395,11 @@ func go()->void:
 	check(grid_has("✓ 莓果来信"),"衣架标已穿")
 
 	mark("接着逛店回店内，重进不重复扣")
-	check(press(g.fitting.layer,"接着逛店") and not g.fitting.active,"接着逛店离开试衣")
+	if not check(await press(g.fitting.layer,"接着逛店") and not g.fitting.active,"接着逛店离开试衣"):return
 	views()
 	check(sim.actor().zone==Shops.TAILOR,"接着逛店回到店内")
 	tap(KEY_F)
-	check(g.fitting.active and sim.bag.money==122 and sim.people[0].look==7,"重进保留购买，不重复扣")
+	if not check(g.fitting.active and sim.bag.money==122 and sim.people[0].look==7,"重进保留购买，不重复扣"):return
 
 	mark("零钱不足时拒绝购买")
 	g.fitting.show_item(8)
@@ -407,39 +438,46 @@ func go()->void:
 	check(not g.fitting.active,"离开试衣去衣橱")
 	views()
 	var money_before:int=sim.bag.money
-	g.set_hero(1)
-	g.ui.show_page("衣橱")
+	tap(KEY_2)
+	if not check(sim.selected==1 and await open_menu_page("衣橱"),"M 打开 Bobo 的衣橱"):return
 	check(find_button_starts(g.ui.content,"专属冬装")==null,"未拥有的专属不出按钮")
 	g.ui.try_on(10)
 	check(g.ui.preview==-1 and sim.message.contains("口袋裁缝铺"),"衣橱试专属被引导去店里")
 	check(sim.people[1].look==4,"未换装")
-	g.ui.try_on(9)
+	if not check(await press(g.ui.content,"试衣间") and await press(g.ui.content,"姜饼派对"),"衣橱试衣间选择姜饼派对"):return
 	check(g.ui.preview==9 and sim.message.contains("正在试穿"),"衣橱试穿姜饼派对只预览")
 	check(sim.people[1].look==4 and not sim.days.ledger.owned.has("ginger") and sim.bag.money==money_before,"预览不扣款")
 	check(find_button_starts(g.ui.content,"买下姜饼派对")!=null,"预览出现购买按钮")
 	sim.bag.money=0
-	g.ui.confirm_look("ginger")
+	if not check(await press(g.ui.content,"买下姜饼派对"),"衣橱点买下姜饼派对"):return
 	check(sim.message.contains("枚萝卜币，咱们还差") and sim.message.contains("姜饼派对") and not sim.message.contains("ginger"),"衣橱验钱显示中文衣名")
 	check(g.ui.preview==9 and sim.bag.money==0,"失败保留预览")
 	sim.bag.money=150
-	g.ui.show_page("")
-	g.set_hero(0)
-	g.ui.show_page("衣橱")
+	tap(KEY_ESCAPE)
+	if not check(await page_ready(""),"关闭 Bobo 的衣橱"):return
+	tap(KEY_1)
+	if not check(sim.selected==0 and await open_menu_page("衣橱"),"M 打开 Nobi 的衣橱"):return
 	check(find_button_starts(g.ui.content,"专属冬装")!=null,"拥有者可见专属按钮")
-	check(press(g.ui.content,"全队同款"),"全队同款按钮")
+	check(await press(g.ui.content,"全队同款"),"全队同款按钮")
 	check(sim.message.contains("每只的冬装都不一样"),"队里有人未拥有时拒绝")
 	check(sim.people[1].look==4 and sim.people[3].look==2,"队员没有被换上专属")
 	check(sim.people[0].look==10,"领队保持专属")
-	g.ui.show_page("")
+	tap(KEY_ESCAPE)
+	if not check(await page_ready(""),"关闭 Nobi 的衣橱"):return
 
+	mark("从生活进入店铺分区，走回卧室镜前")
+	if not check(await open_menu_page("生活") and g.ui.daily.life_tab=="今天","M 打开生活·今天"):return
+	if not check(await press(g.ui.content,"小家的日常") and await page_ready("小家的日常"),"打开小家的日常"):return
+	if not check(await press(g.ui.content,"街坊") and g.ui.daily.home_tab=="街坊","切到街坊"):return
+	if not check(await press(g.ui.content,"逛逛店铺") and await page_ready("出发") and g.ui.daily.area=="店铺","街坊进入出发·店铺"):return
+	if not check(await press(g.ui.content,"卧室试衣间") and await page_ready("") and wait_settled(),"从店内实走回卧室"):return
 	mark("卧室镜子 F 试衣，只显已有")
-	stand(2,Fitting.HOME)
 	calm()
 	check(g.fitting.nearby()==1,"镜前可试衣")
 	check(g.ui.current.text.contains("卧室试衣间") and g.ui.current.text.contains("F 试衣"),"提示 F 试衣")
 	var home_view:=baseline()
 	tap(KEY_F)
-	check(g.fitting.active and not g.fitting.shop,"镜子 F 直接进卧室试衣间")
+	if not check(g.fitting.active and not g.fitting.shop,"镜子 F 直接进卧室试衣间"):return
 	check(find_label(g.fitting.layer,"卧室试衣间")!=null,"标题")
 	check(has_button_text(g.fitting.layer,"回到卧室"),"退出按钮文案")
 	check(find_label(g.fitting.layer,"衣架上都是已经带回家的衣服")!=null,"只显已有说明")
@@ -461,20 +499,20 @@ func go()->void:
 	views()
 	check(view_kept(home_view),"镜头恢复卧室机位")
 	check(not g.fitting.active,"卧室试衣关闭")
-	g.ui.show_page("出发")
-	check(open_departure_shop() and press(g.ui.content,"卧室试衣间") and g.fitting.active and not g.fitting.shop,"出发页按钮进卧室试衣间")
+	if not check(await open_menu_page("出发") and await open_departure_shop(),"M 重开出发·店铺"):return
+	if not check(await press(g.ui.content,"卧室试衣间") and g.fitting.active and not g.fitting.shop and await page_ready(""),"出发页按钮进卧室试衣间"):return
 	tap(KEY_ESCAPE)
 	check(not g.fitting.active,"再次离开")
 
 	mark("五只各自专属冬装：街面 F 进店，按只扣币")
-	stand(0,Fitting.SHOP)
+	if not check(sim.order(0,Fitting.SHOP,"走到裁缝铺门口") and wait_settled(),"全队走到街面门口"):return
 	calm()
 	check(g.fitting.nearby()==0,"门口可进店")
 	tap(KEY_F)
-	check(wait_settled() and sim.actor().zone==Shops.TAILOR,"F 进店实走到达")
+	if not check(wait_settled() and sim.actor().zone==Shops.TAILOR,"F 进店实走到达"):return
 	check(not g.fitting.active,"进店后仍未自动试衣")
 	tap(KEY_F)
-	check(wait_fitting() and g.fitting.shop,"再按 F 走到镜前自动进试衣")
+	if not check(wait_fitting() and g.fitting.shop,"再按 F 走到镜前自动进试衣"):return
 	sim.days.purse.coins=0
 	g.fitting.show_friend(1)
 	try_buy(10)
@@ -524,8 +562,3 @@ func go()->void:
 	mark("收尾状态")
 	check(not g.fitting.active and g.ui.page=="" and not g.confirming_save(),"无残留模态")
 	check(sim.bag.money==0 and sim.days.purse.coins==0 and sim.days.purse.owned==31,"五套专属冬装购齐，共用余额为零")
-	write_report()
-	print("FITTING_RUN ",checks," checks ",faults," failures")
-	g.queue_free()
-	await process_frame
-	quit(1 if faults else 0)

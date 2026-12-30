@@ -13,6 +13,9 @@ var steam:Node3D
 var broth:Node3D
 var cups:=[]
 var bowls:=[]
+var washing:=[]
+var sink_rest:Transform3D
+var liquid_rest:Transform3D
 var spoon_tip:=Vector3.ZERO
 var _ink:Dictionary
 var _shared:Dictionary={}
@@ -71,7 +74,63 @@ func puff(mist:Node3D,t:float,width:float):
 		b.position=Vector3((j%3-1)*width+.035*v*sin(6.*v+t*3.+j%3),v*.304,.022*cos(t*3.+j))
 		b.scale=Vector3(.045,.095,.041)*(.02+sin(v*PI))
 
+# 水池用独立实例。只拿第一只示范，其余碗和同桌喝汤用的 bowls 保持原样。
+func restore_sink_bowl(item:Node3D)->void:
+	item.transform=sink_rest
+	var liquid:Node3D=item.get_node("Liquid")
+	liquid.transform=liquid_rest
+	liquid.show()
+
+func sink(count:int)->void:
+	for i in clampi(count,0,5):
+		if i>=washing.size():
+			var bowl:=piece(Cast.HEROES[i]+" 的汤碗")
+			bowl.name="Wash%d"%i
+			add_child(bowl)
+			washing.append(bowl)
+			bowl.position=Vector3([14.13,13.75,14.51,14.89,15.27][i],1.76,1.07)
+			if i==0:
+				sink_rest=bowl.transform
+				liquid_rest=bowl.get_node("Liquid").transform
+			for detail in ["Steam","Part05","Part06","Part07"]:bowl.get_node(detail).hide()
+		washing[i].show()
+
+func rinse(m:Node3D,u:float)->void:
+	if washing.is_empty() or not washing[0].visible:return
+	var item:Node3D=washing[0]
+	# 先在池里斜倒残汤，左手扶住高边，右手沿内壁打圈。最后侧翻沥水再放回。
+	# 用水槽作基准，矮个的手也能到碗沿，不把碗跟着两手抬到嘴边。
+	var reach:=Motion.band(u,.16,.25,.77,.87)
+	var lift:=Motion.band(u,.21,.29,.73,.83)
+	var empty:=smoothstep(.19,.36,u)
+	var scrub:=Motion.band(u,.34,.42,.58,.66)
+	var drain:=Motion.band(u,.60,.68,.73,.82)
+	var sweep:=TAU*8.*(u-.42)
+	var small:=clampf((1.-m.scale.x/Cast.HOME_UNIT)/.42,0.,1.)
+	# 面朝龙头，碗留在水池里。橙色只在低沿剩一小块，擦拭和倒扣时均露出白内壁。
+	m.position+=Vector3(-.05-.042*small,0.,.042-.045*small)*reach
+	m.rotation.y-=.33*reach
+	var over_sink:=Vector3(14.12+.02*small,1.87-.012*small,1.10+.025*small)
+	over_sink+=Vector3(.022*sin(sweep),-.055,.035)*scrub
+	over_sink+=Vector3(.095,.018,-.055)*drain
+	item.position=sink_rest.origin.lerp(over_sink,lift)
+	item.rotation.z=lift*(1.23-.84*scrub+.71*drain)
+	var liquid:Node3D=item.get_node("Liquid")
+	liquid.visible=u<.36
+	if liquid.visible:
+		# 原网格的原点在碗心。绕低侧碗沿收小残汤，保留厚度和原高度。
+		var fraction:=maxf(.01,1.-empty)
+		liquid.transform=Transform3D(liquid_rest.basis.scaled_local(Vector3(fraction,1.,fraction)),liquid_rest.origin+Vector3.LEFT*.14*empty)
+	var hold:=item.to_global(Vector3(.15,.005,.079))
+	var wipe:=item.to_global(Vector3(.072*scrub*cos(sweep),.074-.031*scrub,.174-.144*scrub+.063*scrub*sin(sweep)))
+	var left:Node3D=m.parts.left_hand
+	var right:Node3D=m.parts.right_hand
+	left.global_position=left.global_position.lerp(hold,reach)
+	right.global_position=right.global_position.lerp(wipe,reach)
+
 func reset():
+	if not washing.is_empty() and washing[0].visible:restore_sink_bowl(washing[0])
+	for item in washing:item.hide()
 	cooker.hide()
 	booster.hide()
 	for i in 5:

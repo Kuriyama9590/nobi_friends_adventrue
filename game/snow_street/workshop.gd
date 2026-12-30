@@ -67,6 +67,14 @@ func fit()->void:
 func available(shop:String)->bool:
 	return Round.STATIONS.has(shop)
 
+func activity(shop:String)->String:
+	if not available(shop):return ""
+	var station:Array=Round.STATIONS[shop]
+	match station[0]:
+		"cake":return "装饰"+station[2][0]
+		"tea":return "沏茶"
+	return station[1]
+
 func valid()->bool:
 	if not active or not is_instance_valid(game) or game.arcade.active:return false
 	var ui=game.ui
@@ -218,8 +226,9 @@ func act(key:String)->void:
 		"order":
 			if r.ready():
 				if game.ui.orders.add_bundle(game.ui,r.bundle()):
+					var buyer:String=game.sim.HEROES[order_owner[0]]
 					close()
-					game.sim.say("已放进点单笺，确认下单后才会付款")
+					game.sim.say("已加入 "+buyer+" 的点单笺，确认下单后取货时付款")
 					return
 				hint=game.ui.orders.payment_issue(game.ui,game.ui.orders.with_bundle(r.bundle()))
 			else:hint=r.tip()
@@ -384,7 +393,7 @@ func paint()->void:
 	if pulse>0. and not silent and go:
 		tile(buttons.order.grow(6.+(.36-pulse)*15.),Color(tone,.35*pulse/.36),14)
 	button("order","加入点单  %d 枚萝卜币"%r.addition() if r.ready() else "试做好再加入点单",true,go,28)
-	line("下单才付款",478,670,217,24,SOFT)
+	line(game.sim.HEROES[order_owner[0]]+" 取货时付款",478,670,217,24,SOFT)
 	if not game.ui.phone:
 		var keys:={"cake":"1–3 选配料     ← → 选位置     空格装饰","scale":"1–3 放食材     Z 撤回     回车加入点单","tea":"按住空格注水     ← → 逐勺调节"}
 		line(keys[r.kind],104,607,563,19,SOFT)

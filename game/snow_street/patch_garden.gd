@@ -102,14 +102,18 @@ func restore(d:Dictionary)->bool:
 	return true
 
 ## 一夜算两格，浇水加一格，每天一次。连续两天照料，第二次跨日可收，否则第三次。
-func stage(sim,index:int)->int:
-	if index not in range(SITES) or plot(index).is_empty():return EMPTY
+func growth_points(sim,index:int)->int:
+	if index not in range(SITES) or plot(index).is_empty():return 0
 	var bed:=plot(index)
 	var day:=today(sim)
 	var growth:=2*maxi(0,day-bed.planted)
 	for d in bed.water:
 		if d<=day:growth+=1
-	return mini(READY,SEED+growth/2)
+	return mini(6,growth)
+
+func stage(sim,index:int)->int:
+	if index not in range(SITES) or plot(index).is_empty():return EMPTY
+	return SEED+growth_points(sim,index)/2
 
 ## 每种只列到足够本次用量。这里只指路，不挪走收成，也不把未采摘的原料算进冰箱。
 func ready_for(sim,missing:Dictionary)->Array[int]:

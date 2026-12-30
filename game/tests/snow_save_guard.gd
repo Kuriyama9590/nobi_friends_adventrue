@@ -1,11 +1,13 @@
 extends SceneTree
 ## 正式场景回归 · snow_save_guard（GLM 独立单）· 雪灯生活误覆盖保护
-## 只经 app.save_game()/app.load_game() 与 root.push_input 真实输入驱动，不直调存档实现。
+## 经 app.save_game()/app.load_game()、root.push_input 和场景通知驱动，不直调写盘实现。
 ##   S1 无档一步保存，不弹框            S6 模态不穿透：按键不入 held、点街不下令不招呼
 ##   S2 已存未外改再存一步到位          S7 Esc 与「取消」收框且文件不变
 ##   S3 已读恢复内存再存一步到位        S8 确认时文件被外部改动 → 拒绝、关框、提示、可再询问
 ##   S4 未读经 Ctrl+S 必弹确认不落盘    S9 明确点「覆盖保存」才写入本会话状态
 ##   S5 框显示时 Ctrl+S / Enter 不确认  S10 覆盖后一步保存与 load_game 回读
+##   S11 已读档留影期间延后手存、阻止读档和挂起写盘，恢复后查轮换与去重
+##   S12 新会话未读档留影期间不能借读档绕过确认，恢复后仍可取消或明确覆盖
 ## 槽位为唯一临时名（时间戳+进程号），不写玩家档 winter_life_1.cfg；结果只写隔离 user://，不写 res://。
 ## 隔离门禁（同 snow_contact_flow.gd）：实际 user:// 必须落在工程根 game/builds/verify/ 之下。
 ## 运行示例（仓库根 PowerShell）：
@@ -21,7 +23,7 @@ var app
 var s
 var checks:=0
 var bad:=0
-var untested:=["留影 snapping 挂起保存走保护分支的表现","真实窗口焦点、DPI 缩放与系统级键盘（本单为 push_input 合成事件）"]
+var untested:=["真实 GPU 留影跨帧、PNG 成败及回调续存，真机挂起和恢复时序（仅人工切换 snapping、模拟通知）","真实窗口焦点、DPI 缩放与系统级键盘（本单为 push_input 合成事件）"]
 
 func verify_dir()->String:
 	var user_dir:=ProjectSettings.globalize_path("user://").replace("\\","/").to_lower()
@@ -110,6 +112,146 @@ func write_raw(txt:String)->bool:
 	if f==null:return false
 	f.store_string(txt);f.close()
 	return true
+
+# 三槽次序固定为手动、自动 A、自动 B。独立解析每份档，不用保存器的内存基准代替磁盘。
+func disk()->Array:
+	var result:=[]
+	for suffix in [".cfg",".auto_a.cfg",".auto_b.cfg"]:
+		var path:String=slot.get_basename()+suffix
+		if not FileAccess.file_exists(path):
+			result.append({})
+			continue
+		var cfg:=ConfigFile.new()
+		var digest:=FileAccess.get_sha256(path)
+		if cfg.load(path)!=OK or digest.is_empty():
+			check(false,"隔离档无法读取 "+path)
+			result.append({})
+			continue
+		var fields:=[cfg.get_value("life","done",{}).get("guard_probe",-1.),
+			cfg.get_value("life","selected",-1),cfg.get_value("life","minutes",-1.),
+			cfg.get_value("life","days",{}).get("photos",null)]
+		result.append({"sha":digest,"rev":cfg.get_value("life","save_rev",0),"fields":fields})
+	return result
+
+func live_fields()->Array:
+	return [s.done.get("guard_probe",-1.),s.selected,s.minutes,s.days.photos.duplicate(true)]
+
+func unchanged(before:Array,label:String)->void:
+	var after:=disk()
+	for i in 3:
+		check(after[i]==before[i],"%s · %s 摘要、代次和字段不变"%[label,["手动","自动 A","自动 B"][i]])
+
+func one_write(before:Array,index:int,label:String)->Array:
+	var after:=disk()
+	var rev:=0
+	for i in 3:
+		rev=maxi(rev,before[i].get("rev",0))
+		if i!=index:check(after[i]==before[i],"%s · 旁槽 %d 不变"%[label,i])
+	var saved:Dictionary=after[index]
+	check(saved.get("sha","")!=before[index].get("sha","") and saved.get("rev",0)==rev+1,
+		label+" · 目标摘要变化且最高代次只加一")
+	check(saved.get("fields",[])==live_fields(),label+" · 探针、角色、时钟和相册与当前现场一致")
+	print(label," · 槽 ",index," ",saved)
+	return after
+
+func blocked_load(before:Array,manual:bool)->void:
+	var live:=live_fields()
+	var loaded:String=app.autosave.loaded
+	var pending:bool=app.save_after_photo
+	var label:="留影中读手动档" if manual else "留影中继续上次"
+	app.load_game(manual)
+	check(app.ui.notice_text.contains("正在留影") and live_fields()==live and app.autosave.loaded==loaded,
+		label+" · 明确拒绝且未换档")
+	check(app.snapping and app.save_after_photo==pending and not shown(),label+" · 不改变待保存请求")
+	unchanged(before,label)
+
+# 无头入口不会进入 frame_post_draw。仅模拟拍摄结束时取走一个布尔请求，再走公开保存入口。
+func finish_mock_photo()->void:
+	app.snapping=false
+	var pending:bool=app.save_after_photo
+	app.save_after_photo=false
+	if pending:app.save_game()
+
+func known_photo()->void:
+	section("S11 · 已读手动档、双自动槽与留影保护窗口")
+	app.autosave.bind(slot)
+	app.load_game(true)
+	var before:=disk()
+	check(app.autosave.active and app.autosave.loaded==slot and probe()==6.0 and
+		before[0].get("fields",[])==live_fields() and before[1].is_empty() and before[2].is_empty(),
+		"从 S10 手动档启用独立自动槽，实际读回且两槽均空")
+	var writes:=[]
+	app.autosave.written.connect(func(ok:bool,_usec:int,changed:bool):writes.append([ok,changed]))
+	for i in 2:
+		s.done["guard_probe"]=11.0+i
+		app.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+		before=one_write(before,i+1,"挂起预置自动档 %d"%i)
+	check(writes==[[true,true],[true,true]],"同一通知在留影前确实能轮写 A、B")
+	writes.clear()
+	s.done["guard_probe"]=13.0
+	s.minutes+=3.
+	app.snapping=true
+	app.save_game()
+	check(app.save_after_photo and not shown(),"已读档手存只登记待保存")
+	unchanged(before,"首个手存同步返回")
+	tap_key(KEY_S,true)
+	blocked_load(before,false)
+	for event in [Node.NOTIFICATION_APPLICATION_PAUSED,Node.NOTIFICATION_APPLICATION_FOCUS_OUT]:
+		app.notification(event)
+		unchanged(before,"留影中通知 %d"%event)
+	await frames(2)
+	check(writes.is_empty() and app.snapping and app.save_after_photo and not shown(),
+		"留影中无自动写入回执，连续手存请求仍待处理")
+	unchanged(before,"留影跨帧")
+	s.done["guard_probe"]=14.0
+	finish_mock_photo()
+	before=one_write(before,0,"人工续存取结束时的现场")
+	app.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	await frames(2)
+	check(not shown() and not app.save_after_photo,"已读档恢复后无确认框、无残留请求")
+	unchanged(before,"恢复通知不补写第二次")
+	app.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	before=one_write(before,1,"恢复后挂起轮写 A")
+	app.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	check(writes==[[true,true],[true,false]],"恢复后先写一次，同现场再次通知命中去重")
+	unchanged(before,"同现场重复通知")
+	await shutdown()
+	unchanged(before,"同现场退场")
+
+func unread_photo()->void:
+	section("S12 · 新会话未读档不能借留影绕过覆盖确认")
+	await boot()
+	app.autosave.bind(slot)
+	var before:=disk()
+	check(probe()==14.0 and app.autosave.loaded.is_empty() and not app.save_after_photo,
+		"新会话未读 S11 手动档，未继承待保存请求")
+	s.done["guard_probe"]=15.0
+	s.minutes+=7.
+	app.snapping=true
+	blocked_load(before,true)
+	tap_key(KEY_S,true)
+	check(app.save_after_photo and not shown(),"未读档 Ctrl+S 延后询问，不立即弹框")
+	unchanged(before,"未读档 Ctrl+S 同步返回")
+	app.save_game()
+	await frames(2)
+	unchanged(before,"未读档重复请求跨帧")
+	finish_mock_photo()
+	await frames(1)
+	check(shown() and not app.save_after_photo,"人工续存仍须确认覆盖")
+	unchanged(before,"人工续存等确认")
+	tap_key(KEY_ESCAPE)
+	await frames(2)
+	check(not shown() and not app.save_after_photo,"取消后无残留覆盖请求")
+	unchanged(before,"未读档取消后")
+	app.save_game()
+	await frames(1)
+	var b:=btn("覆盖保存")
+	if check(shown() and b!=null,"取消后重试仍须明确点覆盖"):
+		mclick(center(b))
+		before=one_write(before,0,"未读档明确确认")
+		await frames(2)
+		check(not shown() and not app.save_after_photo,"明确确认后收框")
+		unchanged(before,"确认后无重复落盘")
 
 func run()->void:
 	section("S0 · 预检")
@@ -221,6 +363,8 @@ func run()->void:
 	await frames(2)
 	check(s.done.get("guard_probe",0.)==6.0,"load_game 真恢复：内存被改 7 后回到磁盘 probe=6")
 
+	await known_photo()
+	await unread_photo()
 	summary()
 	await shutdown()
 	quit(1 if bad else 0)

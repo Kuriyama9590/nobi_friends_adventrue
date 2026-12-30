@@ -8,6 +8,7 @@ const PaperNote=preload("res://snow_street/counter_paper.gd")
 var cart:={}
 var owner:=[]
 var group:=""
+var menu_group:=""
 var dine_after_order:=false
 var footer:=HBoxContainer.new()
 var filters:=HBoxContainer.new()
@@ -44,6 +45,7 @@ func reset()->void:
 	cart.clear()
 	dine_after_order=false
 	group=""
+	menu_group=""
 	fx_item=""
 	fx_delta=0
 	fx_fresh=false
@@ -78,9 +80,15 @@ func offers_seat(ui)->bool:
 func choose(ui,name:String)->void:
 	if not current(ui):return
 	filter_fx=group!=name and not ui.motion_off
-	group=name
+	select_group(name)
 	ui.content.get_parent().scroll_vertical=0
 	ui.rebuild()
+
+
+func select_group(name:String)->void:
+	# 合计是当前分类的下一层。反复试做并入同一张笺，也只退回原分类。
+	if name=="已选" and group!="已选":menu_group=group
+	group=name
 
 
 func money()->int:
@@ -113,7 +121,7 @@ func change(ui,item:String,by:int)->void:
 	else:cart.erase(item)
 	if cart.is_empty():
 		dine_after_order=false
-		if group=="已选":group=""
+		if group=="已选":group=menu_group
 	elif not offers_seat(ui):dine_after_order=false
 	if ui.motion_off:
 		fx_fresh=false
@@ -186,12 +194,15 @@ func with_bundle(bundle:Dictionary)->Dictionary:
 
 
 func add_bundle(ui,bundle:Dictionary)->bool:
-	if bundle.is_empty():return false
+	# 有同款商品的外带页也不能接收离开试做台后遗留的结果。
+	if bundle.is_empty() or not workshop_ready(ui):return false
+	var ws=ui.game.workshop
+	if not ws.valid() or ws.round_data.bundle()!=bundle:return false
 	var next:=with_bundle(bundle)
 	if not payment_issue(ui,next).is_empty():return false
 	var before:=money()
 	cart=next
-	group="已选"
+	select_group("已选")
 	fx_item=bundle.keys()[-1]
 	fx_delta=money()-before
 	fx_fresh=not ui.motion_off
@@ -258,15 +269,23 @@ func workshop_ready(ui)->bool:
 	var ws=ui.game.get("workshop")
 	if ws==null or not is_instance_valid(ws):return false
 	if not ws.has_method("available") or not ws.has_method("open"):return false
-	return bool(ws.available(ui.shop))
+	var zone:int=ui.sim.actor().zone
+	return current(ui) and ui.sim.Plan.Shops.interior(zone) and ui.sim.Plan.Shops.cashier(zone)==ui.shop and ui.sim.open(ui.shop) and ws.available(ui.shop)
 
 
 func open_workshop(ui)->void:
-	if ui==null or ui.game==null:return
-	if ui.game.get("workshop")==null or not is_instance_valid(ui.game.workshop):return
-	if not ui.game.workshop.has_method("available") or not ui.game.workshop.has_method("open"):return
-	if not bool(ui.game.workshop.available(ui.shop)):return
-	ui.game.workshop.open(ui.game,ui.shop)
+	if workshop_ready(ui):ui.game.workshop.open(ui.game,ui.shop)
+
+
+func street_hint(ui)->String:
+	var shops=ui.sim.Plan.Shops
+	var room:int=shops.nearby(ui.sim.actor().p)
+	if not shops.interior(room) or shops.cashier(room)!=ui.shop:return ""
+	var door:="收起后点「进店」" if ui.phone else "收起后按 Enter 进店"
+	var ws=ui.game.get("workshop")
+	if not is_instance_valid(ws) or not ws.available(ui.shop):return door+"，可在柜台点单。"
+	var action:="点「点单」" if ui.phone else "按 F"
+	return door+"，"+action+"选「亲手试试」"+ws.activity(ui.shop)+"。"
 
 
 # ---------------- 控件样式 ----------------
@@ -560,6 +579,9 @@ func build(ui)->void:
 	note_row.add_child(note_col)
 	var st_l:=_text(ui,note_col,status,20 if ui.phone else 14,ink_c if opened else Color("9e382a"),true)
 	st_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if opened and sim.actor().zone==0 and group=="":
+		var guide:=street_hint(ui)
+		if guide!="":_text(ui,note_col,guide,20 if ui.phone else 14,ink_c).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if group=="":
 		var intro_txt:String=Catalog.intro(shop)
 		if intro_txt!="":
@@ -600,10 +622,10 @@ func build(ui)->void:
 		elif not art.diners.has(sim.selected):
 			chip(ui,filters,"取餐后入座" if dine_after_order else ("堂食" if inside else "露天入座"),table.bind(ui),dine_after_order)
 	if sim.actor().zone==26:chip(ui,filters,"合照",func():ui.show_page("");ui.game.take_photo(),false)
-	if opened and inside and workshop_ready(ui):
+	if workshop_ready(ui):
 		var wb:Button=chip(ui,filters,"亲手试试",open_workshop.bind(ui),false,14 if not ui.phone else 23)
 		wb.set_meta("workshop_entry",true)
-		wb.tooltip_text="到本店小台亲手试试（不影响当前账单与结算）"
+		wb.tooltip_text=ui.game.workshop.activity(shop)+"，试好后可加入点单笺"
 		wb.add_theme_stylebox_override("normal",_sb(Color(accent,0.06),Color(accent,0.6),1,1,1,1,2,12 if ui.phone else 10,12 if ui.phone else 10,3,3))
 		wb.add_theme_color_override("font_color",accent.darkened(0.25))
 	var spacer:=Control.new()
@@ -628,7 +650,7 @@ func build(ui)->void:
 				var sb:Button=Art.card(ui.button(ui.content,"一起享用    "+item+"   × 1",ui.share.bind(item)),item,ink,84 if ui.phone else 54,true)
 				sb.add_theme_font_size_override("font_size",23 if ui.phone else 16)
 	if group=="已选":
-		_section_title(ui,"已选商品    /    点下方合计返回菜单")
+		_section_title(ui,"已选商品    /    取货后放进 "+sim.HEROES[sim.selected]+" 的背包")
 		for item in cart:product(ui,item,stock[item])
 	else:
 		for section in groups:
@@ -638,7 +660,7 @@ func build(ui)->void:
 	_row_seq=0
 
 	# 页脚账单合计与下单印章（文本、禁用与回调契约原样）
-	total=chip(ui,footer,"已选 %d 份  %d 枚"%[count(),money()] if group!="已选" else "返回菜单  %d 枚"%money(),choose.bind(ui,"" if group=="已选" else "已选"),false,17)
+	total=chip(ui,footer,"已选 %d 份  %d 枚"%[count(),money()] if group!="已选" else "返回菜单  %d 枚"%money(),choose.bind(ui,menu_group if group=="已选" else "已选"),false,17)
 	total.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	total.size_flags_stretch_ratio=1.12
 	total.disabled=cart.is_empty()
@@ -654,7 +676,7 @@ func build(ui)->void:
 	total.add_theme_color_override("font_hover_color",ink_c)
 	total.add_theme_color_override("font_pressed_color",ink_c)
 	total.add_theme_color_override("font_disabled_color",soft)
-	total.tooltip_text="查看已选账单小计"
+	total.tooltip_text="查看已选账单小计" if group!="已选" else "返回"+("全部" if menu_group=="" else menu_group)
 
 	checkout=chip(ui,footer,"确认下单" if opened else state_txt,submit.bind(ui),true,18)
 	checkout.size_flags_horizontal=Control.SIZE_EXPAND_FILL

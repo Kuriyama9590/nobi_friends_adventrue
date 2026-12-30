@@ -17,6 +17,8 @@ var status:Label
 var person:Label
 var heading:Label
 var life_card:Button
+var choose_title:Label
+var graphics:VBoxContainer
 var today_line:Label
 var _stamp:Array=[]
 var _clock_text:=""
@@ -27,6 +29,8 @@ var shop_button:Button
 var photo_button:Button
 var unit:=1.
 var menu
+const TouchGuard=preload("res://snow_street/menu_touch_guard.gd")
+var guard:TouchGuard
 
 func _at(host:Control,x:float,y:float,w:float,h:float)->void:
 	host.position=Vector2(x,y)*unit
@@ -85,15 +89,19 @@ func _select(i:int)->void:
 	else:refresh()
 
 func _settings()->void:
-	options.visible=not options.visible
-	main.visible=not options.visible
-	change.text="返回菜单" if options.visible else "存档与设置"
+	_show_settings(not options.visible)
+
+func _show_settings(enabled:bool)->void:
+	options.visible=enabled
+	main.visible=not enabled
+	change.text="返回菜单" if enabled else "存档与设置"
+	if graphics:
+		for item in [life_card,choose_title,person]+menu.roster:item.visible=not enabled
+		graphics.visible=enabled
 
 func open()->void:
 	_stamp=[]
-	options.hide()
-	main.show()
-	change.text="存档与设置"
+	_show_settings(false)
 	refresh()
 
 func _hide_ui()->void:
@@ -107,7 +115,10 @@ func _photo()->void:
 	menu.game.take_photo()
 
 func _outside(event:InputEvent)->void:
-	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+	guard.track(event,shade)
+	var tap:bool=event is InputEventScreenTouch and not event.pressed and not event.canceled
+	var click:bool=event is InputEventMouseButton and event.device!=InputEvent.DEVICE_ID_EMULATION and event.pressed and event.button_index==MOUSE_BUTTON_LEFT
+	if (tap or click) and menu.expanded and not guard.closing:
 		shade.accept_event()
 		menu.toggle_menu()
 
@@ -152,8 +163,8 @@ func install(ui)->void:
 	today_line.name="TodayHint"
 	today_line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	today_line.visible=false
-	var title=_label(body,"今天想跟谁玩？",38,431,362,39,18,ACCENT,true)
-	title.name="ChooseSomeone"
+	choose_title=_label(body,"今天想跟谁玩？",38,431,362,39,18,ACCENT,true)
+	choose_title.name="ChooseSomeone"
 	for i in 5:
 		var face:=AtlasTexture.new()
 		face.atlas=Paper.FACE
@@ -185,7 +196,82 @@ func install(ui)->void:
 	_icon(ui.post,"冬日手帐",43)
 	status=_label(main,"",0,402,480,44,16,PINE)
 	_settings_page(ui)
+	if graphics_enabled():
+		graphics=add_graphics(body,true)
+		_at(graphics,36,117,367,442)
 	open()
+
+func graphics_enabled()->bool:
+	return menu.game.mobile_budget.active and not OS.has_feature("web")
+
+# 两处共用同一组控件。内存警报可能在页面打开时降档，只同步可见行，不重建菜单。
+class GraphicsRow extends VBoxContainer:
+	var budget
+	var field:StringName
+	var buttons:Dictionary[int,Button]={}
+	var current:Label
+	var shown:=-1
+
+	func _visibility()->void:
+		set_process(is_visible_in_tree())
+		if is_visible_in_tree():sync()
+
+	func _process(_delta:float)->void:
+		if shown!=budget.get(field):sync()
+
+	func sync()->void:
+		shown=budget.get(field)
+		for value in buttons:
+			buttons[value].set_pressed_no_signal(value==shown)
+		current.text="当前  "+buttons[shown].text
+
+func add_graphics(parent:Control,in_drawer:=false)->VBoxContainer:
+	var box:=VBoxContainer.new()
+	box.name="MobileGraphics"
+	box.add_theme_constant_override("separation",roundi(32*unit) if in_drawer else 14)
+	parent.add_child(box)
+	var game=menu.game
+	_graphics_row(box,"帧率上限",&"fps_limit",{30:"30 帧",45:"45 帧",60:"60 帧"},
+			game.mobile_budget.set_fps,"想省电，可以选 30 帧。" if in_drawer else "")
+	_graphics_row(box,"画面质量",&"quality",{0:"轻量",1:"标准",2:"高清"},
+			game.mobile_budget.set_quality,"画面卡顿时，试试轻量档。" if in_drawer else "")
+	return box
+
+func _graphics_row(box:VBoxContainer,title:String,field:StringName,choices:Dictionary,apply:Callable,hint:String)->void:
+	var row:=GraphicsRow.new()
+	row.budget=menu.game.mobile_budget
+	row.field=field
+	row.add_theme_constant_override("separation",roundi(12*unit))
+	box.add_child(row)
+	var head:HBoxContainer=menu.bar(row)
+	head.custom_minimum_size.y=44*unit
+	var caption:Label=menu.label(head,title,roundi(22*unit),ACCENT)
+	caption.add_theme_font_override("font",Folio.Marker)
+	caption.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	row.current=menu.label(head,"",roundi(18*unit),PINE)
+	row.current.add_theme_font_override("font",menu.bold)
+	var bar:HBoxContainer=menu.bar(row)
+	bar.add_theme_constant_override("separation",roundi(9*unit))
+	var group:=ButtonGroup.new()
+	for value in choices:
+		var b:Button=menu.button(bar,choices[value],apply.bind(menu.game,value),false,roundi(21*unit))
+		b.pressed.connect(row.sync)
+		b.custom_minimum_size.y=72*unit
+		b.toggle_mode=true
+		b.button_group=group
+		b.add_theme_font_override("font",menu.bold)
+		b.add_theme_color_override("font_color",Color(INK))
+		b.add_theme_color_override("font_hover_color",Color(PINE))
+		b.add_theme_color_override("font_pressed_color",Color(LIGHT))
+		b.add_theme_color_override("font_hover_pressed_color",Color(LIGHT))
+		b.add_theme_stylebox_override("normal",_style("f3e4c8",13,5))
+		b.add_theme_stylebox_override("hover",_style("ead6ae",13,5))
+		b.add_theme_stylebox_override("pressed",_style(PINE,13,5))
+		b.add_theme_stylebox_override("hover_pressed",_style(PINE,13,5))
+		row.buttons[value]=b
+	if hint!="":menu.label(row,hint,roundi(17*unit),INK)
+	row.visibility_changed.connect(row._visibility)
+	row._visibility()
 
 func _settings_page(ui)->void:
 	var game=ui.game
@@ -222,10 +308,11 @@ func _refresh_invitation()->void:
 	if life_card.is_pressed():return
 	var now:=Focus.stamp(menu)
 	if _stamp==now:return
+	# 分档按钮的选中态会一直保留，不应挡住生活卡更新。
 	for button:Button in drawer.find_children("*","Button",true,false):
-		if button.is_pressed():return
+		if not button.toggle_mode and button.is_pressed():return
 	for button:Button in menu.content.find_children("*","Button",true,false):
-		if button.is_pressed():return
+		if not button.toggle_mode and button.is_pressed():return
 	_stamp=now
 	var words:String=Focus.read(menu).focus.line
 	if today_line.text==words:return
@@ -263,7 +350,7 @@ func refresh()->void:
 	var sim=ui.sim
 	shade.position=-ui.offset
 	shade.size=ui.get_viewport().get_visible_rect().size
-	var season:bool=sim.month==12 and sim.date in [24,25]
+	var season:bool=not sim.days.daily_home() and sim.month==12 and sim.date in [24,25]
 	heading.text=("平安夜" if sim.date==24 else "圣诞节") if season else "雪灯街坊"
 	show_clock("%d月%d日   %s"%[sim.month,sim.date,ui.scene_clock() if sim.pace>0. else "暂停中"])
 	var i:int=sim.selected
@@ -278,7 +365,7 @@ func refresh()->void:
 	if sim.days.purse.unlocked:
 		var n:int=sim.days.mail.unread(sim)
 		status.text="玄关有 %d 件新信和包裹"%n if n>0 else ("有新邀请，去手帐看看吧" if not sim.days.habits.invite.is_empty() else "去手帐看看约定吧")
-	else:status.text=sim.days.promise(sim) if sim.days.wishes else "接着过圣诞"
+	else:status.text=sim.days.promise(sim,ui.phone) if sim.days.wishes else "接着过圣诞"
 	ui.pause_button.text="继续" if sim.pace==0 else "暂停"
 	ui.height.text="鸟瞰" if ui.game.bird else "俯角 %.0f°"%rad_to_deg(ui.game.map_pitch) if ui.game.oblique else "%.2f 米"%ui.game.height_m
 	ui.slider.set_value_no_signal(remap(ui.game.map_pitch,.36,1.33,.48,10.) if ui.game.oblique else ui.game.height_m)

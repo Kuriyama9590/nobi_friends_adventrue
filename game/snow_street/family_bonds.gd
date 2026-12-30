@@ -37,6 +37,20 @@ func event(id:int)->Dictionary:
 		if row.id==id:return row
 	return {}
 
+static func recall_text(source:Dictionary)->String:
+	return (Diary.calendar(source.date)+" · "+source.kind+"。"+source.detail).left(120)
+
+# 只从完成的回复反查原件。同日有多张照片或同名活动也不靠猜最近一次。
+func source_for(record:Dictionary)->Dictionary:
+	if record.kind!="共同回忆":return {}
+	for reply in replies:
+		if reply.answer!="accept" or reply.date!=record.date or [reply.lead,reply.mate]!=record.who:continue
+		var source:=event(reply.event)
+		if source.is_empty():continue
+		var legacy:String=("又想起了那次"+source.kind+"。"+source.detail).left(120)
+		if record.detail==recall_text(source) or record.detail==legacy:return source
+	return {}
+
 func remember(sim,kind:String,who:Array,detail:String)->void:
 	if who.size()<2 or not Diary._valid_people(who) or kind.is_empty() or detail.is_empty():return
 	var date:=Diary.day(sim)
@@ -141,14 +155,24 @@ static func _idle(sim,a:int,b:int)->bool:
 		if sim.days.habits._listed(i) or sim.days.habits._reserved(sim,i):return false
 	return Choices.near(sim,a,b,2.48)
 
+func holds_pair(sim)->bool:
+	if invite.get("date",0)!=Diary.day(sim):return false
+	# 开口后留短暂回应时间。忽略纸条不会让两只整天停在原地。
+	return action.get("accepted",false) or sim.time<invite.ready+12.
+
 # 先翻到最近一件真实经历，再从在场的人里挑一对。回复历史已经随档保存。
 func _propose(sim)->Dictionary:
 	var last_reply:={}
 	var last_pair:=[]
+	var skipped:={}
 	for index in replies.size():
 		var reply:Dictionary=replies[index]
 		last_reply[key(reply.lead,reply.mate)]=index+1
-	if not replies.is_empty():last_pair=[replies.back().lead,replies.back().mate]
+	if not replies.is_empty():
+		var last:Dictionary=replies.back()
+		last_pair=[last.lead,last.mate]
+		if last.answer in ["decline","cancel"] and sim.days.habits._date(day)-sim.days.habits._date(last.date)==1:
+			skipped=event(last.event)
 	var nearby:={}
 	for n in range(events.size()-1,-1,-1):
 		var row:Dictionary=events[n]
@@ -164,6 +188,7 @@ func _propose(sim)->Dictionary:
 				var b:int=row.who[(offset+j)%count]
 				var pair:=key(a,b)
 				if pair=="3:4" and row.kind=="合奏":continue
+				if a in last_pair and b in last_pair and not skipped.is_empty() and skipped.kind==row.kind and skipped.detail==row.detail:continue
 				if not nearby.has(pair):nearby[pair]=_idle(sim,a,b)
 				if not nearby[pair]:continue
 				# 同样久没开口时，先让刚说过话的歇一歇，再照顾玩家正在陪的伙伴。
@@ -254,7 +279,7 @@ func update(sim,dt:float)->void:
 				var source:=event(action.event)
 				var participants:=[action.lead,action.mate]
 				_reply(sim,"accept")
-				sim.days.diary.record(sim,"共同回忆",participants,"又想起了那次"+source.kind+"。"+source.detail)
+				sim.days.diary.record(sim,"共同回忆",participants,recall_text(source))
 			_stop()
 		return
 	if not invite.is_empty() or events.is_empty() or (not replies.is_empty() and replies.back().date==day):return

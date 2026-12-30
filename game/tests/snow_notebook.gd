@@ -135,6 +135,9 @@ func run():
 	tap("带回热可可")
 	var cash:int=s.bag.money
 	tap("空手团聚")
+	check(app.routes.visible and s.actor().tasks.size()>0,"集合前等待确认，仍保留备餐")
+	for b in app.routes.find_children("*","Button",true,false):
+		if b.text=="更改行程" and b.is_visible_in_tree():b.pressed.emit()
 	finish()
 	app._process(.02)
 	check(s.story>0 and s.days.visiting=="赤狐" and s.days.shared=="" and s.bag.money==cash and not s.days.treats.has("赤狐"),"提前集合取消备餐，不扣钱不发礼")

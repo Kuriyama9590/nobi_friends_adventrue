@@ -1,0 +1,361 @@
+extends SceneTree
+## 串行无头样片。只在隔离工程的测试用户目录写模拟档，绝不读生活槽位。
+const Sim = preload("res://snow_street/life_state.gd")
+const Tracks = preload("res://snow_street/family_tracks.gd")
+const SLOT := "user://test_family_tracks.cfg"
+var sim: Sim
+var tracks: Tracks
+var paths: Array
+var checks := 0
+var failures := 0
+
+## 复用模块纸签按钮和回调。容器只承接信号，不打开窗口或伪造快门。
+class Sheet extends RefCounted:
+	var sim
+	var tracks
+	var phone := true
+	var page := Tracks.TITLE
+	var content := VBoxContainer.new()
+	var game:
+		get: return self
+	var ui:
+		get: return self
+	var snapping := false
+	var art := {"dots": []}
+	var yard := {"active": false}
+	var words := ""
+
+	func confirming_save() -> bool: return false
+	func managing_saves() -> bool: return false
+	func show_page(target: String) -> void: page = target
+	func header(text: String) -> void: words += text
+	func notice(text: String) -> void: words = text
+	func button(parent, text: String, fn: Callable, _active: bool, _size: int) -> Button:
+		var b := Button.new()
+		parent.add_child(b)
+		b.text = text
+		b.pressed.connect(fn)
+		return b
+
+	func rebuild() -> void:
+		page = Tracks.TITLE
+		words = ""
+		for child in content.get_children():
+			content.remove_child(child)
+			child.queue_free()
+		tracks.page(self)
+
+	func press(text: String) -> bool:
+		for b in content.get_children():
+			if b.text == text and b.custom_minimum_size.y >= 72.:
+				b.pressed.emit()
+				return true
+		return false
+
+func _initialize() -> void:
+	var user := OS.get_user_data_dir().replace("\\", "/").to_lower()
+	if DisplayServer.get_name() != "headless" or AudioServer.get_driver_name() != "Dummy" \
+			or not "/builds/verify/" in user or "--isolated" not in OS.get_cmdline_user_args():
+		quit(2)
+		return
+	run.call_deferred()
+
+func check(ok: bool, reason: String) -> void:
+	checks += 1
+	if not ok: failures += 1
+	print("PASS " if ok else "FAIL ", reason)
+
+func fresh() -> void:
+	sim = Sim.new(paths)
+	sim.days.tale.key = "daily"
+	sim.days.purse.unlock()
+	sim.teams = [[0], [1], [2, 3], [4]]
+	sim.people[0].p = Tracks.GATE
+	sim.people[1].p = Vector2(15.2, 22.5)
+	for i in range(2, 5): sim.people[i].p = Vector2(6. + i, 23.)
+	tracks = Tracks.new()
+
+func tick(dir := Vector2.ZERO, dt := .05) -> void:
+	sim.update(dt, dir, true)
+	tracks.step(sim)
+
+func walk(to: Vector2) -> bool:
+	for i in 240:
+		var d: Vector2 = to - sim.actor().p
+		if d.length() < .04:
+			tick()
+			return true
+		tick(d.limit_length(.1375) / .05)
+	return false
+
+func reveal(dt := .05) -> void:
+	var steps := PackedVector2Array()
+	var valid := true
+	var before: Vector2 = sim.people[1].p
+	var stand: Vector2 = sim.actor().p
+	for i in 600:
+		tick(Vector2.ZERO, dt)
+		var p: Vector2 = sim.people[1].p
+		if before != p:
+			steps.append(p)
+			valid = valid and sim.nav.clear(0, before, p) and before.distance_to(p) <= dt * Tracks.STEP + .0002
+		before = p
+		if p == Tracks.HIDE or not tracks.active(): break
+	tick()
+	check(valid and steps.size() > 35 and before == Tracks.HIDE, "真实导航逐步抵达，不跃过墙角，步数 %d" % steps.size())
+	check(sim.actor().p == stand and not sim.manual and sim.actor().tasks.is_empty(), "留印不代玩家走")
+	var legal := true
+	var largest := 0.
+	for k in tracks.prints.size():
+		var p := tracks.prints[k]
+		legal = legal and p in steps and Tracks.on_snow(sim, p)
+		if k > 0:
+			largest = maxf(largest, p.distance_to(tracks.prints[k - 1]))
+			legal = legal and sim.nav.clear(0, tracks.prints[k - 1], p)
+	check(legal and Tracks.FORK in tracks.prints and tracks.prints.size() >= 16 and largest < .75, "只取实走脚心，连续过灯间岔路，%d 印最大间隔 %.3f" % [tracks.prints.size(), largest])
+
+func arrive() -> void:
+	check(walk(Tracks.FORK), "玩家用方向输入走到岔口")
+	check("石灯" in tracks.ask(sim) and "街坊" in tracks.message, "岔路询问")
+	check(walk(Vector2(14, 16.2)) and not tracks.can_confirm(sim) and "石灯" in tracks.hint(sim), "走错到玄关仍提示回岔路")
+	check(walk(Tracks.FORK) and walk(Vector2(11.2, 18.12)), "玩家返回灯间通道")
+	check(walk(Vector2(9.3, 18.12)) and not tracks.can_confirm(sim), "隔雪堆不能相认")
+	check(walk(Vector2(6.4, 18.12)) and walk(Vector2(6.4, 17.46)) and tracks.can_confirm(sim), "亲自绕到伙伴身边停稳")
+
+func journey() -> void:
+	fresh()
+	var before := sim.days.purse.save().duplicate(true)
+	var teams := sim.teams.duplicate(true)
+	check(sim.queue(4, 0, Vector2(-10., 23.), "原有散步", "", "", 30.), "先给其他队排行程")
+	var job: Array = sim.people[4].tasks.duplicate(true)
+	check(tracks.start(sim) and tracks.friend == 1 and tracks.prints.is_empty(), "只从门口另一队挑空闲伙伴，计划点不算脚印")
+	check(not tracks.start(sim) and not tracks.confirm(sim), "防双击开局与提前相认")
+	check(not tracks.try_name(sim, 0) and not tracks.try_name(sim, -1) and not tracks.try_name(sim, 5), "不猜自己或越界编号")
+	check(tracks.try_name(sim, 3) and tracks.active() and "没答应" in tracks.message, "猜错仍可继续")
+	check(tracks.try_name(sim, 1) and not tracks.confirm(sim), "猜中也不能远程结算")
+	reveal()
+	check(not tracks.can_confirm(sim) and sim.days.diary.pages.is_empty(), "伙伴到达时没有自动结算")
+	var start: Vector2 = sim.actor().p
+	sim.actor().p = Tracks.HIDE
+	tick()
+	check(not tracks.confirm(sim), "跳到终点不能跳过实走")
+	sim.actor().p = start
+	arrive()
+	check(tracks.try_name(sim, 4) and not tracks.confirm(sim), "到身边叫错仍可改口")
+	check(tracks.try_name(sim, 1) and tracks.confirm(sim) and not tracks.confirm(sim), "亲手确认只成功一次")
+	check(not tracks.active() and tracks.prints.is_empty() and sim.teams == teams and sim.people[4].tasks == job, "散场保留队伍和别队行程")
+	check(sim.days.purse.save() == before and sim.days.photos.is_empty(), "不碰钱包和照片")
+	var day := Tracks.Diary.day(sim)
+	var book: Dictionary = sim.days.diary.pages.get(day, {})
+	check(book.get("lines", []).size() == 1 and book.lines[0].who == [0, 1] and book.photos.is_empty(), "日记只写一条两人相认，无伪合照")
+	check(sim.save_at(SLOT) and sim.read_at(SLOT) and sim.done.get(Tracks.STAMP) == day, "完成标记走生活档往返")
+	sim.people[0].p = Tracks.GATE
+	sim.people[1].p = Vector2(14, 20.65)
+	check(tracks.start(sim), "读档后同日可以再玩")
+	reveal(.03)
+	arrive()
+	var diary := sim.days.diary.save()
+	check(tracks.try_name(sim, 1) and tracks.confirm(sim) and sim.days.diary.save() == diary and sim.days.photos.is_empty(), "同日重玩不再记日记或照片")
+
+func last_step() -> void:
+	fresh()
+	check(tracks.start(sim) and tracks.try_name(sim, 1), "先猜中，再走雪堆南缘")
+	reveal()
+	for goal in [Tracks.FORK, Vector2(11.2, 18.12), Vector2(9.3, 18.12), Vector2(7.55, 18.25), Vector2(7.27, 17.65)]:
+		check(walk(goal), "沿脚印实走到 " + str(goal))
+	var gap: float = sim.actor().p.distance_to(Tracks.HIDE)
+	check(gap > Tracks.REACH and gap < 1.72 and sim.nav.clear(0, sim.actor().p, Tracks.HIDE)
+			and not tracks.confirm(sim), "相隔一步无遮挡，叫对名字也不能提前结算")
+	for i in 2: tick(Vector2(-.13, -.28).normalized() * Tracks.STEP)
+	check(sim.actor().moving and tracks.followed == tracks.prints.size() and not tracks.confirm(sim),
+			"最后一印已跟完，尚未停步不能相认")
+	tick()
+	check(tracks.can_confirm(sim) and walk(Vector2(7.55, 18.25)) and not tracks.confirm(sim)
+			and sim.days.diary.pages.is_empty(), "已经停稳再走开，不能沿用先前可确认状态")
+	check(walk(Vector2(6.4, 17.49)), "从南侧重新靠近")
+	var delta: Vector2 = sim.actor().p - sim.people[1].p
+	var facing := atan2(delta.x, delta.y)
+	check(tracks.confirm(sim) and absf(angle_difference(sim.people[1].face, facing)) < .01
+			and absf(angle_difference(sim.actor().face, facing + PI)) < .01,
+			"换一侧走近后按新站位相认，不沿用第一次朝向")
+
+func safety() -> void:
+	fresh()
+	check(not Tracks.on_snow(sim, Tracks.Front.CENTER) and not Tracks.on_snow(sim, Tracks.Front.WEST_LAMPS[0]) \
+			and not Tracks.on_snow(sim, Vector2(14, 22.6)) and not Tracks.on_snow(sim, Vector2.INF), "雪堆、石灯、街道、非法坐标不留印")
+	check(not sim.nav.clear(0, Vector2(9.3, 16.2), Tracks.HIDE) and not sim.nav.clear(0, Tracks.GATE, Tracks.HIDE), "真实反例，雪堆和宅墙阻断直线")
+	sim.teams = [[0, 1], [2, 3], [4]]
+	check(not tracks.start(sim) and "分开" in tracks.blocked(sim), "同队不抢跟随、不擅自拆队")
+	sim.teams = [[0], [1], [2, 3], [4]]
+	sim.days.tale.key = "lunch"
+	check(not tracks.start(sim), "不介入主线")
+	sim.days.tale.key = "daily"
+	sim.queue(1, 0, Tracks.GATE, "去集合")
+	var jobs: Array = sim.people[1].tasks.duplicate(true)
+	check(not tracks.start(sim) and sim.people[1].tasks == jobs, "伙伴有行程不替换")
+	fresh()
+	sim.queue(0, 0, Tracks.FORK, "去岔口")
+	jobs = sim.actor().tasks.duplicate(true)
+	check(not tracks.start(sim) and sim.actor().tasks == jobs, "玩家有行程不替换")
+	fresh()
+	check(tracks.start(sim), "重新开局")
+	for i in 23: tick()
+	var p: Vector2 = sim.people[1].p
+	var count := tracks.prints.size()
+	sim.pace = 0.
+	tick()
+	check(count > 0 and count == tracks.prints.size() and p == sim.people[1].p and not tracks.try_name(sim, 1), "暂停不移动、不推进")
+	sim.pace = 1.
+	check(sim.save_at(SLOT) and sim.read_at(SLOT), "半途存读")
+	check(not tracks.try_name(sim, 1) and not tracks.confirm(sim), "旧档回调失效")
+	tick()
+	check(not tracks.active() and tracks.prints.is_empty() and sim.people[1].tasks.is_empty() and sim.people[1].p.distance_to(p) < .001 and not sim.done.has(Tracks.STAMP), "原地恢复没有残留任务、虚假完成或旧脚印")
+	for reason in ["换人", "重编队", "另排任务", "伙伴位置突变", "跨日", "离开街区", "手动退出"]:
+		fresh()
+		tracks.start(sim)
+		for i in 28: tick()
+		match reason:
+			"换人": sim.select(1)
+			"重编队": sim.teams = [[0, 1], [2, 3], [4]]
+			"另排任务": sim.queue(1, 0, Tracks.GATE, "另排行程")
+			"伙伴位置突变": sim.people[1].p = Tracks.HIDE
+			"跨日": sim.date += 1
+			"离开街区": sim.actor().zone = 1
+			"手动退出": tracks.stop()
+		var state := sim.people.duplicate(true)
+		tracks.step(sim)
+		check(not tracks.active() and tracks.prints.is_empty() and sim.people == state and sim.days.diary.pages.is_empty(), reason + "只清追踪")
+
+func _stamps(sheet: Sheet) -> bool:
+	var start := maxi(0, tracks.followed - 3)
+	var previous := Vector3.ZERO
+	for i in range(start, tracks.prints.size()):
+		var mark: MeshInstance3D = tracks._marks.get(i)
+		if not is_instance_valid(mark) or not mark.is_visible_in_tree() or not mark.mesh: return false
+		var size := mark.get_aabb().size * mark.global_basis.get_scale()
+		var at := mark.global_position
+		var foot := Vector2(at.x, at.z)
+		var ink := mark.material_override as StandardMaterial3D
+		if ink == null or ink.albedo_color != Tracks.IMPRESSION or ink == sheet.art.dots[0].material_override \
+				or mark.mesh == sheet.art.dots[0].mesh or not Tracks.on_snow(sim, foot) \
+				or tracks.prints[i].distance_to(foot) > .106 or not is_equal_approx(at.y, sim.nav.ground(0, foot) + .018) \
+				or size.x < .36 or size.x > .39 or size.z < .25 or size.z > .28: return false
+		if i > start and (previous.distance_to(at) < .18 or previous.distance_to(at) > .79): return false
+		previous = at
+	return tracks.prints.size() > start and tracks._marks.values().filter(func(m): return m.is_visible_in_tree()).size() == tracks.prints.size() - start
+
+func callbacks() -> void:
+	fresh()
+	var sheet := Sheet.new()
+	sheet.sim = sim
+	sheet.tracks = tracks
+	sheet.rebuild()
+	check(sheet.press("听听院门里的脚步声") and tracks.active() and sheet.page == "", "纸签开局后回到街面")
+	for i in 41: tick()
+	var props := load("res://snow_street/library/home_props.res")
+	var ring := Tracks.Library.single(props, "脚下光圈", {})
+	sheet.art.ring = ring
+	root.add_child(ring)
+	var spark := Tracks.Library.single(props, "带路光点", {})
+	var normal := spark.material_override
+	var color: Color = normal.albedo_color
+	for i in 50:
+		var dot: MeshInstance3D = spark if i == 0 else spark.duplicate()
+		dot.visible = i == 0
+		sheet.art.dots.append(dot)
+		root.add_child(dot)
+	tracks.paint(sheet)
+	check(_stamps(sheet) and spark.position == Vector3.ZERO and spark.is_visible_in_tree()
+			and sheet.art.dots.slice(1).all(func(d): return not d.visible), "实物蹄印贴地，普通光点不增不减")
+	var old_marks := tracks._marks.values()
+	sheet.snapping = true
+	tracks.paint(sheet)
+	check(old_marks.all(func(m): return not m.visible) and spark.visible, "快门只收寻踪印，保留原导航")
+	sheet.snapping = false
+	ring.position = Vector3(14, .088, 21.85)
+	tracks.paint(sheet)
+	check(_stamps(sheet), "快门返回，脚下圈走动不带走雪印")
+	ring.hide()
+	check(old_marks.all(func(m): return not m.is_visible_in_tree()), "快门同帧收圈时没有悬浮印")
+	ring.show()
+	sheet.rebuild()
+	tracks.paint(sheet)
+	check(old_marks.all(func(m): return not m.visible), "菜单隐藏实物印")
+	check(sheet.press("结束寻找") and not tracks.active() and sheet.art.dots.filter(func(d): return d.visible) == [spark]
+			and old_marks.all(func(m): return not m.visible and m.is_queued_for_deletion())
+			and sheet.art.dots.all(func(d): return d.position == Vector3.ZERO and d.material_override == normal \
+				and d.material_override.albedo_color == color and d.mesh == spark.mesh and d.get_child_count() == 0),
+			"退出回收印，普通导航的指针、色值、坐标和显隐全保留")
+	fresh()
+	sheet.sim = sim
+	sheet.tracks = tracks
+	sim.people[3].p = sim.people[1].p
+	sim.people[1].p = Vector2(7., 23.)
+	check(tracks.start(sim) and tracks.friend == 3, "另一位伙伴走同一路")
+	sheet.page = ""
+	for i in 41: tick()
+	tracks.paint(sheet)
+	check(_stamps(sheet) and tracks.guess == -1, "猜前蹄印与第一局同色同尺寸")
+	sim.join(3)
+	tracks.paint(sheet)
+	check(not tracks.active() and tracks._marks.is_empty() and spark.visible and spark.material_override == normal,
+			"中途并队即使未走下一帧也收印，普通光点仍在")
+	ring.free()
+	for dot in sheet.art.dots: dot.free()
+	fresh()
+	sheet.sim = sim
+	sheet.tracks = tracks
+	sheet.rebuild()
+	check(sheet.press("听听院门里的脚步声"), "退出后新局")
+	for i in 120: tick()
+	sheet.rebuild()
+	check(sheet.press("问问路") and "院门" in sheet.words, "纸签走丢问路")
+	check(sheet.press("是 Bibi 吗？") and "没答应" in sheet.words, "纸签猜错保留线索")
+	check(sheet.press("继续跟脚印") and sheet.page == "" and tracks.active(), "收起未散场")
+	arrive()
+	sheet.rebuild()
+	check(sheet.press("是 " + sim.HEROES[1] + " 吗？") and tracks.guess == 1, "纸签改口猜中")
+	check(sheet.press("找到啦，一起拍照") and tracks.active() and sim.days.photos.is_empty() and sim.days.diary.pages.is_empty(), "无头快门不记照、不代确认")
+	var old: Button = sheet.content.get_child(0)
+	check(sheet.press("找到你啦") and not tracks.active() and sheet.page == "", "单独确认回街面")
+	var before := sim.days.diary.save()
+	sheet.rebuild()
+	old.pressed.emit()
+	check(sim.days.diary.save() == before and sheet.page == Tracks.TITLE, "旧按钮延迟松开不能重复相认")
+	sheet.content.free()
+
+func party_entry() -> void:
+	sim = Sim.new(paths)
+	sim.days.tale.key = "end"
+	sim.days.purse.unlock()
+	tracks = Tracks.new()
+	check(sim.visit("家门口", true), "通关后五只从街道用普通出发入口步行")
+	for i in 300:
+		tick()
+		if not sim.has_route(range(5)): break
+	tick()
+	check(not sim.has_route(range(5)) and sim.actor().p.distance_to(Tracks.GATE) < .01, "整队实际抵达家门口")
+	sim.detach(1)
+	check(tracks.start(sim) and tracks.friend == 1, "玩家在编队中让一位伙伴离队后可开局")
+	for i in 140: tick()
+	for p in [Tracks.FORK, Vector2(11.2, 18.12), Vector2(6.4, 18.12), Vector2(6.4, 17.42)]:
+		check(sim.order(0, p, "路标", true), "玩家主动点地选路 " + str(p))
+		for i in 250:
+			tick()
+			if sim.actor().tasks.is_empty(): break
+		tick()
+	check(tracks.can_confirm(sim) and tracks.try_name(sim, 1) and tracks.confirm(sim), "玩家带三名跟随者，点地走完整条线并相认")
+	check(sim.teams == [[0, 2, 3, 4], [1]], "保留玩家原先的四加一编队")
+
+func run() -> void:
+	var district: Node = load("res://snow_street/district.scn").instantiate()
+	paths = district.get_meta("paths")
+	district.free()
+	check(not paths.is_empty(), "载入实际街区导航")
+	safety()
+	journey()
+	last_step()
+	callbacks()
+	party_entry()
+	print("SNOW_FAMILY_TRACKS checks=", checks, " failures=", failures)
+	quit(1 if failures else 0)

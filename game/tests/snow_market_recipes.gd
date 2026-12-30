@@ -642,7 +642,7 @@ func _stall_ui()->void:
 	await press(find_btn(ui,"打包一份"),"UI 打包浓汤")
 	await press(find_btn(ui,"找 %d 枚"%m.change_due()),"UI 找零")
 	check(m.message.contains("送你的「松子南瓜粥」"),"UI 复购给阿栗发卡")
-	# 跨年周六阿栗在第四组：手抄方成菜上摊，摊前认出。
+	# 跨年周日阿栗在第四组，手抄方成菜上摊，摊前认出。
 	s.year=2027
 	s.month=1
 	s.date=3
@@ -685,7 +685,11 @@ func _stall_ui()->void:
 	m.close(s)
 	ui.rebuild()
 	await process_frame
-	check(has_text(ui,"还没到摆摊时间"),"平日提示不开市")
+	check(has_text(ui,"下次摆摊") and has_text(ui,"1 月 9 日 09:00") and has_text(ui,"原摊车照常点单"),
+			"周一提示下个周六开市时间，原摊车仍营业")
+	check(find_btn(ui,"开摊")==null and find_btn(ui,"去 ")==null and m.cart<0 and m.destination<0,
+			"平日不能开摊或派出摆摊行程")
+	check(find_link(ui,"去家庭厨房备货")!=null,"平日仍可去家庭厨房备货")
 	await press(find_link(ui,"熟客上次买了什么"),"平日展开熟客簿")
 	check(has_text(ui,"送过「松子南瓜粥」"),"熟客簿显示送过卡")
 	ui.queue_free()

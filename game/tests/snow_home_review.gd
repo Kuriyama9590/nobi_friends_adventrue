@@ -84,7 +84,7 @@ func find_button(parent: Node, label: String, exact := false, allow_disabled := 
 
 func button(parent: Node, label: String) -> Button:
 	var b := find_button(parent, label, false, true)
-	if label != "接上最后一拍":
+	if b == null and label != "接上最后一拍":
 		print("missing ", label, " page=", game.ui.page, " section=", game.ui.section_name)
 	return b
 

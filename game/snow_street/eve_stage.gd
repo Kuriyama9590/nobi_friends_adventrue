@@ -58,6 +58,8 @@ func nearby()->String:
 	return invite.nearby(game)
 
 func start(key:String)->bool:
+	# 手帐和连播也会直接调用这里。空章节的自由试玩和故事通关后仍可回看。
+	if game.sim.days.tale.key==game.sim.days.tale.DAILY:return false
 	if key!="all" and not ROLES.has(key):return false
 	if active or game.snapping or game.confirming_save() or game.album_viewing() or game.workshop.active or game.arcade.active:return false
 	if game.ui.page not in ["","手帐"]:return false
@@ -268,7 +270,10 @@ func redraw()->void:
 	var action:=story.phase
 	var u:=story.u()
 	match story.scene:
-		"scarf":scene.shared=story.result=="shared"
+		"scarf":
+			scene.shared=story.result=="shared"
+			scene.reduced=game.ui.motion_off
+			scene.held=story.holding
 		"book":
 			if action=="listen":
 				action="cover"
@@ -339,6 +344,7 @@ func draw_hud()->void:
 			safe=Vector3(touch.pad,touch.safe_top,touch.safe_bottom)
 		hud.paint({"subtitle_span":span,"title":title,"number":Story.ORDER.find(story.scene)+1,"speaker":line[0],"line":line[1],
 			"choices":options,"anchors":hot,"phone":game.ui.phone,"safe":safe,"paused":paused,"reduced":game.ui.motion_off,
+			"capture":game.ui.phone and not paused and story.phase!="snap",
 			"remaining":1.-story.u(),"time":story.clock,"seq":play_all})
 	# 进场、重显和安全区变化时立即更新相邻的总览，不能留在上一帧的返回按钮上。
 	if previous_exit!=hud.areas.get("return",Rect2()):game.story_log.refresh_entry()

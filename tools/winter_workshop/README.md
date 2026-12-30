@@ -9,6 +9,14 @@
 - 修改现有街坊的衣帽、手持物或围裙时，从 [wardrobe.blend](../../artwork/winter/library/wardrobe.blend) 找原人物。按[街坊衣帽回导说明](daily_library/README.md#街坊衣帽)导出后，将配套候选放在隔离副本中逐个检查。
 - `capture.gd`、`align_calls.py` 和 `assemble.py` 用于提取旧场景和建立索引。日常修改使用已交接的母版。重跑旧的建模、烘焙或提取脚本可能覆盖后续编辑。可用 `python -B -X utf8 tools/winter_workshop/catalog.py artwork/winter` 重建离线目录。
 
+## 本机 Blender 环境
+
+项目沿用 Blender 5.2.3 LTS。日常、林木和资产架导出入口都支持系统安装和当前用户安装。需要指定版本时，命令行的 `--blender`（PowerShell 用 `-Blender`）优先，其次是环境变量 `BLENDER_EXE`。当前用户安装位置为 `%LOCALAPPDATA%\Programs\Blender Foundation\Blender 5.2\blender.exe`。
+
+12 月 29 日晚接手机已配置 MCP for Blender 2.7.0，随包插件 2.11，协议 23。Codex 的 `blender` 服务使用标准输入输出。Blender 在 3D 视图按 N，找到「MCP for Blender」，手动连接，用完断开。监听限 `127.0.0.1:9876`，不开自动监听、遥测和外部生成。空闲时端口关闭。使用中的 Codex 会话可能在下次启动后才显示新工具。命令行后台导入导出不依赖监听。
+
+接手机的 Blender 资产浏览器已登记「诺比小兔 · 雪灯街坊」，指向 `artwork/winter/library` 并采用关联导入。换路径后核对偏好设置里的资产库目录。先用 `python -X utf8 tools/winter_sources.py status` 清点原件，缺件按[私有母版交接](../../docs/资产归档.md#圣诞篇-blender-私有母版)恢复。复开和回导都用工作副本，保留原件。
+
 ## 批量回写
 
 在[服务器工作流](../winter_worker/README.md)的受限 CPU 集合内使用隔离副本。工作目录使用已部署的 `tools/env`、`tools/blender` 和 `tools/render`。令 `g` 为圣诞最小工程的基线副本，`t` 为本目录工具，`s` 为母版的 exchange 目录，`rooms` 为修改后文件所在目录，`job` 为空白工作目录。全部使用绝对路径。只将有变动的文件加入下列循环，同一个房间传一份，已改过的其他房间也要包含。所有变更一起对原始快照计算。

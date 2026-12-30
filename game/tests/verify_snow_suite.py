@@ -24,6 +24,51 @@ HEADLESS = ["--headless", "--audio-driver", "Dummy"]
 
 # 仅运行已复核启动条件、输出和写入范围的脚本。新入口需要先审阅。
 CASES = """
+leave_slots
+snack_walk
+scarf_motion
+graphics_menu
+story_touch_walk
+train_walk
+chore_views
+first_meal_walk
+eve_touch_walk
+mode_boundary
+ski_steps
+photo_groups
+tracks_walk
+system_back
+concert_walk
+film_walk
+lost_walk
+phone_words
+yard_steps
+night_walk
+full_story_walk
+park_return
+store_journey
+neighbor_visit
+legacy_family
+delivery_market
+photo_trail
+arcade_edges
+diary_search
+moments_flow
+clap_memory
+housework_flow
+furniture_moves
+games_room
+family_tracks
+menu_guard
+soup_journey
+family_film
+family_concert
+family_lost
+photo_presence
+kitchen_relay
+garden_kitchen
+breakfast_goal kitchen_late_box route_guard daily_host overnight leave_view
+daily_boundary fridge_stock eve_button_touch supper_controls craft_capacity
 chorus daily_access door eve_choice_controls eve_choice_stage eve_choice_story eve_contacts eve_three_choices
 kitchen_clip kitchen_touch lounge mobile_batches tale_feet mobile_budget mobile_controls mobile_routes photo_seat sofa_ski story_log touch_walk
 craft_notes daily_small_home family_snow_book kitchen_collections kitchen_reply kitchen_ticket kitchen_topper market_recipes
@@ -54,7 +99,7 @@ glm_days_regression spruce_check workshop yard yard_paths yard_props yard_stamp
 SKIP = dict.fromkeys("""
 actions_view arcade_touch arcade_view badges cards detail_view drum_touch evening_tour evening_view
 first_night follow_view indoor_light lens_reel life_view lookbook memory_shots menu_cake motion_reel
-north_detail north_view street_view yard_view family_puzzle_view
+north_detail north_view street_view yard_view family_puzzle_view stair_views midnight_views mobile_facades
 """.split(), "依赖真实视口、绘制帧或截图，交隔离渲染专项")
 SKIP.update(dict.fromkeys("linen rocks surface".split(), "网格生成辅助类，无独立 SceneTree 入口"))
 SKIP.update(dict.fromkeys("daily_view face_align".split(),
@@ -78,26 +123,143 @@ SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项"
             upgrade_040="依赖旧包样本和多次启动，交升级专项",
             resume_process="依赖多次启动共享存档，交跨进程恢复专项",
             photo_resume="需要相册实拍与两次独立启动，交 verify_render.ps1 -Test snow_photo_resume",
+            shutter_pause="真实日常留影、暂停和存档，交 verify_render.ps1 -Test snow_shutter_pause",
             share_roundtrip="依赖 test_playtest_roundtrip.py 的 HTTP 服务，无独立入口")
 
 # 单进程存档断言用合成档，不启动配对进程。pack_title / pack_outfits 只跑开发工程分支。
-FREE = set("""arcade_floor bear_pages chatter chestnut counter_fit journal_layout menu_heading
+FREE = set("""
+leave_slots
+snack_walk
+scarf_motion
+graphics_menu
+train_walk
+chore_views
+first_meal_walk
+eve_touch_walk
+ski_steps
+photo_groups
+tracks_walk
+system_back
+concert_walk
+film_walk
+lost_walk
+phone_words
+yard_steps
+night_walk
+park_return
+store_journey
+legacy_family
+delivery_market
+photo_trail
+arcade_edges
+moments_flow
+clap_memory
+housework_flow
+furniture_moves
+games_room
+menu_guard
+soup_journey
+family_film
+family_concert
+family_lost
+photo_presence
+kitchen_relay
+garden_kitchen
+arcade_floor bear_pages chatter chestnut counter_fit journal_layout menu_heading
+fridge_stock eve_button_touch supper_controls route_guard kitchen_late_box leave_view
 craft_notes family_snow_book kitchen_reply kitchen_ticket
 daily_access door eve_choice_stage eve_contacts kitchen_clip kitchen_touch lounge mobile_budget tale_feet mobile_controls photo_seat story_log
 daily_nav neighbor_alias neighbor_cast neighbor_fit neighbor_looks neighbors_glb outing pack_outfits
 room_music shop_errands subtitle_input tale_guide tale_supper terrace_lunch theme_music wash yard
 yard_props
 kitchen_life weekend_market_life""".split())
-ISOLATED = set("""save_desk transfer_guard arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+ISOLATED = set("""
+leave_slots
+snack_walk
+scarf_motion
+graphics_menu
+story_touch_walk
+train_walk
+chore_views
+first_meal_walk
+eve_touch_walk
+mode_boundary
+ski_steps
+photo_groups
+tracks_walk
+system_back
+concert_walk
+film_walk
+lost_walk
+phone_words
+yard_steps
+night_walk
+full_story_walk
+park_return
+store_journey
+neighbor_visit
+legacy_family
+delivery_market
+photo_trail
+arcade_edges
+diary_search
+moments_flow
+clap_memory
+housework_flow
+furniture_moves
+games_room
+family_tracks
+menu_guard
+soup_journey
+family_film
+family_concert
+family_lost
+photo_presence
+kitchen_relay
+garden_kitchen
+save_desk transfer_guard arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+breakfast_goal kitchen_late_box route_guard daily_host leave_view
+daily_boundary fridge_stock eve_button_touch supper_controls craft_capacity
 chorus daily_access door eve_choice_stage eve_contacts kitchen_collections kitchen_touch lounge mobile_budget tale_feet mobile_controls mobile_routes photo_seat story_log
 kitchen_life menu_heading neighbor_alias night_bites pack_outfits pack_title story_spacing
 subtitle_input tale_guide tale_supper theme_music weekend_market_life""".split())
-TOUCH = set("""save_desk afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
+TOUCH = set("""scarf_motion graphics_menu ski_steps night_walk phone_words yard_steps store_journey
+save_desk afterword contact_flow daily_nav eve_spots family_bonds_ui family_diary family_mail
+fridge_stock daily_start
 craft_notes family_snow_book kitchen_reply kitchen_ticket
 daily_access eve_choice_stage kitchen_clip lounge story_log subtitle_input
 friend_habits_ui globe journal_layout kitchen_life menu_heading patch_garden_scene
 home_review_new tea_neighbours_scene weekend_market_life""".split())
 ARGS = {
+    "leave_slots": ["--touch-preview"],
+    "snack_walk": ["--touch-preview", "--mobile-budget"],
+    "story_touch_walk": ["--touch-preview"],
+    "train_walk": ["--touch-preview", "--mobile-budget"],
+    "chore_views": ["--touch-preview", "--mobile-budget", "--chore-edges"],
+    "first_meal_walk": ["--touch-preview", "--mobile-budget"],
+    "eve_touch_walk": ["--touch-preview", "--mobile-budget"],
+    "mode_boundary": ["--touch-preview", "--batch", "full"],
+    "photo_groups": ["--touch-preview", "--mobile-budget"],
+    "tracks_walk": ["--touch-preview", "--mobile-budget"],
+    "system_back": ["--touch-preview"],
+    "concert_walk": ["--touch-preview", "--mobile-budget"],
+    "film_walk": ["--touch-preview", "--mobile-budget"],
+    "lost_walk": ["--touch-preview", "--mobile-budget"],
+    "park_return": ["--touch-preview"],
+    "photo_trail": ["--touch-preview"],
+    "arcade_edges": ["--touch-preview"],
+    "furniture_moves": ["--touch-preview"],
+    "games_room": ["--touch-preview"],
+    "menu_guard": ["--touch-preview"],
+    "soup_journey": ["--touch-preview"],
+    "family_film": ["--touch-preview"],
+    "kitchen_relay": ["--touch-preview"],
+    "garden_kitchen": ["--touch-preview"],
+    "breakfast_goal": ["--batch", "full", "--touch-preview"],
+    "route_guard": ["--touch-preview"],
+    "daily_boundary": ["--batch", "full", "--touch-preview"],
+    "eve_button_touch": ["--touch-preview"],
+    "supper_controls": ["--touch-preview"],
     "touch_walk": ["--free-life", "--isolated", "--touch-preview", "--touch-walk-test"],
     "door": ["--mobile-budget", "--touch-preview"],
     "tale_feet": ["--mobile-budget", "--touch-preview"],
@@ -113,8 +275,12 @@ ARGS = {
 }
 DRUM_MODES = ("logic", "ui", "ui-touch")
 TRAVEL_MODES = ("logic", "ui", "ui-touch")
-SCRIPT_MODES = {"drum_requests": DRUM_MODES, "travel_post": TRAVEL_MODES}
+SCRIPT_MODES = {"drum_requests": DRUM_MODES, "travel_post": TRAVEL_MODES,
+                "mode_boundary": ("switch", "misfile")}
 FOLDERS = {
+    "mode_boundary": "daily-start/mode",
+    "daily_boundary": "daily-start/boundary",
+    "breakfast_goal": "daily-start/breakfast",
     "craft_notes": "glm-notes", "daily_small_home": "glm-days/small-home",
     "wardrobe_fit": "wardrobe050/fit", "checkpoint_guard": "checkpoint-guard26", "companions": "friend-proof23",
     "font_bounds": "overnight25/font-test", "home_stairs": "evening23/deer24/stairGLM",
@@ -398,6 +564,60 @@ def main():
 # 每个用例有自己的进程和全新日志。计数型汇总必须非空，失败数必须为零。
 COUNT = r"(?:\b[1-9]\d* checks,? 0 (?:failures|errors|failed)\b|\bchecks=[1-9]\d* (?:errors|failures|fails|failed)=0\b)"
 SPECIAL = {
+    "leave_slots": r"^LEAVE_SLOTS [1-9]\d* checks, 0 failures, 9 walks, 6 reloads, 10 taps, 0 views$",
+    "snack_walk": r"^SNOW_SNACK_WALK [1-9]\d* checks, 0 failures, 3 walks, [1-9]\d* taps, \d+ swipes, 4 moments, 0 PNG$",
+    "scarf_motion": r"^SNOW_SCARF_MOTION checks=[1-9]\d* failures=0 max_contact=0\.\d+$",
+    "graphics_menu": r"^GRAPHICS_MENU [1-9]\d* checks, 0 failures$",
+    "story_touch_walk": r"^STORY_TOUCH_WALK [1-9]\d* checks, 0 failures, nodes=42 walks=11 cues=58 lines=292 episodes=5 gifts=18 restores=5 taps=[1-9]\d* autos=[1-9]\d*$",
+    "train_walk": r"^TRAIN_WALK [1-9]\d* checks, 0 failures, 3 walks, 2 reloads, 4 marks, 0 views, [1-9]\d* taps, [1-9]\d* swipes$",
+    "chore_views": r"^CHORE_VIEWS [1-9]\d* checks, 0 failures, 27 samples, 0 frames$",
+    "first_meal_walk": r"^FIRST_MEAL_WALK [1-9]\d* checks, 0 failures, 3 cases, 15 walks, 3 reloads, [1-9]\d* taps, [1-9]\d* swipes, 0 frames$",
+    "eve_touch_walk": r"^EVE_TOUCH_WALK [1-9]\d* checks, 0 failures, endings=25 manual=10 poses=24 stills=0 album=1 film=false$",
+    "mode_boundary": r"^MODE_BOUNDARY [1-9]\d* checks, 0 failures$",
+    "ski_steps": r"^SKI_STEPS [1-9]\d* checks, 0 failures, 8 samples, 0 frames$",
+    "photo_groups": r"^PHOTO_GROUPS [1-9]\d* checks, 0 failures, 12 walks, 18 shutters, 10 non-card, 0 PNG, [1-9]\d* taps, \d+ swipes$",
+    "tracks_walk": r"^TRACKS_WALK [1-9]\d* checks, 0 failures, 14 walks, [1-9]\d* taps, \d+ swipes, 2 finishes, 4 marks, 0 PNG$",
+    "system_back": r"^SYSTEM_BACK [1-9]\d* checks, 0 failures, [1-9]\d* returns$",
+    "concert_walk": r"^CONCERT_WALK [1-9]\d* checks, 0 failures, 0 frames, 0 photos, [1-9]\d* taps$",
+    "film_walk": r"^SNOW_FILM_WALK [1-9]\d* checks, 0 failures, 3 walks, [1-9]\d* taps, \d+ swipes, 4 moments, 0 PNG$",
+    "lost_walk": r"^LOST_WALK [1-9]\d* checks, 0 failures, 6 walks, 3 reloads, 6 marks, 0 views, [1-9]\d* taps, [1-9]\d* swipes$",
+    "phone_words": r"^SNOW_PHONE_WORDS phone=(?:true|false) checks=[1-9]\d* failures=0$",
+    "yard_steps": r"^SNOW_YARD_STEPS [1-9]\d* checks 0 failures$",
+    "night_walk": r"^NIGHT WALK phone=(?:true|false) checks=[1-9]\d* failures=0 purchases=\[\[0, \"鲷鱼烧\"\], \[0, \"烤年糕\"\], \[0, \"木质小火车\"\], \[0, \"雪灯相框\"\]\]$",
+    "full_story_walk": r"^FULL_STORY_WALK [1-9]\d* checks 0 failures$",
+    "park_return": r"^PARK_RETURN checks=121 failures=0 walks=11$",
+    "store_journey": r"^STORE_JOURNEY checks=[1-9]\d* failures=0$",
+    "neighbor_visit": r"^SNOW_NEIGHBOR_VISIT checks=[1-9]\d* failures=0$",
+    "legacy_family": r"^SNOW_LEGACY_FAMILY checks=[1-9]\d* failed=0 groups=10/10$",
+    "delivery_market": r"^SNOW_DELIVERY_MARKET checks=[1-9]\d* errors=0$",
+    "photo_trail": r"^PHOTO_TRAIL [1-9]\d* checks, 0 failures, 40 walks, 44 shutters, 0 PNG, [1-9]\d* taps$",
+    "arcade_edges": r"^snow_arcade_edges checks=[1-9]\d* failures=0 rounds=\[\[.+\]\]$",
+    "diary_search": r"^DIARY_SEARCH checks=62 failures=0$",
+    "moments_flow": r"^SNOW_MOMENTS_FLOW checks=80 failures=0$",
+    "clap_memory": r"^CLAP_MEMORY checks=13 failures=0$",
+    "housework_flow": r"^SNOW_HOUSEWORK_FLOW checks=[1-9]\d* errors=0$",
+    "furniture_moves": r"^snow_furniture_moves [1-9]\d* checks 0 failures$",
+    "games_room": r"^SNOW_GAMES_ROOM [1-9]\d* checks 0 failures$",
+    "family_tracks": r"^SNOW_FAMILY_TRACKS checks=[1-9]\d* failures=0$",
+    "menu_guard": r"^MENU_GUARD [1-9]\d* checks, 0 failures$",
+    "soup_journey": r"^SOUP_JOURNEY [1-9]\d* checks, 0 failures, 5 walks, 8 reloads, 0 views$",
+    "family_film": r"^SNOW_FAMILY_FILM [1-9]\d* checks 0 failures$",
+    "family_concert": r"^snow_family_concert cases=[1-9]\d* failures=0$",
+    "family_lost": r"^SNOW_FAMILY_LOST checks=[1-9]\d* failures=0$",
+    "photo_presence": r"^PHOTO_PRESENCE [1-9]\d* checks 0 failures$",
+    "kitchen_relay": r"^KITCHEN_RELAY [1-9]\d* checks, 0 failures, [1-9]\d* taps, [1-9]\d* swipes, 0 frames$",
+    "garden_kitchen": r"^snow_garden_kitchen checks=[1-9]\d* failures=0$",
+    "breakfast_goal": r"^BREAKFAST_GOAL [1-9]\d* checks, 0 failures, 0 frames$",
+    "kitchen_late_box": r"^snow_kitchen_late_box [1-9]\d* checks, 0 failures$",
+    "leave_view": r"^snow_leave_view [1-9]\d* checks, 0 failures$",
+    "route_guard": r"^ROUTE_GUARD checks=[1-9]\d* faults=0 skips=0$",
+    "daily_host": r"^SNOW_DAILY_HOST checks=[1-9]\d* failures=0$",
+    "overnight": r"^SNOW_OVERNIGHT checks=[1-9]\d* errors=0$",
+    "daily_boundary": r"^DAILY_BOUNDARY [1-9]\d* checks, 0 failures$",
+    "fridge_stock": r"^snow_fridge_stock checks=[1-9]\d* failures=0$",
+    "eve_button_touch": r"^SNOW_EVE_BUTTON_TOUCH checks=[1-9]\d* failures=0$",
+    "supper_controls": r"^SUPPER_CONTROLS [1-9]\d* checks, 0 failures, 0 frames$",
+    "craft_capacity": r"^SNOW_CRAFT_CAPACITY checks=[1-9]\d* failed=0$",
     "door": r"^DOOR 0 failures$",
     "photo_seat": r"^PHOTO_SEAT 0 failures$",
     "arcade_trip": r"^Arcade trip [1-9]\d* steps, 0 failures$",
@@ -496,6 +716,7 @@ SPECIAL = {
     "weekend_market_life": r"^snow_weekend_market_life [1-9]\d* checks, 0 failures$",
 }
 EXTRA = {
+    "chore_views": [r"^CHORE_EDGES [1-9]\d* checks, 0 failures$"],
     "door": [r"^PASS 五人到齐进入前院堆雪人$", r"^PASS 滚动第一颗雪球$"],
     "photo_seat": [r"^PHOTO_SEAT [1-9]\d{3,} samples$"],
     "eve_dressing": [rf"^{k} vertices=[1-9]\d* " for k in ("scarf", "star", "book", "photo")],
@@ -509,6 +730,7 @@ EXTRA = {
                     for step in ("read", "lift", "hold", "cover", "turn", "peek", "settle")
                     for t in (r"0\.0", r"0\.5", r"1\.0")] + [r"^翻页掌心到右页外缘 [0-9.]+ mm$"],
     "eve_sound": [r"^EVE audio released [1-9]\d* playbacks"],
+    "film_walk": [r"^SNOW_FILM_INSERTS 2 moments, 0 PNG$", r"^SNOW_FILM_TUCKED 1 moments, 0 PNG$"],
     "gift_contact": [r"^CONTACT_SUMMARY blue states=[1-9]\d* ", r"^GRIP blue ", r"^GRIP red ",
                      r"^DAWN_CONTACT checks=[1-9]\d* failures=0 "],
     "pose_continuity": [r"^RESULT PASS failures=0$"],

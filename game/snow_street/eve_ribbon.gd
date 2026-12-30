@@ -39,6 +39,8 @@ var _line_label: Label
 var _status_label: Label
 var _return_btn: Button
 var _pause_btn: Button
+var _capture_btn: Button
+var _can_capture := false
 var _choice_btns: Array = []
 
 var _regular: Font
@@ -104,6 +106,7 @@ var _pine_needles_a := PackedVector2Array()
 var _pine_needles_b := PackedVector2Array()
 var _pine_berries: Array[Vector3] = [Vector3(-7.0, -4.5, 3.1), Vector3(-14.0, -11.0, 2.8), Vector3(-10.5, -14.5, 2.5)]
 var _anchor_base := PackedVector2Array()
+var _stars: Dictionary = {}
 var _anchor_r := 10.0
 var _poly10 := PackedVector2Array()
 var _line11 := PackedVector2Array()
@@ -152,7 +155,18 @@ func _process(delta: float) -> void:
 func present(on: bool) -> void:
 	_ensure_ready()
 	_root.visible = on
-	if not on:areas.clear()
+	if not on:
+		areas.clear()
+		show_press("")
+
+
+# 纸签只显示输入层认领的那一键，不另接 GUI 的鼠标或触摸事件。
+func show_press(id: String) -> void:
+	_return_btn.set_pressed_no_signal(id == "return")
+	_pause_btn.set_pressed_no_signal(id == "pause")
+	_capture_btn.set_pressed_no_signal(id == "capture")
+	for i in _choice_btns.size():
+		_choice_btns[i].set_pressed_no_signal(i < _cids.size() and _cids[i] == id)
 
 
 func paint(state: Dictionary) -> void:
@@ -206,6 +220,7 @@ func paint(state: Dictionary) -> void:
 				_anchors_map[str(k)] = Vector2(v)
 
 	_phone = bool(state.get("phone", false))
+	_can_capture = bool(state.get("capture", false))
 	_safe = state.get("safe", Vector3.ZERO) if _phone else Vector3.ZERO
 	_paused = bool(state.get("paused", false))
 	_reduced = bool(state.get("reduced", false))
@@ -215,6 +230,10 @@ func paint(state: Dictionary) -> void:
 	_remaining = clampf(_remaining, 0.0, 1.0)
 	_time = float(state.get("time", 0.0))
 	_seq = bool(state.get("seq", false))
+
+	# 手动分围巾会停在这一拍。只借对白后的空纸签提示，不写入对白记录。
+	if not _seq and not _paused and _line.is_empty() and _speaker.is_empty() and "tassel" in _cids:
+		_line = "围巾怎么分？点上面的按钮选一种吧。" if _phone else "围巾怎么分？点上面的按钮，或按 1、2。"
 
 	_relayout()
 	_subtitle.show_line(_line_label, _line, _speaker, _reduced or _speaker.is_empty(), float(state.get("subtitle_span", 0.0)))
@@ -290,6 +309,8 @@ func _ensure_ready() -> void:
 
 	_return_btn = _new_button(_bold)
 	_pause_btn = _new_button(_bold)
+	_capture_btn = _new_button(_bold)
+	_capture_btn.text = "留影"
 	_return_btn.text = "返回"
 	_pause_btn.text = "暂停"
 	for i in MAX_CHOICES:
@@ -335,6 +356,7 @@ func _new_button(fnt: Font) -> Button:
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.focus_mode = Control.FOCUS_NONE
 	b.mouse_default_cursor_shape = Control.CURSOR_ARROW
+	b.toggle_mode = true
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_RELEASE
 	b.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.clip_text = true
@@ -506,6 +528,16 @@ func _relayout() -> void:
 	var chapter_text := "第 %d 幕 · %s" % [_num, _title] if _title != "" else "第 %d 幕" % _num
 	# 完整演出在返回键左侧还有「演出总览」。标题过长时先给右侧操作留位置。
 	var tag_max_w := maxf(0.0, return_x - top_gap - side_margin - (172.0 if _phone else 136.0))
+	# 给总览保留原位，手机留影键从标题一侧取空间。自动快门净框期间没有第二个入口。
+	_vis(_capture_btn, _can_capture and tag_max_w >= ret_w)
+	if _capture_btn.visible:
+		var shutter := Rect2(Vector2(side_margin + tag_max_w - ret_w, top_margin), Vector2(ret_w, top_btn_h))
+		_place(_capture_btn, shutter)
+		_btn_font_sz(_capture_btn, top_fs)
+		_btn_box(_capture_btn, _sb_top, _sb_top_hover, _sb_top_press)
+		_btn_color(_capture_btn, PINE)
+		areas["capture"] = shutter
+		tag_max_w = maxf(0.0, tag_max_w - ret_w - top_gap)
 	var tag_star_r := maxf(3.2, minf(7.0, top_btn_h * 0.2))
 	var tag_lpad := maxf(6.0, 12.0 * u)
 	var tag_rpad := maxf(6.0, 12.0 * u)
@@ -750,6 +782,8 @@ func _relayout() -> void:
 			_btn_font_sz(b, ch_fs)
 			_btn_box(b, _sb_choice, _sb_choice_hover, _sb_choice_press)
 			_btn_color(b, INK)
+			b.disabled = _paused
+			b.self_modulate = Color(1, 1, 1, 0.55) if _paused else Color.WHITE
 			var cid := _cids[i]
 			if not areas.has(cid):
 				areas[cid] = cr
@@ -763,6 +797,7 @@ func _relayout() -> void:
 
 func _recompute_anchor_stars(u: float, w: float, h: float) -> void:
 	_anchor_base.clear()
+	_stars.clear()
 	_anchor_r = clampf(10.5 * u, 6.5, 13.5)
 	if _anchors_map.is_empty():
 		return
@@ -772,8 +807,9 @@ func _recompute_anchor_stars(u: float, w: float, h: float) -> void:
 	if safe_max_y < safe_min_y:
 		safe_min_y = r + 4.0
 		safe_max_y = maxf(safe_min_y, h - r - 4.0)
-	var min_x := r + 8.0
-	var max_x := maxf(min_x, w - r - 8.0)
+	# 边缘也要留出一指宽。金星的光晕与轻微摆动不能伸到安全区外。
+	var min_x := maxf(r + 8.0, _safe.x + maxf(32., r * 2.2)) if _phone else r + 8.0
+	var max_x := maxf(min_x, w - min_x)
 	var s_off := clampf(u, 0.65, 1.4)
 	var offsets := [
 		Vector2(14, -26), Vector2(-22, -26), Vector2(26, -8),
@@ -810,6 +846,12 @@ func _recompute_anchor_stars(u: float, w: float, h: float) -> void:
 				if _star_far_enough(chosen, r):
 					break
 		_anchor_base.append(chosen)
+		_stars[k] = chosen
+
+
+func star_at(key: String) -> Vector2:
+	if not _root.visible or _paused:return Vector2.INF
+	return _stars.get(key, Vector2.INF)
 
 
 func _star_far_enough(p: Vector2, r: float) -> bool:

@@ -491,8 +491,21 @@ func dress_to(wish: Dictionary) -> void:
 		check(int(y.outfit[slot]) == want, slots[slot] + "匹配心愿")
 
 
+func switch_clock(label: String) -> void:
+	# 暂停键在存档与设置内。先点开可见入口，不能用退场控件直接发信号改变时间。
+	check(not g.ui.expanded and g.ui.visible and g.ui.page == "", label + "：探索界面")
+	g.ui.toggle_menu()
+	check(g.ui.drawer.change.is_visible_in_tree(), label + "：设置入口可见")
+	g.ui.drawer.change.pressed.emit()
+	check(g.ui.pause_button.is_visible_in_tree(), label + "：暂停或继续可见")
+	g.ui.pause_button.pressed.emit()
+	g.ui.toggle_menu()
+	check(not g.ui.expanded and not g.ui.pause_button.is_visible_in_tree(), label + "：设置收起")
+
 func free_reward_flow(want_bonus: bool, label: String) -> void:
 	check(y.label() == "陪雪人玩" and y.nearby(), label + "：靠近前院入口")
+	switch_clock(label)
+	check(sim.pace == 0., label + "：进入前暂停")
 	key(KEY_F)
 	check(y.active and y.phase == y.Step.INVITE and not y.story, label + "：从前院邀请开始")
 	check(yard_button(y.paper.primary, "重新堆一个"), label + "：开始重堆")
@@ -518,13 +531,14 @@ func free_reward_flow(want_bonus: bool, label: String) -> void:
 	check(sim.days.purse.coins == coins_before + expect, label + "：发币 " + str(expect) + " 实际 " + str(sim.days.purse.coins - coins_before))
 	check(Wishes.rounds(sim) == rounds_before + 1, label + "：心愿轮次推进")
 	check("心愿达成" in y.result, label + "：提示心愿达成")
+	check(not g.ui.pause_button.is_visible_in_tree() and sim.pace == 0., label + "：纸签不露设置键")
 	g.ui.pause_button.pressed.emit()
-	check(sim.pace == 0., label + "：暂停成功")
+	check(sim.pace == 0., label + "：隐藏键不穿透恢复时间")
 	y.paper.primary.pressed.emit()
 	y.paper.primary.pressed.emit()
 	check(not y.active and sim.pace == 0., label + "：暂停时点完成离开纸签且仍暂停")
 	check(sim.days.purse.coins == coins_before + expect, label + "：暂停或连点不重复给钱")
-	g.ui.pause_button.pressed.emit()
+	switch_clock(label)
 	check(sim.pace == 1., label + "：恢复时间")
 	key(KEY_F)
 	check(y.active and sim.days.purse.coins == coins_before + expect, label + "：退出后按 F 只打开入口不结算")
@@ -540,9 +554,9 @@ func free_reward_flow(want_bonus: bool, label: String) -> void:
 func afterword_wish_pause() -> void:
 	setup_graduated()
 	check(g.ui.pause_button != null, "暂停按钮存在")
-	g.ui.pause_button.pressed.emit()
+	switch_clock("手帐入口")
 	check(sim.pace == 0., "手帐入口前暂停")
-	g.ui.pause_button.pressed.emit()
+	switch_clock("手帐入口")
 	check(sim.pace == 1., "恢复时间")
 	g.ui.show_page("手帐")
 	check(g.ui.page == "手帐" and g.ui.section_name == "约好了", "手帐打开在约好了")

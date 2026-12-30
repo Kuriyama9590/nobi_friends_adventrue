@@ -54,6 +54,7 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 	var hop:=.0
 	var bump:=.0
 	var pat:=.0
+	var squeeze:=.0
 	var sneeze:=.0
 	var sniff:=.0
 	var drag_back:=.0
@@ -84,8 +85,10 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 				bump=_bump(u,.302,.072)-.29*_bump(u,.388,.082)
 				recoil=(.126+.109*drag)*smoothstep(.21,.315,u)*(1.-smoothstep(.49,.85,u))
 			elif not cheek:
-				sniff=_bump(u,.59,.12)
-				sneeze=_bump(u,.716,.047)-.37*_bump(u,.777,.051)
+				# 先收紧，再仰头吸气。「阿嚏」落在 .77 换句时，低头快、回弹轻。
+				squeeze=smoothstep(.28,.46,u)*(1.-smoothstep(.83,.99,u))
+				sniff=smoothstep(.52,.69,u)*(1.-smoothstep(.71,.769,u))
+				sneeze=_bump(u,.773,.052)-.28*_bump(u,.843,.061)
 		"next","group","finish":
 			tick=3.2+1.65*gather
 	var frames:=Cuddle.sample(not cheek,tick)
@@ -102,16 +105,19 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 			pose.head.origin.y-=10.*crouch
 			pose.head.basis=Basis(Vector3.RIGHT,.109*crouch-.12*hop)*pose.head.basis
 			pose.body.origin.y-=6.*crouch
+			pose.head.origin.y-=6.*squeeze+2.*pat
+			pose.body.origin.y-=3.*squeeze+pat
 			if phase=="apart":pose.head.basis*=Basis(Vector3.BACK,.088*_bump(u,.11,.10))
 			if phase=="ready":cel="grin"
 		else:
 			pose.left_foot.origin+=Vector3(-6.,0.,-12.)*brace
 			pose.right_foot.origin.x+=6.*brace
-			pose.left_hand.origin+=Vector3(-8.,14.,-10.)*pat
-			pose.head.basis*=Basis(Vector3.RIGHT,-.16*sniff+.27*sneeze)
-			pose.head.origin.y+=6.*sniff-9.*sneeze
-			if sniff>.48:cel="worry"
+			pose.head.basis*=Basis(Vector3.RIGHT,-.19*sniff+.23*sneeze)
+			pose.head.origin.y+=10.*sniff-11.*sneeze
+			pose.body.origin.y+=3.*sniff-5.*sneeze
+			if sniff>.48:cel="blink"
 			if sneeze>.22:cel="flinch"
+			if phase=="second" and not run and not cheek and u>.81:cel="beam"
 			if phase=="apart" and u>.56:cel="worry"
 			if phase=="invite" or phase=="first":
 				var spread:=open*(1.-smoothstep(.1,.96,tick))
@@ -121,14 +127,63 @@ func paint(models:Array,center:Vector3,phase:String,u:float,clock:float)->void:
 		pose.head.origin.y-=11.*bump
 		pose.body.origin.y-=7.*bump
 		pose.head.basis*=Basis(Vector3.BACK,-.135*bump)
-		# 头朝镜头回正后脸颊占宽增加。相拥时身体跟着给对方留出半只爪子的宽度。
-		if not cheek:pos.x+=s*.074*(smoothstep(.33,1.23,tick)-smoothstep(3.55,4.65,tick))
+		# 贴合包络在原动作内外平滑起落，分开、ready 与群像段保持 Cuddle 原姿势。
+		var close_w:=smoothstep(.33,1.23,tick)-smoothstep(3.55,4.65,tick)
+		# 蓝毛衣一侧往镜头前半步，红裙一侧侧身迎上。身体贴近时两颗头仍有回转空间。
+		if not cheek:
+			pos+=Vector3(-.059,0.,-.144)*s*close_w
 		pos=pos.lerp(Vector3(.519*s-.221,0,0),gather)
 		yaw=lerpf(yaw,-.06*s,gather)
-		# 拥抱贴近时只绕颈关节把头部向观众侧回正到适度角度，保留贴颊且让两张嘴在屏幕上分开。
-		var head_fwd:Vector3=(Basis(Vector3.UP,yaw)*pose.head.basis)*Vector3(0,0,1)
-		var face_yaw:float=atan2(head_fwd.x,head_fwd.z)
-		pose.head.basis=Basis(Vector3.UP,clampf(face_yaw,-.29,.29)-face_yaw)*pose.head.basis
+		if close_w>.0001:
+			# 午夜机臂水平方位固定，换算到观众朝向系做对称回正，避免左右偏航一大一小。
+			var to_view:=Basis(Vector3.UP,atan2(.12,2.85))
+			if cheek:
+				# 两手各自垂到身前，腰间留空。Nobi 先沿脸颊往下蹭，Bobo 晚半拍回应。
+				var rub:=_bump(tick,2.15 if i==0 else 2.76,.43)
+				var lift:=_bump(tick,2.76 if i==0 else 2.15,.43)
+				var rest:=(smoothstep(.58,1.35,tick)-smoothstep(3.32,4.1,tick))*(1.-gather)
+				pose.head.origin+=Vector3(-s*3.*rest,3.*lift-11.*rub,0.)
+				pose.body.origin.y-=4.*rub
+				if rest>.99:cel="shy" if rub>.45 else "beam"
+				for h in [-1.,1.]:
+					var key:="left_hand" if h<0. else "right_hand"
+					pose[key].origin=pose[key].origin.lerp(Vector3(-h*24.,-13.,40.),rest)
+			else:
+				# 身体略向观众打开，减小抱姿里头部相对肩膀的扭角。
+				var body_fwd:Vector3=to_view*(Basis(Vector3.UP,yaw)*Vector3(0,0,1))
+				yaw-=atan2(body_fwd.x,body_fwd.z)*.235*close_w
+				var lean:=Vector3(s*.164,-s*.021,-s*.008)*close_w*(1.-gather)
+				pose.head.origin+=Basis(Vector3.UP,-yaw)*lean/UNIT
+				# 一只手绕过腰侧，另一只从背面接住。保留 PawReach 的豆豆手活动范围。
+				var wrap:=(smoothstep(.68,1.40,tick)-smoothstep(3.32,4.13,tick))*(1.-gather)
+				for hand_side in [-1.,1.]:
+					var h:float=hand_side
+					var key:="left_hand" if h<0. else "right_hand"
+					var inside:=h==s
+					var touch:=Vector3(-h*38.,7.,39.)
+					if inside:
+						touch=Vector3(-h*67.,-9.,55.)
+						# 首抱蓝袖跟着拍背抬落，再抱两手一高一低，不跟着喷嚏松开。
+						if i==1:touch+=Vector3(-7.,17.,-5.)*pat
+						touch.y+=(-4. if i==0 else 12.)*squeeze
+					elif i==1:
+						touch+=Vector3(1.,-8.,1.5)*pat
+					pose[key].origin=pose[key].origin.lerp(touch,wrap)
+			var head_fwd:Vector3=to_view*((Basis(Vector3.UP,yaw)*pose.head.basis)*Vector3(0,0,1))
+			var face_yaw:float=atan2(head_fwd.x,head_fwd.z)
+			var target_yaw:float=-s*deg_to_rad(34. if not cheek else 12.)
+			pose.head.basis=Basis(Vector3.UP,(target_yaw-face_yaw)*close_w)*pose.head.basis
+			# 限制屏幕侧滚（贴脸 3.5°、拥抱 4°），保留自然倾头而不过斜。
+			# 水平机臂近似省略了俯角，给蹭脸和喷嚏低头时的投影留余量。
+			var max_roll:=deg_to_rad(3.28 if cheek else 4.-.35*squeeze)
+			var head_up:Vector3=(Basis(Vector3.UP,yaw)*pose.head.basis)*Vector3(0,1,0)
+			var up_view:Vector3=to_view*head_up
+			var screen_roll:float=atan2(up_view.x,up_view.y)
+			if absf(screen_roll)>max_roll:
+				var excess:float=(screen_roll-signf(screen_roll)*max_roll)*close_w
+				var view_axis:Vector3=Vector3(-.12,0.,2.85).normalized()
+				var axis_local:Vector3=(Basis(Vector3.UP,-yaw)*view_axis).normalized()
+				pose.head.basis=Basis(axis_local,excess)*pose.head.basis
 		for key in ["left_foot","right_foot"]:
 			# 从拥抱的退步过渡到坐姿。两种位移不能相加，否则脚已经迈出，身体又在转身。
 			var seated:=Transform3D(Basis(Vector3.RIGHT,.96),Vector3(0.,5.1,26.))

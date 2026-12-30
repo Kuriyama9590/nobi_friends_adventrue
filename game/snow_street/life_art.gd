@@ -19,6 +19,7 @@ const OUTFITS=["原造型","圣诞礼服","小驯鹿","森林精灵","雪地漫�
 const COLORS=["ffb7bb","86c9f1","ffd090","d6c0ff","a5d884"]
 var bridge:=preload("res://snow_street/bridge_lights.gd").new()
 var supper:=preload("res://snow_street/supper_motion.gd").new()
+var left_meals:=preload("res://snow_street/kitchen_leave_view.gd").new()
 var decor:=preload("res://snow_street/winter_decor.gd").new()
 var wardrobe:=Wardrobe.new()
 var models:Array=[]
@@ -101,6 +102,8 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	for room in stores.get_children():room.hide()
 	shift.setup(self,stores,get_parent().keepers)
 	rooms=r
+	# 与一楼陈设共用显隐，切到单独的演出布景时不留下餐具。
+	rooms.get_node("Lounge").add_child(left_meals)
 	windows.setup(rooms,district)
 	add_child(decor)
 	add_child(supper)
@@ -140,6 +143,7 @@ func setup(world:Sim,d:Node3D,r:Node3D)->void:
 		add_child(dot)
 		dots.append(dot)
 	_arrange("餐桌旁的碎屑",Vector3(4.58,.558,5.23),crumbs)
+	Sim.Housework.place_crumbs(crumbs,brooms[0])
 	_arrange("树上的三色灯",Vector3(10.38,1.04,1.79),lights)
 	var liquid:=ShaderMaterial.new()
 	liquid.shader=preload("res://snow_street/spring.gdshader")
@@ -252,8 +256,23 @@ func update_table(zone:int)->void:
 			if i==sim.selected:
 				var line:String=["快看看菜单，我都饿啦！","坐下来歇歇爪子吧，外面好冷。","窗边亮亮的，坐这里吧。","哇，这椅子还能转半圈呢！","板凳够高，我都够着桌子啦！"][i]
 				if zone==0:line=["好香！这一锅是咱们的？","坐我旁边吧，我帮你挡着风。","火炉烤着爪子，一点也不冷呢。","哇，锅盖咕嘟咕嘟直响！","一、二……正好五个碗！"][i]
-				sim.say(line+"    ·    F 一起享用    ·    G 起身")
+				sim.say(line+("    ·    点「点单 / 分享」或「起身」" if get_parent().ui.phone else "    ·    F 一起享用    ·    G 起身"))
 	if diners.is_empty():leave_table()
+
+# 抵达后只看一次镜头。把当时的方向记在临时姿势中，转镜能拍侧脸与背影。
+func face_postcard(game,dt:float,occupied:bool)->void:
+	var turn:Dictionary=sim.days.portrait
+	var a:Dictionary=sim.actor()
+	if occupied or not sim.days.tracking or turn.who!=sim.selected or not sim.days.in_frame(sim) \
+			or a.p!=turn.spot or a.busy!="" or not a.tasks.is_empty() or sim.meeting or sim.story>0. \
+			or table_zone>=0 or sim.days.games.active() or sim.days.night.playing():
+		turn.clear()
+		return
+	if a.moving:return
+	if is_nan(turn.aim):
+		var to_eye:Vector3=game.camera.global_position-sim.at(sim.selected)
+		turn.aim=atan2(to_eye.x,to_eye.z)
+	turn.time=1. if game.ui.motion_off else minf(1.,turn.time+dt/.32)
 
 func animate(i:int,loc:Vector3)->void:
 	var a:Dictionary=sim.people[i]
@@ -271,10 +290,15 @@ func animate(i:int,loc:Vector3)->void:
 	var wave:=sin(t*6.)
 	var cel:="smile"
 	var angle:float=a.face
+	var turn_to:Dictionary=sim.days.portrait
+	if not turn_to.is_empty() and i==turn_to.who and not is_nan(turn_to.aim) and not a.moving:
+		angle=lerp_angle(turn_to.face,turn_to.aim,smoothstep(0.,1.,turn_to.time))
 	var task:String=a.busy
 	var pitch:=0.
 	var roll:=0.
 	var center:=loc
+	var chore:bool=task in Sim.Housework.CHORES and not a.tasks.is_empty()
+	var u_chore:=supper.phase(a) if chore else 0.
 	var cooking:bool=task=="烹饪 · 胡萝卜浓汤" and not a.tasks.is_empty()
 	var dish:String=a.tasks[0].item if not a.tasks.is_empty() and a.tasks[0].kind=="吃饭" and task!="" else ""
 	if dancing and not ending:dish=sim.days.shared
@@ -365,6 +389,29 @@ func animate(i:int,loc:Vector3)->void:
 		for hand in ["left_hand","right_hand"]:
 			pose[hand]=Transform3D(Basis.IDENTITY,Vector3(0,19.*step,34.*step))
 		cel="beam" if hang>.67 else "smile"
+	elif chore:
+		var lean:=Bath.band(u_chore,0.,.21,.79,1.)
+		var touch:=Bath.band(u_chore,.33,.62,.75,.93)
+		var stroke:=sin(u_chore*TAU*3.)
+		pose.head=Transform3D(Basis(Vector3.RIGHT,.18*lean),Vector3.ZERO)
+		if task=="洗碗":
+			# 水槽前的第三张踏凳，和灶台的第一张可同时使用。
+			center=loc.lerp(Vector3(14.51,1.434,1.61),lean)
+			center.y+=.16*Bath.arc(lean)
+			angle=lerp_angle(a.face,-2.27,lean)
+			pose.left_hand=Transform3D(Basis.IDENTITY,Vector3(-32.,10.,52.)*lean)
+			pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(-35.+stroke*20.,22.-touch*19.,60.+stroke*17.)*lean)
+		elif task=="扫地":
+			angle=lerp_angle(a.face,-1.21,lean)
+			center.x-=lean*(.13+.31*touch)
+			pose.right_hand=Transform3D(Basis.IDENTITY,Vector3(-29.,20.,45.+stroke*22.)*lean)
+		else:
+			angle=lerp_angle(a.face,PI,lean)
+			center.z-=lean*(.4+.32*touch)
+			pitch=-.11*touch
+			for side in [-1,1]:
+				var spread:=touch if task=="铺被子" else 1.-touch
+				pose["right_hand" if side>0 else "left_hand"]=Transform3D(Basis.IDENTITY,Vector3(side*(-37.+spread*35.),22.,68.)*lean)
 	elif cooking:
 		var up:=Bath.band(u_food,0.,.174,.86,1.)
 		var scoop:=Bath.band(u_food,.59,.73,.8,.912)
@@ -490,13 +537,20 @@ func animate(i:int,loc:Vector3)->void:
 			var axis:=head.basis.transposed()*normal
 			cheek=Vector4(axis.x,axis.y,axis.z,head.origin.dot(normal)-absf(frame.pos.x)+.3)
 		for mat in [m.surface,m.outline]:mat.set_shader_parameter("cheek_plane",cheek)
+	if chore and task=="洗碗":supper.rinse(m,u_chore)
+	if chore and task in Sim.Housework.QUILT:Sim.Housework.quilt_pose(m,u_chore,task=="铺被子")
 	if sipping:supper.sip(m,i,u_food,drink,dish,sim.time)
 	if cooking:supper.stir(m,u_food,sim.time)
-	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending else center if outdoors else loc)+Vector3.UP*.016
-	shadows[i].visible=not swimming and not sleeping and not bathing and i!=hearth_seat and not at_table
+	shadows[i].position=(Vector3(center.x,loc.y,center.z) if ending or chore else center if outdoors else loc)+Vector3.UP*.016
+	shadows[i].visible=not (chore and task=="洗碗") and not swimming and not sleeping and not bathing and i!=hearth_seat and not at_table
 	brooms[i].visible=scrubbing
-	if scrubbing:brooms[i].position=center+Vector3(.42+.19*wave,.02,-.29 if sweeping else .18)
-	bags[i].visible=not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
+	if chore and task=="扫地":
+		Sim.Housework.sweep_pose(m,brooms[i],crumbs,u_chore)
+		shadows[i].position=m.position+Vector3.UP*.016
+	elif scrubbing:
+		brooms[i].basis=Basis.IDENTITY
+		brooms[i].position=center+Vector3(.42+.19*wave,.02,-.29 if sweeping else .18)
+	bags[i].visible=not chore and not dancing and not sleeping and not bathing and not cooking and not sipping and not scrubbing and not sim.bag.items(i).is_empty()
 	if i==hearth_seat or at_table or swimming or outdoors:bags[i].hide()
 	if bags[i].visible:
 		var stride:float=sin(a.stride*8.4) if a.moving else .0
@@ -615,6 +669,9 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	moments.before_paint(get_parent())
 	inside=zone==1 or zone==2
 	supper.reset()
+	if zone==1:supper.sink(sim.dirty_dishes)
+	var sink_step:=rooms.get_node_or_null("Lounge/KitchenStool3")
+	if sink_step:sink_step.visible=zone==1 and sim.people.any(func(a):return a.zone==1 and a.busy=="洗碗")
 	bridge.paint(sim,zone)
 	var stairs:bool=sim.actor().stair>=0
 	rooms.visible=inside
@@ -651,12 +708,17 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	var upper_landing:bool=zone==2 or (zone==1 and (stairs or sim.people.any(func(p):return p.zone in [1,2] and p.stair>=0.)))
 	rooms.get_node("Upper").visible=upper_landing
 	decor.paint(sim,zone,get_parent().ui.motion_off)
+	left_meals.paint(sim,0 if dressing else zone)
 	var meal:=sim.days.shared if sim.story>0. else sim.days.party_food(sim)
 	rooms.get_node("Served").visible=zone==1 and (meal=="胡萝卜浓汤" or (meal=="" and not sim.bag.items(7).is_empty()))
 	rooms.get_node("Table").visible=zone==1 and not rooms.get_node("Served").visible
+	# 浴室外能俯视折返梯。上层墙板只到楼板，关掉下面两面墙会露出场景底色。
+	# 复用原有墙体并保留按机位切墙的规则，离开梯井后仍只绘制当前层。
+	var well_below:bool=zone==2 and not stairs and sim.actor().p.x>=14. and sim.actor().p.y>=3.5
 	for level in [1,2]:
 		for side in ["N","W","S","E"]:
 			var visible_wall:bool=level==zone and not stairs
+			if well_below and level==1 and side in ["S","E"]:visible_wall=true
 			if inside and stairs and side in ["N","E"]:visible_wall=true
 			if side=="N" and eye.z<(1.2 if level==2 else .22):visible_wall=false
 			if side=="S" and eye.z>(10.74 if level==2 and eye.x<16. else 13.72):visible_wall=false
@@ -690,7 +752,9 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 				b.scale=Vector3.ONE*.095*2.15*glow
 			else:b.scale=Vector3.ONE*.095*(1.+1.15*glow)
 		else:b.scale=Vector3.ONE*.095
-	for c in crumbs:c.visible=zone==1 and sim.dirt
+	for c in crumbs:
+		c.visible=zone==1 and sim.dirt
+		if c.visible:c.position=c.get_meta("scatter")
 	for i in 5:
 		wake[i]=Vector4.ZERO
 		river_wake[i]=Vector4.ZERO

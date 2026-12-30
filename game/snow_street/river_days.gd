@@ -54,11 +54,12 @@ func _no(text:String)->bool:
 	return false
 
 func active(sim)->bool:
-	return not sim.meeting and sim.story<=0. and not sim.days.night.playing() and (not sim.days.tale.active() or sim.days.tale.away)
+	return self==sim.days.river and not sim.meeting and sim.story<=0. and not sim.days.night.playing() and (not sim.days.tale.active() or sim.days.tale.away)
 
 func cast(sim,which:int)->bool:
 	var a:Dictionary=sim.actor()
-	if not active(sim) or not on_bank(a) or not _free(a):return _no("先在浅湾北边的砂岸上站稳吧。")
+	if not active(sim) or not on_bank(a):return _no("先在浅湾北边的砂岸上站稳吧。")
+	if not _free(a):return _no("等手里的事忙完、站稳了再抛竿吧。")
 	if sim.pace<=0.:return _no("让时间继续走，再来抛竿吧。")
 	if not caught.is_empty():return _no("先看看上一竿的收获。")
 	if fisher>=0 or which not in range(BAIT.size()):return _no("浮漂已经在水里啦。")
@@ -98,6 +99,7 @@ func _species(sim)->int:
 
 func reel(sim)->bool:
 	if fisher<0 or sim.selected!=fisher:return _no("先抛竿吧。")
+	if not active(sim):return _no("等忙完再回来钓鱼吧。")
 	if sim.pace<=0.:return _no("让时间继续走，鱼还在水里等你。")
 	if not on_bank(sim.actor()) or sim.actor().p.distance_to(launch)>.08 or not _free(sim.actor()):
 		stop(sim)
@@ -115,6 +117,7 @@ func reel(sim)->bool:
 
 func decide(sim,keep:bool)->bool:
 	if caught.is_empty():return _no("这条鱼已经安顿好啦。")
+	if not active(sim):return _no("稍后再来看看鱼获吧。")
 	var k:int=caught.species
 	var actor:int=caught.who
 	if keep and not sim.bag.store_harvest("鲜鱼",1):return _no(sim.bag.error)
@@ -131,12 +134,14 @@ func decide(sim,keep:bool)->bool:
 	return true
 
 func set_out(sim,cloth:int,plates:int)->bool:
-	if not active(sim) or not at_shelter(sim.actor()) or not _free(sim.actor()):return _no("到河畔野餐亭里再铺开吧。")
+	if not active(sim) or not at_shelter(sim.actor()):return _no("到河畔野餐亭里再铺开吧。")
+	if not _free(sim.actor()):return _no("等手里的事忙完再来铺布吧。")
 	if cloth not in range(MATS.size()) or plates not in range(DISHES.size()):return _no("选好野餐布和餐具。")
 	mat=cloth
 	dishes=plates
 	host=sim.selected
 	since=sim.time
+	serving=-1
 	party=[host]
 	for i in 5:
 		if i!=host and at_shelter(sim.people[i]) and _free(sim.people[i]):party.append(i)
@@ -151,14 +156,18 @@ func clear_mat(sim)->void:
 	serving=-1
 	sim.days.wave+=1
 
+func seated(sim,who:int)->bool:
+	return who in party and at_shelter(sim.people[who]) and _free(sim.people[who])
+
 func eat(sim,packet:Dictionary,guest:int)->bool:
-	if host<0 or guest not in party or sim.selected not in party or not active(sim):return _no("等大家坐好了再分吧。")
+	# 按钮按下到松开之间可能已经派了新任务，不能等下一次 update 才检查离席。
+	if not active(sim) or host<0 or not seated(sim,host):return _no("等大家坐好了再分吧。")
+	if not seated(sim,sim.selected) or not seated(sim,guest):return _no("等两位都回到野餐布上再分吧。")
 	var kitchen=sim.days.kitchen
 	var index:=-1
 	for i in kitchen.packs.size():
 		if is_same(kitchen.packs[i],packet):index=i
 	if index<0 or packet.box=="留饭" or packet.who!=sim.selected:return _no("没有带上这一份便当。")
-	if not at_shelter(sim.people[guest]) or not at_shelter(sim.actor()) or not _free(sim.people[guest]):return _no("这位伙伴已经离席啦。")
 	if guest==sim.selected:
 		if not kitchen.eat_pack(sim,index):return _no(kitchen.error)
 	elif not kitchen.share_pack(sim,index,guest):return _no(kitchen.error)
@@ -175,12 +184,13 @@ func eat(sim,packet:Dictionary,guest:int)->bool:
 
 func update(sim,dt:float)->void:
 	if host>=0:
-		if not active(sim) or not at_shelter(sim.people[host]) or not _free(sim.people[host]) or sim.selected not in party:
+		if not active(sim) or not seated(sim,host) or not seated(sim,sim.selected):
 			clear_mat(sim)
 		else:
 			for who in party.duplicate():
-				if not at_shelter(sim.people[who]) or not _free(sim.people[who]):
+				if not seated(sim,who):
 					party.erase(who)
+					if serving==who:serving=-1
 					sim.days.wave+=1
 	if fisher<0:return
 	var a:Dictionary=sim.people[fisher]
@@ -232,4 +242,11 @@ func restore(data:Dictionary)->bool:
 	dates=data.dates.duplicate()
 	book=data.book.duplicate(true)
 	caught=fish.duplicate(true)
+	# 直接复用账本读档时也要收起旧现场，校验失败则保持原状。
+	fisher=-1
+	waited=0.
+	host=-1
+	party.clear()
+	serving=-1
+	error=""
 	return true

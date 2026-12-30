@@ -11,6 +11,7 @@ var _photo_index := 0
 var _owner: int = -1
 var _generation: int = 0
 var _actor: int = -1
+var _revision: int = -1
 var _ui
 var _sim
 var _state: Furniture
@@ -74,7 +75,8 @@ func _label(words: String, large: bool = false) -> void:
 func _press(generation: int, action: Callable) -> void:
 	if generation != _generation or _ui.page != Furniture.PAGE:
 		return
-	if _ui.game.sim != _sim or _sim.days.furniture != _state or _actor != _sim.selected:
+	if _ui.game.sim != _sim or _sim.days.furniture != _state or _actor != _sim.selected \
+			or _state.revision != _revision:
 		_ui.rebuild()
 		return
 	action.call()
@@ -117,6 +119,7 @@ func _apply(action: String) -> void:
 		"buy": _state.buy(_sim, selected)
 		"place": _state.commit()
 		"collect": _state.collect(selected)
+		"clear": _state.collect_all()
 		"undo": _state.undo()
 		"cancel": _state.cancel_preview()
 		"sit", "team":
@@ -138,6 +141,8 @@ func _furnishings() -> void:
 		_line("窗帘与大被子", "被子", _section.bind("布艺"), "试试配色")
 	if not _state.undo_stack.is_empty():
 		_button(_ui.content, "撤销上次布置", _apply.bind("undo"))
+	if not _state.placed.is_empty():
+		_button(_ui.content, "清空客厅软装", _apply.bind("clear"))
 	_line("回到客厅", "返回", _section.bind(""))
 
 
@@ -433,6 +438,7 @@ func page(ui) -> void:
 	_sim = ui.game.sim
 	_state = _sim.days.furniture
 	_actor = _sim.selected
+	_revision = _state.revision
 	_generation += 1
 	if _owner != _state.get_instance_id():
 		_owner = _state.get_instance_id()

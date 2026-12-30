@@ -8,6 +8,7 @@ var rubbing:=false
 var captured:=false
 var origin:=Vector2.ZERO
 var last:=Vector2.ZERO
+# _input 记录在屏手指，只有通过 GUI 和剧情判定的探索触点才会写入有限坐标。
 var fingers:={}
 var touch_id:=-1
 var multiple:=false
@@ -151,10 +152,27 @@ func finish(game,screen:Vector2)->bool:
 func simulated(e:InputEvent)->bool:
 	return e.device==InputEvent.DEVICE_ID_EMULATION and (touch_id>=0 or multiple or (last_screen>=0 and Time.get_ticks_msec()-last_screen<145))
 
+func cancel_pinch()->void:
+	for id in fingers:fingers[id]=Vector2.INF
+
+func pinch(game,e:InputEventScreenDrag)->void:
+	var previous:Vector2=fingers.get(e.index,Vector2.INF)
+	if not previous.is_finite():return
+	fingers[e.index]=e.position
+	if fingers.size()!=2:return
+	for id in fingers:
+		if id==e.index:continue
+		var anchor:Vector2=fingers[id]
+		if not anchor.is_finite():return
+		# 两指交叉时限制最小间距，避免瞬间跳到缩放极限。
+		var before:=maxf(32.,previous.distance_to(anchor))
+		var after:=maxf(32.,e.position.distance_to(anchor))
+		if not is_equal_approx(before,after):game.pinch_zoom(before/after)
+
 func observe(game,e:InputEventScreenTouch)->void:
 	last_screen=Time.get_ticks_msec()
-	if e.pressed:
-		fingers[e.index]=true
+	if e.pressed and not e.canceled:
+		fingers[e.index]=Vector2.INF
 		if fingers.size()>1:multiple=true
 	else:fingers.erase(e.index)
 	if multiple or e.canceled:
@@ -162,6 +180,7 @@ func observe(game,e:InputEventScreenTouch)->void:
 		touch_id=-1
 		game.pointing=false
 		game.dragged=false
+		game.orbit_left=false
 		if fingers.is_empty():multiple=false
 	elif not e.pressed and touch_id==e.index:
 		# 释放落到 UI 上时，未处理事件不会再来。下一帧彻底清理。

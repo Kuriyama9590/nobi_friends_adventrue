@@ -195,6 +195,17 @@ func test_drags_and_release()->void:
 	check(touch_night.story.pull>.95 and touch_night.story.result=="","Touch pull waits for release")
 	touch(ct,touch_night,4,tp+Vector2(HEIGHT*.34,0.),false)
 	check(touch_night.story.result=="run","Touch release commits run")
+	var edge:=setup("midnight","ready",["nobi","bobo","cheek"],["bobo","nobi"])
+	var start:=Vector2(1120.,339.)
+	edge.hot.nobi=start
+	touch(ct,edge,6,start,true)
+	touch_drag(ct,edge,6,start+Vector2(4.,2.))
+	check(edge.story.pull<.05 and edge.story.result=="","边缘轻抖不会蓄满")
+	var release:=Vector2(1240.,339.)
+	touch_drag(ct,edge,6,release)
+	check(edge.story.pull>.95 and edge.story.result=="","离右边缘仍有 40 像素已能蓄满")
+	touch(ct,edge,6,release,false)
+	check(edge.story.result=="run","边缘助跑仍在松手后触发")
 	var bob:=setup("midnight","ready",["nobi","bobo","cheek"],["bobo","nobi"])
 	var cb=Controls.new()
 	mouse(cb,bob,bob.hot.bobo,true)
@@ -224,6 +235,67 @@ func test_performance_ear()->void:
 	check(drive(st.story,"listen") and st.story.waiting_for_choice(),"Book still waits for real branch after ear performance")
 	key(ctl,st,KEY_2)
 	check(st.story.result=="turn","Book branch selected after listen")
+
+func test_button_ownership()->void:
+	# 五幕全部分支按钮都允许键内斜移，即使同名热点与按钮重叠也不能变成角色拖动。
+	for branch:String in OPTIONS:
+		var p:=branch.split("/")
+		for id:String in OPTIONS[branch]:
+			var st:=setup(p[0],p[1],[id],OPTIONS[branch].keys())
+			var ctl=Controls.new()
+			var at:Vector2=st.hud.areas[id].get_center()
+			st.hot[id]=at
+			var end:=at+Vector2(65.,18.)
+			touch(ctl,st,0,at,true)
+			touch_drag(ctl,st,0,end)
+			check(st.story.holding and st.story.result=="" and is_zero_approx(st.story.pull),"按钮不拖同名角色 "+branch+"/"+id)
+			touch(ctl,st,0,end,false)
+			touch(ctl,st,0,end,false)
+			check(st.story.result==OPTIONS[branch][id] and st.redraws==1,"只提交按下的按钮一次 "+branch+"/"+id)
+	var ctl=Controls.new()
+	var st:=setup("midnight","ready",["nobi"],["nobi","bobo","cheek"])
+	var rect:Rect2=st.hud.areas.nobi
+	var edge:=rect.get_center()+Vector2(rect.size.x*.5-1.,0.)
+	# 允许触摸边界微抖，鼠标仍按精确矩形；没有中间 drag 也必须检查最终落点。
+	mouse(ctl,st,edge,true)
+	mouse(ctl,st,edge+Vector2(3.,0.),false)
+	check(st.story.result=="" and not st.story.holding,"鼠标滑出原键取消")
+	touch(ctl,st,0,edge,true)
+	touch(ctl,st,0,edge+Vector2(32.,0.),false)
+	check(st.story.result=="" and not st.story.holding,"没有 drag 也能识别滑出")
+	touch(ctl,st,0,edge,true)
+	touch(ctl,st,0,edge+Vector2(3.,0.),false)
+	check(st.story.result=="run" and is_equal_approx(st.story.pull,.72),"键边轻抖使用默认助跑")
+	var star:=setup("star","choose",["biscuit","nobi"],["nobi","bobo"])
+	var at:Vector2=star.hot.biscuit
+	touch(ctl,star,0,at,true)
+	touch_drag(ctl,star,0,at+Vector2(100.,0.))
+	touch(ctl,star,1,star.hud.areas.bobo.get_center(),true)
+	touch(ctl,star,1,at,false)
+	touch(ctl,star,0,at,false)
+	check(star.story.result=="" and is_zero_approx(star.story.slide),"第二指取消饼干预览并归位")
+	mouse(ctl,star,star.hot.nobi,true)
+	mouse(ctl,star,star.hot.nobi+Vector2(65.,18.),false)
+	check(star.story.result=="push","拖动 Nobi 热点仍可推回饼干")
+	# 无先行触摸的模拟鼠标也不可独自提交，真实鼠标随后立即可用。
+	var book:=setup("book","listen",[],["leaf","bibi"])
+	var leaf:Vector2=book.hud.areas.leaf.get_center()
+	var fresh=Controls.new()
+	for down in [true,false]:
+		var e:=InputEventMouseButton.new()
+		e.device=InputEvent.DEVICE_ID_EMULATION
+		e.button_index=MOUSE_BUTTON_LEFT
+		e.position=leaf
+		e.pressed=down
+		fresh.command(book,e)
+	check(book.story.result=="" and fresh.pointer==fresh.IDLE,"忽略独立到达的模拟鼠标")
+	mouse(fresh,book,leaf,true)
+	key(fresh,book,KEY_H)
+	key(fresh,book,KEY_H)
+	mouse(fresh,book,leaf,false)
+	check(book.story.result=="" and not book.story.holding,"隐藏再显示不保留旧按下")
+	click(fresh,book,leaf)
+	check(book.story.result=="peek","恢复后首个鼠标点击有效")
 
 func test_cancel_pause_and_hud()->void:
 	# 多指取消
@@ -289,6 +361,7 @@ func run()->void:
 	test_buttons_hotspots_keys()
 	test_drags_and_release()
 	test_performance_ear()
+	test_button_ownership()
 	test_cancel_pause_and_hud()
 	print("SNOW_EVE_CHOICE_CONTROLS checks=",checks," failures=",failures)
 	quit(1 if failures>0 else 0)

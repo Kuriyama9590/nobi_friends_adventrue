@@ -19,6 +19,8 @@ var _message := ""
 var _played: Array = []
 var _clock: Label
 var _minute := -1
+var _revision := 0
+var _reader := -1
 
 
 class MonthGrid extends Control:
@@ -148,7 +150,9 @@ func _text(words: String, color := "345c51", size := 16) -> Label:
 func refresh_clock() -> void:
 	if not is_instance_valid(_clock):
 		return
-	if _today != Diary.day(_sim):
+	var closing := Calendar.Market.HOURS[1] * 60
+	var crossed: bool = _minute >= 0 and (_minute < closing) != (_sim.minutes < closing)
+	if not _current(_revision) or (_show_day and crossed):
 		# 跟随今天翻页，已翻到别的日子则保留所选日期。
 		_clock = null
 		_ui.rebuild.call_deferred()
@@ -164,8 +168,23 @@ func _row() -> HBoxContainer:
 	return _ui.bar(_ui.content)
 
 
+func _current(version: int) -> bool:
+	return version == _revision and _ui.page == PAGE and _book == _ui.game.sim.days.calendar \
+			and _today == Diary.day(_sim) and _reader == _sim.selected
+
+
+func _dispatch(version: int, action: Callable) -> void:
+	if _current(version):
+		action.call()
+
+
 func _button(parent: Node, words: String, action: Callable, active := false) -> Button:
-	return _ui.button(parent, words, action, active, 16)
+	return _ui.button(parent, words, _dispatch.bind(_revision, action), active, 16)
+
+
+func _select_day(key: int, version: int) -> void:
+	if _current(version):
+		_pick(key)
 
 
 func _pick(key: int, show_day := true) -> void:
@@ -207,7 +226,7 @@ func _month() -> void:
 	grid.chosen = _chosen
 	grid.today = _today
 	grid.cursor = _chosen - first
-	grid.select_day = _pick
+	grid.select_day = _select_day.bind(_revision)
 	grid.custom_minimum_size.y = grid.header + ceili((start + total) / 7.0) * grid.cell_height
 	for number in range(1, total + 1):
 		var key := first + number - 1
@@ -253,6 +272,20 @@ func _leave() -> void:
 	_ui.rebuild()
 
 
+func _to_room() -> void:
+	if _sim.meeting or _sim.story > 0.0:
+		_message = "等大家忙完，再去客厅吧。"
+		_ui.rebuild()
+	elif not _sim.has_route(_sim.team(_sim.selected)):
+		_ui.travel("客厅")
+	elif _sim.visit("客厅", true):
+		_ui.show_page("")
+		_sim.say("去客厅已排在本队待办末尾。")
+	else:
+		_message = _sim.message
+		_ui.rebuild()
+
+
 func _stars(colors: Array) -> void:
 	var stars := Garland.new()
 	stars.colors = colors
@@ -265,7 +298,7 @@ func _celebrate(event: int) -> void:
 	var year := event / 10000 + 1
 	_text("%d 年 · 新年星灯" % year, "a14d40", 19)
 	if event > _today:
-		_text("除夕和元旦，五只在客厅一起点亮星灯。错过了也可以补过。")
+		_text("跨年夜和元旦，五只在客厅一起点亮星灯。错过了也可以补过。")
 		return
 	if _show_lights and _book.pending.get("event", 0) == event:
 		var colors: Array = _book.pending.colors
@@ -301,7 +334,7 @@ func _celebrate(event: int) -> void:
 	if not Calendar.ready(_sim):
 		_text("等五只都在客厅、手头的事做完了再点灯。")
 		if _sim.actor().zone != 1 or _sim.actor().p.distance_to(Vector2(5.6, 5.2)) > 3.8:
-			_button(_ui.content, "去客厅", _ui.travel.bind("客厅"))
+			_button(_ui.content, "去客厅", _to_room)
 
 
 func _details() -> void:
@@ -320,11 +353,19 @@ func _details() -> void:
 		_text(item, "765682")
 	if info.market:
 		_text("周末集市  ·  09:00～17:00", "487cae")
+		if _chosen <= _today:
+			var next: int = _sim.days.market.next_session(_sim)
+			if next > _chosen:
+				_button(_ui.content, "下次集市  ·  " + Diary.calendar(next), _pick.bind(next))
 	var visit := Travel.wednesday(_chosen)
 	if visit:
 		_text("旅行商人  ·  玄关信袋，带上一格便当", "476e99")
 		if _chosen == _today and _sim.days.purse.unlocked:
 			_button(_ui.content, "看旅行邮戳册", _ui.mail_menu.open_route.bind(_ui))
+		elif _chosen < _today:
+			var next := Travel.next_visit(_today)
+			if next > 0:
+				_button(_ui.content, "下次来访  ·  " + Diary.calendar(next), _pick.bind(next))
 	var mail: bool = not info.letters.is_empty() and _chosen <= _today
 	var market: bool = info.market and _chosen == _today
 	var past_event: bool = info.festival == 0 and _chosen == _today and _today >= 20261231
@@ -350,8 +391,10 @@ func _details() -> void:
 
 
 func page(ui) -> void:
+	_revision += 1
 	_ui = ui
 	_sim = ui.game.sim
+	_reader = _sim.selected
 	_book = _sim.days.calendar
 	var now := Diary.day(_sim)
 	if _book.get_instance_id() != _owner or _chosen == 0 or (_chosen == _today and now != _today):

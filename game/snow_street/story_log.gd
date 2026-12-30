@@ -93,6 +93,8 @@ func available()->bool:
 		return is_instance_valid(game.yard.paper) and game.yard.paper.is_visible_in_tree()
 	if game.outing.active:
 		return is_instance_valid(game.outing.words) and game.outing.words.is_visible_in_tree()
+	# 保留前院、出游中的对白回顾。回到日常探索后，旧档有记录也不常驻。
+	if game.sim.days.tale.key==game.sim.days.tale.DAILY:return false
 	var ui=game.ui
 	if not ui.visible or ui.page!="" or ui.expanded or game.album_viewing():return false
 	if game.arcade.active or game.workshop.active or game.skiing.visible or game.tale.sleigh.active:return false

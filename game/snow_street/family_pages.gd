@@ -1,6 +1,7 @@
 extends RefCounted
 ## 日历按已有的纸页翻阅，不给没上线的日子留空白或补签提示。
 const Diary=preload("res://snow_street/family_diary.gd")
+const Search=preload("res://snow_street/family_diary_search.gd")
 const Letters=preload("res://snow_street/journal_letters.gd")
 const Album=preload("res://snow_street/album_view.gd")
 const Kitchen=preload("res://snow_street/kitchen_book.gd")
@@ -12,7 +13,10 @@ var key:=0
 var photo:=""
 var choosing:=false
 var browsing:=false
-var filter:="全部"
+var search:=Search.new()
+var found:=false
+var origin:=0
+var origin_photo:=""
 var shelf:=0
 var using_photo:=false
 var replace_kind:=-1
@@ -31,16 +35,20 @@ func reset()->void:
 	photo=""
 	choosing=false
 	browsing=false
-	filter="全部"
+	search=Search.new()
+	found=false
+	origin=0
+	origin_photo=""
 	shelf=0
 	using_photo=false
 	replace_kind=-1
 
-func _turn(ui,when:int)->void:
+func _turn(ui,when:int,result:=false,id:="")->void:
 	key=when
 	meal=-1
 	replace_draft=false
-	photo=""
+	photo=id
+	found=result and (search.category!="全部" or search.people!=0)
 	choosing=false
 	browsing=false
 	using_photo=false
@@ -61,44 +69,111 @@ func _pick(ui,id:String,cover:bool)->void:
 	ui.rebuild()
 
 func _browse(ui,what:String,which:int)->void:
-	browsing=which>=0
-	filter=what
+	if not browsing and not found:
+		origin=key
+		origin_photo=photo
+		search=Search.new()
+	browsing=true
+	found=false
+	search.category=what
 	shelf=maxi(0,which)
 	ui.content.get_parent().scroll_vertical=0
 	ui.rebuild()
 
-func _index(ui,diary:Diary)->void:
+func _person(ui,which:int)->void:
+	if which<0:search.people=0
+	else:search.people^=1<<which
+	_browse(ui,search.category,0)
+
+func _names(ui,bits:int)->String:
+	var names:=PackedStringArray()
+	for i in 5:
+		if bits&(1<<i):names.append(ui.sim.HEROES[i])
+	return "、".join(names)
+
+func _index(ui)->void:
 	ui.badge.text="翻翻家庭日记"
 	var row=ui.bar(ui.content)
-	for kind:String in ["全部","有照片","五只一起"]:
-		ui.button(row,kind,_browse.bind(ui,kind,0),filter==kind)
-	var shown:=[]
-	for date in diary.dates():
-		var leaf:Dictionary=diary.pages[date]
-		if filter=="有照片" and leaf.photos.is_empty():continue
-		if filter=="五只一起" and not leaf.lines.any(func(line):return line.who.size()==5):continue
-		shown.append(date)
+	for n in Search.TYPES.size():
+		if n==3:row=ui.bar(ui.content)
+		var kind:String=Search.TYPES[n]
+		ui.button(row,kind,_browse.bind(ui,kind,0),search.category==kind)
+	ui.daily._note("选几位伙伴，找他们一起做过的事。")
+	row=ui.bar(ui.content)
+	ui.button(row,"不限",_person.bind(ui,-1),search.people==0)
+	for i in 5:
+		if i==2:row=ui.bar(ui.content)
+		ui.button(row,ui.sim.HEROES[i],_person.bind(ui,i),bool(search.people&(1<<i)))
+	var matches:=search.find(ui.sim)
+	var shown:=matches.keys()
+	shown.sort()
+	shown.reverse()
 	var count:=shown.size()
 	shelf=clampi(shelf,0,maxi(0,(count-1)/PAGE_SIZE))
 	if count==0:ui.daily._note("还没有这样的日子。以后记下来了，就能在这里翻到。")
 	for i in range(shelf*PAGE_SIZE,mini(count,(shelf+1)*PAGE_SIZE)):
 		var date:int=shown[i]
-		var leaf:Dictionary=diary.pages[date]
-		var caption:="留影" if leaf.lines.is_empty() else str(leaf.lines[-1].kind).left(5)
-		if filter=="五只一起":
-			for line in leaf.lines:
-				if line.who.size()==5:
-					caption=str(line.kind).left(5)
-					break
-		var photo_count:String="　%d 张"%leaf.photos.size() if not leaf.photos.is_empty() else ""
+		var view:Dictionary=matches[date]
+		var caption:String
+		var icon:="日记"
+		if view.has("works"):
+			caption="%d 件作品"%view.works.size()
+			icon="手作"
+		else:
+			caption="" if view.lines.is_empty() else str(view.lines[-1].kind).left(5)
+			if not view.photos.is_empty():
+				caption+="　%d 张"%view.photos.size()
+				icon="照片"
 		var label:="%d.%02d.%02d"%[date/10000,date/100%100,date%100]
-		ui.daily._line(label,"日记" if leaf.photos.is_empty() else "照片",_turn.bind(ui,date),caption+photo_count,date==key)
+		ui.daily._line(label,icon,_turn.bind(ui,date,true),caption,date==key)
 	if count>PAGE_SIZE:
 		row=ui.bar(ui.content)
-		ui.button(row,"更新",_browse.bind(ui,filter,shelf-1)).disabled=shelf==0
+		ui.button(row,"更新",_browse.bind(ui,search.category,shelf-1)).disabled=shelf==0
 		ui.label(row,"%d / %d"%[shelf+1,1+(count-1)/PAGE_SIZE],16,"38695d")
-		ui.button(row,"更早",_browse.bind(ui,filter,shelf+1)).disabled=(shelf+1)*PAGE_SIZE>=count
-	ui.daily._line("回到原来那页","返回",_browse.bind(ui,filter,-1))
+		ui.button(row,"更早",_browse.bind(ui,search.category,shelf+1)).disabled=(shelf+1)*PAGE_SIZE>=count
+	ui.daily._line("回到原来那页","返回",_turn.bind(ui,origin,false,origin_photo))
+
+func _open_work(ui,id:int,n:int)->void:
+	if ui.page!="家庭日记" or not found or not ui.sim.days.purse.unlocked or ui.sim.days.tale.active():return
+	if search.find(ui.sim,key).get(key,{}).get("works",{}).get(id,-1)!=n:return
+	var craft=ui.sim.days.craft
+	var event:Array=craft.entry(id).history[n]
+	var note:=n if event[0]==craft.GIFT and key<Diary.day(ui.sim) else -1
+	ui.craft_menu._bind(ui)
+	ui.craft_menu._open_work(ui,Vector2i(id,note))
+
+func _results(ui)->void:
+	var row=ui.bar(ui.content)
+	ui.button(row,"返回查找",_browse.bind(ui,search.category,shelf))
+	ui.button(row,"看这天的日记",_turn.bind(ui,key,false,photo))
+	var title:=search.category
+	if search.people:title+="　"+_names(ui,search.people)
+	ui.daily._note(title)
+	var view:Dictionary=search.find(ui.sim,key).get(key,{})
+	if view.is_empty():
+		ui.daily._note("没有找到相符的记录。")
+		return
+	if view.has("works"):
+		var craft=ui.sim.days.craft
+		for id in view.works:
+			var n:int=view.works[id]
+			var event:Array=craft.entry(id).history[n]
+			var text:String=ui.sim.HEROES[event[1]]+" "+event[0]
+			if event[0]==craft.GIFT:text+=" "+ui.sim.HEROES[event[2]]
+			ui.daily._line(craft.label(id,true),"手作",_open_work.bind(ui,id,n)).disabled=not ui.sim.days.purse.unlocked or ui.sim.days.tale.active()
+			ui.daily._note(text)
+		return
+	_image(ui,view)
+	if photo!="":
+		if view.framed.has(photo):
+			ui.daily._note("风景照" if view.framed[photo]==0 else "入镜　"+_names(ui,view.framed[photo]))
+		ui.button(ui.content,"翻翻相册",_album.bind(ui))
+	for line in view.lines:_entry(ui,line)
+
+func _album(ui)->void:
+	var index:int=ui.sim.days.photos.find_custom(func(pic):return pic.id==photo)
+	if index>=0:ui.photo_ix=index
+	ui.open_mail("留影")
 
 func _tools(ui)->void:
 	using_photo=not using_photo
@@ -132,7 +207,8 @@ func _use(ui)->void:
 	ui.daily._line("做相框","手作",_craft.bind(ui,photo,1),"",false,row)
 
 func _image(ui,leaf:Dictionary)->void:
-	if photo not in leaf.photos:photo=leaf.cover
+	if photo not in leaf.photos:
+		photo=leaf.cover if leaf.cover in leaf.photos else ("" if leaf.photos.is_empty() else leaf.photos.front())
 	if photo=="":return
 	var texture:=Album.cached_photo_texture(ui.game.photo_path(photo))
 	if texture:
@@ -297,13 +373,18 @@ func page(ui)->void:
 		dates.append(today)
 		dates.sort()
 		dates.reverse()
-	if key not in dates:key=today
+	if key not in dates:
+		key=today
+		found=false
 	var index:=dates.find(key)
 	ui.daily._start(ui)
 	if browsing:
-		_index(ui,diary)
+		_index(ui)
 		return
 	ui.badge.text="家庭日记   ·   "+Diary.calendar(key)
+	if found:
+		_results(ui)
+		return
 	# 横屏下照片和蛋糕可能占掉整页。确认时单独展现新配方与两个选择，取消回到刚才的位置。
 	if replace_draft:
 		var book:Kitchen=ui.sim.days.kitchen
@@ -329,6 +410,7 @@ func page(ui)->void:
 		ui.button(ui.content,"翻翻相册",ui.open_mail.bind("留影"))
 		return
 	var leaf:Dictionary=diary.pages[key]
+	var lines:=Diary.visible_lines(leaf)
 	row=ui.bar(ui.content)
 	if leaf.sticker!=0:
 		var motif:=Motif.new()
@@ -336,7 +418,7 @@ func page(ui)->void:
 		motif.custom_minimum_size=Vector2.ONE*(68. if ui.phone else 48.)
 		motif.mouse_filter=Control.MOUSE_FILTER_IGNORE
 		row.add_child(motif)
-	Letters.label(row,ui,"%d 件小事　%d 张照片"%[leaf.lines.size(),leaf.photos.size()],16,"38695d",true)
+	Letters.label(row,ui,"%d 件小事　%d 张照片"%[lines.size(),leaf.photos.size()],16,"38695d",true)
 	ui.button(row,"收起来" if choosing else ("贴张贴纸" if leaf.sticker==0 else "换张贴纸"),func():choosing=not choosing;using_photo=false;replace_kind=-1;ui.rebuild())
 	if choosing:
 		for i in Diary.STICKERS.size():
@@ -344,8 +426,8 @@ func page(ui)->void:
 			ui.button(row,"取下" if i==0 else Diary.STICKERS[i],_stick.bind(ui,i),i==leaf.sticker)
 	_meals(ui)
 	_image(ui,leaf)
-	for line in leaf.lines:_entry(ui,line)
-	ui.button(ui.content,"翻翻相册",ui.open_mail.bind("留影"))
+	for line in lines:_entry(ui,line)
+	ui.button(ui.content,"翻翻相册",_album.bind(ui))
 
 class Motif extends Control:
 	var n:=0

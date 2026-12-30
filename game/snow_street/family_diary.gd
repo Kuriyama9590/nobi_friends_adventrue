@@ -46,14 +46,34 @@ func _open_day(key: int) -> Dictionary:
 		pages[key] = {"lines": [], "photos": [], "cover": "", "sticker": 0}
 	return pages[key]
 
+# 同一场共同活动重试时，当前选中的伙伴可能已换人。送礼、主厨与帮厨等仍保留角色顺序。
+static func _identity(line: Dictionary) -> Array:
+	var people: Array = line.who
+	if people.size() > 1 and line.kind in ["共同回忆", "围桌", "玩水", "玩雪", "睡前", "找小熊", "野餐", "家庭拼图", "沙发电影夜"]:
+		people = people.duplicate()
+		people.sort()
+	return [line.kind, people, line.detail]
+
+# 旧档中的重复项只在展示时合并。保留原行引用，纪念架仍能定位，读档不改写原件。
+static func visible_lines(book: Dictionary) -> Array:
+	var seen := {}
+	var lines := []
+	for line in book.lines:
+		var identity := _identity(line)
+		if seen.has(identity): continue
+		seen[identity] = true
+		lines.append(line)
+	return lines
+
 func record(sim, kind: String, who: Array, detail: String) -> void:
-	if not _valid_people(who) or kind.is_empty() or detail.is_empty(): return
+	if not _valid_people(who) or kind.strip_edges().is_empty() or detail.strip_edges().is_empty(): return
 	var key := day(sim)
 	if not _date_ok(key): return
 	var book := _open_day(key)
 	var line := {"time": clampi(int(sim.minutes), 0, 1439), "kind": kind.left(24), "who": who.duplicate(), "detail": detail.left(120)}
+	var identity := _identity(line)
 	for old in book.lines:
-		if old.kind == line.kind and old.who == who and old.detail == line.detail: return
+		if _identity(old) == identity: return
 	# 忙碌的日子保留第一件事，给晚些时候的新经历留一行。
 	if book.lines.size() >= DAILY_LINES: book.lines.remove_at(1)
 	book.lines.append(line)
@@ -82,14 +102,22 @@ func snowman(sim, key: int, line: Dictionary) -> Array:
 		return []
 	return found.duplicate()
 
-func add_photo(sim, id: String) -> void:
-	if not _photo_id(id) or not _date_ok(day(sim)): return
+func add_photo(sim, id: String, framed := -1) -> void:
+	if not _photo_id(id) or not _date_ok(day(sim)) or framed < -1 or framed > 31: return
+	# 正在使用的日记只引用已经冲印的编号。独立日记仍可脱离相册整理索引。
+	if self == sim.days.diary and not sim.days.photos.any(func(pic): return pic.id == id): return
+	for page in pages.values():
+		if id in page.photos: return
 	var book := _open_day(day(sim))
-	if id in book.photos: return
 	if book.cover.is_empty(): book.cover = id
 	if book.photos.size() >= DAILY_PHOTOS:
-		book.photos.remove_at(1 if book.photos.front() == book.cover else 0)
+		var removed: String = book.photos.pop_at(1 if book.photos.front() == book.cover else 0)
+		if book.has("framed"): book.framed.erase(removed)
 	book.photos.append(id)
+	# 旧档无此字段。零表示确实是空镜，不能用拍摄者或同日的其他事件补人。
+	if framed >= 0:
+		if not book.has("framed"): book.framed = {}
+		book.framed[id] = framed
 	sim.days.wave += 1
 
 func set_cover(key: int, id: String) -> bool:
@@ -111,6 +139,12 @@ static func _valid_book(book: Variant) -> bool:
 	if not book.photos is Array or book.photos.size() > DAILY_PHOTOS: return false
 	for photo in book.photos:
 		if not _photo_id(photo) or book.photos.count(photo) != 1: return false
+	if book.has("framed"):
+		if not book.framed is Dictionary or book.framed.size() > book.photos.size(): return false
+		for id in book.framed:
+			if not _photo_id(id) or id not in book.photos: return false
+			var mask: Variant = book.framed[id]
+			if not mask is int or mask < 0 or mask > 31: return false
 	if book.photos.is_empty():
 		if not book.cover is String or book.cover != "": return false
 	elif not book.cover is String or book.cover not in book.photos: return false

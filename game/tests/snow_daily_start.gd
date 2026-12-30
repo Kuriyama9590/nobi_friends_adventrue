@@ -182,7 +182,7 @@ func press_key(keycode:int,ctrl:=false)->void:
 func click_button(b:Button,how:="mouse")->bool:
 	if not verify(b!=null and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled,"按钮可按 "+(b.text if b!=null else "?")):
 		return false
-	var at:Vector2=b.get_global_rect().get_center()
+	var at:Vector2=b.get_global_transform_with_canvas()*(b.size*.5)
 	var vs:Vector2=root.get_visible_rect().size
 	if not verify(at.x>=0. and at.y>=0. and at.x<=vs.x and at.y<=vs.y,"按钮在屏内 "+b.text):
 		return false
@@ -198,6 +198,9 @@ func menu_button(word:String,exact:=true)->Button:
 func audit_cover(panel,tag:String)->void:
 	var vs:Vector2=root.get_visible_rect().size
 	verify(vs.x>=960. and vs.y>=560.,tag+" 逻辑视口 "+str(vs))
+	var touch:bool=game_ref.ui.phone
+	var hud=game_ref.ui.touch
+	var buttons:Array[Rect2]=[]
 	for b:Button in [panel.story_tab,panel.daily_tab,panel.start,panel.quit_button,panel.resume,panel.manual]:
 		if not b.visible:continue
 		var r:Rect2=b.get_global_rect()
@@ -206,13 +209,41 @@ func audit_cover(panel,tag:String)->void:
 		var need:Vector2=font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,b.get_theme_font_size("font_size"))
 		verify(need.x<=r.size.x+2.,tag+" 按钮文字不截断 "+b.text)
 		verify(b.get_theme_stylebox("focus")!=null,tag+" 有焦点描边 "+b.text)
+		if touch:
+			verify(r.position.x>=hud.pad-1. and r.end.x<=vs.x*.40 and r.position.y>=hud.safe_top and r.end.y<=vs.y-hud.safe_bottom,tag+" 安全区与合影 "+b.text)
+			verify(r.size.y>=.069*(vs.y-hud.safe_top-hud.safe_bottom) and need.y<=r.size.y,tag+" 可触高度 "+b.text)
+			verify(not r.intersects(panel.warning.get_global_rect()),tag+" 不压提示 "+b.text)
+			for other:Rect2 in buttons:verify(not r.grow(4.).intersects(other.grow(4.)),tag+" 热区有间隔 "+b.text)
+			buttons.append(r)
+			for edge in [-1.,1.]:
+				var at:=r.get_center()+Vector2(edge*(r.size.x*.5-5.),0.)
+				verify(game_ref.title._under(at)==b,tag+" 扩展边缘可点 "+b.text)
 	var warn:Label=panel.warning
 	if warn.text!="":
 		var wneed:Vector2=warn.get_theme_font("font").get_string_size(warn.text,HORIZONTAL_ALIGNMENT_LEFT,warn.size.x,warn.get_theme_font_size("font_size"))
 		verify(wneed.y<=warn.size.y+2.,tag+" 提示完整")
+		if touch:verify(warn.get_line_count()<=warn.get_visible_line_count(),tag+" 提示折行完整")
+	if touch:
+		var body:Rect2=panel.start.get_global_rect()
+		var bottom:float=panel.quit_button.get_global_rect().end.y
+		verify(body.size.x>=minf(vs.x*.31,vs.x*.38-hud.pad),tag+" 横屏操作区随宽度展开")
+		verify(bottom>=hud.safe_top+(vs.y-hud.safe_top-hud.safe_bottom)*.79,tag+" 空档不为隐藏按钮留空")
+		print("COVER ",tag," visible=",buttons.size()," viewport=",vs," action=",body," bottom=",bottom)
 	for tab:Button in [panel.story_tab,panel.daily_tab]:
 		var icon:Control=tab.get_node_or_null("DailyIcon")
 		verify(icon!=null and icon.is_visible_in_tree() and icon.size.x>10.,tag+" 书签图标 "+tab.text)
+		if not touch:continue
+		verify(tab.get_global_rect().encloses(icon.get_global_rect()),tag+" 图标在书签内 "+tab.text)
+		var hint:Label=tab.get_node_or_null("ModeHint")
+		if not verify(hint!=null and hint.is_visible_in_tree(),tag+" 触屏常显模式说明 "+tab.text):continue
+		var words:="两天剧情" if tab==panel.story_tab else "自由生活"
+		verify(hint.text==words and words in tab.accessibility_name,tag+" 说明对应模式 "+tab.text)
+		var line:Vector2=hint.get_theme_font("font").get_string_size(words,HORIZONTAL_ALIGNMENT_LEFT,-1,hint.get_theme_font_size("font_size"))
+		verify(line.x<=hint.size.x and line.y<=hint.size.y and tab.get_global_rect().encloses(hint.get_global_rect()),tag+" 模式说明完整 "+tab.text)
+		var name_size:Vector2=tab.get_theme_font("font").get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size"))
+		var y:float=(tab.size.y-tab.get_theme_stylebox("normal").content_margin_bottom+name_size.y)*.5
+		verify(y<=hint.position.y+(hint.size.y-line.y)*.5,tag+" 标题和说明不重叠 "+tab.text)
+		verify(hint.mouse_filter==Control.MOUSE_FILTER_IGNORE and game_ref.title._under(hint.get_global_rect().get_center())==tab,tag+" 说明不吞触摸 "+tab.text)
 
 func dismiss_card()->void:
 	if not game_ref.welcome.active:
@@ -242,7 +273,8 @@ func begin_daily_checks()->void:
 	verify(sim.date==26 and sim.minutes==540. and sim.year==2026,"2026-12-26 09:00 厨房开局")
 	var unix:int=Time.get_unix_time_from_datetime_dict({"year":2026,"month":12,"day":26,"hour":12,"minute":0,"second":0})
 	verify(int(Time.get_datetime_dict_from_unix_time(unix).weekday)==6,"2026-12-26 是周六")
-	verify(game_ref.ui.notice_text=="冰箱里有两根胡萝卜和牛奶。来煮锅浓汤吧。","开局提示语")
+	verify(game_ref.ui.Breakfast.status(sim)=="active","开局只登记一个可续做的浓汤目标")
+	verify(game_ref.ui.Breakfast.focus(sim).detail=="胡萝卜和牛奶都齐了","初始提示与库存一致")
 	var loc:Array=sim.Plan.PLACES["厨房"]
 	var kz:int=loc[0]
 	var at:Vector2=Vector2(loc[1],loc[2])
@@ -323,7 +355,58 @@ func full()->void:
 	verify(not panel.resume.visible and not panel.manual.visible,"空档无续读按钮")
 	verify(panel.warning.text=="故事和日常分开存档","空档提示")
 	verify(root.gui_get_focus_owner()==panel.start,"空档焦点在开始")
-	audit_cover(panel,"空档桌面封面")
+	audit_cover(panel,"空档封面")
+	if g.ui.phone:
+		if headless:
+			# 无头窗口默认可能是方形。显式覆盖横屏比例，再恢复原始测试条件。
+			var prior:=root.size
+			for size in [Vector2i(1920,1080),Vector2i(2400,1080),Vector2i(1440,1080)]:
+				root.size=size
+				await settle(2)
+				verify(root.get_visible_rect().size.x>root.get_visible_rect().size.y,"横屏视口 "+str(size))
+				audit_cover(panel,"横屏 "+str(size))
+			root.size=prior
+			await settle(2)
+		var hud=g.ui.touch
+		var original:=Vector3(hud.pad,hud.safe_top,hud.safe_bottom)
+		hud.pad=114.
+		hud.safe_top=32.
+		hud.safe_bottom=52.
+		panel._on_viewport_resized()
+		await settle(2)
+		audit_cover(panel,"模拟安全区")
+		for event in [Node.NOTIFICATION_APPLICATION_PAUSED,Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT,Node.NOTIFICATION_APPLICATION_FOCUS_OUT,0]:
+			var press:=InputEventScreenTouch.new()
+			press.index=8
+			press.position=panel.daily_tab.get_global_rect().get_center()
+			press.pressed=true
+			root.push_input(press,true)
+			verify(g.title.finger==8 and g.title.pressed==panel.daily_tab,"失焦前按住日常签")
+			if event==0:root.size_changed.emit()
+			else:g.notification(event)
+			verify(g.title.finger==-1 and g.title.pressed==null,"中断释放书签 "+str(event))
+			press.pressed=false
+			root.push_input(press,true)
+			verify(not g.title.daily,"旧抬手不切档")
+			await touch_at(panel.daily_tab.get_global_rect().get_center())
+			verify(g.title.daily,"恢复首次触摸切签")
+			await touch_at(panel.story_tab.get_global_rect().get_center())
+			verify(not g.title.daily,"切签回到原家庭")
+		var before:Rect2=panel.daily_tab.get_global_rect()
+		await touch_at(panel.daily_tab.get_node("ModeHint").get_global_rect().get_center())
+		verify(g.title.daily and panel.daily_tab.get_global_rect()==before,"安全区内长副标题不挤动书签")
+		await touch_at(panel.story_tab.get_node("ModeHint").get_global_rect().get_center())
+		verify(not g.title.daily,"点模式说明也能返回圣诞故事")
+		await click_button(panel.daily_tab,"touch")
+		verify(g.title.daily,"触摸书签中心切到日常")
+		await click_button(panel.story_tab,"touch")
+		verify(not g.title.daily,"触摸书签中心切回故事")
+		hud.pad=original.x
+		hud.safe_top=original.y
+		hud.safe_bottom=original.z
+		panel._on_viewport_resized()
+		await settle(2)
+		audit_cover(panel,"恢复原尺寸")
 	verify(cfg_files().is_empty(),"空档没有存档文件")
 	await click_button(panel.daily_tab)
 	await settle(2)
@@ -347,6 +430,8 @@ func full()->void:
 	begin_daily_checks()
 	base_money=g.sim.bag.money
 	await dismiss_card()
+	g.ui.render()
+	verify(g.ui.invite_button.is_visible_in_tree() and "胡萝卜浓汤" in g.ui.invite_button.text and g.ui.fold_goal.is_visible_in_tree(),"登记结束仍有可收起的早餐入口")
 	await kitchen_checks()
 	var daily:String=g.title.daily_path
 	var story:String=g.title.story_path
@@ -403,6 +488,7 @@ func full()->void:
 	verify(g.title.confirming_restart,"点击重开出现确认")
 	verify(panel.start.text=="确定重新开始","重开按钮二次确认文案")
 	verify(panel.warning.text=="新日常会更新这边的自动档，手动档会保留。","重开警告文案")
+	audit_cover(panel,"重开确认")
 	verify(root.gui_get_focus_owner()==panel.resume,"确认后焦点回到续读")
 	await click_button(panel.daily_tab)
 	await settle(2)
@@ -612,10 +698,48 @@ func layout_batch()->void:
 	g.title.frame(0.)
 	audit_cover(panel,batch+" 故事封面")
 	await shot(batch+"_cover_story")
-	await enter_daily(g,"touch" if batch=="phone" else "mouse")
+	if g.ui.phone:
+		var initial:Rect2=panel.daily_tab.get_global_rect()
+		await touch_at(initial.get_center()+Vector2(initial.size.x*.5-6.,0.))
+		verify(g.title.daily and panel.daily_tab.get_global_rect()==initial,"触摸书签外缘切换，位置不跳")
+		await click_button(panel.story_tab,"touch")
+		verify(not g.title.daily and panel.daily_tab.get_global_rect()==initial,"返回故事签")
+		await touch_at(Vector2(initial.position.x-5.,initial.get_center().y))
+		verify(not g.title.daily and g.title.active,"书签间隙不触发选择")
+	await enter_daily(g,"touch" if g.ui.phone else "mouse")
 	g.ui.hide()
 	g._update_view()
 	await shot(batch+"_kitchen_enter")
+	if g.ui.phone:
+		g.ui.show()
+		g.save_game()
+		verify(FileAccess.file_exists(g.user_save),"建立独立日常手动档")
+		await close()
+		g=await boot()
+		await settle(3)
+		panel=g.title.panel
+		g.title.frame(0.)
+		verify(g.title.daily and panel.resume.visible and panel.manual.visible,"重启回到日常签并显示手动档")
+		audit_cover(panel,batch+" 有档")
+		await shot(batch+"_resume")
+		var tab:Rect2=panel.story_tab.get_global_rect()
+		await click_button(panel.start,"touch")
+		verify(g.title.confirming_restart,"触摸重开进入确认")
+		audit_cover(panel,batch+" 重开确认")
+		await shot(batch+"_confirm")
+		await click_button(panel.story_tab,"touch")
+		verify(not g.title.confirming_restart and not panel.resume.visible and panel.story_tab.get_global_rect()==tab,"切回空档，取消重开且书签稳定")
+		await click_button(panel.daily_tab,"touch")
+		await click_button(panel.resume,"touch")
+		verify(not g.title.active and not g.welcome.active and g.autosave.active,"继续上次不重复登记")
+		if batch=="compact":
+			await close()
+			g=await boot()
+			await settle(3)
+			panel=g.title.panel
+			var manual_path:String=g.title.daily_path
+			await click_button(panel.manual,"touch")
+			verify(not g.title.active and g.autosave.loaded==manual_path,"触摸读手动存档，读到日常手动档")
 	await close()
 
 ## 跨版本存档续读：不清档，走正式入口读最近档；续读成功或安全拒读都只核安全边界。
@@ -856,7 +980,7 @@ func run()->void:
 		"seed_book":await seed_book()
 		"story":await story_shots()
 		"duo":await duo_shots()
-		"phone","short":await layout_batch()
+		"phone","short","narrow","compact","tall","wide":await layout_batch()
 		_:verify(false,"未知批次 "+batch)
 	print("DAILY_START ",checks," checks, ",errors," failures")
 	quit(0 if errors==0 else 1)

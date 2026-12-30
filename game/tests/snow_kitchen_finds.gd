@@ -418,7 +418,8 @@ func _ui_flow() -> void:
 	ui.build(sim,false)
 	await process_frame
 	await process_frame
-	ui.menu.page(ui)
+	# 与生活菜单一致，先进入家庭厨房再建页，确认用料会核对当前页。
+	ui.show_page("家庭厨房")
 	await process_frame
 	var cookbook:Button=ui.find_button("食谱")
 	check(cookbook!=null,"首页有食谱入口")
@@ -540,8 +541,12 @@ func _ui_flow() -> void:
 	await process_frame
 	var make:Button=ui.find_button("直接做好")
 	check(make!=null and not make.disabled,"备齐后可直接下厨")
-	if make!=null and not make.disabled:make.pressed.emit()
-	await process_frame
+	check(k.entries.is_empty() and sim.bag.dump()==bag_before and Finds.discoveries(k).is_empty(),"确认用料前不扣料、不出锅、不发现")
+	if make!=null and not make.disabled:
+		ui.ensure_control_visible(make)
+		await process_frame
+		await _click_at(make,"真实点击直接做好")
+	check(ui.menu.screen=="出锅" and ui.menu.selected==0,"快捷确认后进入第一锅成品页")
 	check(k.entries.size()==1 and R.resolve(k.entries[0].plan).dish=="蛋花汤","真实下厨产出家常菜")
 	check(sim.bag.kitchen_stock(0,"鸡蛋")==1,"下厨扣掉一份鸡蛋")
 	check(Finds.discoveries(k).get("蛋花汤",-1)==0,"下厨即发现")
@@ -572,10 +577,20 @@ func _ui_flow() -> void:
 	if made_row!=null:await _click_at(made_row,"点击做过的蛋花汤")
 	await process_frame
 	check(ui.menu.clue=="蛋花汤" and ui.find_button("照我的配比改良")!=null and ui.find_button("看看上次的成品")!=null,"已做详情给改良与回看")
+	var bag_after:Dictionary=sim.bag.dump()
+	var improve:Button=ui.find_button("照我的配比改良")
+	if improve!=null:improve.pressed.emit()
+	await process_frame
+	check(ui.menu.screen=="料理台" and k.entries.size()==1 and ui.menu.draft==k.entries[0].plan,"改良带回上次的真实配比")
+	var return_clue:Button=ui.find_button("回到灵感")
+	if return_clue!=null:return_clue.pressed.emit()
+	await process_frame
+	check(ui.menu.screen=="家常菜" and ui.menu.clue=="蛋花汤","改良返回同一道家常菜")
 	var see_dish:Button=ui.find_button("看看上次的成品")
 	if see_dish!=null:see_dish.pressed.emit()
 	await process_frame
 	check(ui.menu.screen=="出锅" and ui.menu.selected==0,"回看上次成品")
+	check(k.entries.size()==1 and sim.bag.dump()==bag_after,"改良预览与回看不重复出锅或扣料")
 	var home2:Button=ui.find_button("返回厨房首页")
 	if home2!=null:home2.pressed.emit()
 	await process_frame
@@ -613,7 +628,7 @@ func _ui_flow() -> void:
 	root.add_child(ui2)
 	ui2.build(sim,true)
 	ui2.size=Vector2(640,550)
-	ui2.menu.page(ui2)
+	ui2.show_page("家庭厨房")
 	await process_frame
 	await process_frame
 	var book2:Button=ui2.find_button("食谱")
@@ -638,7 +653,8 @@ func _ui_flow() -> void:
 	check(sim.days.restore(str_to_var(var_to_str(family))),"重开读档")
 	var k2 := sim.days.kitchen
 	check(Finds.discoveries(k2).size()==1,"重开后家常发现保留")
-	ui.menu.page(ui)
+	check(Finds.discoveries(k2).get("蛋花汤",-1)==0,"重开后蛋花汤仍指向第一锅")
+	ui.rebuild()
 	await process_frame
 	check(ui.menu.clue=="" and ui.menu.finds_mode=="灵感" and ui.menu.finds_page==0,"换账本后翻页状态复位")
 	var no_kitchen:Dictionary=str_to_var(var_to_str(sim.days.save()))

@@ -35,6 +35,7 @@ var remake:=false
 var phase:=Step.INVITE
 var voice:=[]
 var _shown_lines:={}
+var _visit_id:=0
 var outfit:=[0,1,-1]
 var good:=0
 var meter:=0.
@@ -95,6 +96,10 @@ func label()->String:
 func visit()->void:
 	var s=g.sim
 	if active or walking or g.tale.guiding() or g.snapping:return
+	var arrived:=Routes.arrived(s,"front_yard")
+	if not arrived and not s.room_for_tasks(range(5)):
+		g.ui.notice(s.message)
+		return
 	if s.meeting or s.story>0. or s.days.night.active>=0 or g.tale.busy():
 		g.ui.notice("等大家把手上的事忙完，再一起去前院吧。")
 		return
@@ -103,10 +108,11 @@ func visit()->void:
 	g.ui.show_page("")
 	g.ui.expanded=false
 	g.ui.sync_tray()
-	if s.pace==0.:s.pace=1.
-	if Routes.arrived(s,"front_yard"):
+	if arrived:
 		begin(false)
 		return
+	# 只在需要全员赶路时启动时钟。人已到齐，照常保留玩家的暂停状态。
+	if s.pace==0.:s.pace=1.
 	s.manual=false
 	s.history.clear()
 	for i in 5:
@@ -115,6 +121,7 @@ func visit()->void:
 	s.say("在前院的雪堆旁碰头吧，我去把围巾拿来。")
 
 func loaded()->void:
+	if active:interrupt()
 	stage.display(g,true)
 	walking=false
 	if g.tale.guiding():return
@@ -126,16 +133,40 @@ func loaded()->void:
 				job.label=JOB
 				job.z=0
 				job.goal=LANDING[i]
-			if job.label==JOB and job.z==0 and job.goal==LANDING[i]:walking=true
+			if _invitation(job,i):walking=true
+
+func _invitation(job:Dictionary,i:int)->bool:
+	return job.label==JOB and job.kind=="" and job.z==0 and job.goal==LANDING[i]
+
+# 某一队改道或撤单后，只撤回这次邀约。保留新去处和排在后面的委托。
+func _cancel_walk()->void:
+	walking=false
+	for i in 5:
+		var a:Dictionary=g.sim.people[i]
+		if a.tasks.is_empty():continue
+		var rest:Array=a.tasks.filter(func(job):return not _invitation(job,i))
+		if rest.size()==a.tasks.size():continue
+		if _invitation(a.tasks[0],i):g.sim.clear(i)
+		a.tasks=rest
+	if not g.tale.guiding():g.ui.notice("这次先不集合了。想堆雪人时，再约大家去前院吧。")
 
 func travel()->void:
 	if not walking:return
-	if g.tale.guiding() or g.sim.people.any(func(a):return not a.tasks.is_empty() and a.tasks[0].label!=JOB):
-		walking=false
+	var s=g.sim
+	if g.tale.guiding() or s.meeting or s.story>0. or s.days.night.active>=0:
+		_cancel_walk()
 		return
-	if g.tale.busy() or g.ui.page!="" or g.sim.pace==0. or g.snapping:return
+	for i in 5:
+		var a:Dictionary=s.people[i]
+		if a.tasks.is_empty() and a.zone==0 and a.p.distance_to(LANDING[i])<=.17:
+			# 分队相隔很远时，先到的伙伴留在雪堆旁等，不自行接走日常。
+			if a.auto:a.next_idle=maxf(a.next_idle,s.time+1.)
+		elif a.tasks.size()!=1 or not _invitation(a.tasks[0],i):
+			_cancel_walk()
+			return
+	if g.tale.busy() or g.ui.page!="" or g.ui.expanded or s.pace==0. or g.snapping:return
 	walking=false
-	if Routes.arrived(g.sim,"front_yard"):begin(false)
+	if Routes.arrived(s,"front_yard"):begin(false)
 
 func begin(in_story:bool)->void:
 	if active or g.snapping or g.sim.actor().zone!=0:return
@@ -145,6 +176,7 @@ func begin(in_story:bool)->void:
 		return
 	walking=false
 	story=in_story
+	_visit_id+=1
 	g.mobile_budget.note("yard.arrived story=%d"%int(story))
 	_shown_lines.clear()
 	active=true
@@ -161,7 +193,7 @@ func begin(in_story:bool)->void:
 	layer.show()
 	var old:=Wishes.current(g.sim)
 	outfit=[0,1,-1] if old.is_empty() else old.duplicate()
-	target=Wishes.wish(g.sim) if g.sim.days.purse.unlocked and not story else {}
+	target={} if story else Wishes.available_wish(g.sim)
 	good=0
 	result=""
 	last_flash=""
@@ -183,12 +215,19 @@ func _phase(to:Step)->void:
 	_render()
 
 func _wish()->String:
-	if target.is_empty() or remake:return ""
+	if remake:return "只换装扮，心愿和日记都不变。"
+	if target.is_empty():return ""
 	var items:=PackedStringArray()
 	if target.scarf>=0:items.append(SCARVES[target.scarf]+"围巾")
 	if target.face>=0:items.append(FACES[target.face])
 	if target.hat>=0:items.append(HATS[target.hat])
-	return g.sim.HEROES[target.who]+" 想看"+"和".join(items)+"   ·   重新堆好可得 3 枚"
+	var want:String=g.sim.HEROES[target.who]+" 想看"+"和".join(items)
+	if phase==Step.INVITE:return want+" · 堆成这样得 %d 枚"%Wishes.BASE_REWARD
+	var coins:=rules.reward_for(target,outfit)
+	if coins==0:return want+" · 这身还没配上"
+	if not Wishes.Purse.can_credit(g.sim.days.purse.coins,coins):
+		return "钱包放不下 %d 枚，还没保存。可换装再试。"%coins
+	return want+" · 配上啦！可得 %d 枚"%coins
 
 func _render()->void:
 	var d:={"leave":"先回去","color":Color(Stage.Friend.SCARF_COLS[outfit[0]]),"good":good}
@@ -215,7 +254,7 @@ func _render()->void:
 			line="拖着雪团滚，或者按住推。松手就停。" if first else "轻一点呀，这个是脑袋！"
 			d.wish="过绿线可拍实，金色区松手得好球。"
 			if not target.is_empty():d.wish="绿线可拍实，金色松手。两颗好球多 1 枚。"
-			if meter>=Ribbon.GOLD_AT:d.wish="刚刚好！松手拍实。"
+			if meter>=Ribbon.GOLD_AT:d.wish="刚刚好！松手或点「拍实」。"
 			elif meter>=Ribbon.PACK_AT:d.wish="够大了。再推一点就到金色区。"
 			d.primary="按住推" if phone else "空格  推一把"
 			d.secondary="拍实" if phone else "2  拍实"
@@ -265,11 +304,12 @@ func _render()->void:
 			d.hat=("" if phone else "E  ")+("不戴帽子" if outfit[2]<0 else HATS[outfit[2]])
 			d.wish=_wish()
 			if d.wish=="":d.wish="挑好再留下，先回去会保留原作。"
-			if rules.wallet_full:d.wish="钱包放不下奖励了。这次还没保存，心愿留着等你。"
 		Step.FINISH:
-			d.title="我们有六个啦"
+			d.title="换好装扮啦" if remake else "我们有六个啦"
 			who=4 if story else 2
-			line="你要是看见圣诞老人，明早悄悄告诉我，好不好？" if story else "手工台也有它的印章啦！来，六个一起拍。"
+			if story:line="你要是看见圣诞老人，明早悄悄告诉我，好不好？"
+			elif remake:line="手工台的印章也换装啦。要拍张新合影吗？"
+			else:line="日记里记下这身打扮啦。要再拍张合影吗？"
 			d.primary="一起去泡温泉" if story else "回院子里"
 			d.secondary="拍张合影"
 			d.leave=""
@@ -372,11 +412,12 @@ func advance()->void:
 				g.ui.notice("没能记下这次的样子，原来的雪人还在。")
 				return
 			result="围巾戴好啦，明天早上再来看你。" if story else "就留这个样子，下次再来看你。"
-			if not target.is_empty() and not remake:
-				if reply.matched:
-					result="心愿达成，收下 %d 枚萝卜币。"%reply.coins
-					if reply.unlocked>=0:result+="  下次能戴"+HATS[reply.unlocked]+"了！"
-				else:result="先留下这个样子吧，下次再来试试朋友的心愿。"
+			if remake:result="只换了装扮，心愿和日记都没变。"
+			elif reply.coins>0:
+				result="心愿达成，收下 %d 枚萝卜币。"%reply.coins
+				if reply.unlocked>=0:result+="下次能戴"+HATS[reply.unlocked]+"了！"
+			elif not target.is_empty():
+				result="先留下这个样子吧，心愿留到下次。"
 			if not remake:
 				g.sim.days.diary.record(g.sim,"玩雪",[0,1,2,3,4],_diary_line())
 			g.autosave.flush(g)
@@ -401,12 +442,15 @@ func alternate()->void:
 		layer.hide()
 		var n:int=g.sim.days.photos.size()
 		var latest:Variant=g.sim.days.photos[0] if n else null
+		var session:=_visit_id
+		var notice_before:Array=[g.ui.notice_until,g.ui.notice_text]
 		await g.take_photo()
-		if not active:return
+		if not active or session!=_visit_id:return
 		layer.show()
-		var captured:bool=g.sim.days.photos.size()>n or (n>0 and g.sim.days.photos[0]!=latest)
+		var captured:bool=g.sim.days.photos.size()>n or (n>0 and not g.sim.days.photos.is_empty() and g.sim.days.photos[0]!=latest)
 		if captured:g.autosave.flush(g)
 		last_flash="合影收进手帐啦。" if captured else "没拍好，再试一张吧。"
+		if not captured and [g.ui.notice_until,g.ui.notice_text]!=notice_before:last_flash=g.ui.notice_text
 		_render()
 
 func _release()->void:
@@ -532,6 +576,7 @@ func _up(at:Vector2)->void:
 		Gesture.BUTTON:
 			if hit and paper.button_at(at)==hit:hit.pressed.emit()
 		Gesture.PUSH,Gesture.ROLL:
+			if action==Gesture.PUSH and paper.button_at(at)!=hit:return
 			if action==Gesture.ROLL and not moved:_grow(TAP_SIZE[_ball()])
 			if meter>=Ribbon.GOLD_AT:_pack()
 		Gesture.STACK:

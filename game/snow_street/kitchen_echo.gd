@@ -78,7 +78,7 @@ func begin()->void:
 	gain=0
 	last=-1
 	flash=0.
-	again.text="再听一遍   R"
+	again.text="再听一遍" if g.ui.phone else "再听一遍   R"
 	new_phrase()
 
 func new_phrase()->void:
@@ -128,7 +128,7 @@ func answer(i:int)->void:
 			g.stats.play("厨房木勺")
 			g.sim.days.wave+=1
 			tip.text="Bobo　我就说怎么越敲越长。那我这碗还用不用拿着呀？"
-			again.text="再来一局   R"
+			again.text="再来一局" if g.ui.phone else "再来一局   R"
 			left=3.3
 			g.tale.sound("page")
 		else:
@@ -222,7 +222,7 @@ func ui()->void:
 	tip.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	tip.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	key(root,Vector2(1085,33),Vector2(178,78),"放下勺子",leave)
-	again=key(root,Vector2(18,33),Vector2(178,78),"再听一遍   R",replay)
+	again=key(root,Vector2(18,33),Vector2(178,78),"",replay)
 	for i in 3:
 		var b:=key(root,Vector2(221.+285.*i,678.),Vector2(265,86),NAMES[i],answer.bind(i))
 		var style:StyleBoxFlat=g.ui.style(COLORS[i],24)

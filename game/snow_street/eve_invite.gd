@@ -21,10 +21,11 @@ func install(ui:CanvasLayer)->void:
 	ui.add_child(pin)
 
 func available(game)->bool:
-	if game.sim.actor().zone!=1 or not game.ui.visible or game.ui.page!="" or game.ui.expanded:return false
+	var sim=game.sim
+	if sim.days.tale.key==sim.days.tale.DAILY:return false
+	if sim.actor().zone!=1 or not game.ui.visible or game.ui.page!="" or game.ui.expanded:return false
 	if game.art.moments.petting or game.contact.rubbing:return false
 	if game.eve.active or game.snapping or game.confirming_save() or game.arcade.active or game.workshop.active:return false
-	var sim=game.sim
 	if sim.story>0. or sim.meeting or sim.days.night.playing() or (sim.days.using!="" and sim.time<sim.days.until):return false
 	return Choices.free_to_play(sim.actor())
 

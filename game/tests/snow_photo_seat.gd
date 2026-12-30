@@ -127,6 +127,8 @@ func run()->void:
 	app.set_process(false)
 	await process_frame
 	app.tale.begin_daily()
+	check(not app.eve.start("photo"),"独立日常档不进平安夜合影")
+	app.sim.days.tale.key="end"
 	app._update_view()
 	app.ui.render()
 	var eve=app.eve

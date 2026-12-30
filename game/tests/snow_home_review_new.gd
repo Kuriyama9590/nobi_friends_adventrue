@@ -316,7 +316,10 @@ func test_mail() -> void:
 func test_market() -> void:
 	if not fixture("closed",true) or not await resume() or not await view_page("周末集市"):
 		return
-	check(has_text("还没到摆摊时间") and not "开摊" in buttons(),"周五无开摊")
+	check(has_text("下次摆摊") and has_text("12 月 26 日 09:00") and has_text("原摊车照常点单"),
+			"周五提示周六开市时间，原摊车仍营业")
+	check(not buttons().any(func(title):return title.begins_with("开摊") or title.begins_with("去 ")) \
+			and sim.days.market.cart < 0 and sim.days.market.destination < 0, "周五不派出摊行程也不能开摊")
 	if not fixture("market",false,26) or not await resume() or not await view_page("周末集市"):
 		return
 	var destination: String = ""

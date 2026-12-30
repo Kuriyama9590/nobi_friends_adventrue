@@ -121,7 +121,8 @@ func begin_daily()->void:
 	game.flurries=-1.
 	game.last_zone=-1
 	game.after.reset()
-	game.ui.notice("冰箱里有两根胡萝卜和牛奶。来煮锅浓汤吧。")
+	# 登记卡可能开很久。把第一件事放在可收起的生活入口，不启动限时消息。
+	preload("res://snow_street/breakfast.gd").set_goal(sim,"active")
 
 func settle_controls()->void:
 	game.ui.expanded=false
@@ -198,6 +199,9 @@ func loaded()->void:
 	if st.key in ["spring","quilt"] and sim.people.all(func(a):return not a.tasks.is_empty() and a.tasks[0].get("tale_pose","")==st.key):
 		wait_for="bath" if st.key=="spring" else "sleep"
 		return
+	if sim.meeting and dinner_pending():
+		wait_for="dinner"
+		return
 	if sim.meeting or sim.story>0. or busy():
 		wait_for="loaded"
 		return
@@ -226,6 +230,12 @@ func busy()->bool:
 
 func leave()->void:
 	if not guiding() or game.eve.active or game.arcade.active:return
+	if st.key=="meal":
+		sim.leave_supper()
+		# 上桌已经扣过汤。暂离时收好这段近景，回来接第一句，别连播零点。
+		if sim.story>0. and sim.done.get("tale_soup_shared",false):
+			sim.story=0.
+			sim.days.night.ending=false
 	Routes.cancel(sim)
 	st.away=true
 	prior_save=false
@@ -470,6 +480,9 @@ func choose(other:=false)->void:
 		resume()
 		return
 	if not visible() or sim.pace==0. or cutting or episode!="":return
+	if other and st.key=="meal" and wait_for in ["dinner","blocked","loaded"]:
+		leave()
+		return
 	if moving:
 		Routes.cancel(sim)
 		arrive()
@@ -691,12 +704,13 @@ func keypress(key:int)->bool:
 			if sim.pace==0.:game.pause_game()
 			else:advance_dialogue()
 		KEY_2:
-			if action in ["beat","bowl","place","clothes","sew","bath"]:choose(true)
+			if action in ["beat","bowl","place","clothes","sew","bath"] or (st.key=="meal" and wait_for in ["dinner","blocked","loaded"]):choose(true)
 		KEY_SPACE:
 			if sim.pace==0.:game.pause_game()
 			else:toggle()
 		KEY_ESCAPE:leave()
 		KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT:
+			if st.key=="meal" and (sim.meeting or sim.story>0.):return true
 			leave()
 			return false
 		KEY_M,KEY_H,KEY_B,KEY_J,KEY_P:return false
@@ -751,12 +765,24 @@ func options()->Dictionary:
 		match wait_for:
 			"bath":d.text="等大家都坐好，给最后来的留个位置。"
 			"sleep":d.text="被子再往那头拉一点，Bobo 还在外边呢。"
-			"dinner":d.text="汤盛好啦，大家都往这边挤一挤。"
+			"dinner","loaded":
+				if st.key=="meal" and (sim.meeting or sim.story>0.):
+					var waiting:Array[String]=sim.waiting_for_supper()
+					d.text="汤盛好啦，给大家挪个位置。" if waiting.is_empty() else "还在等 "+"、".join(waiting)+"。"
+					if waiting.size()==5:d.text="汤盛好啦，大家正往客厅走。"
+					d.primary="正在集合" if sim.meeting else "正在分汤"
+					d.secondary="稍后再来"
+				else:d.text="等大家忙完手上这一点。"
 			"lunch":d.text="五个位置，一人一只小碗。"
 			"rhythm":d.text="Banban 把鼓槌背到了身后。"
 			"blocked":
 				d.text="还有人没到齐呢。"
 				d.primary="先逛逛" if busy() else "再走一次"
+				if dinner_pending():
+					var missing:Array[String]=sim.waiting_for_supper()
+					if not missing.is_empty():d.text="还差 "+"、".join(missing)+"。汤还热着呢。"
+					d.primary="等伙伴忙完" if busy() else "继续集合"
+					d.secondary="稍后再来"
 			"":
 				var destination:Array=Routes.target(station())
 				d.text=Guide.GOALS.get(st.key,"跟着大家走") if destination.size()>=3 else "跟着大家走"
@@ -798,7 +824,7 @@ func options()->Dictionary:
 
 func render(ui)->void:
 	if not running:return
-	if st.key!="":ui.invite_button.hide()
+	if st.key!="" and st.key!=st.DAILY:ui.invite_button.hide()
 	if not st.active() or ui.page!="" or ui.expanded or game.snapping or game.eve.active or game.arcade.active or game.confirming_save() or cutting:
 		paper.hide()
 		return
@@ -816,7 +842,7 @@ func render(ui)->void:
 	if d!=old:
 		old=d
 		paper.paint(d)
-		paper.primary.disabled=d.primary==""
+		paper.primary.disabled=d.primary=="" or (st.key=="meal" and (sim.meeting or sim.story>0. or (wait_for=="blocked" and busy())))
 	paper.show()
 	if not paper.is_visible_in_tree() or d.text=="":return
 	# 只有实际印在纸签上的剧情文字入册。鼓槌藏到身后这一句沿用等候纸签。

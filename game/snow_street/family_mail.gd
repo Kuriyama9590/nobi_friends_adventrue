@@ -24,6 +24,7 @@ const NOTES:=[
 const REPLY:=["下次再一起玩","也请你来家里吃饭"]
 const MAX_ON_WAY:=6
 const HISTORY:=24
+const LAST_ID:=2147483647
 const LETTER_FIELDS:=["id","date","type","sender","owner","detail","opened","reply","favourite"]
 var letters:Array=[]
 var serial:=0
@@ -95,6 +96,7 @@ func _mark(sim,line:String)->bool:
 	return true
 
 func _add(sim,type:String,from:Variant,who:int,note:String="")->void:
+	if serial>=LAST_ID:return
 	serial+=1
 	letters.push_front({"id":serial,"date":Diary.day(sim),"type":type,"sender":from,"owner":who,"detail":note.left(120),"opened":false,"reply":-1,"favourite":false})
 	sim.days.wave+=1
@@ -118,6 +120,8 @@ func remember(sim,kind:String,who:Array,detail:String)->void:
 
 func order(sim,index:int,expected:=-1)->bool:
 	if not enabled(sim) or index not in range(PARCELS.size()):return _fail("这份目录还没开放。")
+	if serial>=LAST_ID:return _fail("信袋编号已满，暂时不能订货。")
+	if not Travel.Calendar.next_day(Diary.day(sim)):return _fail("已到日历最后一天，无法安排次日送达。")
 	if letters.filter(func(l):return not l.opened and l.type=="parcel").size()>=MAX_ON_WAY:return _fail("先回玄关拆几件包裹吧。")
 	var cost:=quote(sim,index)
 	if expected>=0 and cost!=expected:return _fail("订价有变化，看看今天的价格再决定吧。")
@@ -176,7 +180,7 @@ func save()->Dictionary:
 	return {"version":1,"serial":serial,"letters":letters.duplicate(true)}
 
 func restore(data:Dictionary)->bool:
-	if data.size()!=3 or not data.get("version") is int or data.version!=1 or not data.get("serial") is int or data.serial<0 or data.serial>2147483647:return false
+	if data.size()!=3 or not data.get("version") is int or data.version!=1 or not data.get("serial") is int or data.serial<0 or data.serial>LAST_ID:return false
 	if not data.get("letters") is Array or data.letters.size()>HISTORY+MAX_ON_WAY+11+Travel.TITLES.size():return false
 	var last:int=data.serial+1
 	var seen:=[]

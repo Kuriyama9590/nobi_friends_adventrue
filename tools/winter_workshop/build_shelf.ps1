@@ -5,7 +5,7 @@
 [CmdletBinding()]
 param(
     [string]$Library,
-    [string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.2\blender.exe',
+    [string]$Blender = $env:BLENDER_EXE,
     [string]$Game,
     [string]$Godot = "$env:LOCALAPPDATA\Godot\4.8-stable\Godot_v4.8-stable_win64.exe",
     [string]$WardrobePreviews
@@ -15,6 +15,12 @@ if ($env:OS -ne 'Windows_NT') { throw '本工具需要 Windows 的隔离桌面�
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 if (!$Library) { $Library = Join-Path $repo 'artwork/winter/library' }
 $source = (Resolve-Path -LiteralPath $Library).Path
+if (!$Blender) {
+    $Blender = @("$env:ProgramFiles\Blender Foundation\Blender 5.2\blender.exe",
+                 "$env:LOCALAPPDATA\Programs\Blender Foundation\Blender 5.2\blender.exe") |
+        Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+}
+if (!$Blender) { throw '未找到 Blender 5.2，请用 -Blender 指向可执行文件。' }
 $program = (Resolve-Path -LiteralPath $Blender).Path
 $entry = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'daily_library/shelf.py')).Path
 if ($WardrobePreviews) {

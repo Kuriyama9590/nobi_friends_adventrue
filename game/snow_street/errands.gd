@@ -117,7 +117,8 @@ func finish(token: String, who: int, bag) -> bool:
 		return false
 	var item: String = String(task["item"])
 	if item != "" and not _deliver(bag, who, item):
-		error = "包里找不到%s要的%s了，带一份再来吧。" % [name_of(task["who"]), item]
+		# 到站时这项待办已出队，原信仍在。只走回原地不会重新交货。
+		error = "%s没收到%s。放进随身包或公共包，再到「街坊来信」接单吧。" % [name_of(task["who"]), item]
 		return false
 	bag.set("money", balance + reward)
 	var client: String = String(task["who"])

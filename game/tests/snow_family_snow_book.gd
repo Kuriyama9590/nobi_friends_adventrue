@@ -175,8 +175,16 @@ func enter_menu() -> bool:
 	ui.show_page("")
 	game._update_view()
 	game.interact()
+	check(game.near_name == "冰箱" and ui.page == "家庭厨房" and ui.kitchen_menu.screen == "冰箱",
+			"走到大冰箱，主操作先看库存")
+	ui.show_page("")
+	if ui.page_motion and ui.page_motion.is_valid():
+		ui.page_motion.custom_step(.5)
+	ui.compact.pressed.emit()
+	check(ui.expanded and ui.drawer.life_card.is_visible_in_tree(), "收起库存后能从菜单进入生活")
+	ui.drawer.life_card.pressed.emit()
 	if ui.page != "生活":
-		check(false, "interact 打开生活页")
+		check(false, "生活菜单打开生活页")
 		return false
 	push("小家的日常")
 	if ui.page != "小家的日常":
@@ -265,10 +273,10 @@ func check_reading_view(item: String) -> void:
 	var left_x: float
 	var what: String = "面板"
 	if pic != null and pic.is_visible_in_tree():
-		left_x = pic.get_global_rect().position.x
+		left_x = pic.get_global_transform_with_canvas().origin.x
 		what = "书页"
 	else:
-		left_x = ui.panel.get_global_rect().position.x
+		left_x = ui.panel.get_global_transform_with_canvas().origin.x
 	var seats: Dictionary = {}
 	for who: int in rd().readers:
 		var slot: int = room.seated(sim, who)
@@ -300,9 +308,13 @@ func check_reading_view(item: String) -> void:
 				item + " 脚下在画面内（%.0f, %.0f）" % [foot_px.x, foot_px.y])
 		if shot != null:
 			var hat: Vector2 = at + Vector2(0., -(at.y - top.y) * .6)
-			check(_visible_patch(shot, at) or _visible_patch(shot, hat),
+			# 窄横屏仍按逻辑画布排版，像素采样必须换到实际截图的分辨率。
+			var scale_px := Vector2(shot.get_size()) / view
+			var face_px := at * scale_px
+			var hat_px := hat * scale_px
+			check(_visible_patch(shot, face_px) or _visible_patch(shot, hat_px),
 					item + " 读伴未被遮挡（脸 %.0f,%.0f 或帽 %.0f,%.0f）"
-					% [at.x, at.y, hat.x, hat.y])
+					% [face_px.x, face_px.y, hat_px.x, hat_px.y])
 		check(at.x + ear < left_x, item + " 脸耳不压" + what
 				+ "（头 x=%.0f 含耳 %.0f 左缘 %.0f）" % [at.x, at.x + ear, left_x])
 		xs.append(at.x)
@@ -351,7 +363,7 @@ func run() -> void:
 		return
 	check(button_note("《第六个听众》") == "翻开", "新书在书架且提示翻开")
 	await settle_view(26)
-	check_reading_view("合读书架取景")
+	await check_reading_view("合读书架取景")
 	await snap("book-shelf")
 	push("《第六个听众》")
 	check(rd().step == Reading.Step.PAGE and rd().book == Books.SNOW and rd().leaf == 0,
@@ -360,7 +372,7 @@ func run() -> void:
 	await check_picture("第1页")
 	check(labels().contains("窗外又凑过来一个圆脑袋"), "第 1 页正文在场")
 	await settle_view(26)
-	check_reading_view("合读起雾第1页取景")
+	await check_reading_view("合读起雾第1页取景")
 	await snap("snow-fog")
 	push("擦个圆窗")
 	check(rd().step == Reading.Step.REPLY, "首答进入回应页")
@@ -368,7 +380,7 @@ func run() -> void:
 	check(readers_of(20261225, 0) == [0, 2], "日记只写真实读者")
 	check(labels().contains("圆月亮"), "圆窗分支回应在场")
 	await settle_view(26)
-	check_reading_view("合读圆窗回应取景")
+	await check_reading_view("合读圆窗回应取景")
 	await snap("snow-round")
 	push("翻到下一页")
 	check(labels().contains("隔着圆窗"), "第 2 页正文带回圆窗分支")
@@ -390,11 +402,11 @@ func run() -> void:
 	check(kind_lines(20261225, "阅读") == 2, "重答首页不刷日记")
 	check(labels().contains("胡萝卜鼻子"), "星星窗回应在场")
 	await settle_view(26)
-	check_reading_view("合读星星窗取景")
+	await check_reading_view("合读星星窗取景")
 	await snap("snow-star")
 	ui.motion_off = true
 	await settle_view(12)
-	check_reading_view("少动效星星窗取景")
+	await check_reading_view("少动效星星窗取景")
 	await snap("cam-duo-motion-off")
 	ui.motion_off = false
 	await settle_view(8)
@@ -402,7 +414,7 @@ func run() -> void:
 		await game.take_photo()
 		check(not game.snapping and ui.visible, "拍照后界面恢复")
 		await settle_view(10)
-		check_reading_view("拍照后取景恢复")
+		await check_reading_view("拍照后取景恢复")
 	push("翻到下一页")
 	check(labels().contains("隔着星星窗"), "星星窗分支可区分")
 	push("抱去前院")
@@ -459,7 +471,7 @@ func run() -> void:
 	check(resume == 1, "旧书签推算续读落点为第 2 页")
 	check(button_note("《第六个听众》") == "接读第 2 页", "触屏书架标注接读第 2 页")
 	await settle_view(12)
-	check_reading_view("触屏书架取景")
+	await check_reading_view("触屏书架取景")
 	await snap("book-shelf-phone")
 	push("《第六个听众》")
 	check(rd().step == Reading.Step.PAGE and rd().leaf == resume, "触屏续读落在书签后一页")
@@ -471,7 +483,7 @@ func run() -> void:
 	var round_pic: Control = ui.content.find_child("SnowStory", true, false)
 	check(round_pic != null and round_pic.opening == 0, "触屏续读第 2 页仍是圆窗旧分支")
 	await settle_view(12)
-	check_reading_view("触屏续读取景")
+	await check_reading_view("触屏续读取景")
 	await snap("snow-resume-phone")
 	print("DIAG touch resume leaf=", rd().leaf, " keepsake=", rd().keepsake.get("place", ""),
 			" mark=", rd().bookmarks[Books.SNOW])
@@ -496,7 +508,7 @@ func run() -> void:
 	var fog_pic: Control = ui.content.find_child("SnowStory", true, false)
 	check(fog_pic != null and fog_pic.opening == -1, "触屏起雾窗不提前揭示")
 	await settle_view(12)
-	check_reading_view("触屏起雾第1页取景")
+	await check_reading_view("触屏起雾第1页取景")
 	await snap("snow-fog-phone")
 	push("擦颗星星")
 	check(rd().step == Reading.Step.REPLY, "触屏首答进入回应页")
@@ -505,13 +517,13 @@ func run() -> void:
 	check(star_pic != null and star_pic.opening == 1, "触屏星星窗成形")
 	check(labels().contains("《第六个听众》　·　第 1 页"), "触屏星星窗在第 1 页")
 	await settle_view(12)
-	check_reading_view("触屏星星窗取景")
+	await check_reading_view("触屏星星窗取景")
 	await snap("snow-star-phone")
 	root.size = Vector2i(960, 440)
 	for i in 4:
 		await process_frame
 	await settle_view(12)
-	check_reading_view("窄横屏星星窗取景")
+	await check_reading_view("窄横屏星星窗取景")
 	await check_picture("窄横屏第1页")
 	await snap("snow-star-narrow")
 	root.size = Vector2i(1280, 800)
@@ -526,7 +538,7 @@ func run() -> void:
 	var yard_pic: Control = ui.content.find_child("SnowStory", true, false)
 	check(yard_pic != null and yard_pic.outside, "触屏前院页在屋外")
 	await settle_view(12)
-	check_reading_view("触屏前院页取景")
+	await check_reading_view("触屏前院页取景")
 	await snap("snow-yard-phone")
 	push("讲我们的故事")
 	var balls_pic: Control = ui.content.find_child("SnowStory", true, false)
@@ -564,11 +576,11 @@ func run() -> void:
 		summary()
 		return
 	await settle_view(26)
-	check_reading_view("独读书架取景")
+	await check_reading_view("独读书架取景")
 	await snap("cam-solo-shelf")
 	push("《第六个听众》")
 	await settle_view(26)
-	check_reading_view("独读起雾第1页取景")
+	await check_reading_view("独读起雾第1页取景")
 	await snap("cam-solo-fog")
 	push("擦颗星星")
 	check(kind_lines(20261231, "阅读") == 1, "独读首页记在 12-31")
@@ -634,7 +646,7 @@ func run() -> void:
 	check(labels().contains("隧道里的声音"), "旧书正文未动")
 	check(not rd().bookmarks[Books.TRAIN].has("snow"), "旧书签没有雪人字段")
 	await settle_view(26)
-	check_reading_view("换旧书取景")
+	await check_reading_view("换旧书取景")
 	await snap("cam-solo-train")
 	push("换一本读")
 	check(rd().step == Reading.Step.SHELF, "旧书回到书架再收")
@@ -693,21 +705,21 @@ func run() -> void:
 			summary()
 			return
 		await settle_view(26)
-		check_reading_view("共读书架取景")
+		await check_reading_view("共读书架取景")
 		await snap("cam-pair%d-shelf" % pair[0])
 		push("《第六个听众》")
 		check(rd().leaf == 0 and rd().keepsake.get("place", "") == "前院", "共读从第 1 页起读")
 		await settle_view(26)
-		check_reading_view("共读起雾第1页取景")
+		await check_reading_view("共读起雾第1页取景")
 		await snap("cam-pair%d-fog" % pair[0])
 		push("擦颗星星")
 		check(rd().step == Reading.Step.REPLY, "共读首答回应")
 		await settle_view(26)
-		check_reading_view("共读星星窗取景")
+		await check_reading_view("共读星星窗取景")
 		await snap("cam-pair%d-star" % pair[0])
 		ui.motion_off = true
 		await settle_view(12)
-		check_reading_view("共读少动效取景")
+		await check_reading_view("共读少动效取景")
 		await snap("cam-pair%d-motion-off" % pair[0])
 		ui.motion_off = false
 		await settle_view(8)

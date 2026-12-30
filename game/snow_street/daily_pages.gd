@@ -3,6 +3,7 @@ extends RefCounted
 const Icon=preload("res://snow_street/daily_icons.gd")
 const River=preload("res://snow_street/river_park.gd")
 const Focus=preload("res://snow_street/daily_focus.gd")
+const Breakfast=Focus.Breakfast
 const INK:="2c6153"
 const FAMILIAR:=["客厅","后院菜园","电玩城","双鼓舞台","雪灯夜市","浅水湾"]
 const GROUPS:=["常去","家里","街坊","河滨","游乐","店铺"]
@@ -52,7 +53,36 @@ func mount(menu,head:HBoxContainer)->void:
 	back.hide()
 
 func _up()->void:
-	if not trail.is_empty():ui.show_page(trail.back().page)
+	if not return_one() and ui.page!="":ui.show_page("")
+
+# 同一纸页里的确认、选画和账单先退一步。点标题返回与安卓系统返回共用这一层级。
+func _inner(page:String)->String:
+	match page:
+		"家庭厨房":return ui.kitchen_menu.parent_screen()
+		"家庭游戏":
+			if game_tab=="家庭拼图" and not ui.sim.days.puzzle.board.is_empty():
+				match ui.games_menu.puzzles.mode:
+					"换画":return "选画"
+					"原图","选画":return "桌上"
+		"采买":
+			if ui.orders.group=="已选" and ui.orders.current(ui):return "点单"
+	return ""
+
+func return_one()->bool:
+	var inner:=_inner(ui.page)
+	if inner!="":
+		match ui.page:
+			"家庭厨房":ui.kitchen_menu.return_one()
+			"家庭游戏":ui.games_menu.puzzles._go(inner)
+			"采买":ui.orders.choose(ui,ui.orders.menu_group)
+		return true
+	if trail.is_empty():return false
+	var prior:Dictionary=trail.back()
+	if prior.page=="采买" and (ui.local_counter()!=prior.counter or ui.sim.selected!=prior.actor):
+		trail.pop_back()
+		return false
+	ui.show_page(prior.page)
+	return true
 
 # 只保存目录位置，不重放下单、出发、布置等操作。收起后从全新的目录开始。
 func navigate(menu,source:String,target:String)->Dictionary:
@@ -68,11 +98,16 @@ func navigate(menu,source:String,target:String)->Dictionary:
 				trail.resize(i)
 				break
 		var stocking:=source=="周末集市" and target in ["手工台","家庭厨房"]
-		var keepsake:=(source=="家门信箱" and target=="手工台") or (source=="手工台" and target=="家庭游戏")
-		if prior.is_empty() and (stocking or keepsake or rack or (not to_rack and source in ["生活","小家的日常","出发","背包","家庭日记"])):
+		var keepsake:=(source=="家门信箱" and target in ["手工台","家庭游戏"]) or (source=="手工台" and target=="家庭游戏")
+		var calendar:=source=="冬日日历" and target in ["家庭日记","家门信箱"]
+		var tea:bool=source=="采买" and target=="青岚常客" and menu.local_counter()=="青岚茶行"
+		if prior.is_empty() and (tea or stocking or keepsake or calendar or rack or (not to_rack and source in ["生活","小家的日常","出发","背包","家庭日记"])):
 			trail.append({"page":source,"life":life_tab,"home":home_tab,"area":area,
 				"pocket":pocket_tab,"origin":menu.origin,"dest":menu.dest,
 				"scroll":menu.content.get_parent().scroll_vertical,"append":source=="出发" and menu.append})
+			if tea:
+				trail.back().counter=menu.local_counter()
+				trail.back().actor=menu.sim.selected
 	match target:
 		"生活":life_tab=prior.get("life","今天")
 		"小家的日常":home_tab=prior.get("home","在家")
@@ -90,8 +125,11 @@ func navigate(menu,source:String,target:String)->Dictionary:
 func heading(page:String)->void:
 	if page=="":trail.clear()
 	if back==null:return
-	back.visible=page in ui.WIDE_PAGES and not trail.is_empty() and page!=trail.back().page
-	if back.visible:back.tooltip_text="回到纪念架" if trail.back().page=="手帐" else "回到"+str(trail.back().page)
+	var inner:=_inner(page)
+	back.visible=page in ui.WIDE_PAGES and (inner!="" or (not trail.is_empty() and page!=trail.back().page))
+	if back.visible:
+		var target:String=inner if inner!="" else trail.back().page
+		back.tooltip_text="回到纪念架" if target=="手帐" else "回到"+target
 
 func restore_scroll(page:String,offset:int)->void:
 	if not ui.is_inside_tree():return
@@ -253,29 +291,54 @@ func _open_outing()->void:
 	home_tab="出游"
 	ui.rebuild()
 
+func _change_goal(state:String)->void:
+	if ui.page!="生活" or ui.game.sim!=sim or Breakfast.status(sim)=="":return
+	Breakfast.set_goal(sim,state)
+	ui.content.get_parent().scroll_vertical=0
+	ui.rebuild()
+
+func _breakfast()->void:
+	if ui.page!="生活" or Breakfast.status(sim) not in ["active","folded"]:return
+	var goal:=Breakfast.focus(sim)
+	var k=ui.kitchen_menu
+	match goal.step:
+		"餐桌":k.open_table(ui)
+		"饭盒":k.open_boxes(ui)
+		"出锅":k.open_fridge(ui)
+		_:k.open_breakfast(ui)
+
 func _today()->void:
 	_shown_today=_today_content()
 	_today_stamp=Focus.stamp(ui)
-	var invited:bool=_shown_today.lead>=0
 	var focus:Dictionary=_shown_today.focus
+	var breakfast:bool=focus.has("step")
+	var invited:bool=_shown_today.lead>=0 and not breakfast
 	_clock=_note("")
 	_clock_at=-1
 	refresh_clock()
 	var extra:=_first_today(focus) if not invited else false
 	if invited:
-		_line("新邀请","来信",ui.show_page.bind("伙伴心情"),sim.HEROES[_shown_today.lead]+" 在等你",true)
+		_line("新邀请","来信",ui.show_page.bind("伙伴心情"),sim.HEROES[_shown_today.lead]+" 在等 "+sim.HEROES[_shown_today.mate],true)
+	if breakfast:
+		_line("胡萝卜浓汤","家庭厨房",_breakfast,focus.detail,true)
+		var buttons:HBoxContainer=ui.bar(ui.content)
+		var folded:=Breakfast.status(sim)=="folded"
+		ui.button(buttons,"展开提醒" if folded else "收起提醒",_change_goal.bind("active" if folded else "folded"))
+		ui.button(buttons,"先做别的",_change_goal.bind("later"))
+		if _shown_today.lead>=0:_page("伙伴心情","伙伴","有新邀请")
 	if _shown_today.cook:
 		var hint:String=_shown_today.hint
 		if focus.place=="留饭":
 			_line("晚归的那份饭","便当",ui.kitchen_menu.open_boxes.bind(ui),hint,true)
 		var detail:String=focus.detail if focus.place=="厨房" and focus.detail!="" else _shown_today.kitchen
-		_page("家庭厨房","家庭厨房",detail,not invited and not extra and focus.place!="留饭")
+		_page("家庭厨房","家庭厨房","做别的菜、翻手记" if breakfast else detail,not breakfast and not invited and not extra and focus.place!="留饭")
+		if Breakfast.status(sim)=="later":_line("接着做浓汤","餐点",_change_goal.bind("active"),"恢复提醒")
 		if hint!="" and focus.place!="留饭":
 			_line("晚归的那份饭","便当",ui.kitchen_menu.open_boxes.bind(ui),hint)
 	if _shown_today.free:
 		var unread:int=_shown_today.mail
 		_page("小家的日常","木屋","%d 件信和包裹"%unread if unread and focus.place!="信箱" else "手作、布置和出游")
-		if not invited:_page("伙伴心情","伙伴","看看谁想一起玩")
+		if _shown_today.lead<0:_page("伙伴心情","伙伴","看看谁想一起玩")
 	if extra:
 		# 这两本册子并排，给今天的那一件事让出一行。
 		var books:HBoxContainer=ui.bar(ui.content)
@@ -290,16 +353,59 @@ func _today()->void:
 		_line("平安夜","树灯",ui.game.celebrate,"一起回家")
 
 func _chores()->void:
+	const Work=preload("res://snow_street/family_housework.gd")
 	var sleeping:bool=sim.actor().busy=="睡觉"
-	_line("一起起床" if sleeping else "五只一起睡","睡觉",ui.bed_action,"卧室",true).disabled=not sleeping and sim.is_bedtime()
-	_line("换成分床" if sim.done.get("shared_bed",true) else "拼成大通铺","睡觉",ui.switch_bed).disabled=sim.is_bedtime()
-	var quilt:="铺被子" if sim.done.get("folded",false) else "叠被子"
-	_line(quilt,"被子",ui.task.bind("卧室",quilt,3.)).disabled=sim.is_bedtime()
-	_line("扫地" if sim.dirt else "再扫一遍","扫地",ui.task.bind("客厅","扫地",4.),"客厅")
-	_line("洗碗","洗碗",ui.task.bind("厨房","洗碗",3.),"%d 只碗"%sim.dirty_dishes)
-	_line("点亮树灯","树灯",ui.task.bind("圣诞树","点树灯",.7))
-	_line("双人浴缸","清洁",ui.bath.bind(false),"二楼浴室")
-	_line("一起泡温泉","温泉",ui.bath.bind(true),"后院")
+	var daily:bool=sim.days.daily_home()
+	var rest:="五只一起小憩" if daily else "五只一起睡"
+	var reserved:bool=sim.is_bedtime()
+	var waiting:=reserved and not sleeping
+	var beds:int=sim.people.filter(func(a):return a.busy in ["睡觉","等伙伴上床"]).size()
+	var detail:="短睡一会儿" if daily else "卧室 · 5 位"
+	if reserved:detail="已到床边 %d/5"%beds if waiting else "已入睡 %d/5"%beds
+	_line("一起起床" if sleeping else rest,"睡觉",ui.bed_action,detail,not waiting).disabled=waiting
+	if daily and not reserved:
+		_line("睡到明早","睡觉",ui.show_page.bind("时光"),"到时光里确认行程")
+	_line("换成分床" if sim.done.get("shared_bed",true) else "拼成大通铺","睡觉",ui.switch_bed,"起床后可换" if reserved else "5 个床位").disabled=reserved
+	var folded:bool=sim.done.get("folded",false)
+	var quilt:="铺被子" if folded else "叠被子"
+	var who:=Work.owner(sim,quilt)
+	detail="已叠好" if folded else "已铺平"
+	_line(quilt,"被子" if folded else "睡觉",ui.task.bind("卧室",quilt,3.),detail if who=="" else who+" 已接手").disabled=reserved or who!=""
+	who=Work.owner(sim,"扫地")
+	detail="桌旁有碎屑" if sim.dirt else "地面干净"
+	_line("扫地" if sim.dirt else "再扫一遍","扫地" if sim.dirt else "清洁",ui.task.bind("客厅","扫地",4.),detail if who=="" else who+" 已接手").disabled=who!=""
+	who=Work.owner(sim,"洗碗")
+	var dirty:bool=sim.dirty_dishes>0
+	detail="%d 只脏碗"%sim.dirty_dishes if dirty else "碗都干净了"
+	if dirty and who!="":detail="%s · %d 只待洗"%[who,sim.dirty_dishes]
+	_line("洗碗","餐点" if dirty else "洗碗",ui.task.bind("厨房","洗碗",3.),detail).disabled=not dirty or who!=""
+	_line("关上树灯" if sim.tree_on else "点亮树灯","树灯",ui.task.bind("圣诞树","点树灯",.7))
+	_bath_row(false)
+	_bath_row(true)
+
+func _bath_row(spring:bool)->void:
+	const Work=preload("res://snow_street/family_housework.gd")
+	var place:="温泉" if spring else "浴室"
+	var title:="一起泡温泉" if spring else "双人浴缸"
+	var icon:="温泉" if spring else "清洁"
+	var a:Dictionary=sim.actor()
+	var job:=Work.bath_job(a,place)
+	var count:=Work.bathing(sim,place)
+	var seats:="%d/%d"%[count,5 if spring else 2]
+	if job.is_empty():
+		var status:="后院" if spring else "满员需排队" if count==2 else "二楼浴室"
+		_line(title,icon,ui.bath.bind(spring),status+" · "+seats)
+		return
+	var first:=is_same(a.tasks[0],job)
+	title="取消去"+place
+	var detail:="待办第 %d 项"%(a.tasks.find(job)+1)
+	if first and a.busy.begins_with("泡澡"):
+		title="离开"+place
+		detail="泡澡中 · "+seats
+	elif first and a.bath_wait:
+		title="退出排队"
+		detail=place+" · "+seats
+	_line(title,icon,Work.leave_bath.bind(ui,job),detail).disabled=job.has("tale_pose") or job.has("tale_route")
 
 func _table()->void:
 	if not sim.days.tale.active() or sim.days.tale.away:
@@ -330,7 +436,8 @@ func _nearby()->void:
 		b.size_flags_stretch_ratio=1.45
 		_line("送礼","礼物",ui.give.bind(j),"",false,row)
 	if not found:_note("走近伙伴，就能击掌或送份礼物。")
-	_line("平安夜","树灯",ui.game.celebrate,"一起回家")
+	if sim.days.daily_home():_line("一起回家","木屋",ui.game.celebrate,"叫大家团聚")
+	else:_line("平安夜","树灯",ui.game.celebrate,"一起回家")
 
 func life(menu)->void:
 	_start(menu)
@@ -351,6 +458,7 @@ func home(menu)->void:
 			var post_hint:="旅行商人到家" if merchant else "收信、订货"
 			_page("家门信箱","来信","%d 件待拆"%unread if unread else post_hint,unread>0)
 			_page("家庭游戏","游戏","躲猫猫、拼照片")
+			_page("小家音乐会","游戏","两只领奏，一起跟拍")
 			_page("手工台","手作",sim.days.craft.home_hint(sim))
 			if sim.actor().zone==1:
 				var fresh:bool=sim.days.furniture.reading.new_story(sim)
@@ -365,8 +473,9 @@ func home(menu)->void:
 			if sim.days.river.active(sim):
 				_line("去岸边钓鱼" if sim.days.river.caught.is_empty() else "看看鱼获","钓鱼",ui.river_menu.open.bind(ui,0),"河滨公园",true)
 				_line("河畔野餐","便当",ui.river_menu.open.bind(ui,2),"带好便当")
-				_line("去浅水湾","游泳",ui.travel.bind("浅水湾"),"游泳、泼水")
+				_line("去浅水湾","游泳",ui.river_menu.travel.bind(ui,"浅水湾"),"排到本队待办末尾" if sim.has_route(sim.team(sim.selected)) else "游泳、泼水")
 			_line("去前院"+ui.game.yard.label(),"雪人",ui.game.yard.visit)
+			_page("雪地寻脚印","雪人","问问路，猜猜是谁" if ui.game.tracks.active() else "从家门口分开走",ui.game.tracks.active())
 			_line("拉铃祈愿","铃铛",ui.task.bind("听雪亭","拉铃",1.),"听雪亭")
 			_line("一起泡温泉","温泉",ui.bath.bind(true),"后院")
 		"街坊":

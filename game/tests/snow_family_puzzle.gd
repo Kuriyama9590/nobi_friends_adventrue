@@ -105,7 +105,11 @@ func open_tab() -> void:
 	ui.show_page("")
 	game._update_view()
 	game.interact()
-	check(ui.page == "生活", "interact 打开生活页")
+	if game.near_name=="冰箱":
+		check(ui.page=="家庭厨房" and ui.kitchen_menu.screen=="冰箱","实物先到冰箱页")
+		ui.show_page("")
+		ui.show_page("生活")
+	check(ui.page == "生活", "进入生活页")
 	check(push("小家的日常") and ui.page == "小家的日常", "进入小家的日常")
 	check(push("家庭游戏") and ui.page == "家庭游戏", "进入家庭游戏")
 	ui.rebuild()
@@ -659,7 +663,11 @@ func run() -> void:
 	var v2_plain := {"version": 2, "board": {"scene": 0, "photo": "", "pieces": [1, 0, 2, 3, 4, 5],
 			"moves": 1, "who": [0], "hints": 0, "peeks": 0}, "clears": [0, 0]}
 	check(not probe.restore(v2_plain), "v2 无 work 拒收")
-	for bad_work in [-1, 96, "0"]:
+	# 作品的稳定编号可超过同时持有的件数。具体归属在整档载入时再校验。
+	var extended:Dictionary=work_save.duplicate(true)
+	extended.board.work=96
+	check(probe.restore(extended) and probe.save()==extended,"第 97 件对应的拼图可按原编号恢复")
+	for bad_work in [-1, Puzzle.Craft.MAX_ARCHIVE, "0"]:
 		var bad_board: Dictionary = work_save.board.duplicate(true)
 		bad_board.work = bad_work
 		check(not probe.restore({"version": 2, "board": bad_board, "clears": [0, 0]}),

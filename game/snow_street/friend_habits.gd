@@ -5,6 +5,7 @@ const Moments=preload("res://snow_street/companion_choices.gd")
 const Pose=preload("res://snow_street/companion_pose.gd")
 const Diary=preload("res://snow_street/family_diary.gd")
 const Calendar=preload("res://snow_street/family_calendar.gd")
+const Lost=preload("res://snow_street/family_lost.gd")
 const MAX_EVENTS:=12
 const MAX_OFFERS:=3
 # 三次机会最早从早上六点半、午饭前、傍晚开始。自然过夜时保留白天的邀约。
@@ -22,6 +23,9 @@ var next_offer:=0.
 var serial:=0
 var invite:={}
 var runs:={}
+var lost:=Lost.new()
+# 四格兴趣轮换会被独处挤掉，单独保留今天和昨天明确婉拒、中止的组合。
+var declined:=[]
 
 static func enabled(sim)->bool:
 	return sim.days.purse.unlocked and sim.days.tale.at_leisure()
@@ -52,6 +56,7 @@ func _roll_day(sim)->void:
 	count=0
 	next_offer=sim.time
 	invite.clear()
+	declined=declined.filter(func(row):return _date(today)-_date(row.day)==1)
 	for i in 5:
 		memory[i]=memory[i].filter(func(row):return _date(today)-_date(row.day) in range(7))
 		recent[i]=recent[i].filter(func(row):return _date(today)-_date(row.day) in range(3))
@@ -156,6 +161,10 @@ func _continue_day(sim,lead:int,mate:int)->bool:
 	return false
 
 func _already_asked(lead:int,mate:int,index:int)->bool:
+	for row in declined:
+		if row.lead==lead and row.mate==mate and row.index==index:return true
+		# 厨房和合奏是共用提议。换个发起人也不能把刚婉拒的同一件事再问一遍。
+		if row.lead==mate and row.mate==lead and row.index==index and index in [2,3]:return true
 	# 当天不重发，换日后也别把上一封邀请原样再送一遍。
 	var latest:=true
 	for j in range(recent[lead].size()-1,-1,-1):
@@ -204,7 +213,11 @@ func schedule(sim,i:int)->bool:
 	if not enabled(sim):return false
 	_roll_day(sim)
 	if not _open(sim) or sim.manual or i==sim.selected or not _free(sim,i) or _listed(i):return true
-	if invite.is_empty() and count<MAX_OFFERS and sim.minutes>=OFFER_FROM[count] and sim.time>=next_offer and not _pair_running():
+	# 自动调度先于回忆推进。留出开口、稍后和已接下的时间，别让独处或第三人的邀请打断这两只。
+	var bonds=sim.days.bonds
+	var reserved:bool=bonds.holds_pair(sim)
+	if reserved and i in [bonds.invite.lead,bonds.invite.mate]:return true
+	if not reserved and invite.is_empty() and count<MAX_OFFERS and sim.minutes>=OFFER_FROM[count] and sim.time>=next_offer and not _pair_running():
 		var mate:=_mate(sim,i)
 		if mate>=0:
 			var lead:=i
@@ -257,14 +270,16 @@ func can_accept(sim)->bool:
 
 func respond(sim,choice:String,id:=-1)->bool:
 	if invite.is_empty() or (id>=0 and invite.id!=id) or choice not in ["accept","later","decline"]:return false
-	if not enabled(sim) or day!=Diary.day(sim):return false
+	if not enabled(sim) or day!=Diary.day(sim) or sim.time>=invite.start+OFFER_TIME:return false
 	if choice=="accept" and (not can_accept(sim) or not _start(sim,invite)):return false
 	if choice=="later":
-		if sim.time<invite.start:return false
+		if not can_accept(sim):return false
 		invite.start=sim.time+30.
 		sim.days.wave+=1
 		return true
-	if choice=="decline":next_offer=maxf(next_offer,sim.time+120.)
+	if choice=="decline":
+		_remember_no(invite)
+		next_offer=maxf(next_offer,sim.time+120.)
 	invite={}
 	sim.days.wave+=1
 	return true
@@ -287,10 +302,20 @@ func _release(sim,row:Dictionary)->void:
 	runs.erase(row.lead)
 	sim.days.wave+=1
 
+func _remember_no(row:Dictionary)->void:
+	if row.mate<0 or row.day!=day or count==0:return
+	for old in declined:
+		if old.lead==row.lead and old.mate==row.mate and old.index==row.index:return
+	declined.append({"day":day,"lead":row.lead,"mate":row.mate,"index":row.index})
+
+func _interrupt(sim,row:Dictionary)->void:
+	_remember_no(row)
+	_release(sim,row)
+
 func cancel(sim,id:int)->bool:
 	for row in runs.values():
 		if row.id==id:
-			_release(sim,row)
+			_interrupt(sim,row)
 			return true
 	return false
 
@@ -319,19 +344,19 @@ func _step(sim,row:Dictionary,dt:float)->void:
 	var ready:=true
 	var ids:Array=[row.lead,row.mate] if row.mate>=0 else [row.lead]
 	if not _open(sim) or sim.time-row.start>180. or row.day!=day or (sim.selected in ids and sim.selected!=row.viewer):
-		_release(sim,row)
+		_interrupt(sim,row)
 		return
 	for i in ids:
 		var a:Dictionary=sim.people[i]
 		if not _owns(a,row) or a.tasks.size()!=1 or not a.auto or sim.team(i).size()!=1 or _reserved(sim,i):
-			_release(sim,row)
+			_interrupt(sim,row)
 			return
 		var task:Dictionary=a.tasks[0]
 		if a.zone!=task.z or a.p.distance_to(task.goal)>.15 or a.busy!=task.label or a.remaining<=0.:
 			ready=false
 	if not ready:return
 	if row.mate>=0 and not Moments.near(sim,row.lead,row.mate,1.8):
-		_release(sim,row)
+		_interrupt(sim,row)
 		return
 	var spec:=Choices.activity(row.lead,row.index,row.mate>=0)
 	row.elapsed+=dt
@@ -340,7 +365,8 @@ func _step(sim,row:Dictionary,dt:float)->void:
 func update(sim,dt:float)->void:
 	if dt<=0. or sim.pace<=0. or not enabled(sim):return
 	_roll_day(sim)
-	if not invite.is_empty() and (sim.time-invite.start>=OFFER_TIME or not _open(sim) or not _free(sim,invite.lead) or not _free(sim,invite.mate) or not Choices.available(sim,invite.lead,invite.index,true)):
+	# 点过稍后，等到约定时刻再检查空闲。期间可以先走两步、办件事，不会自动接下。
+	if not invite.is_empty() and sim.time>=invite.start and (sim.time-invite.start>=OFFER_TIME or not _open(sim) or not _free(sim,invite.lead) or not _free(sim,invite.mate) or not Choices.available(sim,invite.lead,invite.index,true)):
 		invite.clear()
 		sim.days.wave+=1
 	for row in runs.values():_step(sim,row,dt)
@@ -360,11 +386,14 @@ func pose(game,i:int)->Dictionary:
 		var frame:=Pose.frame(event,row.elapsed,i,sim,game.camera,Vector2.ZERO,game.ui.motion_off)
 		if not frame.is_empty():frame["habit_elapsed"]=row.elapsed
 		return frame
-	return {}
+	return lost.pose(game,i)
 
 func save()->Dictionary:
 	if day==0:return {}
-	return {"version":1,"memory":memory.duplicate(true),"recent":recent.duplicate(true),"day":day,"count":count,"next_offer":next_offer,"serial":serial,"invite":invite.duplicate(true),"runs":runs.duplicate(true)}
+	var data:={"version":1,"memory":memory.duplicate(true),"recent":recent.duplicate(true),"day":day,"count":count,"next_offer":next_offer,"serial":serial,"invite":invite.duplicate(true),"runs":runs.duplicate(true)}
+	if lost.step!=Lost.IDLE:data.lost=lost.save()
+	if not declined.is_empty():data.declined=declined.duplicate(true)
+	return data
 
 static func _valid_item(row:Variant,limit:int)->bool:
 	if not row is Dictionary or row.size()!=ITEM_FIELDS.size() or not row.has_all(ITEM_FIELDS):return false
@@ -376,9 +405,25 @@ static func _valid_item(row:Variant,limit:int)->bool:
 		if not row[key] is float or not is_finite(row[key]) or row[key]<0.:return false
 	return row.elapsed<=9.
 
+static func _valid_declined(rows:Variant,today:int,count_today:int)->bool:
+	if not rows is Array or rows.is_empty() or rows.size()>MAX_OFFERS*2:return false
+	var counts:=[0,0]
+	var seen:=[]
+	for row in rows:
+		if not row is Dictionary or row.size()!=4 or not row.has_all(["day","lead","mate","index"]):return false
+		if not Diary._date_ok(row.day) or not Diary._valid_people([row.lead,row.mate]):return false
+		if not row.index is int or row.index not in range(Choices.EVENING_INDEX+1):return false
+		var age:=_date(today)-_date(row.day)
+		var key:=[row.lead,row.mate,row.index]
+		if age not in [0,1] or key in seen:return false
+		seen.append(key)
+		counts[age]+=1
+	return counts[0]<=count_today and counts[1]<=MAX_OFFERS
+
 static func _valid(data:Dictionary)->bool:
-	if data.size()!=FIELDS.size() or not data.has_all(FIELDS) or not data.version is int or data.version!=1:return false
+	if data.size()!=FIELDS.size()+int(data.has("lost"))+int(data.has("declined")) or not data.has_all(FIELDS) or not data.version is int or data.version!=1:return false
 	if not Diary._date_ok(data.day) or not data.count is int or data.count not in range(MAX_OFFERS+1):return false
+	if data.has("declined") and not _valid_declined(data.declined,data.day,data.count):return false
 	if not data.serial is int or data.serial<0 or data.serial>2147483647:return false
 	if not data.next_offer is float or not is_finite(data.next_offer) or data.next_offer<0.:return false
 	if not data.memory is Array or data.memory.size()!=5 or not data.recent is Array or data.recent.size()!=5:return false
@@ -413,7 +458,11 @@ static func _valid(data:Dictionary)->bool:
 
 func restore(data:Variant)->bool:
 	if not data is Dictionary or (not data.is_empty() and not _valid(data)):return false
+	var restored:=Lost.new()
+	if data.has("lost") and not restored.restore(data.lost):return false
 	var copy:Dictionary=data.duplicate(true)
+	lost=restored
+	declined=copy.get("declined",[])
 	memory=copy.get("memory",[[],[],[],[],[]])
 	recent=copy.get("recent",[[],[],[],[],[]])
 	day=copy.get("day",0)
