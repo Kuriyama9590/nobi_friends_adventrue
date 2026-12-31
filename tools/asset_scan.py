@@ -448,6 +448,11 @@ _STAGE_OUTPUTS = {
     "tools/prepare_winter_cast.gd": {"res://snow_street/winter_cast.res"},
     "game/tests/snow_face_align.gd": {"res://snow_street/winter_cast.res"},
     "game/tests/snow_river_terrain.gd": {"res://builds/verify/agent-mapdata/report.json"},
+    # snow_overnight.gd 先用 save_at 写入基线和步骤存档，再读回验证。
+    "game/tests/snow_overnight.gd": {
+        "res://builds/verify/overnight_base.cfg",
+        "res://builds/verify/overnight_step.cfg",
+    },
     "tools/pack_snow_audio.gd": {"res://builds/verify/winter-audio/"},
     "tools/pack_snow_surfaces.gd": {"res://builds/verify/winter-surfaces/"},
     "tools/winter_workshop/capture.gd": {"res://builds/verify/workbench/"},

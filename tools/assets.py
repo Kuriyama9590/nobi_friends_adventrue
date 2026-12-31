@@ -16,6 +16,22 @@ ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".asset-local"
 TOOLS = ROOT / "tools"
 
+# 这些输入由本机工具生成，缺失时对应测试仍会失败。仅豁免登记的测试与文件组合。
+_TEST_INPUTS = {
+    "game/tests/snow_goods_registry.gd": (
+        "game/builds/art-work/menu_items/index.json",
+        "python -X utf8 tools/slice_menu_atlas.py",
+    ),
+    "game/tests/snow_lane_river_audit.gd": (
+        "game/builds/verify/street-bake/scene.json",
+        "powershell -File tools/build_snow_street.ps1 -Geometry",
+    ),
+    "game/tests/snow_open_walk.gd": (
+        "game/builds/verify/street-bake/scene.json",
+        "powershell -File tools/build_snow_street.ps1 -Geometry",
+    ),
+}
+
 
 def catalog():
     rows = json.loads((TOOLS / "asset_catalog.json").read_text(encoding="utf-8"))
@@ -83,6 +99,18 @@ def handoff_manifest():
 def index(report, rows, manifest=None):
     report["notes"] = [w for w in report["warnings"] if w.startswith("跳过凭据类文件 ")]
     report["warnings"] = [w for w in report["warnings"] if w not in report["notes"]]
+    pending = []
+    missing = []
+    for item in report["missing"]:
+        recipe = _TEST_INPUTS.get(item["source"])
+        if recipe and item["target"] == recipe[0]:
+            pending.append({**item, "generate": recipe[1]})
+        else:
+            missing.append(item)
+    report["missing"] = missing
+    report["test_inputs_missing"] = pending
+    if pending:
+        report["notes"].append(f"{len(pending)} 项测试引用待生成，相关测试受阻")
     # 只将已登记、单独交接的 Blender 原件链接另列。拼错的文件名、游戏内引用仍须报缺。
     from winter_sources import ART, DAILY
     private = {ART + "/" + name for name in DAILY}
@@ -177,6 +205,8 @@ def main():
         template = template.replace("/*ALBUMS*/", json.dumps(album_links()).replace("<", r"\u003c"))
         save("index.html", template.replace("/*INVENTORY*/", payload.replace("<", r"\u003c")))
         print(report["summary"], ".asset-local/index.html", *report["notes"])
+        for item in report["test_inputs_missing"]:
+            print(f"{item['source']} → {item['target']}，{item['generate']}")
         return int(bool(report["missing"] or report["warnings"]))
     snapshot(rows, args.command == "verify")
     return 0

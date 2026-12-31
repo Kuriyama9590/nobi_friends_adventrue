@@ -48,6 +48,36 @@ class AssetTests(unittest.TestCase):
         self.assertTrue(files[1]["unreferenced"])
         self.assertNotIn("unreferenced", files[2])
 
+    def test_generated_test_inputs_keep_other_missing_references(self):
+        root = assets.ROOT
+        (root / "game/tests").mkdir(parents=True)
+        (root / "game/project.godot").write_text("", encoding="utf-8")
+        scene = "res://builds/verify/street-bake/scene.json"
+        index = "res://builds/art-work/menu_items/index.json"
+        for source, target in [
+            ("tests/snow_open_walk.gd", scene),
+            ("tests/snow_lane_river_audit.gd", scene),
+            ("tests/snow_goods_registry.gd", index),
+            ("tests/snow_open_walk.gd", index),
+            ("tests/other.gd", scene),
+            ("main.gd", scene),
+            ("main.gd", "res://builds/verify/overnight_step.cfg"),
+        ]:
+            with (root / "game" / source).open("a", encoding="utf-8") as f:
+                f.write(f'var data = FileAccess.get_file_as_string("{target}")\n')
+        (root / "game/tests/snow_overnight.gd").write_text(
+            'const BASE:="res://builds/verify/overnight_base.cfg"\n'
+            'const SAVE:="res://builds/verify/overnight_step.cfg"\n'
+            'const OTHER:="res://builds/verify/overnight_other.cfg"\n', encoding="utf-8")
+        report = assets.index(assets.scan(root), [])
+        self.assertEqual(len(report["test_inputs_missing"]), 3)
+        self.assertEqual(report["summary"]["missing"], 5)
+        self.assertEqual({item["source"] for item in report["missing"]}, {
+            "game/main.gd", "game/tests/other.gd", "game/tests/snow_open_walk.gd",
+            "game/tests/snow_overnight.gd",
+        })
+        self.assertTrue(all(item["generate"] for item in report["test_inputs_missing"]))
+
     def test_snapshot(self):
         rows = [self.row]
         self.image.write_bytes(b"unexpected")

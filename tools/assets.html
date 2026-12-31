@@ -63,6 +63,7 @@ $('stats').textContent=s.files.toLocaleString()+' 个文件  ·  '+fmt(s.bytes)+
 $('summary').textContent='静态引用缺失 '+s.missing+' 项，扫描提示 '+s.warnings+' 项';
 if(data.notes.length)$('summary').textContent+=' · '+data.notes.join(' · ');
 for (const m of data.missing)add($('warnings'),'div',m.source+' → '+m.target);
+for (const m of data.test_inputs_missing || [])add($('warnings'),'div','测试受阻　'+m.source+' → '+m.target+'　'+m.generate);
 for (const m of data.private_missing || [])add($('warnings'),'div','私有母版待接回　'+m.source+' → '+m.target);
 for (const w of data.warnings)add($('warnings'),'div',w);
 const groups=new Map();
