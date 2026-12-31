@@ -190,7 +190,7 @@ func _show_frame(swatch: Swatch) -> void:
 	for i in Furniture.PRINTS.size():
 		var id: String = details.get(Furniture.PRINTS[i], "")
 		if id != "" and _ui.game.has_method("photo_path"):
-			swatch.photos[i] = Album.cached_photo_texture(_ui.game.photo_path(id))
+			swatch.photos[i] = Album.household_texture(_ui.game,id)
 
 
 func _sample(key: String, value: Variant) -> void:
@@ -291,7 +291,7 @@ func _prints() -> void:
 		var pic: Dictionary = _sim.days.photos[_photo_index]
 		var image: Texture2D = null
 		if Furniture.Diary._photo_id(pic.id):
-			image = Album.cached_photo_texture(_ui.game.photo_path(pic.id))
+			image = Album.household_texture(_ui.game,pic.id)
 		if image:
 			var preview := TextureRect.new()
 			preview.texture = image

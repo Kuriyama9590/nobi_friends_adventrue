@@ -14,6 +14,7 @@ const WAYPOINTS := [FORK, Vector2(11.2, 18.12), Vector2(6.4, 18.12), HIDE]
 const STAMP := "family_tracks_day"
 const REACH := 1.48
 const STEP := 2.75
+const STRIDE := .39
 const IMPRESSION := Color("394660")
 const LIFT := .018
 
@@ -27,6 +28,8 @@ var serial := 0
 var _days_id := 0
 var _today := 0
 var _teams := []
+var _auto := false
+var _stride := STRIDE
 var _last := Vector2.ZERO
 var _clock := 0.
 var _path := PackedVector2Array()
@@ -44,17 +47,26 @@ static func _open(sim) -> bool:
 	return d.habits._open(sim) and d.duet.action == "" and d.bonds.action.is_empty() \
 			and not d.games.active() and not d.furniture.reading.active()
 
-static func _free(a: Dictionary) -> bool:
-	return a.zone == 0 and Choices.free_to_play(a) and a.remaining <= 0. and not a.bath_wait
+static func _free(a: Dictionary, walking := false) -> bool:
+	return a.zone == 0 and (walking or not a.moving) and not a.waiting and a.stair < 0. \
+			and a.busy == "" and a.tasks.is_empty() and a.path.is_empty() and a.remaining <= 0. and not a.bath_wait
 
 static func _near_gate(a: Dictionary) -> bool:
 	return a.zone == 0 and a.p.distance_to(GATE) <= 2.65 and a.p.y >= 19.5
 
+## 只读日常邀约和活动占用。寻迹不改自由活动偏好或计时。
+static func _available(sim, id: int, walking := false) -> bool:
+	var d = sim.days
+	var a: Dictionary = sim.people[id]
+	if not _free(a, walking): return false
+	if d.habits._listed(id) or d.habits._reserved(sim, id): return false
+	if id == d.river.fisher or id in d.river.party: return false
+	return not d.bonds.holds_pair(sim) or id not in [d.bonds.invite.lead, d.bonds.invite.mate]
+
 func _candidates(sim) -> Array:
 	var ids := []
 	for i in sim.people.size():
-		var a: Dictionary = sim.people[i]
-		if i not in sim.team(sim.selected) and _free(a) and not a.auto and _near_gate(a):
+		if i != sim.selected and sim.team(i).size() == 1 and _near_gate(sim.people[i]) and _available(sim, i):
 			ids.append(i)
 	return ids
 
@@ -66,10 +78,9 @@ func blocked(sim) -> String:
 		return "等这一队停下来再找，原来的安排会保留。"
 	if _candidates(sim).is_empty():
 		for i in sim.people.size():
-			var other: Dictionary = sim.people[i]
-			if i not in sim.team(sim.selected) and _near_gate(other) and other.auto and _free(other):
-				return "在「编队」点「领队」，选 %s，再去「同行」关掉自由活动。记得把领队换回 %s 哦。" % [sim.HEROES[i], sim.HEROES[sim.selected]]
-		return "先分开走吧。在「编队」的「同行」里让一位伙伴离队。两队都在家门口，留脚印的伙伴先关掉自由活动。"
+			if i != sim.selected and sim.team(i).size() == 1:
+				return "需要一位空闲的独行伙伴。先分开走，等行程结束，两队都到「家门口」再邀请。"
+		return "先分开走。在「编队」的「同行」里让一位伙伴独行，两队都到「家门口」。"
 	return ""
 
 ## 石灯之间的短横道和雪堆旁只认前院可走面，门外大街不留印。
@@ -95,6 +106,9 @@ func start(sim) -> bool:
 			p = q
 	finder = sim.selected
 	friend = id
+	_auto = sim.people[id].auto
+	# 同体型沿用原步幅。小体型缩短实际落脚间距，保留压痕尺寸和转角。
+	_stride = maxf(.29, STRIDE * sim.Cast.RATIO[id])
 	_reply.clear()
 	_greeting = {}
 	_days_id = sim.days.get_instance_id()
@@ -116,8 +130,13 @@ func _valid(sim) -> bool:
 	if sim.selected != finder or sim.actor().zone != 0 or not _open(sim): return false
 	if not _same_team(sim, finder, _teams[0]) or not _same_team(sim, friend, _teams[1]): return false
 	var a: Dictionary = sim.people[friend]
-	return a.zone == 0 and a.p == _last and not a.auto and a.tasks.is_empty() and a.path.is_empty() \
-			and a.stair < 0. and a.busy == "" and a.remaining <= 0. and not a.waiting and not a.bath_wait
+	# 寻迹走动本身也会设 moving，绘制与菜单回调在同一帧仍要认这一步。
+	return a.p == _last and a.auto == _auto and _available(sim, friend, true)
+
+func occupant(sim, game = null, direction := Vector2.ZERO) -> int:
+	if active(): return friend if _valid(sim) else -1
+	if game == null or game.sim != sim or _reply.is_empty(): return -1
+	return _reply[0] if _reply_live(game, direction) else -1
 
 func _unlight() -> void:
 	for mark in _marks.values():
@@ -130,6 +149,8 @@ func stop() -> void:
 	_unlight()
 	finder = -1
 	friend = -1
+	_auto = false
+	_stride = STRIDE
 	guess = -1
 	followed = 0
 	_prompted = false
@@ -158,7 +179,12 @@ func step(sim) -> void:
 	if sim.pace <= 0. or elapsed <= 0.: return
 	if not _path.is_empty():
 		var actor: Dictionary = sim.people[friend]
-		var point := _last.move_toward(_path[0], STEP * elapsed)
+		var distance := STEP * elapsed
+		if _stride < STRIDE and not prints.is_empty():
+			var remaining := _stride - _last.distance_to(prints[-1])
+			if remaining > .0001 and _last.distance_to(_path[0]) >= remaining + .23:
+				distance = minf(distance, remaining)
+		var point := _last.move_toward(_path[0], distance)
 		var snow := on_snow(sim, point)
 		if not sim.nav.clear(0, _last, point) or (not snow and (not prints.is_empty() or point.distance_to(GATE) > 2.66)):
 			_leave(sim)
@@ -168,7 +194,7 @@ func step(sim) -> void:
 		var corner := _last.distance_to(_path[0]) < .0002
 		if corner: _path.remove_at(0)
 		# 快到拐角时把这一步留给转折点，避免两枚印在同一处叠成团。
-		var stride := prints.is_empty() or corner or (_last.distance_to(prints[-1]) >= .39 \
+		var stride := prints.is_empty() or corner or (_last.distance_to(prints[-1]) >= _stride - .0001 \
 				and _last.distance_to(_path[0]) >= .23)
 		if snow and stride:
 			if not prints.is_empty() and not sim.nav.clear(0, prints[-1], _last):
@@ -185,6 +211,13 @@ func step(sim) -> void:
 	while followed < prints.size() and here.distance_to(prints[followed]) <= REACH \
 			and sim.nav.clear(0, here, prints[followed]):
 		followed += 1
+	# 走到最后一印才回头。只转落单伙伴的朝向，站位和其他人的行程照旧。
+	if not _prompted and _path.is_empty() and followed == prints.size() \
+			and Choices.near(sim, finder, friend, REACH):
+		var toward := here - _last
+		if not toward.is_zero_approx():
+			var partner: Dictionary = sim.people[friend]
+			partner.face = rotate_toward(partner.face, atan2(toward.x, toward.y), elapsed * 14.)
 	if not _prompted and _path.is_empty() and can_confirm(sim):
 		_prompted = true
 		_face_pair(sim)
@@ -235,7 +268,6 @@ func confirm(sim) -> bool:
 	_face_pair(sim)
 	var answer: String = sim.HEROES[friend] + "　被你找到啦！咱俩挨近一点拍张照吧。"
 	stop()
-	_reply = [who[1], who[0]]
 	if sim.done.get(STAMP, 0) != Diary.day(sim):
 		sim.done[STAMP] = Diary.day(sim)
 		sim.days.diary.record(sim, TITLE, who, "从两盏石灯间一路跟着脚印，在雪堆另一头找到了彼此。")
@@ -270,16 +302,47 @@ func _stamp(ring: MeshInstance3D, i: int) -> void:
 	mark.global_transform = _landings[i]
 	mark.show()
 
+## 仅由直接相认的按钮在关页后发起。快门和失败的招呼都不留下待匹配的角色。
+func greet_pair(game, partner: int, leader: int) -> void:
+	var sim = game.sim
+	var moments = game.art.moments
+	if sim.selected != leader or _days_id != sim.days.get_instance_id() or _today != Diary.day(sim): return
+	if not moments.greet(game, partner, "paw", 1): return
+	_greeting = moments.current
+	_greeting.friend = leader
+	_greeting.ids.append(leader)
+	_reply = [partner, leader]
+	_teams = [sim.team(leader).duplicate(), sim.team(partner).duplicate()]
+	_auto = sim.people[partner].auto
+
+func _pair_present(game) -> bool:
+	var sim = game.sim
+	var partner: int = _reply[0]
+	var leader: int = _reply[1]
+	if _days_id != sim.days.get_instance_id() or _today != Diary.day(sim) or sim.selected != leader: return false
+	if _greeting.kind != "greet" or _greeting.part != "paw" or _greeting.ids != _reply \
+			or _greeting.lead != partner or _greeting.friend != leader: return false
+	if game.pointing or not game.contact.fingers.is_empty() or game.contact.multiple \
+			or game.touch_walk.stick_finger >= 0 or game.touch_walk.run_finger >= 0: return false
+	if game.tale.guiding() or not game.art.moments.valid(game) or not _open(sim): return false
+	if not _same_team(sim, leader, _teams[0]) or not _same_team(sim, partner, _teams[1]): return false
+	return sim.people[partner].auto == _auto and _available(sim, partner) and _free(sim.actor()) \
+			and Choices.near(sim, leader, partner, REACH)
+
+## 排期先于 moments.step。每个模拟子步和绘制都只认按钮创建的那一个事件。
+func _reply_live(game, direction := Vector2.ZERO) -> bool:
+	var moments = game.art.moments
+	var same := is_same(moments.current, _greeting) and not _greeting.is_empty()
+	if same and direction == Vector2.ZERO and moments.elapsed < _greeting.length and _pair_present(game): return true
+	if same: moments.halt()
+	_reply.clear()
+	_greeting = {}
+	_teams.clear()
+	return false
+
 ## 通用举爪姿势默认朝相机。只在本次双人回应里保持两人相认时的朝向。
 func _face_reply(game) -> void:
-	var event: Dictionary = game.art.moments.current
-	if _greeting.is_empty() and event.get("kind") == "greet" and event.ids == _reply \
-			and event.part == "paw" and event.lead == _reply[0] and event.friend == _reply[1]:
-		_greeting = event
-	if _greeting.is_empty() or not is_same(event, _greeting):
-		_reply.clear()
-		_greeting = {}
-		return
+	if not _reply_live(game): return
 	var t: float = game.art.moments.elapsed
 	var wave := smoothstep(.05, .38, t) * (1. - smoothstep(1.07, 1.68, t))
 	for id in _reply:

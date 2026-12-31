@@ -18,6 +18,7 @@ const Bonds=preload("res://snow_street/family_bonds.gd")
 const Market=preload("res://snow_street/weekend_market.gd")
 const Craft=preload("res://snow_street/family_craft.gd")
 const Furniture=preload("res://snow_street/family_furniture.gd")
+const Wall=preload("res://snow_street/photo_wall.gd")
 const Mail=preload("res://snow_street/family_mail.gd")
 const Games=preload("res://snow_street/home_games.gd")
 const Calendar=preload("res://snow_street/family_calendar.gd")
@@ -28,7 +29,9 @@ const FAMILY={
 	"diary":Diary,"duet":Duet,"kitchen":Kitchen,"garden":Garden,"habits":Habits,"river":River,
 	"bonds":Bonds,"market":Market,"craft":Craft,"furniture":Furniture,"mail":Mail,
 	"games":Games,"calendar":Calendar,"tea":Tea,"savings":Savings,"puzzle":Puzzle,
+	"wall":Wall,
 }
+var wall:=Wall.new()
 var savings:=Savings.new()
 var puzzle:=Puzzle.new()
 var calendar:=Calendar.new()
@@ -465,7 +468,9 @@ func restore(data:Dictionary)->bool:
 		if not pic is Dictionary or not pic.has_all(["id","label"]):return false
 		if pic.has("snow") and (not pic.snow is int or pic.snow not in range(SNOW_CARDS.size())):return false
 		if not pic.id is String or not pic.id.is_valid_int() or not pic.label is String:return false
+		if pic.has("image_sha256") and not Wall.valid_hash(pic.image_sha256):return false
 		prints[pic.id]=true
+	if not family.wall.linked(source.photos,loaded_tale.key==Tale.DAILY):return false
 	if not family.puzzle.board.is_empty():
 		var board:Dictionary=family.puzzle.board
 		var picture:String=board.photo

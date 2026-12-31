@@ -208,6 +208,7 @@ func _signature(sim)->Dictionary:
 	var state:={"step":shown_lost.step,"paused":shown_lost.paused,"actor":sim.selected,"blocked":shown_lost.blocked(sim)}
 	if not state.blocked.is_empty():return state
 	if shown_lost.step==Lost.ASK:
+		state.place=Lost.place(sim)
 		state.friends=[]
 		for i in 5:
 			if i!=Lost.OWNER and shown_lost.nearby(sim,i):state.friends.append(i)
@@ -255,6 +256,9 @@ func _lost_page(ui)->void:
 		return
 	if lost_signature.blocked!="":_line(ui,lost_signature.blocked,"826658",16,body)
 	elif lost.step==Lost.ASK:
+		if lost_signature.place!="":
+			var place:String=lost_signature.place
+			ui.button(body,"查看"+place,_search.bind(ui,generation,place),true)
 		for i in lost_signature.friends:
 			ui.button(body,"问问 "+sim.HEROES[i],_search.bind(ui,generation,"ask",i),true)
 	elif lost.step==Lost.FOUND:

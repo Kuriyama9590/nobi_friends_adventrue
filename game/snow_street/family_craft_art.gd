@@ -179,6 +179,8 @@ static func _motif(surface: Variant, mark: Dictionary, ink: Color, icon := false
 
 
 static func _photo_data(game, id: String) -> PackedByteArray:
+	if "photo_library" in game:
+		return game.photo_library.read(game,id).get("bytes",PackedByteArray())
 	if id.is_empty() or not game.sim.days.photos.any(func(p): return p.id == id):
 		return PackedByteArray()
 	var path: String = game.photo_path(id)

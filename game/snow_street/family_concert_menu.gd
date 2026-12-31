@@ -54,6 +54,7 @@ var _pot: Icon
 var _spoon: Spoon
 var _reduced := false
 var _strikes: Array[float] = []
+var _intro_notes: Array[float] = []
 var _listeners: Array = []
 
 
@@ -352,8 +353,12 @@ func _seating(sim) -> void:
 	_band.add_child(_spoon)
 	# 听原谱的两声部，连敲和切分也跟着落勺。前奏留给举勺，玩家判定仍由 Concert 管。
 	_strikes.clear()
+	_intro_notes.clear()
 	var bars := Concert.Songs.bars(Concert.PIECE)
 	for bar in bars.size():
+		if bar < Concert.Audio.INTRO_BARS:
+			for event: Array in bars[bar][1]:
+				_intro_notes.append(bar * Concert.Audio.BAR + event[0] * Concert.Audio.BEAT / 4.)
 		for voice in [2, 3]:
 			var rhythm: String = bars[bar][voice].replace(" ", "")
 			for slot in rhythm.length():
@@ -372,17 +377,17 @@ func _pose(item: Control, x: float, y: float, angle: float, zoom: float) -> void
 	item.scale = Vector2.ONE * zoom
 
 
-func _strike_weight(t: float) -> float:
-	var next := _strikes.bsearch(t)
-	var since := t - _strikes[next - 1] if next else INF
-	var until := _strikes[next] - t if next < _strikes.size() else INF
+func _pulse(t: float, beats: Array[float]) -> float:
+	var next := beats.bsearch(t)
+	var since := t - beats[next - 1] if next else INF
+	var until := beats[next] - t if next < beats.size() else INF
 	return 1. - minf(smoothstep(.045, .20, since), smoothstep(0., .08, until))
 
 
 func _play_phrase(t: float, turn: int, clap: bool) -> void:
 	var passing := turn == 1 and t < Concert.Audio.RESPONSE_START
 	var transfer := smoothstep(Concert.Audio.RESPONSE_START - PASS_TIME, Concert.Audio.RESPONSE_START, t)
-	var strike := _strike_weight(t)
+	var strike := _pulse(t, _strikes)
 	if _reduced:
 		transfer = 1. if turn > 0 else 0.
 		strike = 1. if t >= Concert.Audio.INTRO_END else 0.
@@ -402,6 +407,8 @@ func _play_phrase(t: float, turn: int, clap: bool) -> void:
 	var hop := 0.
 	if clap and not _reduced:
 		hop = 1. - smoothstep(.08, RESPONSE_TIME, t - _concert.applause)
+	# 两位观众都坐在右侧。随勺柄交接收回侧倾，休止时仍朝向领奏席。
+	var listening := lerpf(-12., -5., transfer)
 	for i in 4:
 		var on: bool = (i == turn or turn == 2) if i < 2 else clap
 		var face := _faces[i]
@@ -418,11 +425,15 @@ func _play_phrase(t: float, turn: int, clap: bool) -> void:
 				_pose(note, SEATS[i] + .1, .16, -8., 1.1 if strike > .8 else .8)
 		else:
 			var zoom := 1.05 + .10 * hop if clap else 1.
-			_pose(face, SEATS[i], .66 - .19 * hop, -5. - 8. * hop, zoom)
+			_pose(face, SEATS[i], .66 - .19 * hop, listening - 8. * hop, zoom)
 			_cheers[i - 2].visible = clap
 			_pose(_cheers[i - 2], SEATS[i] + .083, .61 - .11 * hop, 0., 1.)
 	_notes[2].visible = turn != 2
-	_pose(_notes[2], .275 if passing or turn == 0 else .59, .11, 8., 1.)
+	# 前奏只跟旋律亮音符，木勺等到鼓谱起拍才落下。
+	var echo := 0. if _reduced else strike
+	if not _reduced and t < Concert.Audio.INTRO_END:
+		echo = _pulse(t, _intro_notes)
+	_pose(_notes[2], .275 if passing or turn == 0 else .59, .14 - .015 * echo, 8., 1. + .1 * echo)
 	var position := _meter.value
 	if _reduced:
 		position = 1. if _concert.target() - t <= Concert.WINDOW else 0.

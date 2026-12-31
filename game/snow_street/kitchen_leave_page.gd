@@ -13,6 +13,8 @@ var _receipt_key:=-1
 var _receipt_actor:=-1
 var _receipt_screen:=""
 var _receipt_eaten:=false
+var _returned:Dictionary={}
+var _placed_ms:=-1
 
 func _order(k)->Array:
 	var order:=[k.bento._item(k.selected,k.slot)]
@@ -31,11 +33,19 @@ func just_ate(k)->bool:
 	return _receipt_eaten and receipt(k)>=0
 
 func _remember(k,who:int,slot:int,eaten:=false)->void:
+	_placed_ms=-1
 	_receipt_key=who*3+slot
 	_receipt_actor=k._sim.selected
 	_receipt_revision=k._pantry_revision
 	_receipt_screen=k.screen
 	_receipt_eaten=eaten
+	_returned={}
+
+func handoff(k)->Dictionary:
+	if k.screen=="装盒" and k.drawer==DRAWER and _place!="" and _paper>=0 and _same_preview(k):
+		return {"who":_who,"id":_choices[0].id}
+	if receipt(k)>=0 and not _returned.is_empty():return _returned
+	return {}
 
 func _begin(k,revision:int,actor:int,who:int)->void:
 	if not _current(k,revision,actor) or k.screen!="装盒" or k.box!="留饭" or who!=k.recipient:return
@@ -68,6 +78,7 @@ func _commit(k,revision:int)->void:
 	if k._book.pack_meal(k._sim,_choices,_who,"留饭",_place,_paper):
 		k._go("饭盒",k._sim.message)
 		_remember(k,_who,_choices[0].slot)
+		_placed_ms=Time.get_ticks_msec()
 	else:
 		k.message=k._book.error
 		k._refresh(true)
@@ -107,9 +118,19 @@ func _act(k,revision:int,actor:int,parcel:Dictionary,action:String)->void:
 		"开盒":ok=k._book.open_leave(k._sim,parcel)
 		"吃饭":ok=k._book.eat_pack(k._sim,index)
 		"取回":ok=k._book.reclaim(k._sim,index)
-	var words:String="放回料理台了。" if action=="取回" else k._sim.message
+	var entry:Dictionary=k._book.entries[parcel.id]
+	var words:String=k._sim.message
+	if action=="取回":
+		words="%s 把留给 %s 的%s从%s收回料理台。"%[
+			k._sim.HEROES[parcel.sender],k._sim.HEROES[parcel.who],k._caption(entry),parcel.place]
+	elif action=="吃饭":
+		words=Late.Words.eaten(k._sim,entry,parcel)
 	if action=="开盒":words="" # 纸条随这一格显示一次，日记仍记录开盒。
-	if ok and action in ["开盒","吃饭"] and k.screen==parcel.place:
+	if ok and action=="取回":
+		_remember(k,parcel.who,parcel.slot)
+		_returned=parcel
+		_receipt_revision+=1
+	elif ok and action in ["开盒","吃饭"] and k.screen==parcel.place:
 		# _go 同步重画，page 先递增页号再排按钮。让这一次的回执和取景共用同一页。
 		_remember(k,parcel.who,parcel.slot,action=="吃饭")
 		_receipt_revision+=1
@@ -149,6 +170,12 @@ func portion(k,parcel:Dictionary,portable:bool)->bool:
 
 func nearby(k,place:String)->void:
 	if not Late.near(k._sim,place):return
+	var first:=true
 	for parcel:Dictionary in k._book.packs:
 		if parcel.get("place","")==place and k._sim.selected in [parcel.who,parcel.sender]:
+			if first and parcel.who==k._sim.selected and receipt(k)<0:
+				var row:Dictionary=k._book.homecoming._match(parcel)
+				if row.get("unsealed",-1)==0:
+					k._label(k._sim.HEROES[parcel.who]+"　“"+Late.Words.FIND[parcel.who]+"”",k.Folio.PINE)
+				first=false
 			portion(k,parcel,false)

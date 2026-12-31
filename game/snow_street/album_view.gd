@@ -119,17 +119,24 @@ static func compute_layout(vp:Vector2,tex_size:Vector2,phone:bool,safe_margin:=0
 		"stage":stage,"mat":mat_r,"photo":photo_r,"prev":prev_r,"next":next_r,
 	}
 
-# 字典按插入顺序排列。取用后移到末尾，只缓存成功解码的照片。
+## 按住户核实后再查纹理缓存，哪怕上一户刚刚看过同一编号。
+static func household_texture(game,id:String,force:=false)->ImageTexture:
+	var path:String=game.photo_path(id)
+	if not "photo_library" in game:return cached_photo_texture(path,force)
+	var original:Dictionary=game.photo_library.read(game,id)
+	if original.is_empty():return null
+	return _from_bytes(path,original.bytes,force)
+
 static func cached_photo_texture(path:String,force:=false)->ImageTexture:
-	var previous:Dictionary=_tex_cache.get(path,{})
-	_tex_cache.erase(path)
 	var file:=FileAccess.open(path,FileAccess.READ)
 	if file==null or file.get_length()<45:return null
-	if file.get_buffer(16).hex_encode()!=PNG_IHDR:return null
-	file.seek_end(-12)
-	if file.get_buffer(12).hex_encode()!=PNG_END:return null
-	file.seek(0)
-	var data:=file.get_buffer(file.get_length())
+	return _from_bytes(path,file.get_buffer(file.get_length()),force)
+
+# 字典按插入顺序排列。取用后移到末尾，只缓存成功解码的照片。
+static func _from_bytes(path:String,data:PackedByteArray,force:bool)->ImageTexture:
+	var previous:Dictionary=_tex_cache.get(path,{})
+	_tex_cache.erase(path)
+	if data.size()<45 or data.slice(0,16).hex_encode()!=PNG_IHDR or data.slice(-12).hex_encode()!=PNG_END:return null
 	if not force and not previous.is_empty() and data==previous.data:
 		_tex_cache[path]=previous
 		return previous.texture
@@ -417,7 +424,10 @@ func _refresh_photo(force_refresh:bool)->void:
 	# 缩略图和大图指向同一文件，内容不变就复用纹理。
 	var pic:=_photo_entry(index)
 	var path:String=_photo_path(pic) if not pic.is_empty() else ""
-	var tex:ImageTexture=cached_photo_texture(path,force_refresh) if path!="" else null
+	var tex:ImageTexture
+	if path!="" and is_instance_valid(menu.game) and menu.game.has_method("photo_path"):
+		tex=household_texture(menu.game,pic.id,force_refresh)
+	elif path!="":tex=cached_photo_texture(path,force_refresh)
 	var n:=_count()
 	picture.texture=tex
 	picture.visible=tex!=null

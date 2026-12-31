@@ -66,6 +66,7 @@ var _sim
 var _book:Book
 var _paper_day:=-1
 var _pantry_revision:=0
+var _milk_status:Array=[]
 var stock:=Stock.new()
 var leave:=Leave.new()
 
@@ -210,6 +211,10 @@ func _pick(key:String,value:Variant) -> void:
 func _open_plan(plan:Dictionary,base_id:=-1) -> void:
 	if screen in ["首页","菜谱","出锅","家常菜","集市食谱"]:origin=screen
 	Breakfast.select(_sim,plan)
+	# 同一锅汤从首页或菜谱再点一次，也沿用手上的步骤。
+	if pending and draft==plan and baked==base_id and plan==Recipes.recipe(Breakfast.SOUP) and _sim.days.daily_home():
+		_go(_soup_step())
+		return
 	_prepare(plan,base_id)
 	_go("料理台")
 
@@ -260,7 +265,14 @@ func _amounts(needs:Dictionary) -> String:
 func _short(needs:Dictionary) -> Dictionary:
 	return _sim.bag.kitchen_shortfall(_sim.selected,needs)
 
+func _soup_step()->String:
+	return "合做" if screen=="合做" or stock.resume=="合做" or stage>0 or not _handwork.is_empty() else "料理台"
+
 func next_morning()->bool:
+	if screen=="冰箱" and drawer=="" and not _milk_status.is_empty() and stock.milk_status(self)!=_milk_status:
+		for button:Button in _ui.content.find_children("*","Button",true,false):
+			if button.is_pressed():return false
+		return true
 	# 日期变了再看收成。保留正在确认的旧单、换纸条的选择和操作到一半的案板。
 	return _paper_day>=0 and drawer=="" and (screen in ["首页","冰箱"] or (screen=="配料" and ingredient=="")) \
 		and _paper_day!=Diary.day(_sim)
@@ -272,6 +284,16 @@ func open_fridge(ui)->void:
 func open_breakfast(ui)->void:
 	_bind(ui)
 	var soup:=Recipes.recipe(Breakfast.SOUP)
+	if pending and draft==soup and _book.at_counter(_sim) and _short(Recipes.needs(soup)).is_empty():
+		# 生活页接回时，直接打开原案板。缺料或离开灶台时仍先核对库存。
+		screen=_soup_step()
+		stock.resume=""
+		stock.choose_from=""
+		drawer=""
+		ingredient=""
+		message=""
+		ui.show_page("家庭厨房")
+		return
 	# 只看目标时不冲掉半成品或待装盒的那一份。
 	if pending or baked>=0 or screen in ["合做","装盒","裱花台","装饰"] or stock.resume!="":
 		stock.open(self,"冰箱")
@@ -288,6 +310,7 @@ func page(ui) -> void:
 	_bind(ui)
 	_pantry_revision+=1
 	_paper_day=Diary.day(_sim)
+	_milk_status=stock.milk_status(self) if screen=="冰箱" else []
 	if selected>=_book.entries.size() or baked>=_book.entries.size():
 		screen="手记"
 		selected=-1
@@ -299,13 +322,17 @@ func page(ui) -> void:
 		_button(_ui.content,"去厨房    ·    路上能看手记、吃便当",_ui.travel.bind("厨房"),true)
 	if message!="":
 		var positive:=(screen=="出锅" and message!=_book.error) or message.begins_with(DELIVERY) or message.begins_with(PIN_OK) \
-			or message.begins_with("已转入") or leave.just_ate(self) or (screen=="餐桌" and "吃了" in message)
+			or message.begins_with("已转入") or leave.just_ate(self) or (screen=="餐桌" and "吃了" in message) \
+			or (leave.receipt(self)>=0 and not leave._returned.is_empty())
 		_label(message,Folio.PINE if positive else Folio.RED)
 	if screen in ["冰箱","配料"] and drawer=="交接":
 		stock.confirmation(self)
 		return
 	if screen=="冰箱" and drawer=="换菜":
 		stock.replace_prompt(self)
+		return
+	if screen=="冰箱" and drawer=="托人买奶":
+		stock.milk_options(self)
 		return
 	match screen:
 		"冰箱":
@@ -346,7 +373,8 @@ func page(ui) -> void:
 
 func _recommend(card:Dictionary={}) -> String:
 	card.clear()
-	if Breakfast.status(_sim) in ["active","folded"] and Breakfast.focus(_sim).step=="冰箱":
+	var goal:=Breakfast.status(_sim)
+	if goal in ["active","folded"] and Breakfast.focus(_sim).step=="冰箱":
 		return Breakfast.SOUP
 	# 第一次进日常时，封面说的那锅汤应当就在手边。用掉材料后仍按实际库存挑菜。
 	if _sim.days.tale.key==_sim.days.tale.DAILY and not _sim.done.has(Breakfast.KEY) and _book.entries.is_empty():
@@ -357,11 +385,15 @@ func _recommend(card:Dictionary={}) -> String:
 		card.merge(Book.Practice.favorite(_sim,_book,day/4))
 	elif day%4==2 and hints:
 		card.merge(Book.Practice.next_try(_sim,_book,day/4))
-	if not card.is_empty():return Recipes.resolve(card.plan).dish
+	if not card.is_empty():
+		var dish:String=Recipes.resolve(card.plan).dish
+		if goal!="later" or dish!=Breakfast.SOUP:return dish
+		card.clear()
 	var choices:=[]
 	var fresh:=[]
 	var fewest:=99
 	for dish in Recipes.MENU:
+		if goal=="later" and dish==Breakfast.SOUP:continue
 		var needs:=Recipes.needs(Recipes.recipe(dish))
 		var missing:=_short(needs)
 		if day%4!=3 and missing.is_empty():
@@ -1274,12 +1306,14 @@ func _finished() -> void:
 			for i in 5:
 				if _sim.nearby(_sim.selected,i) and _sim.people[i].busy!="睡觉":nearby.append(i)
 			if not dark:
+				var companions:=_label("在身边  ·  "+_names(nearby))
+				companions.custom_minimum_size.y=48 if _ui.phone else 32
+				companions.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 				var row := _flow()
 				if nearby.size()>1:
 					_button(row,"一起吃",_share.bind(nearby,_pantry_revision,selected,_sim.selected),true).disabled=e.cut and left<nearby.size()
 				_button(row,"我来吃",_share.bind([_sim.selected],_pantry_revision,selected,_sim.selected),nearby.size()==1 or (e.cut and left<nearby.size()))
 				_button(row,"便当与留饭",_go.bind("装盒"))
-				_label("在身边  ·  "+_names(nearby))
 				if _more("分餐","上桌、送给伙伴或试味"):
 					row=_flow()
 					_button(row,"上餐桌",_serve.bind(_pantry_revision,selected,_sim.selected))
@@ -1524,10 +1558,11 @@ func _box_notes() -> bool:
 			count+=1
 		elif unread.is_empty():unread=item
 	if not unread.is_empty():
-		_label("饭盒洗得干干净净。盒盖下露出一角折好的纸。",Folio.PINE)
+		_label("%s 吃了你留的%s，给你留了回礼。"%[
+			_sim.HEROES[unread.who],_caption(_book.entries[unread.id])],Folio.PINE)
 		_box_link("便当","打开饭盒    ·    来自 "+_sim.HEROES[unread.who],_read_reply.bind(unread),true)
 	elif _book.homecoming.awaiting_open(_sim):
-		_label("家里有只洗净的饭盒，等你回去打开。",Folio.PINE)
+		_label("家里有给你的回礼，回去打开饭盒看看吧。",Folio.PINE)
 	elif tomorrow!="":
 		_label(tomorrow,Folio.PINE)
 	elif read.is_empty():return false
@@ -1574,12 +1609,14 @@ func _reply_page() -> void:
 	_label("%s   写给   %s    ·    %s"%[note.author,note.sender,Diary.calendar(_reply.day)])
 	Paper.gap(_ui,6)
 	_label("%s    ·    %s"%[Book.SLOT_NAMES[_reply.slot],note.food],Folio.PINE)
+	if _reply.has("place"):
+		_label("%s 在%s给 %s 留的这一份。"%[note.sender,_reply.place,note.author])
 	var cooks:String=_sim.HEROES[entry.chef]
 	if entry.helper>=0:cooks+=" 和 "+_sim.HEROES[entry.helper]
 	if entry.chef!=_reply.sender or entry.helper>=0:
-		_label(cooks+" 下厨，"+note.sender+" 留的那份。")
+		_label(cooks+" 下厨。" if _reply.has("place") else cooks+" 下厨，"+note.sender+" 留的那份。")
 	if _reply.left!=_reply.day:
-		_label("%s 留饭，%s 吃完。"%[Diary.calendar(_reply.left),Diary.calendar(_reply.day)])
+		_label("%s 留饭，%s 吃了这一份。"%[Diary.calendar(_reply.left),Diary.calendar(_reply.day)])
 	if note.drawn:_picture(entry.plan,entry.cut)
 	var body:=_label(note.body,"634430",true)
 	body.add_theme_constant_override("line_spacing",6)

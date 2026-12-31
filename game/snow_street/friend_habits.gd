@@ -6,6 +6,7 @@ const Pose=preload("res://snow_street/companion_pose.gd")
 const Diary=preload("res://snow_street/family_diary.gd")
 const Calendar=preload("res://snow_street/family_calendar.gd")
 const Lost=preload("res://snow_street/family_lost.gd")
+const Idle=preload("res://snow_street/friend_habits_idle.gd")
 const MAX_EVENTS:=12
 const MAX_OFFERS:=3
 # 三次机会最早从早上六点半、午饭前、傍晚开始。自然过夜时保留白天的邀约。
@@ -24,6 +25,7 @@ var serial:=0
 var invite:={}
 var runs:={}
 var lost:=Lost.new()
+var idle:=Idle.new()
 # 四格兴趣轮换会被独处挤掉，单独保留今天和昨天明确婉拒、中止的组合。
 var declined:=[]
 
@@ -35,7 +37,7 @@ static func _date(key:int)->int:
 	return stamp/86400
 
 static func _open(sim)->bool:
-	return enabled(sim) and not sim.meeting and sim.story<=0. and sim.days.night.active<0 and not sim.days.night.ending and not sim.is_bedtime() and not (sim.days.using!="" and sim.days.until>sim.time)
+	return enabled(sim) and not sim.meeting and sim.story<=0. and sim.days.night.active<0 and not sim.days.night.ending and not sim.is_bedtime() and not sim.days.games.active() and not (sim.days.using!="" and sim.days.until>sim.time)
 
 static func _reserved(sim,i:int)->bool:
 	var duet=sim.days.duet
@@ -46,6 +48,7 @@ static func _reserved(sim,i:int)->bool:
 	return today>duet.day if duet.day>=10000 else today%10000!=duet.day
 
 static func _free(sim,i:int)->bool:
+	if i==sim.tracks_occupant:return false
 	var person:Dictionary=sim.people[i]
 	return person.auto and sim.team(i).size()==1 and Moments.free_to_play(person) and person.remaining<=0. and not person.bath_wait and not _reserved(sim,i)
 
@@ -184,7 +187,7 @@ func _mate(sim,lead:int)->int:
 	var result:=-1
 	var best:=-INF
 	for i in 5:
-		if i==lead or not _free(sim,i):continue
+		if i==lead or not _free(sim,i) or idle.speaking(sim,i):continue
 		var score:=1. if i==Choices.FAVORITE[lead] else 0.
 		var a:Dictionary=sim.people[lead]
 		var b:Dictionary=sim.people[i]
@@ -343,12 +346,12 @@ func _finish(sim,row:Dictionary)->void:
 func _step(sim,row:Dictionary,dt:float)->void:
 	var ready:=true
 	var ids:Array=[row.lead,row.mate] if row.mate>=0 else [row.lead]
-	if not _open(sim) or sim.time-row.start>180. or row.day!=day or (sim.selected in ids and sim.selected!=row.viewer):
+	if not _open(sim) or sim.time-row.start>180. or row.day!=day or (sim.selected in ids and (sim.selected!=row.viewer or sim.manual)):
 		_interrupt(sim,row)
 		return
 	for i in ids:
 		var a:Dictionary=sim.people[i]
-		if not _owns(a,row) or a.tasks.size()!=1 or not a.auto or sim.team(i).size()!=1 or _reserved(sim,i):
+		if not _owns(a,row) or a.tasks.size()!=1 or not a.auto or a.bath_wait or sim.team(i).size()!=1 or _reserved(sim,i):
 			_interrupt(sim,row)
 			return
 		var task:Dictionary=a.tasks[0]
@@ -461,6 +464,7 @@ func restore(data:Variant)->bool:
 	var restored:=Lost.new()
 	if data.has("lost") and not restored.restore(data.lost):return false
 	var copy:Dictionary=data.duplicate(true)
+	idle=Idle.new()
 	lost=restored
 	declined=copy.get("declined",[])
 	memory=copy.get("memory",[[],[],[],[],[]])

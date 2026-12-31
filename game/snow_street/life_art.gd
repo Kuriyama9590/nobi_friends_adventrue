@@ -32,6 +32,7 @@ var water:MeshInstance3D
 var lights:Array=[]
 var crumbs:Array=[]
 var icons:Array=[]
+var idle_caption:=Label.new()
 var brooms:Array=[]
 var bags:Array=[]
 var sim:Sim
@@ -94,6 +95,15 @@ func make_tools(i:int)->void:
 
 func setup(world:Sim,d:Node3D,r:Node3D)->void:
 	sim=world
+	idle_caption.hide()
+	idle_caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	idle_caption.add_theme_font_override("font",preload("res://snow_street/winter_fonts.gd").face(true))
+	idle_caption.add_theme_font_size_override("font_size",22)
+	idle_caption.add_theme_constant_override("outline_size",5)
+	idle_caption.add_theme_color_override("font_color",Color("fff5d4"))
+	idle_caption.add_theme_color_override("font_outline_color",Color("302337"))
+	get_parent().ui.add_child(idle_caption)
+	get_parent().ui.visibility_changed.connect(idle_caption.hide)
 	add_child(moments)
 	add_child(meal)
 	district=d
@@ -490,6 +500,7 @@ func animate(i:int,loc:Vector3)->void:
 	var idle:=moments.frame(get_parent(),i)
 	if idle.is_empty():idle=sim.days.habits.pose(get_parent(),i)
 	if idle.is_empty():idle=sim.days.bonds.pose(get_parent(),i)
+	if idle.is_empty():idle=sim.days.habits.idle.pose(get_parent(),i)
 	if not idle.is_empty():
 		pose=idle.pose
 		cel=idle.cel
@@ -665,7 +676,23 @@ func show_shop_walls(eye:Vector3,zone:int)->void:
 	current_room.get_node("Back").visible=eye.z>.29
 	current_room.get_node("Front").visible=eye.z<7.1
 
+func show_home_walls(eye:Vector3,zone:int,stairs:bool)->void:
+	# 浴室外能俯视折返梯。上层墙板只到楼板，关掉下面两面墙会露出场景底色。
+	# 复用原有墙体并保留按机位切墙的规则，离开梯井后仍只绘制当前层。
+	var well_below:bool=zone==2 and not stairs and sim.actor().p.x>=14. and sim.actor().p.y>=3.5
+	for level in [1,2]:
+		for side in ["N","W","S","E"]:
+			var visible_wall:bool=level==zone and not stairs
+			if well_below and level==1 and side in ["S","E"]:visible_wall=true
+			if inside and stairs and side in ["N","E"]:visible_wall=true
+			if side=="N" and eye.z<(1.2 if level==2 else .22):visible_wall=false
+			if side=="S" and eye.z>(10.74 if level==2 and eye.x<16. else 13.72):visible_wall=false
+			if side=="W" and eye.x<(2.3 if level==2 else .3):visible_wall=false
+			if side=="E" and eye.x>19.6:visible_wall=false
+			rooms.get_node("Wall%d%s"%[level,side]).visible=visible_wall
+
 func paint(eye:Vector3,zone:int,dressing:=false)->void:
+	idle_caption.hide()
 	moments.before_paint(get_parent())
 	inside=zone==1 or zone==2
 	supper.reset()
@@ -712,19 +739,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	var meal:=sim.days.shared if sim.story>0. else sim.days.party_food(sim)
 	rooms.get_node("Served").visible=zone==1 and (meal=="胡萝卜浓汤" or (meal=="" and not sim.bag.items(7).is_empty()))
 	rooms.get_node("Table").visible=zone==1 and not rooms.get_node("Served").visible
-	# 浴室外能俯视折返梯。上层墙板只到楼板，关掉下面两面墙会露出场景底色。
-	# 复用原有墙体并保留按机位切墙的规则，离开梯井后仍只绘制当前层。
-	var well_below:bool=zone==2 and not stairs and sim.actor().p.x>=14. and sim.actor().p.y>=3.5
-	for level in [1,2]:
-		for side in ["N","W","S","E"]:
-			var visible_wall:bool=level==zone and not stairs
-			if well_below and level==1 and side in ["S","E"]:visible_wall=true
-			if inside and stairs and side in ["N","E"]:visible_wall=true
-			if side=="N" and eye.z<(1.2 if level==2 else .22):visible_wall=false
-			if side=="S" and eye.z>(10.74 if level==2 and eye.x<16. else 13.72):visible_wall=false
-			if side=="W" and eye.x<(2.3 if level==2 else .3):visible_wall=false
-			if side=="E" and eye.x>19.6:visible_wall=false
-			rooms.get_node("Wall%d%s"%[level,side]).visible=visible_wall
+	show_home_walls(eye,zone,stairs)
 	var folded:bool=not preload("res://snow_street/bed_frame.gd").open_quilt(sim)
 	var occupied:bool=sim.people.any(func(a):return a.busy=="睡觉")
 	var together:bool=preload("res://snow_street/bed_frame.gd").joined(sim)
@@ -755,6 +770,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	for c in crumbs:
 		c.visible=zone==1 and sim.dirt
 		if c.visible:c.position=c.get_meta("scatter")
+	sim.days.habits.idle.prepare(game,zone,dressing)
 	for i in 5:
 		wake[i]=Vector4.ZERO
 		river_wake[i]=Vector4.ZERO
@@ -778,6 +794,7 @@ func paint(eye:Vector3,zone:int,dressing:=false)->void:
 	if rippling or river_on:game.surface.set_shader_parameter("river_wakes",river_wake)
 	river_on=rippling
 	moments.after_paint(get_parent())
+	sim.days.habits.idle.caption(game,idle_caption)
 	show_client(zone,dressing)
 	if dressing:
 		ring.hide()

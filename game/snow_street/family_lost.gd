@@ -40,9 +40,10 @@ func restore(data:Variant) -> bool:
 	if not data.finder is int or data.finder not in range(5) or data.finder==OWNER:return false
 	if not data.paused is bool or (data.paused and data.step==DONE):return false
 	if not data.witness is int:return false
-	if data.step==ASK:
-		if data.witness!=-1:return false
-	elif data.witness not in range(5) or data.witness in [OWNER,data.finder]:return false
+	# 先看餐桌或直达藏点时没有目击者，沿用旧档的 -1 空值。
+	if data.witness==-1:
+		if data.step==TABLE:return false
+	elif data.step==ASK or data.witness not in range(5) or data.witness in [OWNER,data.finder]:return false
 	step=data.step
 	finder=data.finder
 	witness=data.witness
@@ -219,7 +220,7 @@ func _indicate(game,frame:Dictionary,i:int,delta:Vector3,weight:float) -> void:
 func pose(game,i:int) -> Dictionary:
 	# 亲自走到冰箱、打开调查页时才指认磁贴。静态提示跟随可用的查看按钮，
 	# 不重播餐桌动作，不提前取出纸签，也不把提示写进存档。
-	if step==FRIDGE and i==finder and game.ui.page=="伙伴心情" and not game.ui.expanded \
+	if step in [ASK,FRIDGE] and i==finder and game.ui.page=="伙伴心情" and not game.ui.expanded \
 			and game.art.moments.current.is_empty() and blocked(game.sim)=="" and place(game.sim)=="冰箱":
 		var delta:Vector3=MAGNET-game.sim.at(i)
 		var cue:=_pose(game,i,"look",2.2,i)
@@ -293,11 +294,11 @@ func act(sim,action:String,who:=-1) -> bool:
 	elif action=="ask" and step==ASK and who!=OWNER and nearby(sim,who):
 		witness=who
 		step=TABLE
-	elif action in PLACES and step in [TABLE,FRIDGE] and action==place(sim):
+	elif action in PLACES and step in [ASK,TABLE,FRIDGE] and action==place(sim):
 		if action=="沙发":return _change(sim,"白白的两只耳朵，原来是毯子折起的两个角。")
 		if step==TABLE and action=="冰箱":return _change(sim,"贴着好多张食谱。先去餐桌找找抄写的痕迹吧。")
 		if step==FRIDGE and action=="餐桌":return _change(sim,"便签还在，去看看贴食谱的地方吧。")
-		step=FRIDGE if step==TABLE else FOUND
+		step=FRIDGE if action=="餐桌" else FOUND
 	elif action=="return" and step==FOUND and nearby(sim,OWNER):
 		step=DONE
 		sim.days.diary.record(sim,"失物招领",[finder,OWNER],"从冰箱门的食谱下找回了雪兔书签，交还给 Bibi。")

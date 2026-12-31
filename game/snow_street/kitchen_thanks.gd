@@ -45,17 +45,45 @@ const TASTES:={
 	"莓果气泡饮":"小泡泡在鼻尖上噼噼啪啪地响，喝着喝着就笑了。"
 }
 
+# NC017、NC021。发现只表示看见，吃完只指这一格。
+const FIND:=[
+	"哇，我就知道会给我留饭！",
+	"哦，给我留了饭，我这待遇真不低。",
+	"咦，留给我的？差点没留意到。",
+	"哟，还真留着我那份，怪上镜的。",
+	"给我留了饭呀，这下省我折腾了。"
+]
+const ATE:=[
+	"才吃完我这份，怎么还馋呀！",
+	"被人这么惦记着，真是挺踏实的。",
+	"悄悄记着我呢，还挺让人心软的。",
+	"这么贴心，害我都舍不得逗你了。",
+	"怎么这么上心呀，搞得我怪开心的。"
+]
+const NOTES:=[
+	"你这么惦记着我，我都要被惯坏啦！",
+	"郑重宣布，我那份吃完了，很满意。",
+	"其实我不太会道谢，你就当听见了。",
+	"我平时尽逗你，认真谢你倒张不开嘴。",
+	"别跟我抢着张罗，不过有你想着挺踏实。"
+]
+
 static func found(sim,entry:Dictionary,row:Dictionary)->String:
 	var food:String=Recipes.resolve(entry.plan).dish
-	var name:String=sim.HEROES[row.sender]
-	var line:String
-	match row.who:
-		0:line="还有我的%s！%s，谢谢你。我刚才还在想这一口呢。"%[food,name]
-		1:line="%s，看到你留的%s了。谢谢。你也要记得好好吃饭。"%[name,food]
-		2:line="原来%s是给我的。谢谢你，%s。我想坐下来慢慢吃。"%[food,name]
-		3:line="找到啦！%s藏在%s。谢谢你，%s！"%[food,SLOTS[row.slot],name]
-		_:line="我来报个到！%s收到了。谢谢%s给我留了一份！"%[food,name]
-	return sim.HEROES[row.who]+" 回到家，打开饭盒。\n“"+line+"”"
+	return "%s 发现了 %s 留在饭盒%s的%s。\n“%s”"%[
+		sim.HEROES[row.who],sim.HEROES[row.sender],SLOTS[row.slot],food,FIND[row.who]]
+
+static func eaten(sim,entry:Dictionary,parcel:Dictionary)->String:
+	var food:String=Recipes.resolve(entry.plan).dish
+	var text:String="%s 吃了 %s 留在%s的%s。"%[
+		sim.HEROES[parcel.who],sim.HEROES[parcel.sender],parcel.place,food]
+	var line:String=ATE[parcel.who]
+	if parcel.who==2:
+		var book=sim.days.kitchen
+		var favorite:int=book.favorites.get(2,-1)
+		if favorite>=0 and Recipes.resolve(book.entries[favorite].plan).dish==food:
+			line="怎么这么准，你是不是会读心呀？"
+	return text if line=="" else text+"\n“"+line+"”"
 
 static func _detail(plan:Dictionary,dish:String,writer:int)->String:
 	if Recipes.cake_body(plan):
@@ -86,7 +114,7 @@ static func _letter(who:int,sender:int)->String:
 			if sender==0:return "你留给我的那份，我吃完了。下次坐我旁边吧，最喜欢的那口给你。"
 			return "我平常总要数一数还有谁没回来。今天你替我数到了我。谢谢。"
 		2:return "我想了好多句，写在纸上又划掉了。最后还是想说，谢谢你。我回来得晚，也有自己的位置。"
-		3:return "本来想拍一张给你看。等我想起要拍，盒子已经空了。空盒也能证明很好吃吧？谢谢啦！"
+		3:return _note(who,sender)
 		_:return "这张纸我折了两遍，刚好能放进饭盒。谢谢你给我留饭！下次也让我来安排一顿。"
 
 static func _menu(who:int,sender:String)->String:
@@ -100,11 +128,17 @@ static func _menu(who:int,sender:String)->String:
 static func _story(who:int,sender:String,author:String,dish:String,slot:int)->String:
 	var start:="%s留饭时，把%s放进了%s。"%[sender,dish,SLOTS[slot]]
 	match who:
-		0:return start+"%s一进门就认出来了。后来盒子洗了两回，第一回是洗干净，第二回是因为想起%s，站在水池边又笑了一会。"%[author,sender]
+		0:return start+"%s想起%s，又笑了一会。"%[author,sender]
 		1:return start+"%s平常总会在心里数一遍，还有谁没回来。这一次，%s也把它数了进去。"%[author,sender]
 		2:return start+"%s回来时，屋里很安静。它想了一会，把这件事写成两行。第一行写「%s给我留了饭」，第二行写「我回家了」。"%[author,sender]
-		3:return start+"%s想好了两张照片。第一张拍%s留下的那一份，第二张拍空盒子。可惜拿起相机时，只剩第二张能拍了。"%[author,sender]
-		_:return start+"%s收好盒子，又把它拿了出来。还差一张纸条呀。于是%s也有了自己那一格。"%[author,sender]
+		3:return start+"%s想拍下%s留下的那一份。"%[author,sender]
+		_:return start+"%s想起还有一张纸条要写。这次轮到%s张罗了。"%[author,author]
+
+static func _note(who:int,sender:int)->String:
+	if who==0 and sender!=1:return "我那份吃太快了，怪好吃的嘛！"
+	if who==3 and sender not in [0,2]:return "光顾着吃我那份，居然忘了拍特写。"
+	if who==4 and sender!=1:return "多谢你啦，有心了，你可真靠谱！"
+	return NOTES[who]
 
 static func page_text(sim,entry:Dictionary,card:Dictionary)->Dictionary:
 	var author:String=sim.HEROES[card.who]
@@ -113,9 +147,16 @@ static func page_text(sim,entry:Dictionary,card:Dictionary)->Dictionary:
 	var stamp:=Time.get_unix_time_from_datetime_dict({"year":floori(card.day/10000.),"month":floori(card.day/100.)%100,"day":card.day%100})
 	var kind:=posmod(floori(stamp/86400.)+card.who*2+card.sender+Recipes.METHODS.keys().find(entry.plan.method),3)
 	var body:String
-	match kind:
-		0:body=sender+"，\n"+_detail(entry.plan,dish,card.who)+_letter(card.who,card.sender)
-		1:body=_menu(card.who,sender)+"\n"+_detail(entry.plan,dish,card.who)
-		_:body=_story(card.who,sender,author,dish,card.slot)
+	if card.has("place"):
+		# 纸条饭只引用本次记录。题头、画页和口味沿用原来的选取规则。
+		body=_detail(entry.plan,dish,card.who)+"\n"+_note(card.who,card.sender)
+		if kind==2:
+			body=_story(card.who,sender,author,dish,card.slot)+"\n"+body
+	elif kind==0:
+		body=sender+"，\n"+_detail(entry.plan,dish,card.who)+_letter(card.who,card.sender)
+	elif kind==1:
+		body=_menu(card.who,sender)+"\n"+_detail(entry.plan,dish,card.who)
+	else:
+		body=_story(card.who,sender,author,dish,card.slot)
 	return {"heading":HEADINGS[kind],"food":dish if card.title=="" else card.title+" · "+dish,
 		"body":body,"drawn":kind==1,"author":author,"sender":sender}

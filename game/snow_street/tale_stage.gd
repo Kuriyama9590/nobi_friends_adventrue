@@ -135,6 +135,8 @@ func paint(d,dt:float)->void:
 		art.models[i].hide()
 		art.shadows[i].hide()
 	camera(current+line_color,dt)
+	# 相册镜头接管后，按实际机位重新判断家里的墙面。
+	if current=="album" and zone==1:art.show_home_walls(game.camera.position,zone,sim.actor().stair>=0.)
 	if zone==0:clear_sightline()
 	if current in ["market","milk","poster"] and art.stores.visible:art.show_shop_walls(game.camera.position,zone)
 

@@ -4,6 +4,7 @@ extends "res://tests/family_touch_driver.gd"
 ## --tracks-clip 在首次相认的原有 4 + 4 + 32 步逐帧取证，不另走一趟。
 const Tracks = preload("res://snow_street/family_tracks.gd")
 const SLOT := "user://tracks-walk.daily.cfg"
+const DUE_SLOT := "user://tracks-due.daily.cfg"
 const START := "听听院门里的脚步声"
 const PHOTO := "找到啦，一起拍照"
 const FOUND := "找到你啦"
@@ -33,6 +34,7 @@ var _corridor: AABB
 var _approach_axis: Vector3
 var _approach_gap := 0.
 var _other_side := false
+var _due_view: Vector3
 
 
 func settle(count := 3) -> void:
@@ -153,9 +155,23 @@ func _split() -> bool:
 	if not await tap_exact("看看编队") or not await tap_exact(sim.HEROES[1]): return false
 	if not check(sim.teams == GROUPS, "从同行页分出一位", sim.teams): return false
 	if not await _toggle(true) or not await _sheet(): return false
-	if not await _read("关掉自由活动") or not await _read("领队换回 " + sim.HEROES[0]): return false
-	if not check(find_exact(START) == null and sim.people[1].auto, "不能替自由活动伙伴强行开局"): return false
-	if not await tap_exact("看看编队"): return false
+	if not await _read("邀请一位空闲的独行伙伴"): return false
+	if not check(sim.save_at(DUE_SLOT), "留存家门口已开启自由活动的独立测试档"): return false
+	var prefs: Array = sim.people.map(func(p): return [p.auto, p.next_idle])
+	var labels: Array = ui.content.find_children("*", "Label", true, false)
+	if not check(labels.all(func(l): return sim.HEROES.all(func(name): return name not in l.text))
+			and sim.people[1].auto, "邀请前只显示资格与操作，不透露姓名"): return false
+	if not await tap_exact(START): return false
+	_advance(20)
+	if not check(trail.active() and trail.friend == 1 and _impressions() and sim.teams == GROUPS
+			and sim.selected == 0 and sim.people.map(func(p): return [p.auto, p.next_idle]) == prefs,
+			"一键邀请已开启自由活动的独行伙伴，实走留印，未改偏好或计时"): return false
+	if not await _sheet() or not await tap_exact("结束寻找"): return false
+	_advance()
+	if not check(not trail.active() and sim.people.map(func(p): return [p.auto, p.next_idle]) == prefs
+			and sim.teams == GROUPS and sim.selected == 0, "主动退出保留分队和偏好"): return false
+	if not await _select_hero(1) or not await _gate() or not await _select_hero(0): return false
+	if not await _open("编队"): return false
 	return await _toggle(false)
 
 
@@ -796,6 +812,7 @@ func _clip_curves() -> bool:
 func _finish(photo: bool) -> bool:
 	var old_serial := trail.serial
 	var view := _view()
+	if finishes == 0: _due_view = view
 	var here := locations_snapshot()
 	if photo:
 		print("PHOTO shutter yaw=", game.yaw, " mask=", game.photo_subjects())
@@ -880,8 +897,129 @@ func _verify() -> bool:
 	return check(_lines() == original and sim.days.photos.size() == int(rendered), "同日重玩不覆盖首条，不重复记照")
 
 
+## 另从同一次实走的家门口档重走。行走用方向输入加速复跑，相认前后走正式场景逐帧调度。
+func _due_step(direction := Vector2.ZERO) -> void:
+	sim.tracks_occupant = trail.occupant(sim)
+	sim.update(.05, direction, true)
+	sim.tracks_occupant = -1
+	trail.step(sim)
+
+
+func _due_route(photo: bool) -> bool:
+	if not check(sim.read_at(DUE_SLOT), "重读自由活动档"): return false
+	game.resume_loaded()
+	var mate: Dictionary = sim.people[1]
+	var due: float = mate.next_idle
+	if not check(mate.auto and sim.teams == GROUPS and trail.start(sim) and trail.friend == 1, "独行伙伴应邀"): return false
+	for i in 160:
+		_due_step()
+		if mate.p == Tracks.HIDE: break
+	for goal: Vector2 in [Tracks.FORK, Vector2(11.2, 18.12), Vector2(9.3, 18.12), APPROACH, MEET]:
+		for i in 90:
+			var delta: Vector2 = goal - sim.actor().p
+			if delta.length() < .035: break
+			_due_step(delta.limit_length(.13) / .05)
+		if not check(sim.actor().p.distance_to(goal) < .035 and trail.active(), "沿雪路追上", goal): return false
+	for i in 320:
+		_due_step()
+		if sim.time > due: break
+	if not check(trail.can_confirm(sim) and trail.try_name(sim, 1) and mate.auto and mate.tasks.is_empty()
+			and mate.next_idle == due and due < sim.time and _lines().is_empty(), "到期未派走，未改原排期"): return false
+	game.yaw = _due_view.x
+	game.height_m = _due_view.y
+	game.distance = _due_view.z
+	_advance(3)
+	await stage_view()
+	ui.show_page(Tracks.TITLE)
+	await settle(3)
+	var action := PHOTO if photo else FOUND
+	if not check(not photo or (game.photo_subjects() & 3) == 3, "到期伙伴与领队同框"): return false
+	if not await click_control(find_exact(action), action): return false
+	for i in 10:
+		if not game.snapping: break
+		await settle(1)
+	return check(not game.snapping and not trail.active() and mate.tasks.is_empty() and mate.next_idle == due
+		and _lines().size() == 1 and _lines()[0].who == [0, 1] and sim.days.photos.size() == int(photo)
+		and sim.done.has(Tracks.Menu.PHOTO_DAY) == photo, "相认一次，只有实拍记照", action)
+
+
+func _due_case(reason: String) -> bool:
+	var photo := reason == "photo"
+	if not await _due_route(photo): return false
+	var moments = game.art.moments
+	var event: Dictionary = moments.current
+	var mate: Dictionary = sim.people[1]
+	var due: float = mate.next_idle
+	var here := locations_snapshot()
+	var view := _view()
+	var steps := 0
+	if photo:
+		if not check(event.is_empty() and trail._reply.is_empty() and trail._greeting.is_empty(), "快门无招手或延后占用"): return false
+	else:
+		if not check(event.get("ids") == [1, 0] and event.kind == "greet" and event.part == "paw"
+				and moments.elapsed == 0., "本次相认刚起手"): return false
+	if reason == "auto":
+		var waiting: Vector3
+		while steps < 60 and is_same(event, moments.current):
+			_advance()
+			steps += 1
+			var t := steps * .05
+			if not check(is_same(event, moments.current) == (t < event.length) and mate.tasks.is_empty()
+					and mate.auto and mate.next_idle == due and locations_snapshot() == here and _view() == view
+					and _facing_each_other() and sim.teams == GROUPS, "自动伙伴完整回应至自然收手", t): return false
+			if steps in [4, 8]:
+				var call: Vector3 = game.art.models[0].parts.left_hand.position
+				var answer: Vector3 = game.art.models[1].parts.right_hand.position
+				if steps == 4: waiting = answer
+				if not check((call.z > answer.z + 5. and call.y > answer.y + 3.) if steps == 4
+						else answer.z > waiting.z + 5., "先举爪再回应", [steps, call, answer]): return false
+				var log_visible: bool = game.story_log.visible
+				ui.hide()
+				game.story_log.hide()
+				check(not moments.bubble.is_visible_in_tree() and AudioServer.is_bus_mute(0)
+					and not game.music.enabled and not game.chatter.enabled and not game.eve.audio, "到期相认关字静音")
+				if rendered: await shot("tracks-auto-%02d" % steps)
+				game.story_log.visible = log_visible
+				ui.show()
+	if reason in ["auto", "photo"]:
+		_advance()
+		if not check(mate.auto and mate.next_idle > sim.time and not mate.tasks.is_empty()
+				and mate.p == here[1][1], "下一步原排期接手", reason): return false
+		_advance()
+		if not check(mate.p != here[1][1], "伙伴照常离开", reason): return false
+	elif reason in ["stick", "hold"]:
+		var stick = game.touch_walk.view
+		var center: Vector2 = stick.stick_center
+		var target: Vector2 = center + Vector2.RIGHT.rotated(game.yaw) * stick.stick_radius
+		send_pointer(center, true, 5)
+		if reason == "stick": _drag(5, center, target)
+		_advance()
+		var held: bool = game.touch_walk.stick_finger == 5
+		send_pointer(target if reason == "stick" else center, false, 5)
+		if not check(held and sim.manual == (reason == "stick") and (sim.actor().p != here[0][1]) == sim.manual
+				and mate.next_idle > sim.time, "摇杆接管当步释放，按住不拖不移步", reason): return false
+	elif reason == "replace":
+		# 参数完全相同的新事件也不能承接上一次的回应或改姿势。
+		var other := event.duplicate(true)
+		moments.start(game, other)
+		if not check(trail.occupant(sim, game) == -1 and is_same(moments.current, other)
+				and trail._reply.is_empty(), "同两人新招呼不占用，也不被旧事件取消"): return false
+		_advance()
+		if not check(not mate.tasks.is_empty(), "新招呼照常让位给到期行程"): return false
+	elif reason == "task":
+		if not check(sim.queue(1, 0, Tracks.GATE, "另排行程"), "相认途中插单"): return false
+		_advance()
+		if not check(mate.p != here[1][1] and mate.tasks.size() == 1 and mate.tasks[0].label == "另排行程",
+				"已排任务首步接手，不被自动行程覆盖"): return false
+	if not check(moments.current.is_empty() and trail._reply.is_empty() and trail._greeting.is_empty()
+			and mate.auto and sim.teams == GROUPS and _lines().size() == 1 and sim.days.photos.size() == int(photo),
+			"及时释放，无重复结算", reason): return false
+	print("TRACKS_RELEASE case=", reason, " natural_steps=", steps, " diary=1 photos=", sim.days.photos.size())
+	return true
+
+
 func run() -> void:
-	check(await _verify(), "完整触屏往返")
+	var complete := check(await _verify(), "完整触屏往返")
 	check(walks == (19 if rendered or repeat_walk else 14) and marks == 4 and views == (4 if rendered else 0) and finishes == (3 if rendered or repeat_walk else 2),
 		"关键帧与完成次数", [marks, views, finishes])
 	check(_other_side == (rendered or repeat_walk), "第三次实走额外留反向对照")
@@ -889,6 +1027,11 @@ func run() -> void:
 		check(clip_steps == 40 and _paw_gaps.size() == 40 and clip_frames == (40 if rendered else 0),
 			"首次相认两秒连拍，常规四帧及反向对照另计")
 		print("TRACKS_CLIP fps=", CLIP_FPS, " samples=", _paw_gaps.size(), " steps=", clip_steps, " frames=", clip_frames)
+	if complete:
+		ui.motion_off = false
+		for reason in ["auto", "stick", "hold", "replace", "task", "photo"]:
+			if reason == "photo" and not rendered: continue
+			if not check(await _due_case(reason), "到期相认 " + reason): break
 	await end_home()
 	print("TRACKS_WALK ", checks, " checks, ", failed, " failures, ", walks, " walks, ", taps,
 		" taps, ", swipes, " swipes, ", finishes, " finishes, ", marks, " marks, ", views, " PNG")

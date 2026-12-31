@@ -141,8 +141,7 @@ func eaten(sim,book,parcel:Dictionary)->void:
 	if row.has("paper"):
 		note.erase("unsealed")
 		note.place=parcel.place
-		var words:String="%s 吃完了%s留的%s。「谢谢你给我留饭！」"%[
-			sim.HEROES[row.who],sim.HEROES[row.sender],Recipes.resolve(book.entries[row.id].plan).dish]
+		var words:=Words.eaten(sim,book.entries[row.id],parcel).replace("\n"," ")
 		sim.days.diary.record(sim,"留饭",[row.sender,row.who],words)
 	note.day=day
 	note.title=book.entries[row.id].title

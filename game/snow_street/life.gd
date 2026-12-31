@@ -90,6 +90,8 @@ var near_name:=""
 var north:=preload("res://snow_street/north_focus.gd").new()
 var checkpoint:=[]
 var display_home=preload("res://snow_street/family_furniture_display.gd").new()
+var photo_wall:=preload("res://snow_street/photo_wall_view.gd").new()
+var photo_library:=preload("res://snow_street/photo_wall_library.gd").new()
 var tracks:=preload("res://snow_street/family_tracks.gd").new()
 var interior:ShaderMaterial
 var previous_page:=""
@@ -171,6 +173,7 @@ func _ready()->void:
 	market_art.install(self)
 	tea_art.install(self)
 	furniture_art.install(self)
+	photo_wall.install(self)
 	games_art.install(self)
 	neighbor_wardrobe.install(self,winter_sun.joinery)
 	chestnuts.setup(self,winter_sun.joinery)
@@ -662,6 +665,8 @@ func _update_view(dt:float=0.)->void:
 	var ease_shift:=changing>0. and not ui.motion_off and (not book_view or dt>0.)
 	camera.h_offset=lerpf(camera.h_offset,shift,1.-exp(-dt*24.)) if ease_shift else shift
 	display_home.sync(self)
+	photo_wall.sync(self)
+	photo_wall.close_up(self)
 	if ui.page=="房间布置":display_home.camera_view(camera,zone)
 	if north.active!="":north.camera_shot(camera,CART_X)
 	art.hearth_seat=sim.selected if north.active=="雪灯夜市" else -1
@@ -768,6 +773,7 @@ func _update_view(dt:float=0.)->void:
 			best=delta
 			near_name=key
 	var corner:=lounge.spot(a)
+	if photo_wall.nearby(sim):near_name=Sim.Days.Wall.PAGE
 	if corner!="":near_name=corner
 	if zone==4 and arcade.machine_at(a.p)>=0:near_name="抓娃娃"
 	if zone==0 and a.p.y< -43.:
@@ -782,7 +788,8 @@ func on_north_crossing()->bool:
 	return false
 
 func _process(delta:float)->void:
-	if managing_saves() or routes.visible:return
+	# 快门先取日期和入镜名单，渲染完成后才写相册、日记和回忆。这一帧不推进生活时钟。
+	if managing_saves() or routes.visible or snapping:return
 	# 演奏的时钟来自曲目，排练与暂停期间保留五人的原始进度和生活倍速。
 	if ui.concert_menu.active():return
 	touch_walk.frame(self,delta)
@@ -857,7 +864,9 @@ func _play_frame(delta:float)->void:
 			var span:=minf(.06,left)
 			tick(span)
 			sim.north_light=north_green
+			sim.tracks_occupant=tracks.occupant(sim,self,dir)
 			sim.update(span/sim.pace,dir,state.walk)
+			sim.tracks_occupant=-1
 			tracks.step(sim)
 			left-=span
 	for visitor in sim.people:
@@ -1132,6 +1141,13 @@ func _notification(what:int)->void:
 	if mobile_budget and what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_RESUMED]:
 		mobile_budget.reset_supper_view()
 	var interrupted:=what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]
+	if photo_wall:
+		if interrupted:photo_wall.interrupted=true
+		elif what in [NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_APPLICATION_FOCUS_IN,NOTIFICATION_WM_WINDOW_FOCUS_IN]:
+			photo_wall.interrupted=false
+			photo_library.invalidate()
+			photo_wall.invalidate()
+			if ui and ui.page==Sim.Days.Wall.PAGE:ui.rebuild.call_deferred()
 	if routes and routes.visible and (interrupted or what in [NOTIFICATION_WM_GO_BACK_REQUEST,NOTIFICATION_WM_CLOSE_REQUEST]):
 		routes.dismiss()
 		if what==NOTIFICATION_WM_GO_BACK_REQUEST:return
@@ -1658,6 +1674,9 @@ func interact()->void:
 	var a:=sim.actor()
 	var spot:=lounge.spot(a)
 	if a.zone==1 and ui.visible and spot=="" and (not sim.days.tale.active() or sim.days.tale.away):
+		if photo_wall.nearby(sim):
+			ui.show_page(Sim.Days.Wall.PAGE)
+			return
 		if near_name=="冰箱":
 			ui.kitchen_menu.open_fridge(ui)
 			return
@@ -1778,7 +1797,7 @@ func take_photo()->void:
 	for dot in art.dots:dot.hide()
 	for icon in art.icons:icon.hide()
 	art.ring.hide()
-	var id:=str(int(Time.get_unix_time_from_system()*1000.))
+	var stamp:=int(Time.get_unix_time_from_system()*1000.)
 	var album:=sim.days
 	var framed:=photo_subjects()
 	album.bonds.prepare_photo(self,framed)
@@ -1801,9 +1820,9 @@ func take_photo()->void:
 	var pending:=save_after_photo
 	save_after_photo=false
 	if album!=sim.days:return
-	var saved:=frame!=null and frame.save_png(photo_path(id))==OK
+	var id:=photo_library.save_print(self,album,frame,stamp,label,hit,card)
+	var saved:=id!=""
 	if saved:
-		album.add_print(id,label,hit,card)
 		album.diary.add_photo(sim,id,framed)
 		album.bonds.photo(sim,id,framed)
 		if everyday and photographer==sim.selected and place==sim.actor().zone:art.moments.notice_photo(self)

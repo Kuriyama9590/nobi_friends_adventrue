@@ -313,6 +313,12 @@ func redraw()->void:
 		capture(true)
 
 func draw_hud()->void:
+	if story.scene=="scarf" and game.ui.phone:
+		# 暂停时只刷新界面。换向后也要先按新画幅构图，再投影流苏和金星。
+		if paused:Shot.compose(game.camera,story,game.ui.motion_off)
+		# 随底部手势区上移，避免流苏摆进 Bobo 的按钮。
+		var height:float=get_viewport().get_visible_rect().size.y
+		game.camera.v_offset=-game.ui.touch.safe_bottom*game.camera.size/height
 	var spots:Dictionary=scene.anchors()
 	hot.clear()
 	var options:=story.choices()
@@ -382,6 +388,7 @@ func capture(automatic:bool)->void:
 	if not automatic and story.scene=="photo" and story.phase=="snap":return
 	if DisplayServer.get_name()=="headless":return
 	var serial:=generation
+	var stamp:=int(Time.get_unix_time_from_system()*1000.)
 	var album=game.sim.days
 	capturing=true
 	game.story_log.entry.hide()
@@ -390,17 +397,7 @@ func capture(automatic:bool)->void:
 	if not is_inside_tree() or serial!=generation or not active:return
 	var image:=get_viewport().get_texture().get_image()
 	capturing=false
-	var id:=str(int(Time.get_unix_time_from_system()*1000.))
-	var folder:=ProjectSettings.globalize_path("user://winter_album")
-	var ok:bool=album==game.sim.days and image!=null and not image.is_empty() and DirAccess.make_dir_recursive_absolute(folder)==OK
-	if ok:
-		while FileAccess.file_exists(game.photo_path(id)):id=str(int(id)+1)
-		ok=image.save_png(game.photo_path(id))==OK
-	if ok:
-		album.add_print(id,"平安夜   ·   "+Story.TITLES[story.scene],false)
-		if automatic and story.scene=="photo" and game.tale.episode=="photo":
-			game.sim.done.tale_print=id
-		game.ui.photo_ix=0
+	var ok:=_save_capture(album,image,stamp,automatic)
 	var msg:="合影已放进手帐的「相册」" if ok else "这张照片没能保存，稍后可以再拍一次"
 	if automatic:photo_note=msg
 	else:
@@ -410,3 +407,13 @@ func capture(automatic:bool)->void:
 	if pending_save:
 		pending_save=false
 		save_progress()
+
+func _save_capture(album,image:Image,stamp:int,automatic:bool)->bool:
+	if album!=game.sim.days or image==null or image.is_empty():return false
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://winter_album"))!=OK:return false
+	var id:String=game.photo_library.save_print(game,album,image,stamp,"平安夜   ·   "+Story.TITLES[story.scene])
+	if id=="":return false
+	if automatic and story.scene=="photo" and game.tale.episode=="photo":
+		game.sim.done.tale_print=id
+	game.ui.photo_ix=0
+	return true

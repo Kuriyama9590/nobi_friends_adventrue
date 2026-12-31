@@ -155,12 +155,17 @@ func arrange(id:int,spot:int)->void:
 	if old>=0:slots[old]=slots[spot] if spot>=0 else -1
 	if spot>=0:slots[spot]=id
 
+# 仅查询展示时窗。其他条件仍由 suggest 在当前帧核对。
+func in_offer_window(at:float)->bool:
+	var start:=maxf(8.,mute_until)
+	return at>=start and fmod(at-start,55.)<11.
+
 func suggest(sim)->bool:
-	if not show_card or not sim.days.wishes or active>=0 or sim.meeting or sim.story>0. or sim.time<maxf(8.,mute_until):return false
+	if not show_card or not sim.days.wishes or active>=0 or sim.meeting or sim.story>0. or not in_offer_window(sim.time):return false
 	if not sim.actor().tasks.is_empty() or sim.actor().moving:return false
 	for id in pair():
 		if not sim.people[id].tasks.is_empty():return false
-	return fmod(sim.time-maxf(8.,mute_until),55.)<11.
+	return true
 
 func prepare(sim,phone:=false)->bool:
 	if sim.meeting or sim.story>0. or active>=0 or sim.people.any(func(a):return a.tasks.size()>0 or a.stair>=0.):

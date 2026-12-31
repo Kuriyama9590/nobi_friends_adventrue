@@ -377,6 +377,7 @@ func run() -> void:
 
 	print("SNOW_FAMILY_DECOR ", count, " checks ", errors, " failures")
 	game.free()
+	quit(1 if errors else 0)
 
 
 func _collect_linen(node: Node, found: Array) -> void:

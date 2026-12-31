@@ -172,6 +172,8 @@ func step(game,dt:float)->void:
 	quiet+=dt
 	var winded:=run_left>0. and quiet>=4.45 and not "breath" in recent
 	if quiet<delay and not winded:return
+	# 只让尚未抽取的随机动作等到旧照答句结束，保留静候时间和随机序列。
+	if game.sim.days.habits.idle.speaking(game.sim):return
 	quiet=0.
 	var pool:=Choices.list(game,run_left)
 	for option in pool:

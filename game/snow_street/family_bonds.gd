@@ -18,7 +18,6 @@ var action:={}
 var elapsed:=0.
 var quiet:=0.
 var viewer:=-1
-var _last_bed:=-1.
 var _photo_id:=""
 var _bear_party:=[]
 
@@ -128,14 +127,11 @@ func bear_won(sim,prize:int)->bool:
 	_bear_party.clear()
 	return true
 
-func _bed(sim)->void:
-	if not sim.people.all(func(a):return a.zone==2 and a.busy=="睡觉" and not a.tasks.is_empty() and a.tasks[0].kind=="睡觉"):
-		_last_bed=-1.
-		return
-	var left:float=sim.people[0].remaining
-	if _last_bed<0. and left>=17.9:
-		sim.days.diary.record(sim,"睡前",[0,1,2,3,4],"五只都到齐了，挤在一起说了晚安。")
-	_last_bed=left
+## 只在到齐入睡的瞬间记录。睡中读档即使下一帧跨日，也不再推断一次入睡。
+func bedtime(sim)->void:
+	if not enabled(sim):return
+	if not sim.people.all(func(a):return a.zone==2 and a.busy=="睡觉" and not a.tasks.is_empty() and a.tasks[0].kind=="睡觉"):return
+	sim.days.diary.record(sim,"睡前",[0,1,2,3,4],"五只都到齐了，挤在一起说了晚安。")
 
 func _stop()->void:
 	action={}
@@ -259,7 +255,6 @@ func update(sim,dt:float)->void:
 		day=today
 		invite={}
 		_stop()
-	_bed(sim)
 	if not invite.is_empty() and (sim.days.duet.action!="" or sim.days.duet.state=="invited" or not sim.days.habits.invite.is_empty() or sim.days.habits._pair_running()):
 		if action.get("accepted",false):cancel(sim)
 		else:
@@ -380,7 +375,6 @@ func restore(data:Variant)->bool:
 		action.accepted=true
 		viewer=playing.viewer
 		elapsed=playing.elapsed
-	_last_bed=-1.
 	_photo_id=""
 	_bear_party.clear()
 	return true

@@ -8,6 +8,9 @@ const Daily = preload("res://snow_street/daily_pages.gd")
 const Folio = preload("res://snow_street/journal_folio.gd")
 const Thanks = preload("res://snow_street/kitchen_thanks.gd")
 const Diary = preload("res://snow_street/family_diary.gd")
+const Recall = preload("res://snow_street/family_bonds_menu.gd")
+const MEAL_LINES := ["我自己都馋着，还先紧着你呢。","少不了你那份，我心里记着数。","没声张，就想悄悄藏点心意。","平时老逗你，那回倒真挺惦记你的。","我早就替你挪出来了，生怕没顾周全。"]
+const UNKNOWN_MEAL := "记得留过一份饭，现在想起来挺暖的。"
 const Catalog = Sim.Pantry.Catalog
 const R = Book.Recipes
 const Soup := "胡萝卜浓汤"
@@ -25,7 +28,10 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_meal_recall()
 	_late_meal()
+	_sealed_meal()
+	_note_variants()
 	_save_load()
 	_self_and_home()
 	_reclaim()
@@ -94,6 +100,57 @@ func _all_lines(sim:Sim) -> Array:
 	for key in sim.days.diary.pages:
 		out.append_array(sim.days.diary.pages[key].lines)
 	return out
+
+func _meal_recall() -> void:
+	for sender in 5:
+		var sim := _home()
+		var recipient := (sender+1)%5
+		_away(sim,recipient)
+		sim.select(sender)
+		var id := _cook(sim,Soup)
+		var kitchen := sim.days.kitchen
+		check(kitchen.pack(sim,id,recipient,"留饭",0),"回忆实际留饭")
+		_floor(sim,recipient,1)
+		kitchen.update(sim,0.1)
+		var bonds := sim.days.bonds
+		var events := bonds.history(sender,recipient).filter(func(row):return row.kind=="留饭")
+		check(events.size()==1 and kitchen.entries[id].used==0,"只发现，未吃")
+		if events.size()!=1:continue
+		var source:Dictionary=events[0]
+		check(source.who==[sender,recipient] and "发现了" in source.detail and "打开" not in source.detail,"原始角色顺序和事件")
+		var line:=Recall.opening(source,sender,recipient)
+		print("MEAL_RECALL ",source.detail," | ",line)
+		check(line==MEAL_LINES[sender],"留饭人未开盒回忆 "+sim.HEROES[sender])
+		check(Recall.opening(source,recipient,sender)=="回家还有人惦记我吃饭。换我给你留一份吧。","反向仍是收饭人")
+		var saved:Dictionary=str_to_var(var_to_str(bonds.save()))
+		_next_day(sim)
+		check(bonds.restore(saved) and Recall.opening(bonds.event(source.id),sender,recipient)==line,"跨日重读同一句")
+		if sender==0:
+			sim.days.tale.key="end"
+			sim.days.purse.unlock()
+			sim.minutes=740.
+			for actor in sim.people:
+				actor.auto=true
+				actor.next_idle=sim.time+300.
+			sim.select(sender)
+			sim.people[recipient].p=sim.people[sender].p+Vector2(0.8,0)
+			bonds.update(sim,1.3)
+			var invite:Dictionary=bonds.invite
+			check(invite.get("event")==source.id and invite.get("lead")==recipient,"次日由收饭人先开口")
+			if not invite.is_empty():
+				check(Recall.opening(source,invite.lead,invite.mate)=="回家还有人惦记我吃饭。换我给你留一份吧。","实际邀请的收饭人原句")
+				check(bonds.swap(sim,source.id) and Recall.opening(source,invite.lead,invite.mate)==line,"换人后使用同一笔的留饭人原句")
+			var old:=source.duplicate()
+			old.detail="Bobo 回到家，打开饭盒。"
+			check(Recall.opening(old,0,1)==UNKNOWN_MEAL,"旧发现文字不证实谁留饭")
+			old.detail="Bobo 回到家，打开饭盒。 “Nobi，看到你留的胡萝卜浓汤了。谢谢。你也要记得好好吃饭。”"
+			check(Recall.opening(old,0,1)==MEAL_LINES[0],"旧发现谢语明确双方，不追问开盒")
+			old.detail="Bobo 吃完了Nobi留的胡萝卜浓汤。「谢谢你给我留饭！」"
+			check(Recall.opening(old,0,1)==MEAL_LINES[0],"旧纸条饭明确两人")
+			old.who=[1,0]
+			check(Recall.opening(old,0,1)==UNKNOWN_MEAL and Recall.opening(old,1,0)==UNKNOWN_MEAL,"顺序矛盾双向回退")
+			old.who=[]
+			check(Recall.opening(old,1,0)==UNKNOWN_MEAL,"缺名单回退")
 
 func _late_meal() -> void:
 	var sim := _home()
@@ -229,6 +286,7 @@ func _reclaim() -> void:
 	_floor(sim,2,1)
 	k.update(sim,0.1)
 	check(k.homecoming.waiting.is_empty() and k.homecoming.cards.is_empty(),"已取回的饭不再发现")
+	check(sim.days.bonds.history(0,2).is_empty(),"发现前取回没有回忆")
 	_away(sim,2)
 	k.pack(sim,id,2,"留饭",1)
 	_floor(sim,2,1)
@@ -237,6 +295,8 @@ func _reclaim() -> void:
 	sim.select(0)
 	check(k.reclaim(sim,0),"发现后仍可取回")
 	check(k.homecoming.waiting.is_empty() and k.homecoming.cards.is_empty(),"发现后取回无回礼")
+	var found:=sim.days.bonds.history(0,2)
+	check(found.size()==1 and Recall.opening(found[0],0,2)==MEAL_LINES[0],"发现后取回只留发现回忆")
 	sim.select(1)
 	var id2:int=_cook(sim,Soup)
 	check(k.pack(sim,id2,4,"兔耳盒",0),"给在家伙伴装便当")
@@ -312,6 +372,7 @@ func _daily_limit() -> void:
 	check(k.eat_pack(sim,0),"第一格正常吃")
 	check(k.homecoming.cards.size()==1,"第一格有回礼")
 	check(_all_lines(sim).filter(func(l):return l.kind=="留饭").size()==1,"同趟只写一条发现日记")
+	check(sim.days.bonds.history(0,2).filter(func(l):return l.kind=="留饭").size()==1,"多格不重复记回忆")
 	var sim2 := _home()
 	var k2 := sim2.days.kitchen
 	_away(sim2,2)
@@ -331,6 +392,8 @@ func _daily_limit() -> void:
 	check(not k2.homecoming.waiting.any(func(r):return r.found==0),"反向同日被抑制")
 	check(k2.homecoming.cards.is_empty(),"被抑制的格子暂无回礼")
 	check(_all_lines(sim2).filter(func(l):return l.kind=="留饭").size()==1,"抑制不写日记")
+	var first:=sim2.days.bonds.history(1,2).filter(func(l):return l.kind=="留饭")
+	check(first.size()==1 and first[0].who==[1,2] and Recall.opening(first[0],1,2)==MEAL_LINES[1],"反向同日保留第一笔角色")
 	sim2.select(1)
 	check(k2.eat_pack(sim2,1),"被抑制的格子可手动吃")
 	check(k2.homecoming.cards.is_empty() and k2.entries[idB].used==1,"抑制格吃完无回礼")
@@ -684,8 +747,8 @@ func _ui_flow() -> void:
 	check(eat!=null and not eat.disabled,"收礼人在一楼可点吃")
 	var note_label := false
 	for l in ui.content.find_children("*","Label",true,false):
-		if "回到家，打开饭盒" in str(l.text):note_label=true
-	check(note_label,"饭盒页展示纸条内容")
+		if "发现" in l.text and Soup in l.text and sim.HEROES[0] in l.text and sim.HEROES[2] in l.text and "打开饭盒" not in l.text:note_label=true
+	check(note_label and k.packs.size()==1 and k.entries[id].used==0 and k.homecoming.cards.is_empty(),"旧饭盒只展示实际发现，未领用")
 	if eat!=null and not eat.disabled:eat.pressed.emit()
 	await process_frame
 	check(k.packs.is_empty() and k.homecoming.cards.size()==1,"饭盒页真实吃完留饭")
@@ -753,6 +816,88 @@ func _ui_flow() -> void:
 	check(k.packs.is_empty() and k.entries[idb].used==1,"触控吃完随身便当")
 	check(sim.dirty_dishes==1,"便当不记脏碗")
 	check(sim.done.has("吃饭"),"便当计一次吃饭")
+
+func _note_variants() -> void:
+	var sim:=_home()
+	var k:=sim.days.kitchen
+	var id:=_cook(sim,Soup)
+	var entry:Dictionary=k.entries[id]
+	var seen:={}
+	for who in 5:
+		for sender in 5:
+			if who==sender:continue
+			var row:={"who":who,"sender":sender,"slot":1,"title":"","place":"冰箱"}
+			var find:=Thanks.found(sim,entry,row)
+			check(Thanks.FIND[who] in find and "打开" not in find and Soup in find,"只发现本人那格 "+sim.HEROES[who])
+			var ate:=Thanks.eaten(sim,entry,row)
+			check(Thanks.ATE[who] in ate and "冰箱" in ate and "空盒" not in ate,"吃一格回应 "+sim.HEROES[who])
+			var kinds:={}
+			for day in [20261229,20261230,20261231]:
+				row.day=day
+				var note:=Thanks.page_text(sim,entry,row)
+				kinds[note.heading]=true
+				check(note.author==sim.HEROES[who] and note.sender==sim.HEROES[sender] and note.food==Soup,"实际署名和菜名")
+				check(Thanks._note(who,sender) in note.body and "空盒" not in note.body and "昨晚" not in note.body,"短笺只指这份饭")
+				check(note==Thanks.page_text(sim,entry,row.duplicate(true)),"重读内容稳定")
+				if note.heading==Thanks.HEADINGS[2]:seen[who]=note.body
+			check(kinds.size()==3,"保留便条、菜单和故事")
+	check("笑" in seen[0] and "数" in seen[1] and "两行" in seen[2] and "拍" in seen[3] and "张罗" in seen[4],"五种人物故事")
+	var bibi:={"who":2,"sender":0,"slot":0,"place":"餐桌"}
+	entry.tasted.append(2)
+	check(k.prefer(id,2) and "读心" in Thanks.eaten(sim,entry,bibi),"已知偏爱才触发读心")
+
+func _sealed_meal() -> void:
+	var sim:=_home()
+	var k:=sim.days.kitchen
+	_away(sim,3)
+	var id:=_cook(sim,Soup)
+	var stock:Dictionary=sim.bag.dump()
+	var dishes:int=sim.dirty_dishes
+	check(k.pack_meal(sim,[{"id":id,"slot":1}],3,"留饭","餐桌",2),"实际预留左格")
+	var point:Array=sim.Plan.PLACES["餐桌"]
+	_floor(sim,3,1)
+	sim.people[3].p=Vector2(point[1],point[2])
+	k.update(sim,4.)
+	var parcel:Dictionary=k.packs[0]
+	var sealed:Dictionary=k.save()
+	check(k.homecoming.waiting[0].unsealed==0 and k.entries[id].used==0 and k.homecoming.cards.is_empty(),"回家走近未开未吃未回信")
+	sim.select(1)
+	check(not k.open_leave(sim,parcel) and not k.eat_pack(sim,0) and not k.reclaim(sim,0) and k.save()==sealed,"旁人不能开、吃或收回")
+	sim.select(3)
+	check(not k.eat_pack(sim,0) and k.save()==sealed,"本人不能跳过开盒")
+	_next_day(sim)
+	check(k.restore(str_to_var(var_to_str(sealed))) and k.save()==sealed,"未开跨日重读")
+	check(not k.open_leave(sim,parcel),"旧引用不能代开新档")
+	parcel=k.packs[0]
+	check(k.open_leave(sim,parcel) and k.homecoming.waiting[0].unsealed==Diary.day(sim),"本人确实在餐桌旁开盒")
+	var opened:Dictionary=k.save()
+	check(not k.open_leave(sim,parcel) and k.save()==opened and k.homecoming.cards.is_empty(),"重复开盒无谢意和回礼")
+	check(sim.days.bonds.history(0,3).is_empty(),"纸条饭只开未吃没有回忆")
+	sim.select(0)
+	check(not k.reclaim(sim,0) and k.save()==opened,"已开不能收回")
+	sim.select(3)
+	check(k.restore(str_to_var(var_to_str(opened))) and k.save()==opened,"开盖状态重读")
+	check(k.eat_pack(sim,0) and not k.eat_pack(sim,0),"只领用一份")
+	check(k.entries[id].used==1 and k.entries[id].tasted==[3] and k.packs.is_empty() and k.homecoming.waiting.is_empty(),"仅实际领取人试吃")
+	check(sim.dirty_dishes==dishes+1 and sim.bag.dump()==stock,"只增一只脏碗，不再扣料")
+	var thanks:=_all_lines(sim).filter(func(l):return l.kind=="留饭")
+	var meals:=sim.days.bonds.history(0,3)
+	check(meals.size()==1 and thanks.size()==1 and meals[0].detail==thanks[0].detail and Recall.opening(meals[0],0,3)==MEAL_LINES[0],"实际吃一格后回忆对应同一笔纸条饭")
+	check(thanks.size()==1 and thanks[0].who==[0,3] and Soup in thanks[0].detail and "餐桌" in thanks[0].detail and "这么贴心，害我都舍不得逗你了。" in thanks[0].detail,"一条谢意对应两人、地点、菜和吃后回应")
+	check(k.homecoming.cards.size()==1 and k.homecoming.cards[0].slot==1 and k.homecoming.cards[0].sender==0 and k.homecoming.cards[0].who==3,"一张左格回信")
+	var eaten:Dictionary=k.save()
+	check(k.restore(str_to_var(var_to_str(eaten))) and k.save()==eaten,"用餐后重读不增发")
+	_next_day(sim)
+	var card:Dictionary=k.homecoming.cards[0]
+	check(not k.homecoming.open(sim,card) and k.homecoming.visible_cards(sim).is_empty(),"作者不能先拆")
+	sim.select(0)
+	check(k.homecoming.open(sim,card) and k.homecoming.keep(sim,card),"本人拆信收藏")
+	var note:=Thanks.page_text(sim,k.entries[id],card)
+	var saved:Dictionary=k.save()
+	check(k.restore(str_to_var(var_to_str(saved))) and k.save()==saved,"拆信收藏重读")
+	sim.select(3)
+	check(k.homecoming.visible_cards(sim,true).size()==1 and not k.homecoming.keep(sim,k.homecoming.cards[0]),"作者能回看，不能改收藏")
+	check(Thanks.page_text(sim,k.entries[id],k.homecoming.cards[0])==note and "空盒" not in note.body,"同一张文字稳定，未推断空盒")
 
 func _save_load() -> void:
 	var sim := _home()

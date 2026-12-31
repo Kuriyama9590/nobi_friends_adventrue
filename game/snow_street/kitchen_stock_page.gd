@@ -5,10 +5,12 @@ const Pantry=preload("res://snow_street/pantry.gd")
 const Catalog=preload("res://snow_street/shop_catalog.gd")
 const Folio=preload("res://snow_street/journal_folio.gd")
 const Paper=preload("res://snow_street/kitchen_ui_paper.gd")
+const MILK_ORDER:="托买 · 牛奶"
 var resume:=""
 var choose_from:=""
 var _choice:Dictionary={}
 var _offer:Dictionary={}
+var _milk_order:Dictionary={}
 var receipt:=""
 var receipt_day:=-1
 
@@ -132,15 +134,103 @@ func _shop(s,item:String)->String:
 func _visit(k,revision:int,shown:Dictionary,item:String,shop:String)->void:
 	if not current(k,revision):return
 	var s=k._sim
+	if item=="牛奶" and _breakfast_milk(k) and milk_runner(s)>=0:
+		k._go(k.screen,"已经有人去买牛奶了。")
+		return
 	if shown!=_snapshot(k) or not uncovered(k,shown.missing).has(item) or not s.open(shop) or s.bag.money<Catalog.price(shop,item):
 		k._go(k.screen,"先看看现在还缺什么，食材和零钱都没动。")
 		return
 	if can_leave(k):k._ui.visit_shop(s.AREAS.find(shop))
 
+static func milk_runner(s)->int:
+	# 普通购物、别队的安排和未出发的普通待办无需接管。
+	for who in s.team(s.selected):
+		for job in s.people[who].tasks:
+			if job.kind=="购物" and job.item=="牛奶" and job.label==MILK_ORDER:return who
+	return -1
+
+func _breakfast_milk(k)->bool:
+	return k.Breakfast.status(k._sim) in ["active","folded"] and k.draft==Recipes.recipe(k.Breakfast.SOUP)
+
+func milk_status(k)->Array:
+	var s=k._sim
+	var runner:=milk_runner(s)
+	if not _breakfast_milk(k):return [runner] if runner>=0 else []
+	var result:=[runner,s.selected,s.bag.money,s.open("麦穗巷"),s.bag.kitchen_stock(s.selected,"牛奶")]
+	for who in Pantry.CHARACTER_COUNT:
+		if who!=s.selected and s.bag.quantity(who,"牛奶")>0:result.append([who,_can_pass(k,who)])
+	return result
+
+func _can_order_milk(k,shown:Dictionary)->bool:
+	var s=k._sim
+	return k.screen=="冰箱" and _breakfast_milk(k) and k._book.at_counter(s) \
+		and shown==_snapshot(k) and shown.missing=={"牛奶":1} and uncovered(k,shown.missing)==shown.missing \
+		and milk_runner(s)<0 and s.open("麦穗巷") and s.bag.money>=Catalog.price("麦穗巷","牛奶") \
+		and s.days.Furniture.available(s) and not s.days.games.active() and not s.has_route([s.selected])
+
+func _available(k,who:int)->bool:
+	var s=k._sim
+	var a:Dictionary=s.people[who]
+	return who!=s.selected and who in s.team(s.selected) and s.nearby(s.selected,who) \
+		and not s.has_route([who]) and not a.moving and not a.bath_wait and a.remaining<=0. \
+		and s.days.Furniture.unclaimed(s,who)
+
+func _choose_runner(k,revision:int,shown:Dictionary)->void:
+	if not current(k,revision):return
+	if not _can_order_milk(k,shown):
+		k._go("冰箱","情况有变化，先看看库存。")
+		return
+	_milk_order=shown
+	k.drawer="托人买奶"
+	k._refresh(true)
+
+func milk_options(k)->void:
+	var s=k._sim
+	var cost:=Catalog.price("麦穗巷","牛奶")
+	k._label("托伙伴去麦穗巷买牛奶",Folio.PINE,true)
+	k._label("到店付 %d 枚买一份，回家后再请伙伴转交。"%cost)
+	k._label("补齐仍会买。取消请在伙伴待办里删「托买 · 牛奶」。")
+	if _can_order_milk(k,_milk_order):
+		var available:=false
+		for who in Pantry.CHARACTER_COUNT:
+			if _available(k,who):
+				available=true
+				k._button(k._ui.content,"确认托 "+s.HEROES[who]+" 买奶    ·    %d 枚"%cost,
+					_send_runner.bind(k,k._pantry_revision,who,_milk_order),true)
+		if not available:k._label("身边的伙伴正在忙，稍后再试。")
+	else:k._label("情况有变化，请重新核对库存和余额。")
+	k._link("先不买",k._go.bind("冰箱"))
+
+func _send_runner(k,revision:int,who:int,shown:Dictionary)->void:
+	if not current(k,revision) or k.drawer!="托人买奶" or not is_same(shown,_milk_order):return
+	var s=k._sim
+	if not _can_order_milk(k,shown) or not _available(k,who):
+		k._go("冰箱","伙伴或库存有变化，没安排出发。")
+		return
+	var shop:int=s.AREAS.find("麦穗巷")
+	var register:Vector2=s.Plan.Shops.checkout(shop)
+	var home:Vector2=s.people[who].p
+	if not s.nav.allows(shop,register) or not s.nav.allows(1,home):
+		k._go("冰箱","找不到合适的落脚点，没安排出发。")
+		return
+	if not s.room_for_tasks([who],2):
+		k._go("冰箱","伙伴的待办放不下买奶和返程，没安排出发。")
+		return
+	# 沿用原购物结算与返程，既不换领队也不撤销任何人的待办。
+	s.queue(who,shop,register,MILK_ORDER,"购物","牛奶",1.1)
+	s.queue(who,1,home,"回厨房")
+	_milk_order={}
+	k._go("冰箱")
+
 func shops(k,rest:Dictionary)->void:
 	var s=k._sim
 	for item in rest:
 		if Catalog.KITCHEN_ORDER.has(item):continue
+		if item=="牛奶" and _breakfast_milk(k):
+			var runner:=milk_runner(s)
+			if runner>=0:
+				k._label(s.HEROES[runner]+" 正在买牛奶，等回家再交接。",Folio.PINE)
+				continue
 		var shop:=_shop(s,item)
 		if shop=="":continue
 		var price:=Catalog.price(shop,item)
@@ -156,6 +246,10 @@ func shops(k,rest:Dictionary)->void:
 			route.add_theme_stylebox_override("hover",Folio.box("d6efde","407961",11,12,5))
 			route.add_theme_color_override("font_color",Color(Folio.PINE))
 			route.add_theme_color_override("font_hover_color",Color(Folio.PINE))
+			if item=="牛奶" and shop=="麦穗巷":
+				var shown:=_snapshot(k)
+				if _can_order_milk(k,shown) and range(5).any(func(who):return _available(k,who)):
+					k._button(k._ui.content,"托伙伴买奶    ·    到店付款",_choose_runner.bind(k,k._pantry_revision,shown))
 
 func alternatives(k)->void:
 	k._link("只看能做的    ·    换一道菜",_browse.bind(k))
@@ -210,6 +304,10 @@ func fridge(k)->void:
 	if k.Breakfast.status(s) in ["active","folded"] and not k.pending and resume=="":
 		meal=k.Breakfast.focus(s)
 	var waiting:bool=meal.get("step","冰箱")!="冰箱"
+	var runner:=milk_runner(s)
+	if runner>=0 and (not missing.has("牛奶") or waiting):
+		k._label("%s 牛奶在途，仍到店付%d枚，可删待办。"%[
+			s.HEROES[runner],Catalog.price("麦穗巷","牛奶")],Folio.PINE)
 	# 已完成早餐的晚归者也应先看到自己的饭，不必为手里这份汤再去买奶。
 	var receiving:bool=resume=="" and not k.pending and k.leave.Late.near(s,"冰箱") and (k.leave.just_ate(k) or k._book.packs.any(
 		func(p):return p.get("place","")=="冰箱" and p.who==s.selected and k._book.homecoming._match(p).has("unsealed")))

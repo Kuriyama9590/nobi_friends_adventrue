@@ -3,6 +3,7 @@ extends RefCounted
 const KEY:="breakfast_goal"
 const SOUP:="胡萝卜浓汤"
 const Recipes=preload("res://snow_street/kitchen_recipes.gd")
+const Stock=preload("res://snow_street/kitchen_stock_page.gd")
 
 static func status(sim)->String:
 	var state=sim.done.get(KEY,"")
@@ -33,7 +34,7 @@ static func stamp(sim)->Array:
 	var state:=status(sim)
 	if state not in ["active","folded"]:return [state]
 	var book=sim.days.kitchen
-	var counts:=[state,sim.bag.quantity(7,SOUP),book.entries.size(),book.packs.size(),book.portion_revision]
+	var counts:=[state,sim.bag.quantity(7,SOUP),book.entries.size(),book.packs.size(),book.portion_revision,Stock.milk_runner(sim)]
 	for row:Dictionary in book.homecoming.waiting:
 		if row.has("unsealed"):counts.append([row.who,sim.people[row.who].zone in [1,2],row.unsealed])
 	for item in ["胡萝卜","牛奶"]:
@@ -61,6 +62,9 @@ static func focus(sim)->Dictionary:
 			var stock:int=sim.bag.quantity(who,item)
 			if stock<=0:continue
 			return _goal("浓汤还差"+item,sim.HEROES[who]+" 带着"+item,"冰箱")
+		if item=="牛奶":
+			var runner:=Stock.milk_runner(sim)
+			if runner>=0:return _goal("浓汤还差牛奶",sim.HEROES[runner]+" 正在买牛奶","冰箱")
 		names.append(item+" ×"+str(left))
 	return _goal("一起煮锅胡萝卜浓汤吧","还差"+"、".join(names),"冰箱")
 

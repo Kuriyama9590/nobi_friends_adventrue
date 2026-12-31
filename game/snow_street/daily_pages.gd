@@ -58,6 +58,7 @@ func _up()->void:
 # 同一纸页里的确认、选画和账单先退一步。点标题返回与安卓系统返回共用这一层级。
 func _inner(page:String)->String:
 	match page:
+		"客厅照片墙":return "照片墙" if ui.wall_menu.mode=="选照" else ""
 		"家庭厨房":return ui.kitchen_menu.parent_screen()
 		"家庭游戏":
 			if game_tab=="家庭拼图" and not ui.sim.days.puzzle.board.is_empty():
@@ -72,12 +73,16 @@ func return_one()->bool:
 	var inner:=_inner(ui.page)
 	if inner!="":
 		match ui.page:
+			"客厅照片墙":ui.wall_menu.back(ui)
 			"家庭厨房":ui.kitchen_menu.return_one()
 			"家庭游戏":ui.games_menu.puzzles._go(inner)
 			"采买":ui.orders.choose(ui,ui.orders.menu_group)
 		return true
 	if trail.is_empty():return false
 	var prior:Dictionary=trail.back()
+	if prior.has("wall_owner") and prior.wall_owner!=ui.sim.days.wall.get_instance_id():
+		trail.clear()
+		return false
 	if prior.page=="采买" and (ui.local_counter()!=prior.counter or ui.sim.selected!=prior.actor):
 		trail.pop_back()
 		return false
@@ -85,8 +90,15 @@ func return_one()->bool:
 	return true
 
 # 只保存目录位置，不重放下单、出发、布置等操作。收起后从全新的目录开始。
-func navigate(menu,source:String,target:String)->Dictionary:
+func navigate(menu,source:String,target:String,diary_date:=0)->Dictionary:
 	var prior:={}
+	if source=="客厅照片墙" and target=="家庭日记" and diary_date>0:
+		# 墙内只翻这一天。保留原来的目录栈和该户手选的格位，不重放贴照。
+		var wall=menu.sim.days.wall
+		var slot:int=menu.wall_menu.slot
+		trail.append({"page":source,"wall_owner":wall.get_instance_id(),"wall_slot":slot,
+			"wall_photo":wall.frames[slot].get("id",""),"scroll":menu.content.get_parent().scroll_vertical})
+		return prior
 	var rack:bool=source=="手帐" and target=="家庭日记" and menu.section_name=="布置"
 	var to_rack:bool=source=="家庭日记" and target=="手帐" and menu.section_name=="布置" and not trail.is_empty() and trail.back().page=="手帐"
 	if target=="" or source=="" or (target not in menu.WIDE_PAGES and not to_rack):
@@ -457,6 +469,7 @@ func home(menu)->void:
 			var merchant:bool=sim.days.Mail.Travel.wednesday(sim.days.Diary.day(sim))
 			var post_hint:="旅行商人到家" if merchant else "收信、订货"
 			_page("家门信箱","来信","%d 件待拆"%unread if unread else post_hint,unread>0)
+			if sim.days.Wall.available(sim):_page("客厅照片墙","照片","贴照片、摆小物")
 			_page("家庭游戏","游戏","躲猫猫、拼照片")
 			_page("小家音乐会","游戏","两只领奏，一起跟拍")
 			_page("手工台","手作",sim.days.craft.home_hint(sim))

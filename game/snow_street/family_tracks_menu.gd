@@ -17,6 +17,7 @@ static func page(ui, tracks) -> void:
 		ui.header("一位伙伴先走，另一位跟着雪地上的脚印去找。猜错也没关系。")
 		var why: String = tracks.blocked(sim)
 		if why == "":
+			ui.header("邀请一位空闲的独行伙伴。寻找期间暂缓其自由活动，另排行程时结束寻找。")
 			_button(ui, tracks, "听听院门里的脚步声", "start", -1, true)
 		else:
 			ui.header(why)
@@ -44,6 +45,7 @@ static func _act(ui, tracks, serial: int, days_id: int, action: String, id: int)
 	var sim = ui.sim
 	var game = ui.game
 	var partner: int = tracks.friend
+	var leader: int = tracks.finder
 	if ui.page != tracks.TITLE or serial != tracks.serial or sim.days.get_instance_id() != days_id: return
 	if game.snapping or game.confirming_save() or game.managing_saves(): return
 	match action:
@@ -84,10 +86,7 @@ static func _act(ui, tracks, serial: int, days_id: int, action: String, id: int)
 	ui.show_page("")
 	if action == "found" and game.art is Node:
 		# 用已有的举爪招呼。两人共享一次回应，任一人走动或打开菜单就自然收手。
-		var moments = game.art.moments
-		if moments.greet(game, partner, "paw", 1):
-			moments.current.friend = sim.selected
-			moments.current.ids.append(sim.selected)
+		tracks.greet_pair(game, partner, leader)
 	if action == "photo":
 		# 快门失败仍可重试。只给同一个家庭实际收进相册的新照片记当天标记。
 		var before: String = "" if sim.days.photos.is_empty() else sim.days.photos[0].id

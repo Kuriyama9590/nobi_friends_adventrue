@@ -206,11 +206,18 @@ func _use(ui)->void:
 	ui.daily._line("做明信片","来信",_craft.bind(ui,photo,0),"",false,row)
 	ui.daily._line("做相框","手作",_craft.bind(ui,photo,1),"",false,row)
 
-func _image(ui,leaf:Dictionary)->void:
+func _image(ui,leaf:Dictionary,wall_id:="")->void:
+	if wall_id!="" and photo not in leaf.photos:
+		# 索引已轮换时，不用当天封面顶替墙上那张。其余照片由玩家自己展开。
+		if not leaf.photos.is_empty():
+			ui.button(ui.content,"看当天的其他照片  ·  %d 张"%leaf.photos.size(),_pick.bind(ui,leaf.photos.front(),false))
+		return
 	if photo not in leaf.photos:
 		photo=leaf.cover if leaf.cover in leaf.photos else ("" if leaf.photos.is_empty() else leaf.photos.front())
 	if photo=="":return
-	var texture:=Album.cached_photo_texture(ui.game.photo_path(photo))
+	if wall_id!="":
+		Letters.label(ui.content,ui,"墙上这张" if photo==wall_id else "当天的其他照片",17,"38695d",true)
+	var texture:=Album.household_texture(ui.game,photo)
 	if texture:
 		var frame:=TextureRect.new()
 		frame.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
@@ -225,12 +232,17 @@ func _image(ui,leaf:Dictionary)->void:
 	var row=ui.bar(ui.content)
 	if leaf.photos.size()>1:
 		ui.button(row,"‹ 上一张",_pick.bind(ui,leaf.photos[n-1],false))
-	var tag:="封面" if photo==leaf.cover else "设为封面"
-	var pick:Button=ui.button(row,"%s  %d / %d"%[tag,n+1,leaf.photos.size()],_pick.bind(ui,photo,true),true)
-	pick.disabled=photo==leaf.cover
+	if wall_id!="":
+		var count:=Letters.label(row,ui,"%d / %d"%[n+1,leaf.photos.size()],16,"38695d")
+		count.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		count.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	else:
+		var tag:="封面" if photo==leaf.cover else "设为封面"
+		var pick:Button=ui.button(row,"%s  %d / %d"%[tag,n+1,leaf.photos.size()],_pick.bind(ui,photo,true),true)
+		pick.disabled=photo==leaf.cover
 	if leaf.photos.size()>1:
 		ui.button(row,"下一张 ›",_pick.bind(ui,leaf.photos[(n+1)%leaf.photos.size()],false))
-	if texture and ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():_use(ui)
+	if wall_id=="" and texture and ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():_use(ui)
 
 func _flavor(ui,id:int)->void:
 	var restore:=replace_draft and id==meal
@@ -309,7 +321,7 @@ func _meals(ui)->void:
 	if ui.sim.days.tale.active() and not ui.sim.days.tale.away:return
 	ui.daily._line("带回厨房试试","家庭厨房",_repeat.bind(ui,meal),"先看配方")
 
-func _entry(ui,line:Dictionary)->void:
+func _entry(ui,line:Dictionary,read_only:=false)->void:
 	var row=ui.bar(ui.content)
 	row.set_meta("diary_entry",line)
 	row.add_theme_constant_override("separation",7)
@@ -320,7 +332,7 @@ func _entry(ui,line:Dictionary)->void:
 		face.tooltip_text=ui.sim.HEROES[i]
 	var link:=Vector2i(-1,-1)
 	var snow:Array=[]
-	if ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():
+	if not read_only and ui.sim.days.purse.unlocked and not ui.sim.days.tale.active():
 		if line.kind=="手工":link=ui.sim.days.craft.diary_note(line,key,Diary.day(ui.sim))
 		elif line.kind=="玩雪":snow=ui.sim.days.diary.snowman(ui.sim,key,line)
 	if link.x>=0 or not snow.is_empty():
@@ -367,6 +379,20 @@ func reveal(ui,line:Dictionary)->void:
 
 func page(ui)->void:
 	var diary=ui.sim.days.diary
+	if not ui.daily.trail.is_empty() and ui.daily.trail.back().has("wall_owner"):
+		var source:Dictionary=ui.daily.trail.back()
+		var wall=ui.sim.days.wall
+		ui.daily._start(ui)
+		ui.badge.text="家庭日记 · "+Diary.calendar(key).replace(" ","")
+		if source.wall_owner!=wall.get_instance_id() or not diary.pages.has(key) \
+				or wall.frames[source.wall_slot].get("id")!=source.wall_photo:return
+		var book:Dictionary=diary.pages[key]
+		_image(ui,book,source.wall_photo)
+		var entries:=Diary.visible_lines(book)
+		if not entries.is_empty():
+			Letters.label(ui.content,ui,"全家这一天  ·  %d 件小事"%entries.size(),18,"38695d",true)
+			for line in entries:_entry(ui,line,true)
+		return
 	var today:=Diary.day(ui.sim)
 	var dates:Array=diary.dates()
 	if today not in dates:

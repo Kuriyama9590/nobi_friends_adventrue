@@ -13,6 +13,8 @@ var g
 var cabinet:Node3D
 var book:Node3D
 var remembered:=""
+var _owner:=-1
+var _generation:=-1
 var texture:Texture2D
 var index:=4
 var mode:=-1
@@ -28,11 +30,16 @@ func photo_id()->String:
 
 func portrait()->Texture2D:
 	var id:=photo_id()
-	if id==remembered and texture!=null:return texture
+	var owner:int=g.sim.days.get_instance_id()
+	var epoch:int=g.photo_library.generation
+	if id==remembered and texture!=null and _owner==owner and _generation==epoch:return texture
+	_owner=owner
+	_generation=epoch
 	remembered=id
 	if not id.is_empty():
 		var pic:=Image.new()
-		if pic.load(g.photo_path(id))==OK and not pic.is_empty():
+		var original:Dictionary=g.photo_library.read(g,id,true)
+		if not original.is_empty() and pic.load_png_from_buffer(original.bytes)==OK and not pic.is_empty():
 			var span:=pic.get_size()
 			# 宽屏和老屏的打印比例不同，留纸边，别把两端的耳朵裁掉。
 			var s:=minf(768./span.x,432./span.y)

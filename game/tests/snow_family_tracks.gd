@@ -76,7 +76,9 @@ func fresh() -> void:
 	tracks = Tracks.new()
 
 func tick(dir := Vector2.ZERO, dt := .05) -> void:
+	sim.tracks_occupant = tracks.occupant(sim)
 	sim.update(dt, dir, true)
+	sim.tracks_occupant = -1
 	tracks.step(sim)
 
 func walk(to: Vector2) -> bool:
@@ -226,6 +228,128 @@ func safety() -> void:
 		tracks.step(sim)
 		check(not tracks.active() and tracks.prints.is_empty() and sim.people == state and sim.days.diary.pages.is_empty(), reason + "只清追踪")
 
+func invitation() -> void:
+	fresh()
+	sim.teams = [[0], [1, 2], [3, 4]]
+	sim.people[2].p = Tracks.GATE
+	check(not tracks.start(sim) and "独行" in tracks.blocked(sim), "另一队两人同在门口仍不能拆队")
+	for reason in ["已受邀", "河畔活动", "排队", "已有路径", "还在走"]:
+		fresh()
+		match reason:
+			"已受邀": sim.days.habits.invite = sim.days.habits._new(sim, 4, 1, 0)
+			"河畔活动": sim.days.river.party = [1]
+			"排队": sim.people[1].bath_wait = true
+			"已有路径": sim.people[1].path = PackedVector2Array([Tracks.GATE])
+			"还在走": sim.people[1].moving = true
+		var state := sim.people.duplicate(true)
+		check(not tracks.start(sim) and "家门口" in tracks.blocked(sim) and sim.people == state,
+			reason + "不可邀请，保留原安排")
+	fresh()
+	var partner: Dictionary = sim.people[1]
+	partner.auto = true
+	partner.next_idle = .1
+	var teams := sim.teams.duplicate(true)
+	var prefs := sim.people.map(func(a): return a.auto)
+	check(tracks.start(sim) and tracks.occupant(sim) == 1, "已开启自由活动的伙伴可自愿参加")
+	for i in 140: tick()
+	check(tracks.active() and partner.p == Tracks.HIDE and partner.tasks.is_empty()
+		and partner.next_idle == .1 and sim.days.habits.invite.is_empty() and sim.days.habits.runs.is_empty()
+		and sim.selected == 0 and sim.teams == teams and sim.people.map(func(a): return a.auto) == prefs,
+		"跨原排期到终点，队形、偏好和调度时刻不变")
+	var cfg := sim.snapshot()
+	check(not cfg.has_section_key("life", "tracks_occupant") and cfg.get_value("life", "people")[1].next_idle == .1,
+		"存档仅保留原排期")
+	tracks.stop()
+	tick()
+	check(partner.next_idle > sim.time and partner.auto and not sim.days.habits.runs.is_empty(),
+		"散场后原排期已到，下一更新照常派出自由活动")
+	fresh()
+	sim.people[1].auto = true
+	sim.people[1].next_idle = .1
+	check(tracks.start(sim), "独行邀请后另一位到点")
+	sim.people[4].auto = true
+	sim.people[4].next_idle = .01
+	check(sim.days.habits._mate(sim, 4) == 1, "对照：无临时占用时另一只会选择该伙伴")
+	sim.tracks_occupant = tracks.occupant(sim)
+	check(sim.days.habits._mate(sim, 4) == -1, "临时占用期间另一只不能顺带邀走寻迹伙伴")
+	tick()
+	check(tracks.active() and sim.people[4].next_idle > sim.time and sim.days.habits._listed(4)
+		and not sim.days.habits._listed(1) and sim.people[1].auto and sim.people[4].auto,
+		"另一只照常发起自主活动，寻迹独行继续")
+	fresh()
+	check(tracks.start(sim) and sim.order(0, Tracks.FORK, "路标"), "玩家自己点地走向岔口")
+	tick()
+	check(tracks.active() and sim.actor().moving and not sim.actor().tasks.is_empty(),
+		"玩家的路标行程照常，寻迹只占用队外伙伴")
+	sim.detach(2)
+	sim.join(2)
+	tick()
+	check(not tracks.active() and sim.team(0) == [0, 2] and not sim.actor().tasks.is_empty(),
+		"玩家队形变化立即释放，保留玩家行程")
+	for reason in ["插单", "接管", "切队", "改偏好", "跨日", "读档", "换户"]:
+		fresh()
+		sim.people[1].auto = true
+		sim.people[1].next_idle = 1.
+		check(tracks.start(sim), reason + "前开始寻迹")
+		for i in 6: tick()
+		var before: Vector2 = sim.people[1].p
+		match reason:
+			"插单": sim.queue(1, 0, Tracks.GATE, "另排行程")
+			"接管": sim.select(1)
+			"切队": sim.join(1)
+			"改偏好": sim.people[1].auto = false
+			"跨日": sim.minutes = 1439.98
+			"读档":
+				sim.pace = 0.
+				tick()
+				check(tracks.active() and sim.people[1].p == before and sim.people[1].next_idle == 1., "暂停保留原排期")
+				check(sim.save_at(SLOT) and sim.read_at(SLOT), "暂停存读")
+				check(sim.people[1].next_idle == 1. and sim.people[1].auto, "读回原偏好与排期")
+				sim.pace = 1.
+			"换户": sim = Sim.new(paths)
+		if reason != "跨日": check(tracks.occupant(sim) == -1, reason + "后立即释放占用")
+		tick()
+		check(not tracks.active() and tracks.prints.is_empty() and sim.tracks_occupant == -1
+			and not sim.done.has(Tracks.STAMP), reason + "无残印、无误结算")
+		if reason == "插单":
+			check(sim.people[1].tasks[0].label == "另排行程" and sim.people[1].auto
+				and sim.people[1].p != before, "新任务原地接手并实际移动")
+		elif reason == "接管":
+			check(sim.selected == 1 and sim.people[1].auto, "玩家换人优先")
+		elif reason == "切队":
+			check(sim.team(0) == [0, 1] and sim.people[1].auto, "保留新队形")
+		elif reason == "改偏好":
+			check(not sim.people[1].auto, "玩家新偏好不被恢复覆盖")
+		elif reason == "换户":
+			check(sim.teams == [[0, 1, 2, 3, 4]] and not sim.people[1].auto, "新户不继承旧户占用或偏好")
+
+func stride_samples() -> void:
+	for id in [1, 3, 4]:
+		fresh()
+		sim.teams = [[0], [id]]
+		for i in range(1, 5):
+			if i != id: sim.teams.append([i])
+		sim.people[1].p = Vector2(7., 23.)
+		sim.people[id].p = Tracks.GATE
+		check(tracks.start(sim) and tracks.friend == id, "同门道步幅样本 " + str(id))
+		var valid := true
+		var gap := 0.
+		for i in 180:
+			var count := tracks.prints.size()
+			var before: Vector2 = sim.people[id].p
+			tick()
+			var after: Vector2 = sim.people[id].p
+			valid = valid and sim.nav.clear(0, before, after) and before.distance_to(after) <= .138
+			if tracks.prints.size() > count:
+				valid = valid and tracks.prints[count] == after and Tracks.on_snow(sim, after)
+				if count > 0: gap = maxf(gap, after.distance_to(tracks.prints[count - 1]))
+			if after == Tracks.HIDE: break
+		print("STRIDE id=", id, " count=", tracks.prints.size(), " max_gap=", gap)
+		check(valid and tracks.prints.size() >= 16 and gap < .75 and Tracks.FORK in tracks.prints
+			and tracks.prints[-1] == Tracks.HIDE, "同一路实落印含石灯转折和终点")
+		arrive()
+		check(tracks.try_name(sim, id) and tracks.confirm(sim), "短步幅仍可完整寻找和相认")
+
 func _stamps(sheet: Sheet) -> bool:
 	var start := maxi(0, tracks.followed - 3)
 	var previous := Vector3.ZERO
@@ -291,6 +415,7 @@ func callbacks() -> void:
 	sheet.tracks = tracks
 	sim.people[3].p = sim.people[1].p
 	sim.people[1].p = Vector2(7., 23.)
+	sim.detach(3)
 	check(tracks.start(sim) and tracks.friend == 3, "另一位伙伴走同一路")
 	sheet.page = ""
 	for i in 41: tick()
@@ -353,6 +478,8 @@ func run() -> void:
 	district.free()
 	check(not paths.is_empty(), "载入实际街区导航")
 	safety()
+	invitation()
+	stride_samples()
 	journey()
 	last_step()
 	callbacks()

@@ -24,6 +24,7 @@ var _confirm:Button
 var _assist:Button
 var _swap:Button
 var _input_lock:=false
+var wipe:=0.
 
 static func available(sim,chef:int,mate:int)->bool:
 	if chef==mate or mate not in range(5) or chef!=sim.selected or not sim.nearby(chef,mate):return false
@@ -96,10 +97,11 @@ func _refresh()->void:
 			_tip.text="接稳啦！"+mate+" 和你一起把汤盛好了。"
 			_go.text="这一勺接稳了"
 			_go.disabled=true
-	set_process(step==Step.PASSING)
+	set_process(step==Step.PASSING or wipe>0.)
 	queue_redraw()
 
 func _pass(helped:bool)->void:
+	wipe=0.
 	assisted=helped
 	step=Step.PASSING
 	elapsed=0.
@@ -126,6 +128,7 @@ func _action()->void:
 				step=Step.HELD
 				_refresh()
 		Step.SPILLED:
+			wipe=.55
 			step=Step.READY
 			elapsed=0.
 			_refresh()
@@ -139,6 +142,10 @@ func _process(delta:float)->void:
 	if not _current():
 		_stop()
 		return
+	if wipe>0.:
+		wipe=maxf(0.,wipe-delta)
+		if wipe==0.:set_process(false)
+		queue_redraw()
 	if step!=Step.PASSING:return
 	var previous:=elapsed
 	elapsed+=minf(delta,.1)
@@ -154,6 +161,10 @@ func _process(delta:float)->void:
 func _stop()->void:
 	_pointer=NONE
 	_armed=false
+	if wipe>0.:
+		wipe=0.
+		set_process(false)
+		queue_redraw()
 	if step not in [Step.PASSING,Step.HELD] or _input_lock:return
 	step=Step.READY
 	assisted=false
@@ -203,8 +214,9 @@ func _draw()->void:
 	_cloth()
 	# 头像与餐具固定配对，换分工时一起换边。手指落在餐具上时仍能看到搭档。
 	var taking:=step==Step.HELD or (step==Step.PASSING and elapsed>=ARRIVE)
-	_portrait(_chef if scoop else _mate,Vector2(21,24),not taking or step==Step.SPILLED)
-	_portrait(_mate if scoop else _chef,Vector2(339,24),taking or step==Step.SPILLED)
+	var wiping:=step==Step.SPILLED or wipe>0.
+	_portrait(_chef if scoop else _mate,Vector2(25,28),not taking or wiping)
+	_portrait(_mate if scoop else _chef,Vector2(335,28),taking or wiping)
 	if step==Step.HELD:
 		placed=1
 		_finish_board()
@@ -213,13 +225,17 @@ func _draw()->void:
 	_plate(DEST,51.)
 	var t:=smoothstep(0.,ARRIVE+.16,elapsed)
 	var pos:=SOURCE.lerp(DEST,t)-Vector2(0.,sin(t*PI)*25.)
-	if step==Step.SPILLED:
+	if wiping:
 		for drop:Vector2 in [Vector2(177,84),Vector2(194,96),Vector2(201,78)]:
+			if wipe>0. and drop.x<210.-wipe*72.:continue
 			_disc(drop,6.,"e98838")
 			_disc(drop-Vector2(1,1),3.5,"ffc75d")
-		_ladle(Vector2(175.,51.),false)
+		_ladle(Vector2(175.,51.) if step==Step.SPILLED else SOURCE,false)
 	elif step==Step.READY:_ladle(SOURCE,false)
-	else:_ladle(pos,true)
+	else:
+		_canvas(pos,1.,-1.35*t)
+		_ladle(Vector2.ZERO,true)
+		_canvas()
 	var target:=_target()
 	if target.is_finite():
 		var radius:=34. if step==Step.SPILLED else 58.
@@ -229,7 +245,7 @@ func _draw()->void:
 			draw_arc(DEST,radius,-PI*.5,TAU*(1.-fraction)-PI*.5,52,Color("ffd267"),5.,true)
 
 func _portrait(who:int,at:Vector2,active:bool)->void:
-	var radius:=20. if active else 17.
+	var radius:=24. if active else 21.
 	_disc(at,radius,"fdf8e9")
 	_rim(at,radius,TEAL if active else "d4b690",2. if active else 1.)
 	var rect:=Rect2(at-Vector2.ONE*(radius-1.),Vector2.ONE*(radius-1.)*2.)

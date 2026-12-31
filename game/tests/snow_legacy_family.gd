@@ -111,7 +111,8 @@ func movie() -> bool:
 				and sim.bag.quantity(0, "苹果") == n + 2 - int(caught), "N05 场次清除，按实际接住扣减，不补散场")
 		check(sim.days.furniture.seated(sim, 0) >= 0 and sim.days.furniture.seated(sim, 1) >= 0, "N05 普通落座任务保留")
 	if not seats() or not press("递出 苹果") or not press("接住") or not press("看看锅里") \
-			or not press("盖到肩头") or not press("散场"): return false
+			or not press("把毯子盖在伙伴腿上"): return false
+	if not check(film.step == Film.Step.END and film.blanket, "N05 盖腿后进入片尾") or not press("散场"): return false
 	if not checkpoint("N05 散场后"): return false
 	var records := lines("沙发电影夜")
 	return check(records.size() == 1 and records[0].who == [0, 1] and "毯子" in records[0].detail \

@@ -312,6 +312,7 @@ func settle_beds()->void:
 		a.busy="睡觉"
 		a.remaining=a.tasks[0].duration
 		a.face=0.
+	days.bonds.bedtime(self)
 
 func visit(place:String,append:=false,kind:="",item:="",duration:=0.,solo:=false)->bool:
 	if kind=="洗碗" or (append and kind in Housework.CHORES):
@@ -604,10 +605,14 @@ func nearby(a:int,b:int)->bool:
 
 func clock_text()->String:return "%02d:%02d"%[int(minutes/60.)%24,int(minutes)%60]
 
+# 仅在本次街面 update 内有效，手动任务仍由 advance 优先处理。
+var tracks_occupant:=-1
 func schedule(i:int)->void:
+	if i==tracks_occupant:return
 	var a:Dictionary=people[i]
 	if not a.auto or i==selected or team(i).size()>1 or time<a.next_idle:return
 	if i in days.river.party or i==days.river.fisher:return
+	if days.habits.idle.speaking(self,i):return
 	a.next_idle=time+25.
 	if days.habits.schedule(self,i):return
 	var k:=int(a.get("round",0))

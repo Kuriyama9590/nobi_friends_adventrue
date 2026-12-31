@@ -5,6 +5,8 @@ const Tray = preload("res://snow_street/meal_tray.gd")
 const CARDS = preload("res://snow_street/memory_cards.res")
 const FACES = preload("res://snow_street/badges.res")
 const MenuArt = preload("res://snow_street/menu_art.gd")
+const Library = preload("res://snow_street/winter_library.gd")
+const Props = preload("res://snow_street/library/eve_props.res")
 # rooms.scn 一楼电视的黑色内屏，中心 (2.533, 1.951, 12.830)，厚 .066。
 # 在朝向沙发的一面留 6 mm 间隔，原 16:9 画片完整留在内框里。
 const TV := Vector3(2.533, 1.951, 12.791)
@@ -21,6 +23,7 @@ var screen: Sprite3D
 var tray: Tray
 var _on_tray := ""
 var tuck: Node3D
+var pillow: Node3D
 var _reaction_at := INF
 var _tuck_line: Label
 const TUCK_SECONDS := 1.15
@@ -54,6 +57,9 @@ func shot(game) -> Array[Vector3]:
 			aim.y -= .12
 			aim.z += (front - 10.) * .55
 		var height := maxf(1.55, (right - left + 1.13) / aspect)
+		if front < 10.5:
+			# 递接与打盹共用同一机位，给沙发外侧的靠枕留出位置。
+			height = maxf(height, (right - left + 1.46) / aspect)
 		if reaction and front > 10.5:
 			# 近处软凳比沙发低 25 厘米。两张插镜一起放宽下沿，避免裁掉膝盖。
 			height = maxf(height, 1.66 + (front - 10.))
@@ -137,8 +143,17 @@ func _share_sofa(sim, film: Film) -> bool:
 
 
 func hold(game) -> void:
+	var film: Film = game.lounge.film
+	if is_instance_valid(pillow):
+		var mate: Node3D = game.art.models[film.viewers[1]]
+		var lead: Node3D = game.art.models[film.viewers[0]]
+		var side := signf(mate.position.x - lead.position.x)
+		# 靠在邻座外侧的扶手上，向内斜靠。盖腿、醒来时仍留在同一处。
+		var sideways := .30 if film.viewers.size() == 3 else .35
+		pillow.global_position = mate.global_position + Vector3(sideways * side, .245, .24)
+		pillow.rotation = Vector3(-.14, -.24 * side, .23 * side)
+		pillow.visible = mate.visible and lead.visible
 	if is_instance_valid(tuck):
-		var film: Film = game.lounge.film
 		var mate: Node3D = game.art.models[film.viewers[1]]
 		var lead: Node3D = game.art.models[film.viewers[0]]
 		var size: float = game.art.RATIO[film.viewers[1]]
@@ -156,7 +171,6 @@ func hold(game) -> void:
 		return
 	if not is_instance_valid(tray):
 		return
-	var film: Film = game.lounge.film
 	var who := film.viewers[0 if film.step == Film.Step.PASS else 1]
 	var holder: Node3D = game.art.models[who]
 	var size: float = game.art.RATIO[who]
@@ -267,6 +281,10 @@ func _clear_show() -> void:
 		tuck.hide()
 		tuck.queue_free()
 	tuck = null
+	if is_instance_valid(pillow):
+		pillow.hide()
+		pillow.queue_free()
+	pillow = null
 	if is_instance_valid(screen):
 		screen.hide()
 		screen.queue_free()
@@ -297,6 +315,14 @@ func _frame(ui, i: int) -> void:
 		tray.hide()
 		screen.get_parent().add_child(tray)
 		tray.set_table(ui.game.art, film.item, [film.viewers[1]], ui.sim.time)
+	if film.step in [Film.Step.NAP, Film.Step.END] and _share_sofa(ui.sim, film) and not is_instance_valid(pillow):
+		# 借用整只软枕，保留原件的包边与四角缝线，只在本场换白色枕面。
+		var colors := {}
+		pillow = Library.colored(Props, "零点软枕", colors, {"dd7863": Library.swatch(colors, "fff6e6")})
+		pillow.name = "FilmPillow"
+		pillow.scale = Vector3.ONE * (.84 if film.viewers.size() == 3 else .64)
+		pillow.hide()
+		screen.get_parent().add_child(pillow)
 	if film.step == Film.Step.END and film.blanket and not is_instance_valid(tuck):
 		tuck = Node3D.new()
 		tuck.name = "FilmQuiltTuck"
@@ -448,7 +474,10 @@ func _press(ui, revision: int, action: String, value: Variant) -> void:
 				film.step = Film.Step.INVITE
 		"toggle": film.toggle(sim, value)
 		"begin": film.begin(sim)
-		"back": film.open(sim)
+		"back":
+			# 只收回邀请，电视页仍持有控制权。真正离场时才通知关闭。
+			film.viewers.resize(1)
+			film.step = Film.Step.TV
 		"offer": film.offer(sim, value)
 		"return":
 			film.item = ""

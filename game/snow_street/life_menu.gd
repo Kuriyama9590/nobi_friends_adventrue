@@ -4,7 +4,8 @@ const Art=preload("res://snow_street/life_art.gd")
 const Breakfast=preload("res://snow_street/breakfast.gd")
 const FOLDED_GOAL:="已收起，可以从「生活」接着做。"
 const PAGES=["出发","编队","待办","衣橱","背包","采买","生活","时光"]
-const WIDE_PAGES=["时光","衣橱","编队","待办","背包","出发","生活","采买","房间布置","家庭日记","家庭厨房","后院菜园","伙伴心情","河畔时光","小家的日常","共同回忆","周末集市","手工台","家居布置","家门信箱","家庭游戏","青岚常客","冬日日历","小家音乐会","电视机","雪地寻脚印"]
+const WIDE_PAGES=["时光","衣橱","编队","待办","背包","出发","生活","采买","房间布置","家庭日记","家庭厨房","后院菜园","伙伴心情","河畔时光","小家的日常","共同回忆","周末集市","手工台","家居布置","家门信箱","家庭游戏","青岚常客","冬日日历","小家音乐会","电视机","雪地寻脚印","客厅照片墙"]
+var wall_menu:=preload("res://snow_street/photo_wall_menu.gd").new()
 var concert_menu:=preload("res://snow_street/family_concert_menu.gd").new()
 var household:=preload("res://snow_street/household_pages.gd").new()
 var pockets:=preload("res://snow_street/family_pockets.gd").new()
@@ -466,6 +467,7 @@ func render()->void:
 	var home_action:=""
 	if a.zone==1 and episode=="" and (not sim.days.tale.active() or sim.days.tale.away):
 		home_action={"冰箱":"查看食材","餐桌":"用餐"}.get(game.near_name,"")
+		if game.near_name=="客厅照片墙":home_action="照片墙"
 		if sim.days.daily_home():
 			home_action={"沙发":"坐下","客厅":"读绘本","圣诞树":"关树灯" if sim.tree_on else "开树灯"}.get(game.near_name,home_action)
 	if home_action!="" and simple and not game.snapping and not phone and a.tasks.is_empty():
@@ -610,6 +612,8 @@ func render()->void:
 	games_menu.hud(self)
 	if is_instance_valid(habits_menu.shortcut) and habits_menu.shortcut.visible and is_instance_valid(bonds_menu.shortcut):
 		bonds_menu.shortcut.hide()
+	# 剧情与触控布局可能在本帧先显示再隐藏邀约，只看最终可见的界面。
+	sim.days.habits.idle.check_hud(game)
 
 # 保存/读档/拍照反馈转发：原样走 sim.say 保留文案与 3.2 秒 flash，另存显式标记供遮挡时补提示。
 func notice(text:String)->void:
@@ -706,12 +710,16 @@ func show_page(name:String,diary_date:=0)->void:
 	preview=-1
 	orders.reset()
 	var target:="" if name==page else name
-	var prior:Dictionary=daily.navigate(self,page,target)
+	var prior:Dictionary=daily.navigate(self,page,target,diary_date)
 	page=target
+	if page=="客厅照片墙":wall_menu.reset()
 	if page=="背包" and prior.is_empty():pockets.reset()
 	if page=="家庭日记" and prior.is_empty():
 		family_pages.reset()
 		if diary_date>0:family_pages.key=diary_date
+		if not daily.trail.is_empty() and daily.trail.back().has("wall_photo"):
+			var pinned:String=daily.trail.back().wall_photo
+			if pinned in sim.days.diary.pages.get(diary_date,{}).get("photos",[]):family_pages.photo=pinned
 	if page=="房间布置":
 		game.display_home.room=sim.selected
 		game.display_home.slot=sim.selected*2
@@ -864,6 +872,9 @@ func rebuild()->void:
 			dress_page("386671")
 			game.tracks.page(self)
 		"共同回忆":bonds_menu.page(self)
+		"客厅照片墙":
+			dress_page("275e53")
+			wall_menu.page(self)
 		"手工台":
 			var from_market:bool=not daily.trail.is_empty() and daily.trail.back().page=="周末集市"
 			craft_menu.page(self,show_page.bind("周末集市") if from_market else Callable())
@@ -1280,8 +1291,7 @@ func notebook()->void:
 				frame.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 				frame.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 				content.add_child(frame)
-				var path:String=game.photo_path(pic.id)
-				var tex:ImageTexture=AlbumView.cached_photo_texture(path)
+				var tex:ImageTexture=AlbumView.household_texture(game,pic.id)
 				if tex:frame.texture=tex
 				else:header("原图不可用，可翻看其他照片")
 				_attach_thumb_opener(frame,tex,photo_ix)

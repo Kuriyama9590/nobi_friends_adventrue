@@ -69,7 +69,7 @@ func _show_photo(game, side: int, id: String) -> void:
 	var print_image: Texture2D = null
 	_missing_prints &= ~(1 << side)
 	if id != "" and game.has_method("photo_path"):
-		print_image = Album.cached_photo_texture(game.photo_path(id))
+		print_image = Album.household_texture(game,id)
 	if print_image == null:
 		if id != "":
 			_missing_prints |= 1 << side

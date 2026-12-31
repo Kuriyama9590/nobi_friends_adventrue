@@ -5,6 +5,8 @@ const Ware=preload("res://snow_street/library/tableware.res")
 const Food=preload("res://snow_street/library/fair_food.res")
 const Late=preload("res://snow_street/kitchen_homecoming.gd")
 const Tray=preload("res://snow_street/meal_tray.gd")
+const RelayView=preload("res://snow_street/kitchen_relay_view.gd")
+var _relay:=RelayView.new()
 const COLORS:=["b8463e","458493","306153","e59833","f47d43"]
 const GAPS:=[1.895,.615,PI,-1.895,-.615]
 var _colors:={}
@@ -20,6 +22,14 @@ var _lifted:Node3D
 var _rest:=Transform3D.IDENTITY
 var _lid_rest:=Transform3D.IDENTITY
 var _lid_closed:=false
+var _carry:Node3D
+var _carry_plan:Dictionary={}
+var _carry_who:=-1
+var _carrying:=false
+var _offer:=-1.
+var _match_revision:=-1
+var _paper_offset:=Vector2.ZERO
+var _covered:Node3D
 
 # 只有在留饭地点打开实物页才暂时靠近。收起后仍沿用玩家原来的镜头方向和远近。
 func focus(sim,place:String)->Vector3:
@@ -48,7 +58,38 @@ func _anchor(key:int,empty:=false)->Vector3:
 func page_focus(sim,k)->Vector3:
 	_put_back()
 	_show_key=-1
+	_carrying=false
+	_offer=-1.
+	if k.screen=="合做" and k.drawer=="接力":
+		return _relay.focus(sim,k)
+	var handoff:Dictionary=k.leave.handoff(k)
+	var idle:bool=Late._ready(sim.actor()) and not sim.actor().moving and sim.actor().tasks.is_empty() and not Late._quiet(sim)
 	var key:int=k.leave.receipt(k)
+	# 成功回执只借用本人的主格。时间从确认开始算，慢帧不补演，不排回调。
+	if k.screen=="饭盒" and key>=0 and k.leave._placed_ms>=0:
+		if ((_table|_fridge)&(1<<key))==0:paint(sim,1)
+		if not idle or k._ui.motion_off:
+			k.leave._placed_ms=-1
+			_match_revision=-1
+			if not idle:return Vector3.INF
+		else:
+			var elapsed:=Time.get_ticks_msec()-int(k.leave._placed_ms)
+			if elapsed<400:
+				for p:Dictionary in sim.days.kitchen.packs:
+					if p.get("sender",-1)!=sim.selected or p.who*3+p.slot!=key or not p.has("place"):continue
+					if sim.days.kitchen.homecoming._match(p).get("unsealed",-1)!=0:break
+					_offer=elapsed/400.
+					handoff=p
+					break
+	if not handoff.is_empty() and idle:
+		var plan:Dictionary=sim.days.kitchen.entries[handoff.id].plan
+		if not is_instance_valid(_carry) or _carry_plan!=plan or _carry_who!=handoff.who:
+			if is_instance_valid(_carry):_carry.free()
+			_carry_plan=plan.duplicate(true)
+			_carry_who=handoff.who
+			_carry=_make(_carry_who*3,plan)
+		_carrying=true
+		return sim.at(sim.selected)+Vector3.UP*.62
 	if k.screen=="饭盒":
 		if key<0:return Vector3.INF
 		for p:Dictionary in sim.days.kitchen.packs:
@@ -74,8 +115,23 @@ func page_focus(sim,k)->Vector3:
 # 原地取景。放好时看清存放处，打开和吃完时把本人及同一格同时留在侧栏外。
 func shot(game,point:Vector3)->Array[Vector3]:
 	var s=game.sim
+	if game.ui.kitchen_menu.screen=="合做":
+		return _relay.shot(game,point)
+	if _carrying:
+		var aim:=point+Vector3(-.14,-.045,.25)
+		return [aim,aim+Vector3(-1.24,1.06,2.56)]
 	if game.ui.kitchen_menu.screen=="饭盒":
 		var close:=Vector3(-1.92,.39,.38) if point.x>15. else Vector3(-.98,1.19,1.27)
+		var k=game.ui.kitchen_menu
+		if _match_revision==k._pantry_revision and k.leave._placed_ms>=0:
+			# 把签的屏幕位置换算成落点镜头的取景偏移，模型始终在原处。
+			var paper:Node3D=_door_note if point.x>15. else _portions[k.leave.receipt(k)].get_node("Note")
+			if point.x<15.:
+				var front:Vector3=paper.get_parent().global_basis.z.normalized()
+				close=front*1.60+Vector3.UP*1.19
+			var axes:=Basis.looking_at(-close,Vector3.UP)
+			var shift:=Vector3(-_paper_offset.x,_paper_offset.y,0.)*close.length()*2.*tan(deg_to_rad(20.))
+			point=paper.global_position+axes*shift
 		return [point,point+close]
 	var face:Vector3=s.at(s.selected)+Vector3.UP*.72*game.art.RATIO[s.selected]
 	var center:=point.lerp(face,.49)
@@ -97,6 +153,28 @@ func shot(game,point:Vector3)->Array[Vector3]:
 
 func look_at_meal(game,point:Vector3)->void:
 	var s=game.sim
+	if game.ui.kitchen_menu.screen=="合做":
+		_relay.pose(game)
+		return
+	if _carrying:
+		var actor:Node3D=game.art.models[s.selected]
+		for i in 5:
+			if i!=s.selected and s.nearby(i,s.selected) and s.at(i).distance_to(s.at(s.selected))<1.1:
+				for node in [game.art.models[i],game.art.shadows[i],game.art.icons[i],game.art.bags[i]]:node.hide()
+		show()
+		_carry.show()
+		_show_portion(game,actor,_carry)
+		if _offer>=0.:
+			var edge:float=game.ui.panel.get_global_transform_with_canvas().origin.x
+			var height:float=game.get_viewport().get_visible_rect().size.y
+			var paper:Node3D=_carry.get_node("Note")
+			_paper_offset=(game.camera.unproject_position(paper.global_position)-Vector2(edge,height)*.5)/height
+			_match_revision=game.ui.kitchen_menu._pantry_revision
+			# 宽屏可能同时收入冰箱门。托签期间不让同一张签提前出现在背景。
+			var key:int=game.ui.kitchen_menu.leave.receipt(game.ui.kitchen_menu)
+			_covered=_door_note if (_fridge&(1<<key))!=0 else _portions.get(key)
+			if is_instance_valid(_covered):_covered.hide()
+		return
 	if game.ui.kitchen_menu.screen not in Late.PLACES or s.actor().moving or s.actor().busy!="":return
 	var actor:Node3D=game.art.models[s.selected]
 	if _show_key>=0:
@@ -110,6 +188,8 @@ func look_at_meal(game,point:Vector3)->void:
 	actor.rotation.y=front+clampf(angle_difference(front,atan2(dish.x,dish.z)),-.76,.76)
 
 func _put_back()->void:
+	if is_instance_valid(_covered):_covered.show()
+	_covered=null
 	if not is_instance_valid(_lifted):return
 	_lifted.transform=_rest
 	_lifted.get_node("Lid").transform=_lid_rest
@@ -117,13 +197,13 @@ func _put_back()->void:
 	_lifted=null
 
 # 只移动本格已有的餐具、盖和签，原摆位不留第二份。翻页、收起、换人即归位。
-func _show_portion(game,actor:Node3D)->void:
+func _show_portion(game,actor:Node3D,carried:Node3D=null)->void:
 	var s=game.sim
 	var i:int=s.selected
 	var eye:Vector3=game.camera.global_position-actor.global_position
-	actor.rotation.y=atan2(eye.x,eye.z)-.09
+	actor.rotation.y=atan2(eye.x,eye.z)+(.15 if carried else -.09)
 	game.art.ring.hide()
-	var portion:Node3D=_portions.get(_show_key)
+	var portion:Node3D=carried if carried else _portions.get(_show_key)
 	if not is_instance_valid(portion) or not portion.is_visible_in_tree():
 		actor.animate({},"beam",s.time,false)
 		return
@@ -135,6 +215,16 @@ func _show_portion(game,actor:Node3D)->void:
 	_lid_closed=lid.visible
 	var pose:Dictionary={}
 	game.art.supper.pour_pose(pose,.19,i==4)
+	pose.head.basis=Basis(Vector3.UP,-.16 if not _lid_closed else -.055)*Basis(Vector3.RIGHT,.19)
+	if carried:
+		pose.left_hand.origin.x-=9.
+		pose.right_hand.origin.x+=9.
+	if carried and _offer>=0.:
+		var reach:=smoothstep(.08,.82,_offer)
+		var nod:=sin(PI*_offer)
+		pose.head.basis=Basis(Vector3.UP,-.055)*Basis(Vector3.RIGHT,.19+.16*nod-.14*reach)
+		for hand in ["left_hand","right_hand"]:
+			pose[hand].origin+=Vector3(0.,8.*nod-10.*reach,19.*reach)
 	if not _lid_closed:
 		# 餐食留在一侧，另一只手把盖移开。吃饭仍须再点一次。
 		pose.right_hand.origin.x+=31.
@@ -153,6 +243,11 @@ func _show_portion(game,actor:Node3D)->void:
 		lid.global_basis=forward*Basis(Vector3.RIGHT,.93).scaled_local(_lid_rest.basis.get_scale()*size)
 
 func clear_view()->void:
+	_match_revision=-1
+	_offer=-1.
+	if is_instance_valid(_carry):_carry.free()
+	_carry=null
+	_carrying=false
 	_put_back()
 	_show_key=-1
 	hide()
@@ -167,7 +262,13 @@ func clear_view()->void:
 	_door_note=null
 
 func paint(sim,zone:int)->void:
+	_relay.reset()
+	if is_instance_valid(_carry) and _lifted==_carry:
+		# 收起或被其他演出接管时，本帧不会经过 page_focus。
+		_carrying=false
+		_offer=-1.
 	_put_back()
+	if is_instance_valid(_carry):_carry.hide()
 	if zone!=1:
 		hide()
 		return
@@ -258,7 +359,7 @@ func _layout(mask:int,cold:bool)->void:
 			portion.position=Vector3(7.72,.917,6.46)+Vector3(cos(angle),0,sin(angle))*.411
 			portion.rotation.y=PI*.5-angle
 
-func _make(key:int)->Node3D:
+func _make(key:int,preview:Dictionary={})->Node3D:
 	var portion:=Node3D.new()
 	portion.name="Portion%d"%key
 	add_child(portion)
@@ -269,7 +370,7 @@ func _make(key:int)->Node3D:
 		glaze.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		_colors.Glaze=glaze
 	var ceramic:=Library.swatch(_colors,COLORS[floori(key/3.)])
-	var plan:Dictionary=_plans[key]
+	var plan:Dictionary=preview if not preview.is_empty() else _plans[key]
 	var dish:String=Late.Recipes.resolve(plan).get("dish","")
 	var vessel:Node3D
 	var lid_size:=.44

@@ -62,7 +62,7 @@ func _go(where:String)->void:
 func _texture(id:String,art_id:=-1)->Texture2D:
 	if art_id>=0:return ui.craft_menu.puzzle_copy(ui,art_id)
 	if id=="" or not Puzzle.Diary._photo_id(id) or Puzzle.picture(sim,id).is_empty():return null
-	return Album.cached_photo_texture(ui.game.photo_path(id))
+	return Album.household_texture(ui.game,id)
 
 func _card(index:int,texture:Texture2D,full:=false,snow_card:Dictionary={})->void:
 	var frame:=Control.new()

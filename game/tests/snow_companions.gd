@@ -925,15 +925,37 @@ func interrupt_rules()->void:
 	# 显式打开、收起一次，避免依赖前面阻断矩阵的残留画面。
 	app.ui.show_page("背包")
 	app.ui.show_page("")
-	check(app.ui.panel.visible and not app.ground_enabled(),"侧页淡出期间不接收场景点击")
-	await create_timer(.25).timeout
-	check(not app.ui.panel.visible and app.ground_enabled(),"侧页淡出后可操作")
+	var face:Vector2=app.camera.unproject_position(head_world(1))
+	var guard=app.ui.drawer.guard
+	var blocked:bool=app.ui.panel.visible and guard.closing and not app.ground_enabled()
+	# 走实际视口分发，先试完整误点，再让第二次按压跨过退场回调。
+	root.push_input(make_button(MOUSE_BUTTON_LEFT,true,face))
+	blocked=blocked and guard._blocked_mouse and not app.pointing and app.contact.target.is_empty()
+	root.push_input(make_button(MOUSE_BUTTON_LEFT,false,face))
+	blocked=blocked and not guard._blocked_mouse and not app.pointing and m.current.is_empty() and s.selected==0
+	root.push_input(make_button(MOUSE_BUTTON_LEFT,true,face))
+	check(blocked and guard._blocked_mouse and not app.pointing and app.contact.target.is_empty(),"侧页淡出期间不接收场景点击")
+	# 透明度归零后仍可能等串联回调。只等到面板隐藏，最多 120 帧或 1 秒游戏时间。
+	var frames:=0
+	var elapsed:=0.
+	while app.ui.panel.visible and frames<120 and elapsed<1.:
+		await process_frame
+		frames+=1
+		elapsed+=root.get_process_delta_time()
+		blocked=blocked and guard._blocked_mouse and not app.pointing and app.contact.target.is_empty()
+		if app.ui.panel.visible:
+			blocked=blocked and guard.closing and not app.ground_enabled()
+	var closed:bool=not app.ui.panel.visible and not guard.closing and app.ground_enabled()
+	root.push_input(make_button(MOUSE_BUTTON_LEFT,false,face))
+	var clean_release:bool=not guard._blocked_mouse and not app.pointing and app.contact.target.is_empty() and m.current.is_empty() and s.selected==0 and s.actor().tasks.is_empty()
+	print("PANEL_CLOSE frames=",frames," elapsed=",elapsed," blocked=",blocked," closed=",closed," clean_release=",clean_release)
+	check(closed and blocked and clean_release and elapsed<=1.,"侧页淡出后可操作")
 	app.toggle_ground()
 	check(not app.allow_ground,"点地开关切换")
-	var face:Vector2=app.camera.unproject_position(head_world(1))
 	mb(MOUSE_BUTTON_LEFT,true,face)
+	var hit:bool=app.contact.target.get("id",-1)==1
 	mb(MOUSE_BUTTON_LEFT,false,face)
-	check(m.current.get("kind","")=="greet" and s.selected==1,"点人不受点地开关影响")
+	check(hit and m.current.get("kind","")=="greet" and s.selected==1,"点人不受点地开关影响")
 	m.halt()
 	app.toggle_ground()
 	street_cluster()

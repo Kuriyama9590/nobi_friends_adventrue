@@ -62,6 +62,39 @@ static func _kitchen_line(detail:String,lead:int,mate:int)->String:
 				"下次做"+dish+"，你挑配料，我来掌勺。"][lead]
 	return "还记得咱们那天在厨房忙什么吗？"
 
+const MEAL_LINES:=[
+	"我自己都馋着，还先紧着你呢。",
+	"少不了你那份，我心里记着数。",
+	"没声张，就想悄悄藏点心意。",
+	"平时老逗你，那回倒真挺惦记你的。",
+	"我早就替你挪出来了，生怕没顾周全。",
+]
+const UNKNOWN_MEAL:="记得留过一份饭，现在想起来挺暖的。"
+
+static func _meal_line(source:Dictionary,lead:int,mate:int)->String:
+	# 邀请可换人。日记按留饭人、收饭人写入，再用当时的文字核对双方。
+	var people=source.get("who",[])
+	if not people is Array or people.size()!=2 or lead==mate or lead not in people or mate not in people:
+		return UNKNOWN_MEAL
+	var names:Array=Pose.Cast.HEROES
+	if lead not in range(names.size()) or mate not in range(names.size()):return UNKNOWN_MEAL
+	var sender:int=people[0]
+	var recipient:int=people[1]
+	var giver:String=names[sender]
+	var receiver:String=names[recipient]
+	var detail:String=source.get("detail","")
+	var confirmed:=detail.begins_with(receiver+" 发现了 "+giver+" 留在饭盒") \
+		or detail.begins_with(receiver+" 吃了 "+giver+" 留在") \
+		or detail.begins_with(receiver+" 吃完了"+giver+"留的")
+	# 旧发现日记的开盒叙述不可靠，只认收饭人原话里的称呼。
+	if detail.begins_with(receiver+" 回到家，打开饭盒。"):
+		var thanks:=detail.get_slice("“",1)
+		confirmed=thanks.begins_with(giver+"，看到你留的") or giver+"，谢谢你" in thanks \
+			or "谢谢你，"+giver+"。" in thanks or "谢谢你，"+giver+"！" in thanks \
+			or "谢谢"+giver+"给我留了一份" in thanks
+	if not confirmed:return UNKNOWN_MEAL
+	return MEAL_LINES[sender] if lead==sender else "回家还有人惦记我吃饭。换我给你留一份吧。"
+
 static func line(source:Dictionary,lead:int,mate:int)->String:
 	var detail:String=source.get("detail","")
 	match source.kind:
@@ -73,9 +106,7 @@ static func line(source:Dictionary,lead:int,mate:int)->String:
 		"手工":
 			if "送给了" in detail and not source.get("who",[]).is_empty():
 				return "你还记得我送你的那一件吗？" if source.who[0]==lead else "你送我的那一件，我一眼就认得出来。"
-		"留饭":
-			if not source.get("who",[]).is_empty():
-				return "你回来时，打开饭盒先看见了什么？" if source.who[0]==lead else "回家还有人惦记我吃饭。换我给你留一份吧。"
+		"留饭":return _meal_line(source,lead,mate)
 		"围桌":return "围着桌子吃，怎么就特别香呢？"
 		"合影":return "看我，咱们再摆一次那天的姿势吧！"
 		"找小熊":return "咱们那天是从哪边找到小熊的？"
