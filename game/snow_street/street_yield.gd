@@ -3,6 +3,7 @@ extends RefCounted
 ## 不把道路另一侧本来没有碰到的同伴往玩家身上推。
 const Spacing=preload("res://snow_street/party_spacing.gd")
 var previous:=PackedVector2Array()
+var garden:=preload("res://snow_street/garden_visitor.gd").new()
 
 static func _safe(p:Vector2,visitors:Array)->bool:
 	for i in 5:
@@ -38,6 +39,9 @@ func update(game,dt:float)->void:
 		var foot:=Vector2(origin.x,origin.z)
 		var q:=foot
 		var last:=previous[index]
+		if index==garden.INDEX and garden.update(game,guest,foot,last,self):
+			previous[index]=garden.p
+			continue
 		if not _safe(foot,crowd):
 			var score:=INF
 			for dx in [0.,-.48,.48,-.98,.98,-1.5,1.5]:

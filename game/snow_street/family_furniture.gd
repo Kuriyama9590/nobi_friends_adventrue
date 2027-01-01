@@ -31,6 +31,9 @@ const LABELS := ["沙发左座", "沙发右座", "左边软凳", "右边软凳",
 const REST := 9.0
 const SETTLE := .55
 const MAX_UNDO := 12
+## 自主趴睡沿用普通寻路任务，绘制由自主事件层接管；留足时长，散场时由事件层撤回。
+const AUTONOMOUS_ITEMS := ["autonomous_daily:nap", "autonomous_daily:guard"]
+const NAP_HOLD := 40.0
 
 var owned: int = 1
 var placed: Dictionary = {}
@@ -280,10 +283,7 @@ static func can_style(sim) -> bool:
 	return (quiet_room(sim) or quiet_room(sim, 2)) and sim.days.purse.unlocked and not sim.days.games.active()
 
 
-static func _reserved(person: Dictionary) -> int:
-	if person.tasks.is_empty():
-		return -1
-	var job: Dictionary = person.tasks[0]
+static func _standard_slot(job: Dictionary) -> int:
 	if job.kind != "日常" or job.z != 1 or job.item != "家居落座":
 		return -1
 	var slot: int = LABELS.find(job.label)
@@ -292,9 +292,32 @@ static func _reserved(person: Dictionary) -> int:
 	return slot
 
 
+static func _autonomous_slot(job: Dictionary) -> int:
+	if job.kind != "" or job.z != 1 or job.item not in AUTONOMOUS_ITEMS:
+		return -1
+	if job.duration != NAP_HOLD or not job.has("nap_slot") or not job.nap_slot is int:
+		return -1
+	var slot: int = int(job.nap_slot)
+	if slot not in range(LANDINGS.size()) or job.goal != LANDINGS[slot] or job.label != LABELS[slot]:
+		return -1
+	return slot
+
+
+static func _reserved(person: Dictionary) -> int:
+	if person.tasks.is_empty():
+		return -1
+	var job: Dictionary = person.tasks[0]
+	var slot: int = _standard_slot(job)
+	return slot if slot >= 0 else _autonomous_slot(job)
+
+
 func seated(sim, who: int) -> int:
 	var person: Dictionary = sim.people[who]
-	var slot := _reserved(person)
+	if person.tasks.is_empty():
+		return -1
+	# 自主趴睡把座位当作逻辑占用，但显示交给 companion_moments/autonomous_daily，
+	# 不让普通落座绘制覆盖趴睡和陪伴的逐帧姿势。
+	var slot := _standard_slot(person.tasks[0])
 	if slot < 0 or person.zone != 1 or person.stair >= 0. or person.busy != LABELS[slot] \
 			or person.remaining <= 0. or person.p.distance_to(LANDINGS[slot]) > .01:
 		return -1
@@ -324,12 +347,34 @@ func _queue(sim, who: int, slot: int) -> void:
 	sim.queue(who, 1, LANDINGS[slot], LABELS[slot], "日常", "家居落座", REST)
 
 
+func _release_autonomous(sim, who: int) -> void:
+	var person: Dictionary = sim.people[who]
+	if person.tasks.is_empty():
+		return
+	var first_ours: bool = _autonomous_slot(person.tasks[0]) >= 0
+	var keep: Array = []
+	var removed := false
+	for task: Variant in person.tasks:
+		if task is Dictionary and _autonomous_slot(task) >= 0:
+			removed = true
+		else:
+			keep.append(task)
+	if not removed:
+		return
+	if first_ours:
+		# 清掉自己占用的当前行动；玩家后来追加的待办继续保留。
+		sim.clear(who)
+	person.tasks = keep
+
+
 func sit(sim, together: bool = false) -> bool:
 	if not available(sim) or reading.active():
 		return _fail("等大家忙完，再坐下来歇歇。")
 	var members: Array = sim.team(sim.selected).duplicate() if together else [sim.selected]
 	if members.is_empty():
 		return _fail("先选一位伙伴。")
+	for who: int in members:
+		_release_autonomous(sim, who)
 	# 刚合上书的伙伴可能还坐着。沿用本人的座位，不给他再订一张凳子。
 	var staying: Array[int] = []
 	var joining: Array[int] = []

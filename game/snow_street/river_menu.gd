@@ -8,18 +8,35 @@ var tab:=0
 var chosen:={}
 var _ui
 var _owner:=0
+var _actor:=-1
 var _sim
 var _log:Records
+var _exchange_open:=false
+var _exchange_partner:=-1
+var _exchange_own_slot:=-1
+
+func _reset_exchange(clear_receipt:=false)->void:
+	_exchange_open=false
+	_exchange_partner=-1
+	_exchange_own_slot=-1
+	if _log==null:return
+	if clear_receipt:_log.exchange.reset_transient()
+	else:_log.exchange.cancel()
 
 func _tab(n:int)->void:
 	tab=n
 	chosen={}
+	_reset_exchange(true)
 	_ui.content.get_parent().scroll_vertical=0
 	_ui.rebuild()
 
 func open(ui,which:int)->void:
 	tab=which
 	chosen={}
+	_exchange_open=false
+	_exchange_partner=-1
+	_exchange_own_slot=-1
+	ui.game.sim.days.river.exchange.reset_transient()
 	if ui.page!=PAGE:ui.show_page(PAGE)
 	else:ui.rebuild()
 
@@ -85,11 +102,13 @@ func _route(title:String,spot:String,primary:=false)->void:
 	_ui.button(_ui.content,title,travel.bind(_ui,spot),primary)
 
 func _lunch(cloth:int,plate:int)->void:
+	_reset_exchange(true)
 	_finish(_log.set_out(_sim,cloth,plate))
 
 func _pack_up()->void:
 	_log.clear_mat(_sim)
 	chosen={}
+	_reset_exchange(true)
 	_ui.show_page("")
 	_sim.say("收好野餐布了，没吃完的便当各自带着。")
 
@@ -103,23 +122,169 @@ func _invite()->void:
 func _gather()->void:
 	_log.clear_mat(_sim)
 	chosen={}
+	_reset_exchange(true)
 	_sim.gather()
 	_ui.show_page("")
 	_sim.say("等大家到齐了，一起打开便当盒吧。")
 
 func _serve(parcel:Dictionary,guest:int)->void:
 	if _ui.page!=PAGE or tab!=2 or not is_same(chosen,parcel):return
+	_reset_exchange(true)
 	var ok:=_log.eat(_sim,parcel,guest)
 	chosen={}
 	_finish(ok,ok)
 
 func _pic()->void:
+	_reset_exchange(true)
 	_ui.show_page("")
 	_ui.game.take_photo()
 
 func _select(packet:Dictionary)->void:
+	_reset_exchange(true)
 	chosen=packet
 	_ui.rebuild()
+
+func _dish_name(entry:Dictionary)->String:
+	var dish:String=Recipes.resolve(entry.plan).get("dish","")
+	var title:String=entry.get("title","")
+	return dish if title=="" or title==dish else title+"（"+dish+"）"
+
+func _exchange_start()->void:
+	_reset_exchange(true)
+	chosen={}
+	_exchange_open=true
+	_ui.rebuild()
+
+func _exchange_pick_partner(partner:int)->void:
+	if not _exchange_open or _ui.page!=PAGE or tab!=2:return
+	if partner not in _log.exchange_partners(_sim):
+		_reset_exchange(false)
+		_ui.notice("这位伙伴现在不能交换便当。")
+		_ui.rebuild()
+		return
+	_exchange_partner=partner
+	chosen={}
+	_log.exchange.cancel()
+	var own_slots=_log.exchange.slots(_sim.days.kitchen.packs,_sim.selected)
+	if not own_slots.any(func(parcel):return parcel.slot==_exchange_own_slot):_exchange_own_slot=-1
+	if _exchange_own_slot>=0 and not _log.exchange_preview(_sim,partner,_exchange_own_slot):
+		_ui.notice(_log.error)
+		_exchange_own_slot=-1
+	_ui.rebuild()
+
+func _exchange_pick_slot(slot:int)->void:
+	if not _exchange_open or _exchange_partner<0 or _ui.page!=PAGE or tab!=2:return
+	if _log.exchange_preview(_sim,_exchange_partner,slot):
+		_exchange_own_slot=slot
+	else:
+		_ui.notice(_log.error)
+		_exchange_own_slot=-1
+	_ui.rebuild()
+
+func _exchange_cancel()->void:
+	_reset_exchange(false)
+	_ui.rebuild()
+
+func _exchange_dismiss()->void:
+	_reset_exchange(true)
+	_ui.rebuild()
+
+func _exchange_menu_live()->bool:
+	return _ui.page==PAGE and tab==2 and _exchange_open and _exchange_partner>=0 \
+		and _exchange_own_slot>=0 and is_same(_log,_sim.days.river)
+
+func _confirm_exchange(token:int)->void:
+	var guard:=Callable(self,"_exchange_menu_live")
+	if not guard.call():
+		_ui.notice("交换菜单已经变了，请重新打开。")
+		_reset_exchange(false)
+		_ui.rebuild()
+		return
+	var ok:=_log.exchange_confirm(_sim,token,guard)
+	if not ok:_ui.notice(_log.error)
+	_reset_exchange(false)
+	_ui.rebuild()
+
+func _exchange_receipt(data:Dictionary)->void:
+	var partner:int=data.partner
+	_text("交换好了",true)
+	_text("你换给 %s：%s · %s　%s → %s 的 %s · %s"%[
+		_sim.HEROES[partner],data.out.from_box,_sim.days.kitchen.SLOT_NAMES[data.out.from_slot],data.out.dish,
+		_sim.HEROES[partner],data.out.to_box,_sim.days.kitchen.SLOT_NAMES[data.out.to_slot]])
+	_text("%s 换给你：%s · %s　%s → 你的 %s · %s"%[
+		_sim.HEROES[partner],data.in.from_box,_sim.days.kitchen.SLOT_NAMES[data.in.from_slot],data.in.dish,
+		data.in.to_box,_sim.days.kitchen.SLOT_NAMES[data.in.to_slot]])
+	_text("%s：「%s」"%[_sim.HEROES[partner],data.line],true)
+	_text("这道菜已经留在家庭厨房手记里，回家可点开它，按已有食谱复做。")
+	var row=_ui.bar(_ui.content)
+	_ui.button(row,"再换一格",_exchange_start)
+	_ui.button(row,"收好交换盒",_exchange_dismiss,true)
+
+func _exchange_section()->void:
+	var exchange=_log.exchange
+	if not exchange.receipt.is_empty():
+		_exchange_receipt(exchange.receipt)
+		return
+	var partners:Array=_log.exchange_partners(_sim)
+	if partners.is_empty():return
+	_text("河畔交换盒",true)
+	if not _exchange_open:
+		_text("两位都在席、都带随身便当时，可以各挑一格互换；留饭不参与。")
+		_ui.button(_ui.content,"打开交换盒",_exchange_start)
+		return
+	if _exchange_partner not in partners:
+		_exchange_partner=-1
+		_exchange_own_slot=-1
+		exchange.cancel()
+	_text("先选伙伴",true)
+	var people:=HFlowContainer.new()
+	_ui.content.add_child(people)
+	for i in partners:
+		_ui.button(people,"和 %s 换"%_sim.HEROES[i],_exchange_pick_partner.bind(i),_exchange_partner==i)
+	if _exchange_partner<0:return
+	var kitchen=_sim.days.kitchen
+	var packs:Array=kitchen.packs
+	var theirs:Dictionary=exchange.partner_choice(packs,_exchange_partner)
+	if theirs.is_empty():return
+	var partner_name:String=_sim.HEROES[_exchange_partner]
+	_text("%s 挑了 %s · %s　%s"%[partner_name,theirs.box,kitchen.SLOT_NAMES[theirs.slot],
+		_dish_name(kitchen.entries[theirs.id])],true)
+	var last:Dictionary=exchange.last(_sim.selected,_exchange_partner)
+	if not last.is_empty():
+		_text("上次交换：你换给 %s %s，%s 换给你 %s。"%[
+			partner_name,last.given.dish,partner_name,last.received.dish])
+	var earlier:Array=exchange.recognized(_sim.selected,_exchange_partner,kitchen.entries[theirs.id].plan)
+	_text("你拿哪一格来换？",true)
+	var own_row:=HFlowContainer.new()
+	_ui.content.add_child(own_row)
+	var own_slots:Array=exchange.slots(packs,_sim.selected)
+	for parcel in own_slots:
+		_ui.button(own_row,"用 %s · %s 换"%[kitchen.SLOT_NAMES[parcel.slot],
+			_dish_name(kitchen.entries[parcel.id])],_exchange_pick_slot.bind(parcel.slot),
+			parcel.slot==_exchange_own_slot)
+	if not exchange.session.is_empty() and _exchange_own_slot>=0:
+		var left:Dictionary=exchange.session.left
+		var right:Dictionary=exchange.session.right
+		_text("双方预览",true)
+		_text("你换给 %s：%s · %s　%s → %s 的 %s · %s"%[
+			partner_name,left.packet.box,kitchen.SLOT_NAMES[left.packet.slot],_dish_name(kitchen.entries[left.id]),
+			partner_name,right.packet.box,kitchen.SLOT_NAMES[right.packet.slot]])
+		_text("%s 换给你：%s · %s　%s → 你的 %s · %s"%[
+			partner_name,right.packet.box,kitchen.SLOT_NAMES[right.packet.slot],_dish_name(kitchen.entries[right.id]),
+			left.packet.box,kitchen.SLOT_NAMES[left.packet.slot]])
+		for plan in [left.plan,right.plan]:
+			for dish in exchange.recognized(_sim.selected,_exchange_partner,plan):
+				if dish not in earlier:earlier.append(dish)
+		if not earlier.is_empty():
+			_text("认出上次换过的菜："+"、".join(earlier)+"。")
+		_text("确认前可以换伙伴或自己的格；取消不会动便当。")
+		var action=_ui.bar(_ui.content)
+		_ui.button(action,"确认交换这两格",_confirm_exchange.bind(exchange.session.token),true)
+		_ui.button(action,"取消交换",_exchange_cancel)
+	else:
+		if not earlier.is_empty():
+			_text("认出上次换过的菜："+"、".join(earlier)+"。")
+		_ui.button(_ui.content,"取消交换",_exchange_cancel)
 
 func _angler()->void:
 	if not _log.caught.is_empty():
@@ -216,6 +381,7 @@ func _picnic()->void:
 				if not _log.seated(_sim,i):continue
 				_ui.button(people,"自己吃" if _sim.selected==i else "给 "+_sim.HEROES[i],_serve.bind(chosen,i),i==_sim.selected)
 			_ui.button(people,"先不分",_select.bind({}))
+	_exchange_section()
 	var row=_ui.bar(_ui.content)
 	_ui.button(row,"合影",_pic,true)
 	_ui.button(row,"坐一会儿",_ui.show_page.bind(""))
@@ -225,9 +391,11 @@ func page(ui)->void:
 	_ui=ui
 	_sim=ui.game.sim
 	_log=_sim.days.river
-	if _owner!=_log.get_instance_id():
+	if _owner!=_log.get_instance_id() or _actor!=_sim.selected:
 		_owner=_log.get_instance_id()
+		_actor=_sim.selected
 		chosen={}
+		_reset_exchange(true)
 	ui.dress_page(INK)
 	ui.badge.text="河畔时光    ·    "+_sim.HEROES[_sim.selected]
 	var row=ui.bar(ui.content)

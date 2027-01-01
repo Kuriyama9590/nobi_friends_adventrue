@@ -52,6 +52,39 @@ static func _free(sim,i:int)->bool:
 	var person:Dictionary=sim.people[i]
 	return person.auto and sim.team(i).size()==1 and Moments.free_to_play(person) and person.remaining<=0. and not person.bath_wait and not _reserved(sim,i)
 
+## 整队停稳时的原地呼应只借用空档，不改变任何人的 auto、队伍或自由活动开关。
+## 习惯邀约、在途邀约和窗边读画仍优先，避免两套演出争同一组角色。
+func ambient_quiet(sim)->bool:
+	if sim.manual or sim.meeting or sim.story>0. or sim.pace<=0. or sim.is_bedtime():
+		return false
+	if sim.days.night.active>=0 or sim.days.night.ending or sim.days.games.active():
+		return false
+	if sim.days.duet.action!="" or not sim.days.bonds.action.is_empty():
+		return false
+	if sim.days.furniture.reading.active() or sim.days.tale.active():
+		return false
+	if sim.days.using!="" and sim.days.until>sim.time:
+		return false
+	if _pair_running() or not invite.is_empty() or idle.speaking(sim):
+		return false
+	return true
+
+func ambient_ok(sim,ids:Array)->bool:
+	if not ambient_quiet(sim):
+		return false
+	for raw in ids:
+		var i:int=int(raw)
+		if i not in range(5) or i==sim.tracks_occupant:
+			return false
+		var person:Dictionary=sim.people[i]
+		if person.zone!=sim.actor().zone or not Moments.free_to_play(person) or person.bath_wait:
+			return false
+		if _reserved(sim,i) or _listed(i):
+			return false
+		if i in sim.days.river.party or i==sim.days.river.fisher or i==sim.days.river.host:
+			return false
+	return true
+
 func _roll_day(sim)->void:
 	var today:=Diary.day(sim)
 	if today==day:return

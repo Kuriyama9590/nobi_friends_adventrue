@@ -14,6 +14,16 @@ const VIEWS=[
 ]
 const FOV=110.
 const ATLAS="res://snow_street/window_views.res"
+const UPPER_PATH:="res://snow_street/upper_window.res"
+const UPPER_LIGHT:="res://snow_street/upper_window_light.res"
+const UPPER_CROP:=Rect2(.15625,.3125,.65625,.5625)
+var upper_glass:ShaderMaterial
+var watching_upper:=false
+var arcade_connected:=false
+var near_upper:=false
+var pending_upper:=""
+const UpperStreet=preload("res://snow_street/upper_street.gd")
+var pedestrians:UpperStreet
 
 # 只在早餐后靠近后院玻璃的几句里打开。让玻璃里的表情、衣服和动作与当前模型一致。
 const FIGURES:=1<<16
@@ -40,6 +50,7 @@ func pane(wall:Node3D,tile:int,point:Vector3,w:float,h:float)->void:
 	mat.set_shader_parameter("tile",tile)
 	mat.set_shader_parameter("anchor",VIEWS[tile][0])
 	mat.set_shader_parameter("outward",VIEWS[tile][1])
+	if tile==9:upper_glass=mat
 	panes.append(mat)
 	var part:=MeshInstance3D.new()
 	part.mesh=quad
@@ -119,7 +130,62 @@ func _end_reflection()->void:
 		if is_instance_valid(part):part.layers &= ~FIGURES
 	masked.clear()
 
+func _upper_source(g)->String:
+	return UPPER_LIGHT if g.mobile_budget.active and g.mobile_budget.light else UPPER_PATH
+
+func _take_upper()->Texture2D:
+	if pending_upper.is_empty():return null
+	var path:=pending_upper
+	pending_upper=""
+	return ResourceLoader.load_threaded_get(path) as Texture2D
+
+func _prepare_upper(g)->void:
+	# 只在接近互动点时预读一份。路过不进窗也要收回请求，退出机台后不立即重载。
+	var near:bool=g.near_name=="观景窗"
+	if near and not near_upper and pending_upper.is_empty():
+		var path:=_upper_source(g)
+		if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path)==OK:
+			pending_upper=path
+	near_upper=near
+	if not near and not pending_upper.is_empty() and ResourceLoader.load_threaded_get_status(pending_upper)!=ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		_take_upper()
+
+func _station_changed(g)->void:
+	# 快门会暂时隐藏控件。按机台状态保持原片和预览一致，退场才释放纹理。
+	var watching:bool=g.arcade.active and g.arcade.station=="观景窗"
+	if watching==watching_upper:return
+	watching_upper=watching
+	if watching:
+		var path:=_upper_source(g)
+		var requested:=pending_upper
+		var detail:=_take_upper()
+		if requested!=path:
+			detail=load(path) as Texture2D if ResourceLoader.exists(path) else null
+		if detail and detail.get_size() in [Vector2(1344,1440),Vector2(2016,2160)]:
+			upper_glass.set_shader_parameter("upper_pair",detail)
+			upper_glass.set_shader_parameter("upper_crop",Vector4(UPPER_CROP.position.x,UPPER_CROP.position.y,UPPER_CROP.size.x,UPPER_CROP.size.y))
+			pedestrians=UpperStreet.new()
+			pedestrians.open(g,VIEWS[9][0],FOV)
+			var crop:=UpperStreet.CROP
+			upper_glass.set_shader_parameter("street_crop",Vector4(crop.position.x,crop.position.y,crop.size.x,crop.size.y))
+			upper_glass.set_shader_parameter("street_people",pedestrians.get_texture())
+			return
+	if pedestrians:
+		upper_glass.set_shader_parameter("street_people",null)
+		upper_glass.set_shader_parameter("street_crop",Vector4.ZERO)
+		pedestrians.queue_free()
+		pedestrians=null
+	upper_glass.set_shader_parameter("upper_crop",Vector4.ZERO)
+	upper_glass.set_shader_parameter("upper_pair",null)
+
 func reflect_friends(g,inside:bool)->void:
+	if upper_glass and DisplayServer.get_name()!="headless":
+		if not arcade_connected:
+			g.arcade.visibility_changed.connect(_station_changed.bind(g))
+			g.tree_exiting.connect(_take_upper)
+			arcade_connected=true
+			_station_changed(g)
+		_prepare_upper(g)
 	# 日常只留窄缝。站到玻璃前找倒影的镜头才将两幅内帘收起。
 	var at_glass:bool=inside and g.tale.guiding() and g.tale.st.key=="mantel" and g.tale.st.line>=3
 	if drapes:drapes.set_open(1. if at_glass else 0.)

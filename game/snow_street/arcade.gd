@@ -7,6 +7,8 @@ const PAPER=Color("fff0d2")
 const GOLD=Color("ffd381")
 const RED=Color("bd3541")
 const ICE=Color("71e2db")
+const UIStyle=preload("res://snow_street/snow_ui_style.gd")
+const DailyIcons=preload("res://snow_street/daily_icons.gd")
 ## 进阶挑战的个人纪录都存在现有 sim.arcade 字典里，随生活存档一起读写：
 ## claw_score / claw_hits 为抓娃娃「三星连抓」最高总分与单局最多命中；
 ## hockey_time 为气垫球「雪夜快攻」最快获胜（十分之一秒），hockey_diff 为最大分差。
@@ -85,6 +87,17 @@ var directions:={}
 var axis:=0
 var locked:=0.
 var buttons:={}
+var scenic_tag_icon:Control
+var scenic_back_icon:Control
+var scenic_press_key:=0
+var scenic_touch_id:=-2
+var scenic_press_inside:=true
+var shutter_flash:=0.
+var photo_pending:=false
+var photo_was_snapping:=false
+var photo_count_before:=0
+var scenic_receipt:=""
+var scenic_receipt_time:=0.
 var play_buttons:={}
 var claw_touch:=-1
 var souvenir:=Node3D.new()
@@ -215,6 +228,8 @@ func setup(game)->void:
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER,Control.PRESET_MODE_KEEP_SIZE)
 	picker.mount(self)
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
+	scenic_tag_icon=_make_scenic_icon("照片","ScenicTagIcon")
+	scenic_back_icon=_make_scenic_icon("返回","ScenicBackIcon")
 	hide()
 	add_child(track)
 	add_child(intro)
@@ -331,6 +346,7 @@ func enter(place:String)->void:
 	hockey_move=[0.,0.]
 	hockey_touch_hold.clear()
 	hockey_mouse_hold=0
+	_reset_scenic_feedback()
 	if station=="气垫球":
 		hockey_opp=pick_hockey_opponent()
 		partner=pick_hockey_partner_index()
@@ -351,7 +367,7 @@ func enter(place:String)->void:
 	for node in app.art.dots+app.art.bags+app.art.icons+app.art.brooms+[app.art.ring]:node.hide()
 	match station:
 		"静雪花园":
-			aim(Vector3(46.5,1.46,-43.26),Vector3(46.5,1.24,-36.76))
+			_frame_garden()
 		"街角歇脚处":
 			aim(Vector3(-25.76,1.42,-42.79),Vector3(-24.76,.9,-35))
 		"抓娃娃":
@@ -366,17 +382,83 @@ func enter(place:String)->void:
 		"合影亭":
 			aim(Vector3(-60,1.54,-60.2),Vector3(-60,.28,-55.8))
 		"观景窗":
-			aim(Vector3(-48,7.59,-54.22),Vector3(-48,4.26,-39))
+			_frame_upper_window()
 		_:
 			aim(Vector3(-49,8.16,-58.64),Vector3(-49,5.68,-66.25))
 	pose()
 	queue_redraw()
+
+func _make_scenic_icon(symbol:String,node_name:String)->Control:
+	var icon:=DailyIcons.new()
+	icon.attach(self,symbol,40,0)
+	icon.name=node_name
+	icon.anchor_left=0.
+	icon.anchor_right=0.
+	icon.anchor_top=0.
+	icon.anchor_bottom=0.
+	icon.size=Vector2(40,40)
+	icon.pivot_offset=Vector2(20,20)
+	icon.hide()
+	return icon
+
+func _is_scenic()->bool:
+	return station in ["观景窗","合影亭","静雪花园"]
+
+func _reset_scenic_press()->void:
+	scenic_press_key=0
+	scenic_touch_id=-2
+	scenic_press_inside=true
+
+func _reset_scenic_feedback()->void:
+	_reset_scenic_press()
+	shutter_flash=0.
+	photo_pending=false
+	photo_was_snapping=false
+	scenic_receipt=""
+	scenic_receipt_time=0.
+	_hide_scenic_icons()
+
+func _hide_scenic_icons()->void:
+	if scenic_tag_icon:scenic_tag_icon.hide()
+	if scenic_back_icon:scenic_back_icon.hide()
+
+func _frame_upper_window()->void:
+	# 越过沙发看向街口。窄屏补水平视野，保留两侧灯台和抱鼓熊。
+	var screen:Vector2=app.get_viewport().get_visible_rect().size
+	app.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	app.camera.fov=maxf(48.,rad_to_deg(2.*atan(.86*screen.y/screen.x)))
+	var narrow:=smoothstep(48.,66.,app.camera.fov)
+	var eye:=Vector3(-47.92,8.13,-53.81)+Vector3(.05,0.,.55)*narrow
+	aim(eye,eye+Vector3(0.,-.24-.018*narrow,1.))
+
+func _garden_spot(slot:int)->Vector3:
+	var lateral:float=(slot-(cast.size()-1)*.5)*1.12
+	# 矮个伙伴不用占满一整格，收回两侧空隙，让边上的同伴离树枝再远一点。
+	for j in cast.size()-1:
+		var gap:float=(2.-Art.RATIO[cast[j]]-Art.RATIO[cast[j+1]])*.45
+		lateral+=gap*(.5 if slot<=j else -.5)
+	var x:=45.66+.936*lateral
+	# 花园石板上沿 .032，两侧铺地 .014，雪面 .018。
+	var z:=-35.57-.35*lateral-.022*lateral*lateral
+	var ground:=.032 if absf(x-46.5)<1.15 else (.014 if z< -35. else .018)
+	return Vector3(x,ground,z)
+
+func _frame_garden()->void:
+	# 从树的内侧斜看灯拱，站位沿机位横轴展开。拍照只移动表现模型。
+	var screen:Vector2=app.get_viewport().get_visible_rect().size
+	app.camera.projection=Camera3D.PROJECTION_PERSPECTIVE
+	app.camera.fov=maxf(46.,rad_to_deg(2.*atan((.12*cast.size()+.045)*screen.y/screen.x)))
+	aim(Vector3(43.66,1.44,-41.06),Vector3(45.74,1.58,-35.62))
+	app.surface.set_shader_parameter("garden_portrait",true)
+	app.art.fill_light(app.art.illumination.lerp(Vector3(.973,.875,.792),app.dusk*.81))
 
 func aim(p:Vector3,to:Vector3)->void:
 	app.camera.position=p
 	app.camera.look_at(to)
 
 func leave()->void:
+	if station=="静雪花园":
+		app.surface.set_shader_parameter("garden_portrait",false)
 	sim.days.bonds.bear_party(sim,[])
 	track.stop()
 	track.stream=null
@@ -409,6 +491,7 @@ func leave()->void:
 	app.contact.touch_id=-1
 	hockey_touch_hold.clear()
 	hockey_mouse_hold=0
+	_reset_scenic_feedback()
 	if hockey_stage:hockey_stage.hide()
 	for device in mechanism.values():device.position=Vector3.ZERO
 	directions.clear()
@@ -622,7 +705,7 @@ func best_line()->String:
 
 func start()->void:
 	if station in ["合影亭","观景窗","静雪花园"]:
-		app.take_photo()
+		_take_scenic_photo()
 		return
 	if station=="街角歇脚处":
 		if sim.bag.buy(sim.selected,"热可可"):
@@ -710,6 +793,19 @@ func strike(lane:int,rim:bool,auto:=false)->void:
 func update_game(delta:float)->void:
 	if not active:return
 	prepare_music()
+	if shutter_flash>0.:
+		shutter_flash=maxf(0.,shutter_flash-delta)
+	if scenic_receipt_time>0.:
+		scenic_receipt_time=maxf(0.,scenic_receipt_time-delta)
+		if scenic_receipt_time==0.:scenic_receipt=""
+	if photo_pending:
+		if app.snapping:photo_was_snapping=true
+		elif photo_was_snapping:
+			photo_pending=false
+			var saved:bool=sim.days.photos.size()>photo_count_before
+			scenic_receipt=app.ui.notice_text
+			if scenic_receipt=="" and not saved:scenic_receipt="相片保存失败"
+			scenic_receipt_time=2.4 if saved else 3.
 	if paused:return
 	elapsed+=delta
 	if station=="气垫球":
@@ -1040,6 +1136,7 @@ const PAUSE_KEYS:={
 func toggle_pause()->void:
 	if not active or phase not in ["play","loading"]:return
 	paused=not paused
+	_reset_scenic_press()
 	track.stream_paused=paused
 	clear_hockey_holds()
 	claw_touch=-1
@@ -1052,9 +1149,83 @@ func toggle_pause()->void:
 		play_buttons={}
 	queue_redraw()
 
+func _take_scenic_photo()->void:
+	if app.snapping:return
+	shutter_flash=.34
+	photo_count_before=sim.days.photos.size()
+	photo_pending=true
+	photo_was_snapping=false
+	app.take_photo()
+	if app.snapping:
+		photo_was_snapping=true
+	else:
+		photo_pending=false
+		if app.ui.notice_text=="请在图形试玩中拍照" or app.ui.notice_text.begins_with("相片保存失败"):
+			scenic_receipt=app.ui.notice_text
+			scenic_receipt_time=2.6
+
+func _scenic_button_rect(key:int)->Rect2:
+	for rect in buttons:
+		if int(buttons[rect])==key:
+			var r:Rect2=rect
+			return r
+	return Rect2()
+
+func _scenic_pointer(e:InputEvent)->bool:
+	var inv:=get_global_transform_with_canvas().affine_inverse()
+	var at:Vector2=Vector2.ZERO
+	if e is InputEventScreenDrag:
+		if scenic_press_key!=0 and scenic_touch_id==e.index:
+			at=inv*e.position
+			scenic_press_inside=_scenic_button_rect(scenic_press_key).has_point(at)
+			queue_redraw()
+		return true
+	if e is InputEventMouseMotion:
+		if scenic_press_key!=0 and scenic_touch_id==-1:
+			at=inv*e.position
+			scenic_press_inside=_scenic_button_rect(scenic_press_key).has_point(at)
+			queue_redraw()
+		return true
+	if e is InputEventScreenTouch and (not e.pressed or e.canceled):
+		if scenic_touch_id==e.index:
+			at=inv*e.position
+			var touch_ev:=e as InputEventScreenTouch
+			var leave_now:bool=scenic_press_key==KEY_ESCAPE and not touch_ev.canceled and scenic_press_inside and _scenic_button_rect(KEY_ESCAPE).has_point(at)
+			_reset_scenic_press()
+			queue_redraw()
+			if leave_now:leave()
+		return true
+	if e is InputEventMouseButton and not e.pressed:
+		if e.button_index==MOUSE_BUTTON_LEFT and scenic_touch_id==-1:
+			at=inv*e.position
+			var mouse_leave_now:bool=scenic_press_key==KEY_ESCAPE and scenic_press_inside and _scenic_button_rect(KEY_ESCAPE).has_point(at)
+			_reset_scenic_press()
+			queue_redraw()
+			if mouse_leave_now:leave()
+		return true
+	if (e is InputEventScreenTouch and e.pressed) or (e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT):
+		if scenic_touch_id!=-2 or app.snapping:return true
+		at=inv*e.position
+		var key:=0
+		for rect in buttons:
+			var r:Rect2=rect
+			if r.has_point(at):
+				key=int(buttons[rect])
+				break
+		if key==KEY_ESCAPE or key==KEY_SPACE:
+			scenic_touch_id=e.index if e is InputEventScreenTouch else -1
+			scenic_press_key=key
+			scenic_press_inside=true
+			if key==KEY_SPACE:start()
+			queue_redraw()
+		return true
+	return false
+
 func command(e:InputEvent)->void:
-	if not active or app.snapping:return
+	if not active:return
 	if e.device==InputEvent.DEVICE_ID_EMULATION:return
+	if _is_scenic() and _scenic_pointer(e):return
+	if app.snapping:return
 	if e is InputEventScreenTouch and (not e.pressed or e.canceled):
 		hockey_touch_hold.erase(e.index)
 		if e.index==claw_touch:claw_touch=-1
@@ -1096,7 +1267,10 @@ func command(e:InputEvent)->void:
 		elif key==KEY_R and phase=="play":start()
 		return
 	if phase=="loading":return
-	if key==KEY_P and phase!="play":app.take_photo();return
+	if key==KEY_P and phase!="play":
+		if _is_scenic():_take_scenic_photo()
+		else:app.take_photo()
+		return
 	if phase!="play":
 		if station=="气垫球":
 			if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:start()
@@ -1136,10 +1310,15 @@ func command(e:InputEvent)->void:
 			caught=absf(locked)+absf(end_claw)<.8
 
 func pose()->void:
+	if station=="观景窗" and app.art.windows.pedestrians:
+		app.art.windows.pedestrians.advance(elapsed)
 	if station=="气垫球":
 		pose_hockey()
 		return
 	var players:=[sim.selected]
+	var garden:=station=="静雪花园"
+	var feet:=PackedVector4Array()
+	if garden:feet.resize(5)
 	if mode and partner:players.append(cast[partner])
 	var j:=0
 	for i in sticks.size():sticks[i].visible=is_music() and i<players.size()*2
@@ -1169,11 +1348,20 @@ func pose()->void:
 		elif is_music() or station in ["合影亭","静雪花园","街角歇脚处"]:
 			if is_music():pos=Vector3(-49+(j-(cast.size()-players.size()-1)*.5)*1.13,5.076,-65.3+(j%2)*.46)
 			else:
-				var home:=Vector3(46.5,.062,-36.92) if station=="静雪花园" else Vector3(-24.52,.062,-36.8) if station=="街角歇脚处" else Vector3(-60,.075,-55.92)
-				pos=home+Vector3((j-(cast.size()-1)*.5)*1.045,0,-.23*(j%2))
-				angle=PI
+				if station=="静雪花园":
+					pos=_garden_spot(j)
+					angle=PI+.365
+				else:
+					var home:=Vector3(-24.52,.062,-36.8) if station=="街角歇脚处" else Vector3(-60,.075,-55.92)
+					pos=home+Vector3((j-(cast.size()-1)*.5)*1.045,0,-.23*(j%2))
+					angle=PI
 			j+=1
 			jump=.094*absf(swing)
+			if garden:
+				# 波浪起跳之间回到石面。关动效或刚进机位时站稳。
+				var bounce:float=elapsed*5.236-i*.68
+				jump=0. if app.ui.motion_off or bounce<=0. else .094*maxf(0.,sin(bounce))
+				feet[i]=Vector4(pos.x,jump,pos.z,Art.RATIO[i])
 			motion.head=Transform3D(Basis(Vector3.BACK,.088*swing),Vector3.ZERO)
 			motion.right_hand=Transform3D(Basis.IDENTITY,Vector3(8.,24.+13.*swing,27.))
 			cel="beam"
@@ -1182,11 +1370,13 @@ func pose()->void:
 			shadow.hide()
 			continue
 		m.show()
-		shadow.show()
+		# 花园只用石面上的脚影，避免抬起的软影片和地面阴影重叠。
+		shadow.visible=not garden
 		shadow.position=pos+Vector3.UP*.012
 		m.position=pos+Vector3.UP*jump
 		m.rotation.y=angle
 		m.animate(motion,cel,elapsed,false)
+	if garden:app.surface.set_shader_parameter("contact_points",feet)
 
 func box(x:float,y:float,w:float,h:float,c:Color,r:=8.)->void:
 	var style:=StyleBoxFlat.new()
@@ -1289,6 +1479,116 @@ func touch_ticket()->void:
 		machine_button(488,717,258,"买热可可",KEY_SPACE,true)
 		machine_button(792,717,258,"合影",KEY_P)
 	else:machine_button(640,717,288,"拍照",KEY_SPACE,true)
+
+func _scenic_safe_rect()->Rect2:
+	var vs:Vector2=get_viewport().get_visible_rect().size
+	var touch=app.ui.touch
+	var side:float=maxf(18.,float(touch.pad)) if app.ui.phone else 20.
+	var top:float=maxf(12.,float(touch.safe_top)) if app.ui.phone else 18.
+	var bottom:float=maxf(12.,float(touch.safe_bottom)) if app.ui.phone else 20.
+	var inv:=get_global_transform_with_canvas().affine_inverse()
+	var a:Vector2=inv*Vector2(side,top)
+	var b:Vector2=inv*Vector2(vs.x-side,vs.y-bottom)
+	return Rect2(a,b-a).abs()
+
+func _place_scenic_icon(icon:Control,center:Vector2,side:float,tint:=Color.WHITE)->void:
+	var target:=Vector2(side,side)
+	var at:=Vector2(roundf(center.x-side*.5),roundf(center.y-side*.5))
+	if icon.position!=at:icon.position=at
+	if icon.size!=target:
+		icon.size=target
+		icon.pivot_offset=target*.5
+		icon.queue_redraw()
+	if icon.modulate!=tint:icon.modulate=tint
+	if not icon.visible:icon.show()
+
+func _viewfinder_corners(r:Rect2)->void:
+	var length:=24.
+	var corners:=[[Vector2(1,1),r.position],[Vector2(-1,1),Vector2(r.end.x,r.position.y)],[Vector2(1,-1),Vector2(r.position.x,r.end.y)],[Vector2(-1,-1),r.end]]
+	for pair in corners:
+		var dir:Vector2=pair[0]
+		var p:Vector2=pair[1]
+		for stroke in [[4.,Color(.09,.23,.19,.13)],[2.,Color(1.,.96,.87,.42)]]:
+			var col:Color=stroke[1]
+			var w:float=stroke[0]
+			draw_line(p,p+Vector2(dir.x*length,0),col,w,true)
+			draw_line(p,p+Vector2(0,dir.y*length),col,w,true)
+
+func _scenic_desc()->String:
+	if station=="观景窗":return "只拍窗外风景"
+	var partner_in_frame:bool=(app.photo_subjects()&~(1<<sim.selected))!=0
+	if station=="合影亭":
+		return "和一起来的伙伴合影" if partner_in_frame else "单人留念 · 也可带伙伴同拍"
+	return "在雪花拱门前和伙伴合影" if partner_in_frame else "在雪花拱门前单人留念"
+
+func scenic_ticket()->void:
+	var sr:=_scenic_safe_rect()
+	var phone:bool=app.ui.phone
+	var vs:Vector2=get_viewport().get_visible_rect().size
+	var narrow:bool=vs.x/maxf(1.,vs.y)<1.72
+	var leave_w:float=(164. if phone else 178.) if narrow else (176. if phone else 194.)
+	var leave_h:=74.
+	var leave_rect:=Rect2(Vector2(sr.end.x-leave_w-10.,sr.position.y+12.),Vector2(leave_w,leave_h))
+	var tag_w:=minf(296.,maxf(250.,sr.size.x-leave_w-76.)) if narrow else minf(368.,maxf(270.,sr.size.x-leave_w-76.))
+	var tag_rect:=Rect2(Vector2(sr.position.x+12.,sr.position.y+12.),Vector2(tag_w,80.))
+	var shutter_w:float=((208. if phone else 236.) if narrow else (312. if phone else 328.))
+	var shutter_h:=88.
+	var shutter_rect:=Rect2(Vector2(sr.end.x-shutter_w-10.,sr.end.y-shutter_h-12.),Vector2(shutter_w,shutter_h))
+	buttons[leave_rect]=KEY_ESCAPE
+	buttons[shutter_rect]=KEY_SPACE
+	_viewfinder_corners(sr)
+
+	# 左上轻量布签：小图标、标题和与成片一致的说明。
+	draw_style_box(UIStyle.style("tag"),tag_rect)
+	var icon_center:=Vector2(tag_rect.position.x+42.,tag_rect.get_center().y)
+	draw_circle(icon_center,25.5,UIStyle.CREAM,true,-1.,true)
+	draw_circle(icon_center,25.5,Color(UIStyle.GOLD,.75),false,1.4,true)
+	_place_scenic_icon(scenic_tag_icon,icon_center,38.)
+	var text_x:=tag_rect.position.x+79.
+	var text_w:=tag_rect.end.x-18.-text_x
+	UIStyle.text(self,UIStyle.Marker,station,Rect2(text_x,tag_rect.position.y+8.,text_w,35.),26.,UIStyle.PAPER,HORIZONTAL_ALIGNMENT_LEFT,20)
+	draw_line(Vector2(text_x,tag_rect.position.y+45.),Vector2(tag_rect.end.x-20.,tag_rect.position.y+45.),Color(UIStyle.GOLD,.34),1.,true)
+	UIStyle.text(self,UIStyle.RoundFace,_scenic_desc(),Rect2(text_x,tag_rect.position.y+47.,text_w,26.),16.,Color("f6e8ca"),HORIZONTAL_ALIGNMENT_LEFT,13)
+
+	# 右上离开：按住预览，滑出取消，松手确认。键盘 Esc 仍即按即退。
+	var leave_cancel:bool=scenic_press_key==KEY_ESCAPE and not scenic_press_inside
+	var leave_down:bool=scenic_press_key==KEY_ESCAPE and scenic_press_inside
+	var leave_over:bool=scenic_press_key==0 and leave_rect.has_point(get_local_mouse_position())
+	var leave_style:="cancel" if leave_cancel else ("press" if leave_down else ("paper_hover" if leave_over else "paper"))
+	draw_style_box(UIStyle.style(leave_style),leave_rect)
+	var shift:=Vector2(0.,2.) if leave_down and not leave_cancel else Vector2.ZERO
+	_place_scenic_icon(scenic_back_icon,Vector2(leave_rect.position.x+31.,leave_rect.get_center().y)+shift,32.,Color(.68,.66,.62) if leave_cancel else Color.WHITE)
+	var leave_label:="取消退出" if leave_cancel else ("离开" if phone else "Esc   离开")
+	UIStyle.text(self,UIStyle.Marker,leave_label,Rect2(leave_rect.position.x+52.+shift.x,leave_rect.position.y+shift.y,leave_rect.size.x-64.,leave_h),24. if (phone or leave_cancel) else 21.,UIStyle.MUTED_INK if leave_cancel else UIStyle.PINE_DEEP,HORIZONTAL_ALIGNMENT_LEFT,17)
+
+	# 右下快门：奶油胶囊配松绿环与浆果快门芯，按下即拍并保留短暂按压反馈。
+	var shutter_down:bool=(scenic_press_key==KEY_SPACE and scenic_press_inside) or shutter_flash>0.
+	var shutter_over:bool=scenic_press_key==0 and shutter_flash<=0. and shutter_rect.has_point(get_local_mouse_position())
+	var shutter_style:="shutter_press" if shutter_down else ("shutter_hover" if shutter_over else "shutter")
+	draw_style_box(UIStyle.style(shutter_style),shutter_rect)
+	var s_shift:=Vector2(0.,2.) if shutter_down else Vector2.ZERO
+	var disc:=Vector2(shutter_rect.position.x+45.,shutter_rect.get_center().y)+s_shift
+	draw_arc(disc,29.,0.,TAU,48.,Color(UIStyle.GOLD_DEEP,.75),1.5,true)
+	draw_circle(disc,26.5,UIStyle.PINE,true,-1.,true)
+	draw_circle(disc,23.5,UIStyle.PAPER,true,-1.,true)
+	draw_circle(disc,18.5 if shutter_down else 20.,UIStyle.BERRY_PRESS if shutter_down else UIStyle.BERRY,true,-1.,true)
+	draw_circle(disc+Vector2(-5.5,-6.),2.2,Color(1.,.92,.86,.52),true,-1.,true)
+	var shutter_label:="拍照" if phone else "空格   拍照"
+	UIStyle.text(self,UIStyle.Marker,shutter_label,Rect2(shutter_rect.position.x+87.+s_shift.x,shutter_rect.position.y+s_shift.y,shutter_rect.size.x-105.,shutter_h),29. if phone else 25.,UIStyle.PINE_DEEP,HORIZONTAL_ALIGNMENT_LEFT,19)
+
+	if scenic_receipt_time>0. and scenic_receipt!="":
+		var fail:bool="失败" in scenic_receipt or "请先" in scenic_receipt
+		var rw:=clampf(UIStyle.RoundFace.get_string_size(scenic_receipt,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+68.,236.,minf(540.,sr.size.x*.52))
+		var rr:=Rect2(Vector2(sr.position.x+14.,sr.end.y-58.),Vector2(rw,46.))
+		draw_style_box(UIStyle.style("receipt"),rr)
+		var dot:=Vector2(rr.position.x+24.,rr.get_center().y)
+		draw_circle(dot,10.,UIStyle.BERRY if fail else UIStyle.GOLD,true,-1.,true)
+		if fail:
+			draw_line(dot+Vector2(-3.,-3.),dot+Vector2(3.,3.),UIStyle.PAPER,2.,true)
+			draw_line(dot+Vector2(3.,-3.),dot+Vector2(-3.,3.),UIStyle.PAPER,2.,true)
+		else:
+			draw_polyline(PackedVector2Array([dot+Vector2(-4.,0),dot+Vector2(-1.,3.5),dot+Vector2(4.5,-3.5)]),UIStyle.PINE_DEEP,2.,true)
+		UIStyle.text(self,UIStyle.RoundFace,scenic_receipt,Rect2(rr.position.x+43.,rr.position.y,rw-55.,rr.size.y),16.,UIStyle.PAPER,HORIZONTAL_ALIGNMENT_LEFT,12)
 
 func ticket()->void:
 	if station=="气垫球":
@@ -1397,13 +1697,16 @@ func lanes()->void:
 
 func _draw()->void:
 	buttons.clear()
+	_hide_scenic_icons()
 	if not active:return
 	if picker.draw(self):return
 	if phase=="loading":
 		box(425,668,430,68,INK)
 		ink(640,702,"调鼓中"+" ·".repeat(1+int(elapsed*5.)%3),22,GOLD,true)
 		if app.ui.phone:machine_button(1176,61,154,"离开",KEY_ESCAPE)
-	elif phase!="play":ticket()
+	elif phase!="play":
+		if _is_scenic():scenic_ticket()
+		else:ticket()
 	elif is_music():lanes()
 	elif station=="抓娃娃":
 		if challenge:
@@ -1426,6 +1729,7 @@ func _draw()->void:
 	if phase=="play" and challenge and station in ["抓娃娃","气垫球"]:
 		cheer_bar(116. if station=="抓娃娃" else 178.)
 	if paused:
+		_hide_scenic_icons()
 		draw_rect(Rect2(0,0,1280,800),Color("091a32aa"))
 		buttons.clear()
 		box(320,290,640,340,INK,16)

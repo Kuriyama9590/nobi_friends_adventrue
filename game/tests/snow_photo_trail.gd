@@ -8,6 +8,7 @@ var attempts:=0
 var archive:={}
 var pairs:={}
 var witnesses:=0
+var window_desc_checked:=0
 
 # 仅验证副本隐藏目标。用快门 PNG、隐藏后和还原后的相同像素交叉排除飞雪和亮度变化。
 # 取头部中心的小圆盘，远景同样检查，不能靠耳尖、光圈或衣角通过。
@@ -153,6 +154,9 @@ func _station(place:String,tag:String,star:bool)->bool:
 	var mask:int=game.photo_subjects()
 	if place=="观景窗":
 		check(mask==0,"风景照没有演员",mask)
+		window_desc_checked+=1
+		var prompt:String=m._scenic_desc()
+		check(not prompt.is_empty() and not ("伙伴" in prompt or "合影" in prompt),"观景窗纯风景提示不宣称合影",prompt)
 	else:
 		check((mask&(1<<sim.selected))!=0,place+" 有指定演员",mask)
 	if tag=="window" or tag=="booth" or tag=="star-07":await shot("screen-"+tag)
@@ -294,5 +298,6 @@ func run()->void:
 	await end_home()
 	check(attempts==44 and walks==40 and shots==(44 if rendered else 0),"完整次数",[walks,attempts,shots])
 	check(witnesses==(40 if rendered else 0),"每一张主题原片都有角色像素",witnesses)
+	check(window_desc_checked>0,"观景窗文案逐次核对",window_desc_checked)
 	print("PHOTO_TRAIL ",checks," checks, ",failed," failures, ",walks," walks, ",attempts," shutters, ",shots," PNG, ",taps," taps")
 	quit(int(failed>0))

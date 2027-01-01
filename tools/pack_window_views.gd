@@ -1,5 +1,5 @@
 extends SceneTree
-## 仅在隔离桌面离线取景。运行时室内只需这张小图集。
+## 仅在隔离桌面离线取景。--upper 单独重拍二楼特写，不重写普通窗景。
 const Views=preload("res://snow_street/window_views.gd")
 const Shops=preload("res://snow_street/shop_plan.gd")
 func _initialize():
@@ -11,7 +11,15 @@ func _initialize():
 func bake():
 	var app=preload("res://snow_street/stage.gd").new()
 	app.add_child(preload("res://snow_street/district.scn").instantiate())
-	root.add_child(app)
+	var target:Viewport=root
+	if "--upper" in OS.get_cmdline_user_args():
+		# 窗口会被桌面工作区限宽。实际拍摄尺寸由离屏视口决定。
+		var capture:=SubViewport.new()
+		capture.size=Vector2i(2048,1280) if "--upper-2x" in OS.get_cmdline_user_args() else Vector2i(3072,1920)
+		capture.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		root.add_child(capture)
+		target=capture
+	target.add_child(app)
 	var lighting:=preload("res://snow_street/winter_sun.gd").new()
 	lighting.install_street(app)
 	var cam:=Camera3D.new()
@@ -21,6 +29,9 @@ func bake():
 	app.snow.hide()
 	for child in app.district.get_children():
 		if child.name.begins_with("Friend") or child.name.begins_with("Car"):child.hide()
+	if "--upper" in OS.get_cmdline_user_args():
+		await bake_upper(app,lighting,cam)
+		return
 	if "--stores" in OS.get_cmdline_user_args():
 		await bake_shops(app,lighting,cam)
 		return
@@ -65,6 +76,72 @@ func bake():
 	tex.create_from_image(atlas,PortableCompressedTexture2D.COMPRESSION_MODE_LOSSY,false,.952)
 	var status:=ResourceSaver.save(tex,Views.ATLAS)
 	print("Window views saved ",status)
+	quit(status)
+
+func upper_lights(app)->void:
+	# 只改本次离线取景的街灯图副本。红、蓝通道分别控制灯下直射和雪地反射。
+	var lights:Texture2D=app.surface.get_shader_parameter("lights")
+	var field:=lights.get_image()
+	if field.is_compressed():field.decompress()
+	field.convert(Image.FORMAT_RGB8)
+	var scale:=Vector2(field.get_size())/192.
+	for lamp:Vector3 in [Vector3(-39.4,-37.8,2.9),Vector3(-58.7,-37.8,2.9),
+			Vector3(-44.1,-35.7,2.55),Vector3(-53.9,-35.7,2.55),
+			Vector3(-46.6,-32.,2.35),Vector3(-51.4,-32.,2.35)]:
+		var center:=(Vector2(lamp.x,lamp.y)+Vector2(96.,96.))*scale
+		var radius:=scale*lamp.z*2.
+		for y in range(floori(center.y-radius.y),ceili(center.y+radius.y)):
+			for x in range(floori(center.x-radius.x),ceili(center.x+radius.x)):
+				var delta:=(Vector2(x+.5,y+.5)-center)/scale/lamp.z
+				var fall:=exp(-delta.length_squared()*1.5)
+				var c:=field.get_pixel(x,y)
+				c.r=lerpf(c.r,1.,.65*fall)
+				c.b=lerpf(c.b,1.,.84*fall)
+				field.set_pixel(x,y,c)
+	field.generate_mipmaps()
+	app.surface.set_shader_parameter("lights",ImageTexture.create_from_image(field))
+
+func bake_upper(app,lighting,cam:Camera3D)->void:
+	# 与第 9 格共用锚点和广角投影。只保留特写能看到的一段，避免整张广角图常驻。
+	var pose:Array=Views.VIEWS[9]
+	cam.position=pose[0]
+	cam.look_at(cam.position+pose[1])
+	var capture:=cam.get_viewport() as SubViewport
+	var size:=capture.size
+	var region:=Rect2i(Vector2i(Views.UPPER_CROP.position*Vector2(size)),Vector2i(Views.UPPER_CROP.size*Vector2(size)))
+	var pair:=Image.create(region.size.x,region.size.y*2,false,Image.FORMAT_RGB8)
+	upper_lights(app)
+	# 店内的原店员在深檐下。从同一批现成街坊借两位照看外摆，
+	# 跟货架一起做深度测试。昼夜两张站位一致，避免黄昏交叠出半透明人影。
+	for side in [-1.,1.]:
+		var clerk:Node3D=app.keepers[2 if side<0. else 5].duplicate(0)
+		app.add_child(clerk)
+		clerk.position=Vector3(-49.+side*3.79,.025,-31.53 if side<0. else -32.08)
+		clerk.rotation.y=-side*1.94
+		clerk.get_node("Head").rotation.x=.11
+		clerk.show()
+	for hour in 2:
+		# 沿用街区实际灯火、天空和雪面材质。斜阳照到屋檐，远山退入晚霞。
+		var dusk:=.42 if hour==0 else .96
+		lighting.photo(app,dusk)
+		app.set_twilight(dusk)
+		app.sky_shader.set_shader_parameter("night",.51 if hour==0 else .89)
+		var ray:Vector4=lighting.orient(0,dusk,.88,false)
+		lighting.grove.light(ray)
+		app.surface.set_shader_parameter("sun_ray",ray)
+		for step in 3:await RenderingServer.frame_post_draw
+		var frame:=capture.get_texture().get_image()
+		if frame.get_size()!=size:
+			push_error("Upper window render size mismatch")
+			quit(3)
+			return
+		frame.convert(Image.FORMAT_RGB8)
+		pair.blit_rect(frame,region,Vector2i(0,hour*region.size.y))
+	var tex:=PortableCompressedTexture2D.new()
+	tex.keep_compressed_buffer=true
+	tex.create_from_image(pair,PortableCompressedTexture2D.COMPRESSION_MODE_LOSSY,false,.975)
+	var status:=ResourceSaver.save(tex,Views.UPPER_LIGHT if size.x==2048 else Views.UPPER_PATH)
+	print("Upper window saved ",status," full=",size," crop=",region," pair=",tex.get_size())
 	quit(status)
 
 func bake_shops(app,lighting,cam:Camera3D)->void:

@@ -3,6 +3,31 @@ extends RefCounted
 const BANK=[Vector2(14.63,-5.04),Vector2(14.92,-6.03),Vector2(15.7,-6.77),Vector2(14.91,-4.07),Vector2(15.85,-3.38)]
 const SEATS=[Vector2(16.02,-5.06),Vector2(16.45,-5.99),Vector2(18.17,-6.14),Vector2(16.46,-4.04),Vector2(18.19,-4.01)]
 
+# 动作从任务终点跳上木凳或地垫，出浴时也回到该点。左凳南边缘 z=4.928，
+# 留出半米才是地砖。两人同时派发时也给候位者及先前已预订的落点让空。
+const TILES:=[Vector2(17.05,5.43),Vector2(18.6,4.54),Vector2(16.89,5.48),
+	Vector2(18.12,5.48),Vector2(18.77,4.96),Vector2(16.93,6.52),Vector2(17.73,5.35)]
+
+static func landing(sim,group:Array,rank:int)->Vector2:
+	var occupied:Array[Vector2]=[]
+	for i in sim.people.size():
+		if group.find(i)>=rank:continue
+		var person:Dictionary=sim.people[i]
+		if person.zone==2 and person.tasks.is_empty():occupied.append(person.p)
+		for job in person.tasks:
+			if job.z==2:occupied.append(job.goal)
+	var best:Vector2=TILES[rank]
+	var score:=-INF
+	for tile:Vector2 in TILES:
+		if not sim.nav.allows(2,tile):continue
+		var gap:=1.04
+		for p in occupied:gap=minf(gap,p.distance_to(tile))
+		var value:=gap-.16*tile.distance_to(TILES[rank])
+		if value>score:
+			best=tile
+			score=value
+	return best
+
 static func band(t:float,a:float,b:float,c:float,d:float)->float:
 	return smoothstep(a,b,t)*(1.-smoothstep(c,d,t))
 

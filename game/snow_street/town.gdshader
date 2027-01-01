@@ -23,6 +23,7 @@ uniform float beat=0.0;
 uniform vec4 headlamps[4];
 uniform vec4 north_beams[6];
 uniform vec4 contact_points[5];
+uniform bool garden_portrait=false;
 uniform float tile_glow[46];
 uniform float night = 0.0;
 uniform float seconds = 0.0;
@@ -705,15 +706,38 @@ void fragment(){
             base*=1.-.22*max(0.,1.-1.47*dot(mound,mound));
         }
     }
+    // 静雪花园合影。两盏吊灯在 (45.48/47.52, 约 3, -33.2)，
+    // 沿石径照出一段相交的暖光，投影由本次实际站位决定。
+    bool garden=garden_portrait && visitor_zone==0 && !house_grid && !shop_room;
+    bool path_lit=garden && n.y>.82 && abs(world.y)<.16 && abs(p.x-46.5)<5.4 && abs(p.y+34.8)<6.5 && material!=1.;
+    if(path_lit && night>.001){
+        vec2 local_path=p-vec2(46.5,-33.2);
+        vec2 delta=vec2(abs(local_path.x)-1.02,local_path.y);
+        float arch=exp(-dot(delta*vec2(.72,.53),delta*vec2(.72,.53)));
+        vec2 path=vec2(local_path.x+.54,local_path.y+2.6)*vec2(.32,.43);
+        float spill=max(0.,1.-.33*dot(path,path));
+        float power=(.17*arch+.48*spill*spill)*night;
+        power*=1.-.68*smoothstep(.44,.92,base.r);
+        base+=vec3(1.,.584,.215)*power*(.32+.68*color.rgb)*n.y;
+    }
     // 贴地的软阴影跟着队伍移动，限于脚下的平面，楼板与桌面不串色。
     if(n.y>.82 && distance(eye,world)<32. && material!=1.){
         float contact=.0;
         for(int i=0;i<5;i++){
             vec4 foot=contact_points[i];
-            if(foot.w>.0 && abs(foot.y-world.y)<.097){
+            if(foot.w>.0 && (garden ? path_lit : abs(foot.y-world.y)<.097)){
                 vec2 d=(p-foot.xz)/foot.w;
                 float r2=dot(d,d);
-                contact=max(contact,.17*exp(-5.0*r2)+.16*exp(-16.*r2));
+                if(path_lit){
+                    // 合影的 y 分量为离地高度。脚尖离地时，接触处变淡，朝灯外的投影散开。
+                    float air=smoothstep(.0,.094,foot.y);
+                    float spread=1.-.24*air;
+                    vec2 away=normalize(foot.xz-vec2(46.5,-33.2));
+                    float along=dot(d,away);
+                    vec2 q=vec2(dot(d,vec2(-away.y,away.x))*2.85,(along-.29-.09*air)*1.68)*spread;
+                    float shadow=(.14+.21*night)*(1.-.39*air)*exp(-dot(q,q));
+                    contact=max(contact,shadow+.32*(1.-.86*air)*exp(-10.*r2*spread));
+                }else contact=max(contact,.17*exp(-5.0*r2)+.16*exp(-16.*r2));
             }
         }
         base*=1.-contact;

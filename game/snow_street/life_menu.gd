@@ -1236,7 +1236,7 @@ func bath(spring:bool,everyone:=false)->void:
 			notice(why)
 			return
 	for rank in group.size():
-		var p:=Vector2(12.82,[-5.03,-6.12,-7.21,-3.94,-2.85][rank]) if spring else Vector2(17.05+rank*1.55,4.54)
+		var p:=Vector2(12.82,[-5.03,-6.12,-7.21,-3.94,-2.85][rank]) if spring else Art.Bath.landing(sim,group,rank)
 		sim.queue(group[rank],target[0],p,"泡澡 · "+place,"泡澡",place,14.)
 		sim.people[group[rank]].tasks.back().seat=rank
 	sim.say("已安排本队泡温泉" if everyone and spring else Sim.Housework.bath_message(sim,group,place))

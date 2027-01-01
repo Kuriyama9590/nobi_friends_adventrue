@@ -3,6 +3,7 @@ extends RefCounted
 ## 打开图鉴、换人和读档不会再次放进冰箱。水边等待按真实秒走，调速不缩短提竿窗口。
 const Park=preload("res://snow_street/river_park.gd")
 const Diary=preload("res://snow_street/family_diary.gd")
+const Exchange=preload("res://snow_street/river_exchange.gd")
 const FISH:=[
 	["麦穗鱼",4,11,"一小群挤在泛光的水面下。"],
 	["鲫鱼",13,32,"鳞片亮亮的，像落在手心的碎银子。"],
@@ -19,6 +20,7 @@ const ANGLERS:=[Vector2.ZERO,Vector2(-.88,-1.22),Vector2(-2.06,-1.38),Vector2(-1
 const WINDOW:=3.8
 const DURATIONS:=[3.15,4.2,3.64,2.86,4.8]
 const KEYS:=["version","casts","book","catch","mat","dishes","dates"]
+const OPTIONAL_KEYS:=["exchange"]
 var casts:=0
 var book:={}
 var caught:={}
@@ -37,6 +39,7 @@ var since:=0.
 var serving:=-1
 var snack_at:=-100.
 var error:=""
+var exchange=Exchange.new()
 
 static func on_bank(a:Dictionary)->bool:
 	if a.zone!=0 or a.stair>=0. or a.p.y<7. or a.p.y>11.:return false
@@ -137,6 +140,7 @@ func set_out(sim,cloth:int,plates:int)->bool:
 	if not active(sim) or not at_shelter(sim.actor()):return _no("到河畔野餐亭里再铺开吧。")
 	if not _free(sim.actor()):return _no("等手里的事忙完再来铺布吧。")
 	if cloth not in range(MATS.size()) or plates not in range(DISHES.size()):return _no("选好野餐布和餐具。")
+	exchange.reset_transient()
 	mat=cloth
 	dishes=plates
 	host=sim.selected
@@ -150,6 +154,7 @@ func set_out(sim,cloth:int,plates:int)->bool:
 	return true
 
 func clear_mat(sim)->void:
+	exchange.reset_transient()
 	if host<0:return
 	host=-1
 	party.clear()
@@ -171,6 +176,7 @@ func eat(sim,packet:Dictionary,guest:int)->bool:
 	if guest==sim.selected:
 		if not kitchen.eat_pack(sim,index):return _no(kitchen.error)
 	elif not kitchen.share_pack(sim,index,guest):return _no(kitchen.error)
+	exchange.cancel()
 	serving=guest
 	snack_at=sim.time
 	var today:=Diary.day(sim)
@@ -182,6 +188,27 @@ func eat(sim,packet:Dictionary,guest:int)->bool:
 	error=""
 	return true
 
+func exchange_partners(sim)->Array:
+	var out:Array=[]
+	if not active(sim) or host<0 or not seated(sim,sim.selected):return out
+	var packs=sim.days.kitchen.packs
+	if exchange.box_kind(packs,sim.selected)=="":return out
+	for i in party:
+		if i==sim.selected or not seated(sim,i):continue
+		if exchange.box_kind(packs,i)!="":out.append(i)
+	return out
+
+func exchange_preview(sim,partner:int,own_slot:int)->bool:
+	error=""
+	if not exchange.preview(sim,self,sim.days.kitchen,partner,own_slot):return _no(exchange.error)
+	return true
+
+func exchange_confirm(sim,token:int,guard:Callable=Callable())->bool:
+	error=""
+	if not exchange.confirm(sim,self,sim.days.kitchen,token,guard):return _no(exchange.error)
+	sim.days.wave+=1
+	return true
+
 func update(sim,dt:float)->void:
 	if host>=0:
 		if not active(sim) or not seated(sim,host) or not seated(sim,sim.selected):
@@ -190,6 +217,7 @@ func update(sim,dt:float)->void:
 			for who in party.duplicate():
 				if not seated(sim,who):
 					party.erase(who)
+					exchange.cancel()
 					if serving==who:serving=-1
 					sim.days.wave+=1
 	if fisher<0:return
@@ -207,11 +235,16 @@ func update(sim,dt:float)->void:
 		sim.say("鱼尾巴一摆，游远了。再试试吧。")
 
 func save()->Dictionary:
-	return {"version":1,"casts":casts,"book":book.duplicate(true),"catch":caught.duplicate(true),"mat":mat,"dishes":dishes,"dates":dates.duplicate()}
+	var data:={"version":1,"casts":casts,"book":book.duplicate(true),"catch":caught.duplicate(true),"mat":mat,"dishes":dishes,"dates":dates.duplicate()}
+	var swapped:=exchange.save()
+	if not swapped.is_empty():data["exchange"]=swapped
+	return data
 
 func restore(data:Dictionary)->bool:
 	if data.is_empty():data={"version":1,"casts":0,"book":{},"catch":{},"mat":0,"dishes":0,"dates":[]}
-	if data.size()!=KEYS.size() or not data.has_all(KEYS) or not is_same(data.version,1):return false
+	if data.size()<KEYS.size() or data.size()>KEYS.size()+OPTIONAL_KEYS.size() or not data.has_all(KEYS) or not is_same(data.version,1):return false
+	for key in data:
+		if key not in KEYS and key not in OPTIONAL_KEYS:return false
 	if not data.casts is int or data.casts<0 or data.casts>2147483647 or not data.book is Dictionary:return false
 	if not data.mat is int or data.mat not in range(MATS.size()) or not data.dishes is int or data.dishes not in range(DISHES.size()):return false
 	if not data.dates is Array or not data["catch"] is Dictionary:return false
@@ -236,12 +269,15 @@ func restore(data:Dictionary)->bool:
 		if not Diary._date_ok(fish.day) or not fish.who is int or fish.who not in range(5):return false
 		if not fish.species is int or fish.species not in range(FISH.size()):return false
 		if not fish.cm is int or fish.cm<FISH[fish.species][1] or fish.cm>FISH[fish.species][2]:return false
+	var loaded_exchange=Exchange.new()
+	if data.has("exchange") and not loaded_exchange.restore(data.exchange):return _no(loaded_exchange.error)
 	casts=data.casts
 	mat=data.mat
 	dishes=data.dishes
 	dates=data.dates.duplicate()
 	book=data.book.duplicate(true)
 	caught=fish.duplicate(true)
+	exchange=loaded_exchange
 	# 直接复用账本读档时也要收起旧现场，校验失败则保持原状。
 	fisher=-1
 	waited=0.

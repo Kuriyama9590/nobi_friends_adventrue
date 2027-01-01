@@ -564,14 +564,17 @@ func _update_view(dt:float=0.)->void:
 		target=walk_eye.lerp(landing_eye,turn_in)
 		camera.fov=48.-turn_in*5.
 		tilt=0.
-	# 折返梯从平台外侧向下拍。先看到上半截，过转角后压低机位，让最小的 Yesbi 也能露出头。
+	# 沿当前梯段看，走到平台才横移越过中隔板。踏板高度逐级变化，取景改用连续的行程。
 	if zone in [1,2] and a.stair>=0. and not bird and not dressing:
 		var stair_point:=sim.at(sim.selected)
-		var lift:=smoothstep(.84,3.85,stair_point.y)
-		center=Vector3(17.08,2.19,11.22).lerp(stair_point+Vector3.UP*.54,.53)
-		center.x-=.39
-		target=Vector3(16.17+lift*1.06,8.22-lift*.59,16.542)
-		camera.fov=34.5+lift*1.5
+		var progress:float=3.-a.stair if zone==2 else a.stair
+		var across:=smoothstep(.87,2.13,progress)
+		var rise:=smoothstep(.08,.96,progress)+smoothstep(2.04,2.92,progress)
+		var turn:=smoothstep(8.85,12.7,stair_point.z)
+		center=Vector3(lerpf(17.11,18.19,across),1.02+rise*1.74,lerpf(9.65,11.68,turn))
+		target=Vector3(17.28+1.72*across+.31*sin(yaw),7.67-.41*rise-.56*turn,14.02+.57*turn)
+		target.x=lerpf(target.x,center.x+.14*sin(yaw),turn)
+		camera.fov=38.+rise*4.-turn*5.
 	if walking and not overhead and tale.moving and ui.page=="":
 		if a.stair<0. and zone==2 and tale.st.key=="hearth":
 			var group:=tale.stage.hall_group(center,target)
@@ -649,6 +652,34 @@ func _update_view(dt:float=0.)->void:
 		target = closeup[0]
 		center = closeup[1]
 		special = true
+	# 只调整住宅普通跟拍。泡澡、家务和故事特写各自取景，不写回转镜或缩放。
+	var home_walk:=walking and not (special or overhead or tale.moving) and zone in [1,2]
+	if home_walk and center.x>14.:
+		var entrance:=smoothstep(14.45,16.25,center.x)
+		if zone==1:
+			# 从下梯口退向厨房时先越过扶手端头，避免从第二段踏板背面看人。
+			var rail:=entrance*smoothstep(7.12,8.52,center.z)*(1.-smoothstep(9.31,10.22,center.z))*smoothstep(.08,.58,offset.z)
+			if rail>0.:
+				center.y-=.25*rail
+				var landing:=center+offset*minf(look,2.68)
+				var end_post:=1.-smoothstep(.12,.94,absf(center.x-16.))
+				landing.x=lerpf(minf(landing.x,maxf(17.56,center.x)),17.67,end_post)
+				landing.z=lerpf(landing.z,center.z+.51,end_post)
+				# 扶手横木高 1.49 米，紧贴端柱时从同侧横木下方看，离开后恢复原高度。
+				landing.y=lerpf(center.y+maxf(2.64,height_m-.62),1.34,end_post)
+				target=target.lerp(landing,rail)
+				camera.fov+=(7.+16.*end_post)*rail
+		else:
+			# 浴室矮墙在队尾前方。瞄准队伍脚下稍前，视线从墙上缘越过。
+			var door:=entrance*(1.-smoothstep(6.62,8.68,center.z))
+			var near_side:=door*smoothstep(-.2,.62,offset.z)
+			center.y-=.32*near_side
+			center.z+=minf(.45,tail*.33)*near_side
+			target.y+=1.52*near_side
+			camera.fov+=5.*near_side
+			target.x=lerpf(target.x,minf(target.x,19.32),entrance*smoothstep(3.,4.,center.z))
+	if zone==2 and a.busy.begins_with("泡澡") and not (bird or overhead):
+		target.x=minf(target.x,19.42)
 	if special or zone>=Shops.FIRST:
 		boom.length_m=-1.
 		camera.position=target

@@ -5,6 +5,7 @@ const Pantry=preload("res://snow_street/pantry.gd")
 const Catalog=preload("res://snow_street/shop_catalog.gd")
 const Folio=preload("res://snow_street/journal_folio.gd")
 const Paper=preload("res://snow_street/kitchen_ui_paper.gd")
+const LastThree=preload("res://snow_street/kitchen_last_three.gd")
 const MILK_ORDER:="托买 · 牛奶"
 var resume:=""
 var choose_from:=""
@@ -13,6 +14,7 @@ var _offer:Dictionary={}
 var _milk_order:Dictionary={}
 var receipt:=""
 var receipt_day:=-1
+var last_three:=LastThree.new()
 
 func open(k,where:String)->void:
 	if k.screen in ["合做","裱花台","装饰","装盒"]:resume=k.screen
@@ -22,6 +24,7 @@ func open(k,where:String)->void:
 	k.drawer=""
 	k.ingredient=""
 	k.message=receipt if where=="餐桌" and receipt_day==k.Diary.day(k._sim) else ""
+	last_three.opened(k)
 	if k._ui.page=="家庭厨房":k._refresh(true)
 	else:k._ui.show_page("家庭厨房")
 
@@ -293,6 +296,8 @@ func _cook(k,revision:int,shown:Dictionary,at_stove:bool)->void:
 	k._make()
 
 func fridge(k)->void:
+	if last_three.render_active(k):
+		return
 	var s=k._sim
 	var needs:=Recipes.needs(k.draft,k.baked>=0)
 	var missing:Dictionary=k._short(needs)
@@ -353,6 +358,7 @@ func fridge(k)->void:
 	_stock(k)
 
 func _stock(k)->void:
+	last_three.render_entry(k)
 	var s=k._sim
 	if not k._book.fridge.is_empty():
 		var reply:Dictionary=k._book.fridge_reply(s)

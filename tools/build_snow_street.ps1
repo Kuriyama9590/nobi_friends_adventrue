@@ -17,6 +17,7 @@ param(
     [switch]$Lights,
     [switch]$Tour,
     [switch]$Windows,
+    [switch]$UpperWindow,
     [switch]$Surfaces,
     [switch]$Camera,
     [switch]$Detail,
@@ -203,6 +204,11 @@ try {
         Invoke-SnowStreetGodot 'tests/snow_north_view.gd' '^North views saved 48'
         Copy-Item -LiteralPath "$PSScriptRoot\snow_north_gallery.html" -Destination "$work\雪灯夜市.html" -Force
         return
+    }
+    if ($UpperWindow -or $Windows) {
+        Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Upper window saved 0' '--isolated --upper'
+        Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Upper window saved 0' '--isolated --upper --upper-2x'
+        if (!$Windows) { return }
     }
     if ($Windows) {
     Invoke-SnowStreetGodot '../tools/pack_window_views.gd' '^Window views saved 0' '--isolated'

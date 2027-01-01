@@ -1,6 +1,10 @@
 shader_type spatial;
 render_mode unshaded, fog_disabled, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
+uniform sampler2D upper_pair : source_color, filter_linear, repeat_disable;
+uniform vec4 upper_crop = vec4(0.);
+uniform sampler2D street_people : source_color, filter_linear, repeat_disable;
+uniform vec4 street_crop = vec4(0.);
 uniform vec3 anchor;
 uniform vec3 outward;
 uniform int tile;
@@ -75,7 +79,25 @@ void fragment(){
         int b=tile+10;
         night_uv=(vec2(float(b%cols),float(b/cols))+crop)/grid;
     }
-    vec3 view=mix(texture(atlas,dawn).rgb,texture(atlas,night_uv).rgb,after_dark);
+    vec3 view;
+    if(upper_crop.z>0.){
+        // 超宽屏边缘可能超出特写裁幅，窄带内过渡回原机位，避免拉伸和昼夜串色。
+        vec2 p=(uv-upper_crop.xy)/upper_crop.zw;
+        vec2 edge=min(p,1.-p);
+        float weight=smoothstep(.002,.018,min(edge.x,edge.y));
+        vec2 day_uv=clamp(p,.001,.999)*vec2(1.,.5);
+        view=mix(texture(upper_pair,day_uv).rgb,texture(upper_pair,day_uv+vec2(0.,.5)).rgb,after_dark);
+        if(weight<1.)view=mix(mix(texture(atlas,dawn).rgb,texture(atlas,night_uv).rgb,after_dark),view,weight);
+        if(street_crop.z>0.){
+            vec2 at=(uv-street_crop.xy)/street_crop.zw;
+            if(all(greaterThan(at,vec2(0.))) && all(lessThan(at,vec2(1.)))){
+                vec4 guest=texture(street_people,at);
+                view=mix(view,guest.rgb,guest.a);
+            }
+        }
+    }else{
+        view=mix(texture(atlas,dawn).rgb,texture(atlas,night_uv).rgb,after_dark);
+    }
 
     float ndv=clamp(facing,0.,1.);
     float grazing=pow(1.-ndv,3.);

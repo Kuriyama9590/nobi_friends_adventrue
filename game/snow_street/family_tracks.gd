@@ -8,6 +8,7 @@ const Menu = preload("res://snow_street/family_tracks_menu.gd")
 const Library = preload("res://snow_street/winter_library.gd")
 const TITLE := "雪地寻脚印"
 const GATE := Vector2(14, 21.85)
+const START := Vector2(14, 20.45)
 const FORK := Vector2(14, 18.12)
 const HIDE := Vector2(6.4, 16.2)
 const WAYPOINTS := [FORK, Vector2(11.2, 18.12), Vector2(6.4, 18.12), HIDE]
@@ -33,6 +34,7 @@ var _stride := STRIDE
 var _last := Vector2.ZERO
 var _clock := 0.
 var _path := PackedVector2Array()
+var _armed := false
 var _marks := {}
 var _landings: Array[Transform3D] = []
 var _prompted := false
@@ -94,7 +96,12 @@ func start(sim) -> bool:
 	var p: Vector2 = sim.people[id].p
 	var route := PackedVector2Array()
 	var goals := WAYPOINTS.duplicate()
-	if p.y > GATE.y or absf(p.x - GATE.x) > .62: goals.push_front(GATE)
+	# 先从伙伴原位真实走到门道内可读的启动点，再开始留印。门柱和站位会挡住
+	# 贴门槛的那几枚印；不移动落点，也不另造印，只让雪地线索从能辨清的位置起头。
+	var staged: bool = p.y > START.y + .10
+	if staged:
+		goals.push_front(START)
+		if p.y > GATE.y or absf(p.x - GATE.x) > .62: goals.push_front(GATE)
 	for goal: Vector2 in goals:
 		if p.is_equal_approx(goal): continue
 		var leg: PackedVector2Array = sim.nav.solve(0, p, goal)
@@ -117,6 +124,7 @@ func start(sim) -> bool:
 	_last = sim.people[friend].p
 	_clock = sim.time
 	_path = route
+	_armed = not staged
 	serial += 1
 	sim.say("嘘，听见踩雪声了吗？顺着院门里那串脚印找一找。")
 	return true
@@ -160,6 +168,7 @@ func stop() -> void:
 	prints.clear()
 	_landings.clear()
 	_path.clear()
+	_armed = false
 	_teams.clear()
 	serial += 1
 
@@ -192,11 +201,13 @@ func step(sim) -> void:
 		sim.move(actor, point)
 		_last = actor.p
 		var corner := _last.distance_to(_path[0]) < .0002
-		if corner: _path.remove_at(0)
+		if corner:
+			if not _armed and _last.is_equal_approx(START): _armed = true
+			_path.remove_at(0)
 		# 快到拐角时把这一步留给转折点，避免两枚印在同一处叠成团。
 		var stride := prints.is_empty() or corner or (_last.distance_to(prints[-1]) >= _stride - .0001 \
 				and _last.distance_to(_path[0]) >= .23)
-		if snow and stride:
+		if _armed and snow and stride:
 			if not prints.is_empty() and not sim.nav.clear(0, prints[-1], _last):
 				_leave(sim)
 				return
