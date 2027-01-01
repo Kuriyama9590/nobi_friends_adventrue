@@ -8,6 +8,7 @@ const PRINT_AREA := Vector2(.636, .338)
 const Train = preload("res://snow_street/outing_train.gd")
 const Album = preload("res://snow_street/album_view.gd")
 const SPOTS := [Vector2(3.65, 3.45), Vector2(3.65, 5.65)]
+const WATCH_DEPTH := 6.8
 const CENTER := Vector3(.57, 2.78, 4.82)
 const SCALE := Vector3(4.24, 1.8, 6.6)
 var root: Node3D
@@ -174,12 +175,27 @@ func close_up(game) -> void:
 	cam.h_offset = game._sidebar_shift(CENTER, 0.)
 
 ## 第六批只读接口。每次返回新数组，不占用角色、不排队，不读文件或计算摘要。
-## spots 是一楼(zone=1)地面 (x,z)，与 people[i].p 同坐标。occupants 同序，每项是半径 1.05 内
-## 的角色编号数组，[] 为空。调用方须排除第三人并再查实际路线、双方空闲与中断，不得传送或清队。
+## spots 是一楼(zone=1)地面 (x,z)，与 people[i].p 同坐标。occupants 同序，收集固定站位半径 1.05
+## 内及西墙前观看区域内的同层角色，按距两处站位较近者归组，[] 为空；玩家只在固定站位时计入。
+## fixed_occupants 保留原固定站位半径 1.05 的结果，菜单占用仍只认它。调用方须排除第三人并再查
+## 实际路线、双方空闲与中断，不得传送或清队。
 ## visible 表示当前楼层西墙显示且至少一张原图有效，不要求玩家镜头正对墙。photos 仅列当前住户、当前实例已校验且在墙上
 ## 的相片，slot 为 0..3，空位、失图和异户不返回。who 为 Array[int]，0..4 对应 HEROES；
 ## known=false 时 who=[] 表示未知，known=true 且 who=[] 是已知空镜。day=0 为拍摄日未知。
 ## busy 表示页面、近景、后台、离场、睡眠、故事或其他占用，必须中断；不可用时也须检查 visible。
+static func _fixed_occupants(sim) -> Array:
+	var fixed := [[], []]
+	for i in sim.people.size():
+		var a: Dictionary = sim.people[i]
+		if a.zone != 1: continue
+		for j in 2:
+			if a.p.distance_to(SPOTS[j]) < 1.05: fixed[j].append(i)
+	return fixed
+
+static func _at_wall(p: Vector2) -> bool:
+	return p.x > CENTER.x and p.x <= CENTER.x + WATCH_DEPTH \
+			and absf(p.y - CENTER.z) <= SCALE.z * .5
+
 func observe(game) -> Dictionary:
 	var s = game.sim
 	var shown: bool = is_instance_valid(root) and _owner == s.days.wall.get_instance_id() \
@@ -191,16 +207,25 @@ func observe(game) -> Dictionary:
 			or game.after.echo.active or game.tale.sleigh.active or game.skiing.visible or game.ui.concert_menu.active() \
 			or s.meeting or s.story > 0. or s.days.night.active >= 0 or s.days.night.ending or s.is_bedtime() or s.pace <= 0. \
 			or s.manual or s.days.furniture.reading.active() or s.days.games.active() or s.days.duet.action != "" or not s.days.bonds.action.is_empty()
-	var occupants := [[], []]
+	var fixed := _fixed_occupants(s)
+	var occupants: Array = fixed.duplicate(true)
+	var placed := {}
+	for group in fixed:
+		for i in group: placed[i] = true
 	for i in s.people.size():
+		if i == s.selected or placed.has(i): continue
 		var a: Dictionary = s.people[i]
-		if a.zone != 1: continue
-		for j in 2:
-			if a.p.distance_to(SPOTS[j]) < 1.05: occupants[j].append(i)
+		# 扩展区只收独立行动的伙伴；与玩家同队或已关自动的同伴是随行状态，
+		# 不占共看席位，也不能压掉固定站位两人的原演出。
+		if a.zone != 1 or not a.auto or s.team(i).size() != 1: continue
+		if not _at_wall(a.p): continue
+		var d0: float = a.p.distance_to(SPOTS[0])
+		var d1: float = a.p.distance_to(SPOTS[1])
+		occupants[0 if d0 <= d1 else 1].append(i)
 	var photos := []
 	if shown:
 		for entry in _valid:
 			var pic := paper[entry.slot]
 			if pic.texture and pic.is_visible_in_tree(): photos.append(entry.duplicate(true))
 	return {"visible":not photos.is_empty(), "busy":busy, "zone":1, "spots":SPOTS.duplicate(),
-			"occupants":occupants, "photos":photos}
+			"occupants":occupants, "fixed_occupants":fixed, "photos":photos}

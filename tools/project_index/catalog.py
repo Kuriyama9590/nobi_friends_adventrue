@@ -16,6 +16,19 @@ SYMBOL = re.compile(r"^(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:static|async)\s+)?"
                     r"(?:class_name|class|extends|func|def|signal|const|var|enum)\s+\S+")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 VERSION = 3
+DAILY_TASKS = "docs/圣诞小屋/待办总表.md"
+
+
+def daily_row(line):
+    """仅供日常总表使用。列内竖线写成 HTML 实体，防止误拆列。"""
+    if not line.startswith("|"):
+        return None
+    cells = [s.strip() for s in line.strip("|").split("|")]
+    if cells[0] == "批次" or re.fullmatch(r":?-{3,}:?", cells[0]):
+        return None
+    if len(cells) != 6 or not all(cells):
+        raise ValueError(f"{DAILY_TASKS} 需要六个非空列：{line[:60]}")
+    return cells
 
 
 def git(root, *args):
@@ -70,6 +83,7 @@ def parse(name, content):
     ext = Path(name).suffix.lower()
     parts, refs, chunk = [], {}, []
     fence = None
+    task_ids = set()
     for n, raw in enumerate(content.splitlines(), 1):
         line = raw.strip()
         if ext == ".md" and line.startswith(("\x60\x60\x60", "~~~")):
@@ -86,6 +100,12 @@ def parse(name, content):
                 kind = "标题"
             elif re.match(r"^[-*] \[[ xX]\] ", line):
                 kind = "待办" if line[3] == " " else "勾选"
+            elif name == DAILY_TASKS and (row := daily_row(line)):
+                code = row[1]
+                if code in task_ids:
+                    raise ValueError(f"{name}:{n} 重复编号 {code}")
+                task_ids.add(code)
+                kind = "勾选" if row[3] == "已验收" else "待办"
         elif ext in (".gd", ".py") and SYMBOL.match(line) and (
                 not raw[0].isspace() or line.startswith(("func ", "def ", "class "))):
             kind = "符号"

@@ -9,6 +9,7 @@ const TITLE := "《木勺和锅盖》"
 const SEATS := [.12, .43, .70, .88]
 const PASS_TIME := .55
 const RESPONSE_TIME := .38
+var performance := preload("res://snow_street/family_concert_stage.gd").new()
 
 # 只借合做案板的空木勺。以勺头为轴把柄递给对面，不引入厨房的触控和配方状态。
 class Spoon extends "res://snow_street/kitchen_mat.gd":
@@ -99,6 +100,7 @@ func active() -> bool:
 
 
 func _stop() -> void:
+	performance.finish()
 	if _owns:
 		_concert.stop()
 		_owns = false
@@ -261,6 +263,7 @@ func _stage() -> void:
 	for who in 5:
 		if who != _player and who not in _picks:
 			_listeners.append(who)
+	performance.begin(_ui.game, _picks + _listeners)
 	_turn = _line("", true)
 	_seating(sim)
 	_meter = ProgressBar.new()
@@ -388,6 +391,9 @@ func _play_phrase(t: float, turn: int, clap: bool) -> void:
 	var passing := turn == 1 and t < Concert.Audio.RESPONSE_START
 	var transfer := smoothstep(Concert.Audio.RESPONSE_START - PASS_TIME, Concert.Audio.RESPONSE_START, t)
 	var strike := _pulse(t, _strikes)
+	if t < Concert.Audio.INTRO_END:
+		strike = maxf(strike, _pulse(t, _intro_notes))
+	performance.paint(transfer, strike, t - _concert.applause if clap else -1., _reduced, turn == 2)
 	if _reduced:
 		transfer = 1. if turn > 0 else 0.
 		strike = 1. if t >= Concert.Audio.INTRO_END else 0.
@@ -429,7 +435,7 @@ func _play_phrase(t: float, turn: int, clap: bool) -> void:
 			_cheers[i - 2].visible = clap
 			_pose(_cheers[i - 2], SEATS[i] + .083, .61 - .11 * hop, 0., 1.)
 	_notes[2].visible = turn != 2
-	# 前奏只跟旋律亮音符，木勺等到鼓谱起拍才落下。
+	# 前奏按旋律示范，跟拍仍从原曲的第一个鼓点开始。
 	var echo := 0. if _reduced else strike
 	if not _reduced and t < Concert.Audio.INTRO_END:
 		echo = _pulse(t, _intro_notes)

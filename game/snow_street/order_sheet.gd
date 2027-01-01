@@ -295,25 +295,29 @@ func chip(ui,parent:Node,text:String,action:Callable,on:bool,size:=15)->Button:
 	b.alignment=HORIZONTAL_ALIGNMENT_CENTER
 	b.size_flags_horizontal=Control.SIZE_SHRINK_BEGIN
 	b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	b.custom_minimum_size=Vector2(0,54 if ui.phone else 34)
+	b.custom_minimum_size=Vector2(0,58 if ui.phone else 42)
 	var accent:Color=page_theme.get("c_accent",Color("8a436c"))
 	var ink_c:Color=page_theme.get("c_ink",Color("463630"))
 	var soft:Color=page_theme.get("c_soft",Color("6f5d50"))
 	var paper:Color=page_theme.get("c_paper",Color("fbf6ec"))
-	var ml:=12.0 if ui.phone else 10.0
-	var mr:=12.0 if ui.phone else 10.0
-	b.add_theme_font_size_override("font_size",23 if ui.phone else size)
+	var ml:=14.0 if ui.phone else 13.0
+	var mr:=14.0 if ui.phone else 13.0
+	b.add_theme_font_size_override("font_size",24 if ui.phone else maxi(size,18))
 	b.add_theme_font_override("font",ui.bold if on else ui.regular)
-	var normal:=_sb(Color(accent,0.14) if on else Color(paper,0.0),Color(accent,0.85 if on else 0.2),0,0,0,3 if on else 1,1,ml,mr,4,4)
+	var r:=999
+	var normal:=_sb(accent if on else Color(paper,0.92), accent.darkened(0.14) if on else Color(accent,0.28), 1, 1, 1, 2, r, ml, mr, 6, 6)
+	normal.shadow_color=Color(0.2,0.1,0.04,0.1 if on else 0.04)
+	normal.shadow_size=6 if on else 3
+	normal.shadow_offset=Vector2(0,2)
 	b.add_theme_stylebox_override("normal",normal)
-	b.add_theme_stylebox_override("hover",_sb(Color(accent,0.1),accent,0,0,0,2,1,ml,mr,4,4))
-	b.add_theme_stylebox_override("pressed",_sb(Color(accent,0.22),accent,0,0,0,3,1,ml,mr,4,4))
-	b.add_theme_stylebox_override("disabled",_sb(Color(paper,0.0),Color(soft,0.2),0,0,0,1,1,ml,mr,4,4))
-	b.add_theme_color_override("font_color",ink_c if on else soft)
-	b.add_theme_color_override("font_hover_color",ink_c)
-	b.add_theme_color_override("font_pressed_color",accent)
+	b.add_theme_stylebox_override("hover",_sb(accent.lightened(0.1) if on else Color("FFF3E0"), accent, 1, 1, 1, 2, r, ml, mr, 6, 6))
+	b.add_theme_stylebox_override("pressed",_sb(accent.darkened(0.1) if on else Color("F1DFC5"), accent, 1, 1, 1, 1, r, ml, mr, 7, 5))
+	b.add_theme_stylebox_override("disabled",_sb(Color("EDE6DA"), Color("D8CEBE"), 1, 1, 1, 1, r, ml, mr, 6, 6))
+	b.add_theme_color_override("font_color",Color("FFF9F1") if on else ink_c)
+	b.add_theme_color_override("font_hover_color",Color("FFF9F1") if on else accent.darkened(0.15))
+	b.add_theme_color_override("font_pressed_color",Color("FFF9F1") if on else ink_c)
 	b.add_theme_color_override("font_focus_color",ink_c)
-	b.add_theme_color_override("font_disabled_color",soft)
+	b.add_theme_color_override("font_disabled_color",Color("A39586"))
 	return b
 
 
@@ -344,34 +348,32 @@ func _section_title(ui,text:String)->void:
 func _step_button(ui,parent:Node,text:String,action:Callable,tooltip:String,dim:Vector2,is_add:bool)->Button:
 	var accent:Color=page_theme.get("c_accent",Color("8a436c"))
 	var ink_c:Color=page_theme.get("c_ink",Color("463630"))
-	var brand:=Color(ink)
-	var paper:Color=page_theme.get("c_paper",Color("fbf6ec"))
-	var b:Button=ui.button(parent,text,action,is_add,26 if ui.phone else 19)
+	var brand:=Color("E88846")
+	var b:Button=ui.button(parent,text,action,is_add,26 if ui.phone else 20)
 	b.custom_minimum_size=dim
 	b.size_flags_horizontal=Control.SIZE_SHRINK_END
 	b.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	b.pivot_offset=dim*0.5
 	b.tooltip_text=tooltip
 	b.add_theme_font_override("font",ui.bold)
-	b.add_theme_font_size_override("font_size",26 if ui.phone else 19)
+	b.add_theme_font_size_override("font_size",26 if ui.phone else 21)
 	if is_add:
-		b.add_theme_stylebox_override("normal",_sb(brand,brand.darkened(0.18),1,1,1,2,4,2,2,2,2))
-		b.add_theme_stylebox_override("hover",_sb(brand.lightened(0.12),brand.darkened(0.1),1,1,1,2,4,2,2,2,2))
-		b.add_theme_stylebox_override("pressed",_sb(brand.darkened(0.14),brand.darkened(0.2),1,1,1,1,4,2,2,3,1))
-		b.add_theme_stylebox_override("disabled",_sb(Color("ece3d3"),Color("d8ccb8"),1,1,1,1,4,2,2,2,2))
-		b.add_theme_color_override("font_color",Color("fff9ee"))
-		b.add_theme_color_override("font_hover_color",Color("fff9ee"))
-		b.add_theme_color_override("font_pressed_color",Color("fff9ee"))
-		b.add_theme_color_override("font_disabled_color",Color("a2927e"))
+		b.add_theme_stylebox_override("normal",_sb(brand,Color("C96F2E"),1,1,1,3,18,2,2,2,2))
+		b.add_theme_stylebox_override("hover",_sb(Color("F39B57"),Color("B85E22"),1,1,1,3,18,2,2,2,2))
+		b.add_theme_stylebox_override("pressed",_sb(Color("D57633"),Color("A85018"),1,1,1,1,18,2,2,3,1))
+		b.add_theme_stylebox_override("disabled",_sb(Color("ECE3D3"),Color("D8CCB8"),1,1,1,1,18,2,2,2,2))
+		for st in ["font_color","font_hover_color","font_pressed_color"]:
+			b.add_theme_color_override(st,Color("3A2415"))
+		b.add_theme_color_override("font_disabled_color",Color("A2927E"))
 	else:
-		b.add_theme_stylebox_override("normal",_sb(paper,Color(accent,0.55),1,1,1,1,4,2,2,2,2))
-		b.add_theme_stylebox_override("hover",_sb(Color(accent,0.12),accent,1,1,1,1,4,2,2,2,2))
-		b.add_theme_stylebox_override("pressed",_sb(Color(accent,0.22),accent,1,1,1,1,4,2,2,2,2))
-		b.add_theme_stylebox_override("disabled",_sb(Color("f2ece2"),Color("ddd3c3"),1,1,1,1,4,2,2,2,2))
+		b.add_theme_stylebox_override("normal",_sb(Color("FFF9F1"),Color(accent,0.55),1,1,1,2,18,2,2,2,2))
+		b.add_theme_stylebox_override("hover",_sb(Color("FFF1D2"),accent,1,1,1,2,18,2,2,2,2))
+		b.add_theme_stylebox_override("pressed",_sb(Color("E9D8BC"),accent,1,1,1,1,18,2,2,2,2))
+		b.add_theme_stylebox_override("disabled",_sb(Color("F2ECE2"),Color("DDD3C3"),1,1,1,1,18,2,2,2,2))
 		for state in ["font_color","font_hover_color","font_pressed_color"]:
 			b.add_theme_color_override(state,ink_c)
-		b.add_theme_color_override("font_disabled_color",Color("9b8e7d"))
-	b.add_theme_color_override("font_focus_color",Color("fff9ee") if is_add else ink_c)
+		b.add_theme_color_override("font_disabled_color",Color("9B8E7D"))
+	b.add_theme_color_override("font_focus_color",Color("3A2415") if is_add else ink_c)
 	return b
 
 
@@ -425,7 +427,7 @@ func product(ui,item:String,price:int)->void:
 	var frame:=PanelContainer.new()
 	frame.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	var fbg:Color=Color("fffdf8") if kind=="photo" else Color(paper).lightened(0.25)
-	var fb:=_sb(fbg,Color(accent,0.22),1,1,1,1,2,4,4,4,12 if kind=="photo" else 4)
+	var fb:=_sb(fbg,Color(accent,0.28),1,1,1,2,14,4,4,4,12 if kind=="photo" else 4)
 	frame.add_theme_stylebox_override("panel",fb)
 	line.add_child(frame)
 	var pic:=TextureRect.new()
@@ -446,7 +448,7 @@ func product(ui,item:String,price:int)->void:
 	copy.mouse_filter=Control.MOUSE_FILTER_PASS
 	line.add_child(copy)
 	var kai:bool=page_theme.get("font","kai")=="kai"
-	var name_fs:=25 if ui.phone else (18 if kai else 16)
+	var name_fs:=25 if ui.phone else (20 if kai else 19)
 	if is_poster:name_fs=28 if ui.phone else 22
 	var name_l:=_text(ui,copy,item,name_fs,ink_c,true,kai)
 	name_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -455,7 +457,7 @@ func product(ui,item:String,price:int)->void:
 	if owned>0:desc+="  已有 %d"%owned
 	var poor:bool=price+money()>ui.sim.bag.money
 	if poor:desc+="  萝卜币不足"
-	var desc_fs:=22 if is_poster and ui.phone else (20 if ui.phone else (16 if is_poster else 14))
+	var desc_fs:=22 if is_poster and ui.phone else (20 if ui.phone else (17 if is_poster else 16))
 	var desc_l:=_text(ui,copy,desc,desc_fs,Color("a83428") if poor and ui.sim.open(ui.shop) else ink_c,is_poster)
 	desc_l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
@@ -527,7 +529,7 @@ func build(ui)->void:
 	var ink_c:Color=page_theme.get("c_ink",Color("463630"))
 	var soft:Color=page_theme.get("c_soft",Color("6f5d50"))
 	var accent:Color=page_theme.get("c_accent",Color("8a436c"))
-	var panel_box:=_sb(paper_c,Color(ink_c,0.28),1,1,1,1,3,20,20,10,14)
+	var panel_box:=_sb(paper_c,Color(ink_c,0.22),2,2,2,3,26,22,22,12,16)
 	panel_box.shadow_size=10
 	panel_box.shadow_offset=Vector2(0,3)
 	panel_box.shadow_color=Color("2c181233")
@@ -626,7 +628,10 @@ func build(ui)->void:
 		var wb:Button=chip(ui,filters,"亲手试试",open_workshop.bind(ui),false,14 if not ui.phone else 23)
 		wb.set_meta("workshop_entry",true)
 		wb.tooltip_text=ui.game.workshop.activity(shop)+"，试好后可加入点单笺"
-		wb.add_theme_stylebox_override("normal",_sb(Color(accent,0.06),Color(accent,0.6),1,1,1,1,2,12 if ui.phone else 10,12 if ui.phone else 10,3,3))
+		wb.add_theme_stylebox_override("normal",_sb(Color(accent,0.10),Color(accent,0.55),1,1,1,2,999,16 if ui.phone else 14,16 if ui.phone else 14,6,6))
+		wb.add_theme_stylebox_override("hover",_sb(Color(accent,0.18),accent,1,1,1,2,999,16 if ui.phone else 14,16 if ui.phone else 14,6,6))
+		wb.add_theme_stylebox_override("pressed",_sb(Color(accent,0.28),accent,1,1,1,1,999,16 if ui.phone else 14,16 if ui.phone else 14,7,5))
+		wb.add_theme_font_size_override("font_size",22 if ui.phone else 17)
 		wb.add_theme_color_override("font_color",accent.darkened(0.25))
 	var spacer:=Control.new()
 	spacer.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -668,10 +673,10 @@ func build(ui)->void:
 	footer.custom_minimum_size.y=86 if ui.phone else 52
 	total.add_theme_font_override("font",ui.bold)
 	total.add_theme_font_size_override("font_size",25 if ui.phone else 16)
-	total.add_theme_stylebox_override("normal",_sb(Color(accent,0.09),Color(accent,0.5),1,1,1,2,2,12,12,4,4))
-	total.add_theme_stylebox_override("hover",_sb(Color(accent,0.16),Color(accent,0.7),1,1,1,2,2,12,12,4,4))
-	total.add_theme_stylebox_override("pressed",_sb(Color(accent,0.22),accent,1,1,1,2,2,12,12,4,4))
-	total.add_theme_stylebox_override("disabled",_sb(Color(paper_c,0.65),Color(ink_c,0.2),1,1,1,1,2,12,12,4,4))
+	total.add_theme_stylebox_override("normal",_sb(Color("F3E7D4"), Color("DEC9AE"), 1, 1, 1, 2, 20, 12, 12, 6, 6))
+	total.add_theme_stylebox_override("hover",_sb(Color("EADAC0"), Color("C9A87C"), 1, 1, 1, 2, 20, 12, 12, 6, 6))
+	total.add_theme_stylebox_override("pressed",_sb(Color("DFCCA9"), Color("C9A87C"), 1, 1, 1, 1, 20, 12, 12, 7, 5))
+	total.add_theme_stylebox_override("disabled",_sb(Color("EFE8DC"), Color("DDD2C2"), 1, 1, 1, 1, 20, 12, 12, 6, 6))
 	total.add_theme_color_override("font_color",ink_c)
 	total.add_theme_color_override("font_hover_color",ink_c)
 	total.add_theme_color_override("font_pressed_color",ink_c)
@@ -684,13 +689,13 @@ func build(ui)->void:
 	checkout.add_theme_font_override("font",ui.bold)
 	checkout.add_theme_font_size_override("font_size",26 if ui.phone else 18)
 	var brand:=Color(ink)
-	checkout.add_theme_stylebox_override("normal",_sb(brand,brand.darkened(0.2),1,1,1,2,3,12,12,4,4))
-	checkout.add_theme_stylebox_override("hover",_sb(brand.lightened(0.1),brand.darkened(0.12),1,1,1,2,3,12,12,4,4))
-	checkout.add_theme_stylebox_override("pressed",_sb(brand.darkened(0.14),brand.darkened(0.2),1,1,1,1,3,12,12,5,3))
-	checkout.add_theme_stylebox_override("disabled",_sb(Color("e9e0cf"),Color("d6cbb7"),1,1,1,1,3,12,12,4,4))
-	checkout.add_theme_color_override("font_color",Color("fff9ee"))
-	checkout.add_theme_color_override("font_hover_color",Color("fff9ee"))
-	checkout.add_theme_color_override("font_pressed_color",Color("fff9ee"))
+	checkout.add_theme_stylebox_override("normal",_sb(Color("E88846"),Color("C96F2E"),2,2,2,4,22,12,12,6,6))
+	checkout.add_theme_stylebox_override("hover",_sb(Color("F39B57"),Color("B85E22"),2,2,2,4,22,12,12,6,6))
+	checkout.add_theme_stylebox_override("pressed",_sb(Color("D57633"),Color("A85018"),2,2,2,1,22,12,12,7,5))
+	checkout.add_theme_stylebox_override("disabled",_sb(Color("E9E0CF"), Color("D6CBB7"), 1, 1, 1, 1, 22, 12, 12, 6, 6))
+	checkout.add_theme_color_override("font_color",Color("3A2415"))
+	checkout.add_theme_color_override("font_hover_color",Color("3A2415"))
+	checkout.add_theme_color_override("font_pressed_color",Color("3A2415"))
 	checkout.add_theme_color_override("font_disabled_color",Color("85776a"))
 	checkout.disabled=not can_pay(ui)
 	if opened and not cart.is_empty() and checkout.disabled:checkout.text="萝卜币不足" if money()>sim.bag.money else "待办已满"

@@ -4,6 +4,7 @@ const Recipes=preload("res://snow_street/kitchen_recipes.gd")
 const Pantry=preload("res://snow_street/pantry.gd")
 const Folio=preload("res://snow_street/journal_folio.gd")
 const Paper=preload("res://snow_street/kitchen_ui_paper.gd")
+const Ingredients=preload("res://snow_street/kitchen_ingredients.gd")
 
 const LINES := [
 	"肚子才没叫，快挑好开火嘛。",
@@ -54,10 +55,9 @@ func render_entry(k)->void:
 	k._label("最后三样    ·    从现有库存里挑两样",Folio.PINE,true)
 	if not note.is_empty():
 		var item:String=str(note.get("item",""))
-		var who:int=int(note.get("who",-1))
-		var owner:String=k._sim.HEROES[who] if who>=0 and who<Pantry.CHARACTER_COUNT else "伙伴"
-		k._label("门边便条    ·    上次和 %s 留下 %s，本次库存 ×%d。"%[
-			owner,item,k._sim.bag.kitchen_stock(k._sim.selected,item)],Folio.PINE)
+		var count:int=k._sim.bag.kitchen_stock(k._sim.selected,item)
+		if count>0:
+			_render_kept_note(k,item,count)
 	if notice!="":
 		k._label(notice,Folio.RED)
 	var stock:=_available(k)
@@ -100,12 +100,14 @@ func _render_choose(k,revision:int,shown:Dictionary)->void:
 	if picked.size()==1:
 		k._label("已选 1 / 2    ·    %s。再点一样看看真实配方与份数。"%str(picked[0]))
 	elif picked.size()==2:
-		k._label("已选两样    ·    %s + %s"%[str(picked[0]),str(picked[1])],Folio.PINE)
+		var remaining:=_remaining()
+		var kept_count:int=int(stock.get(remaining,0)) if remaining!="" else 0
+		if kept_count>0:
+			_render_kept_note(k,remaining,kept_count)
 		var previews:=_previews(k,str(picked[0]),str(picked[1]))
 		if previews.is_empty():
 			k._label("这两样没有只用它们就能做的现成菜谱。可以换搭配，或直接退出。",Folio.RED)
 		else:
-			var remaining:=_remaining()
 			for preview:Dictionary in previews:
 				_render_preview(k,revision,shown,preview,remaining)
 	else:
@@ -116,6 +118,50 @@ func _render_choose(k,revision:int,shown:Dictionary)->void:
 	k._link("换一位伙伴",_another.bind(k,revision,shown),actions)
 	k._link("先不做    ·    直接退出",_exit.bind(k,revision,shown),actions)
 	k._link("返回厨房首页",_exit_home.bind(k,revision,shown),actions)
+
+func _render_kept_note(k,item:String,count:int)->void:
+	var phone:bool=k._ui.phone
+	var paper:=PanelContainer.new()
+	paper.name="LastThreePaperNote"
+	paper.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	paper.mouse_filter=Control.MOUSE_FILTER_PASS
+	var bg:=Folio.box("fcf0d8","e4cca5",13,16 if phone else 12,9 if phone else 7)
+	bg.border_width_left=5
+	bg.border_color=Color("dbba85")
+	paper.add_theme_stylebox_override("panel",bg)
+	k._ui.content.add_child(paper)
+	var row:=HBoxContainer.new()
+	row.name="Row"
+	row.mouse_filter=Control.MOUSE_FILTER_PASS
+	row.add_theme_constant_override("separation",8 if phone else 6)
+	paper.add_child(row)
+	var copy:=VBoxContainer.new()
+	copy.name="Copy"
+	copy.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	copy.alignment=BoxContainer.ALIGNMENT_CENTER
+	copy.add_theme_constant_override("separation",3 if phone else 2)
+	copy.mouse_filter=Control.MOUSE_FILTER_PASS
+	row.add_child(copy)
+	var title:Label=k._ui.label(copy,"留到下次 · %s ×%d"%[item,count],
+		29 if phone else 22,Folio.PINE)
+	title.name="Title"
+	title.add_theme_font_override("font",Folio.Marker)
+	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	title.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var line:Label=k._ui.label(copy,"还在冰箱里。读档后便条会收起。",
+		22 if phone else 17,"694b37")
+	line.name="Line"
+	line.add_theme_font_override("font",Folio.RoundFace)
+	line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var food:=Ingredients.new()
+	food.name="LastThreeIngredient"
+	food.icon_item=item
+	food.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	food.custom_minimum_size=Vector2.ONE*(68. if phone else 50.)
+	food.size_flags_horizontal=Control.SIZE_SHRINK_END
+	food.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	row.add_child(food)
 
 func _render_preview(k,revision:int,shown:Dictionary,preview:Dictionary,remaining:String)->void:
 	var s=k._sim

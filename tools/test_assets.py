@@ -78,6 +78,34 @@ class AssetTests(unittest.TestCase):
         })
         self.assertTrue(all(item["generate"] for item in report["test_inputs_missing"]))
 
+    def test_builds_summary_reuses_index_files(self):
+        gb = 10 ** 9
+        files = [
+            dict(path="game/main.gd", size=2 * gb, sha256="1" * 64),
+            dict(path="game/builds/old.bin", size=2 * gb, sha256="2" * 64),
+            dict(path="game/builds/verify/a.log", size=gb, sha256="3" * 64),
+            dict(path="game/builds/verify/run/b.png", size=gb // 2, sha256="4" * 64),
+            dict(path="game/builds-other/not-build.bin", size=4 * gb, sha256="5" * 64),
+        ]
+        report = assets.index(dict(files=files, warnings=[], missing=[], references={}), [])
+        self.assertFalse((assets.ROOT / "game/builds").exists())
+        self.assertEqual(report["builds"], {
+            "files": 3,
+            "bytes": 7 * gb // 2,
+            "verify_files": 2,
+            "verify_bytes": 3 * gb // 2,
+        })
+        self.assertEqual(report["summary"], {
+            "files": 5,
+            "bytes": 19 * gb // 2,
+            "duplicate_groups": 0,
+            "missing": 0,
+            "warnings": 0,
+        })
+        self.assertEqual(assets.builds_note(report),
+                         "本次扫描中，game/builds 共 3 个文件、3.50 GB，"
+                         "其中 verify 占 2 个文件、1.50 GB。")
+
     def test_snapshot(self):
         rows = [self.row]
         self.image.write_bytes(b"unexpected")

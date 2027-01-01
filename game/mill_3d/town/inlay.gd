@@ -114,9 +114,9 @@ func _draw() -> void:
 		"tools": _tools()
 		"option","action","help":
 			var gold := motif=="action"
-			var pale := Etch.AMBER if gold else Etch.ENAMEL
-			if active: pale = [pale[2],pale[1],pale[0]]
-			Etch.plate(self,r,pale,10.,hot)
+			var kind:="primary" if gold else "pine"
+			var state:="pressed" if active else "hover" if hot else "normal"
+			draw_style_box(UI.Warm.button_style(kind,state,24),r)
 			var dye := HAZEL if gold else Etch.BRASS
 			for x in [14.,r.size.x-14.]:
 				Etch.glint(self,Vector2(x,r.size.y*.5),4.2,dye)

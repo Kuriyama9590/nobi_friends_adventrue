@@ -344,29 +344,48 @@ func stride_samples() -> void:
 				valid = valid and tracks.prints[count] == after and Tracks.on_snow(sim, after)
 				if count > 0: gap = maxf(gap, after.distance_to(tracks.prints[count - 1]))
 			if after == Tracks.HIDE: break
+		check(not tracks.prints.is_empty() and tracks.prints[0].is_equal_approx(Tracks.START)
+			and Tracks.START == Vector2(14., 20.45), "首印来自门内起步点 " + str(id))
 		print("STRIDE id=", id, " count=", tracks.prints.size(), " max_gap=", gap)
 		check(valid and tracks.prints.size() >= 16 and gap < .75 and Tracks.FORK in tracks.prints
 			and tracks.prints[-1] == Tracks.HIDE, "同一路实落印含石灯转折和终点")
 		arrive()
 		check(tracks.try_name(sim, id) and tracks.confirm(sim), "短步幅仍可完整寻找和相认")
 
-func _stamps(sheet: Sheet) -> bool:
+func _stamps() -> bool:
+	var visible := tracks.snow.visible_landings()
 	var start := maxi(0, tracks.followed - 3)
-	var previous := Vector3.ZERO
-	for i in range(start, tracks.prints.size()):
-		var mark: MeshInstance3D = tracks._marks.get(i)
-		if not is_instance_valid(mark) or not mark.is_visible_in_tree() or not mark.mesh: return false
-		var size := mark.get_aabb().size * mark.global_basis.get_scale()
-		var at := mark.global_position
-		var foot := Vector2(at.x, at.z)
-		var ink := mark.material_override as StandardMaterial3D
-		if ink == null or ink.albedo_color != Tracks.IMPRESSION or ink == sheet.art.dots[0].material_override \
-				or mark.mesh == sheet.art.dots[0].mesh or not Tracks.on_snow(sim, foot) \
-				or tracks.prints[i].distance_to(foot) > .106 or not is_equal_approx(at.y, sim.nav.ground(0, foot) + .018) \
-				or size.x < .36 or size.x > .39 or size.z < .25 or size.z > .28: return false
-		if i > start and (previous.distance_to(at) < .18 or previous.distance_to(at) > .79): return false
-		previous = at
-	return tracks.prints.size() > start and tracks._marks.values().filter(func(m): return m.is_visible_in_tree()).size() == tracks.prints.size() - start
+	if visible.is_empty() or visible != tracks._landings.slice(start) or visible.size() != tracks.prints.size() - start: return false
+	for local_index in visible.size():
+		var i := start + local_index
+		var t := visible[local_index]
+		var foot := Vector2(t.origin.x, t.origin.z)
+		if not t.is_finite() or not Tracks.on_snow(sim, foot) or tracks.prints[i].distance_to(foot) > .106 \
+				or not is_equal_approx(t.origin.y, sim.nav.ground(0, foot)): return false
+		if i > start:
+			var gap := tracks._landings[i - 1].origin.distance_to(t.origin)
+			if gap < .18 or gap > .79: return false
+	return true
+
+# 纸签夹具没有街区批次，只能走备用印模。真实雪面由 snow_tracks_walk 验证。
+func _fallback(sheet: Sheet) -> bool:
+	var snow := tracks.snow
+	var visible := snow.visible_landings()
+	if snow.mode != "fallback" or visible.is_empty() or snow._fallback.size() != visible.size(): return false
+	var ink: StandardMaterial3D = snow._ink
+	if not ink or ink == sheet.art.dots[0].material_override or ink.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA: return false
+	for i in visible.size():
+		var piece: MeshInstance3D = snow._fallback[i]
+		if not is_instance_valid(piece) or not piece.is_visible_in_tree() or piece.get_parent() != sheet.art.ring \
+				or not piece.mesh or piece.mesh == sheet.art.dots[0].mesh or piece.material_override != ink: return false
+		var t := visible[i]
+		var placement := t.scaled_local(Vector3(2.7, 1., 2.3))
+		placement.origin.y = .098 if t.origin.z > 20.78 else .073 if t.origin.x > 12.88 else .033
+		if not piece.global_transform.is_equal_approx(placement): return false
+	return true
+
+func _hidden() -> bool:
+	return tracks.snow.mode == "" and tracks.snow.visible_landings().is_empty() and tracks.snow._fallback.is_empty()
 
 func callbacks() -> void:
 	fresh()
@@ -389,24 +408,29 @@ func callbacks() -> void:
 		sheet.art.dots.append(dot)
 		root.add_child(dot)
 	tracks.paint(sheet)
-	check(_stamps(sheet) and spark.position == Vector3.ZERO and spark.is_visible_in_tree()
+	check(_fallback(sheet), "备用印模与可见落点逐一对应")
+	check(_stamps() and spark.position == Vector3.ZERO and spark.is_visible_in_tree()
 			and sheet.art.dots.slice(1).all(func(d): return not d.visible), "实物蹄印贴地，普通光点不增不减")
-	var old_marks := tracks._marks.values()
+	var old_marks := tracks.snow._fallback.duplicate()
 	sheet.snapping = true
 	tracks.paint(sheet)
+	check(_hidden(), "快门解绑备用印模")
 	check(old_marks.all(func(m): return not m.visible) and spark.visible, "快门只收寻踪印，保留原导航")
 	sheet.snapping = false
 	ring.position = Vector3(14, .088, 21.85)
 	tracks.paint(sheet)
-	check(_stamps(sheet), "快门返回，脚下圈走动不带走雪印")
+	check(_fallback(sheet), "备用印模与可见落点逐一对应")
+	check(_stamps(), "快门返回，脚下圈走动不带走雪印")
+	old_marks = tracks.snow._fallback.duplicate()
 	ring.hide()
-	check(old_marks.all(func(m): return not m.is_visible_in_tree()), "快门同帧收圈时没有悬浮印")
+	check(_hidden() and old_marks.all(func(m): return not m.is_visible_in_tree()), "快门同帧收圈时没有悬浮印")
 	ring.show()
 	sheet.rebuild()
 	tracks.paint(sheet)
+	check(_hidden(), "菜单解绑备用印模")
 	check(old_marks.all(func(m): return not m.visible), "菜单隐藏实物印")
 	check(sheet.press("结束寻找") and not tracks.active() and sheet.art.dots.filter(func(d): return d.visible) == [spark]
-			and old_marks.all(func(m): return not m.visible and m.is_queued_for_deletion())
+			and tracks._landings.is_empty() and _hidden() and old_marks.all(func(m): return not m.visible and m.is_queued_for_deletion())
 			and sheet.art.dots.all(func(d): return d.position == Vector3.ZERO and d.material_override == normal \
 				and d.material_override.albedo_color == color and d.mesh == spark.mesh and d.get_child_count() == 0),
 			"退出回收印，普通导航的指针、色值、坐标和显隐全保留")
@@ -420,10 +444,12 @@ func callbacks() -> void:
 	sheet.page = ""
 	for i in 41: tick()
 	tracks.paint(sheet)
-	check(_stamps(sheet) and tracks.guess == -1, "猜前蹄印与第一局同色同尺寸")
+	check(_fallback(sheet), "备用印模与可见落点逐一对应")
+	check(_stamps() and tracks.guess == -1, "猜前换伙伴仍按同一规则留印")
 	sim.join(3)
 	tracks.paint(sheet)
-	check(not tracks.active() and tracks._marks.is_empty() and spark.visible and spark.material_override == normal,
+	check(_hidden(), "并队解绑备用印模")
+	check(not tracks.active() and tracks._landings.is_empty() and spark.visible and spark.material_override == normal,
 			"中途并队即使未走下一帧也收印，普通光点仍在")
 	ring.free()
 	for dot in sheet.art.dots: dot.free()

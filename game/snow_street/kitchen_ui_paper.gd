@@ -1,6 +1,7 @@
 extends Control
 ## 纸页上的二维小插画。图与纸签都让出手势，滑动仍由外层手帐接收。
 const Folio=preload("res://snow_street/journal_folio.gd")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
 const Plate=preload("res://snow_street/kitchen_print.gd")
 const Ingredients=preload("res://snow_street/kitchen_ingredients.gd")
 const Icons=preload("res://snow_street/daily_icons.gd")
@@ -19,10 +20,14 @@ static func stock_line(b:Button,phone:bool,item:String,plan:Dictionary={},cut:=f
 	b.add_theme_color_override("font_hover_color",Color(Folio.PINE))
 	b.add_theme_color_override("font_pressed_color",Color("fff9e6"))
 	for mode in ["normal","hover","pressed","disabled"]:
-		var fill:String={"normal":"e3efde" if selected else "fff7df55","hover":"f7e9c6","pressed":"366857","disabled":"eee8da"}[mode]
-		var style:=Folio.box(fill,"00000000",11,6,1)
+		var fill:String={"normal":"DCEEE3" if selected else "FFF9F1","hover":"FCE9D7","pressed":"E88846","disabled":"EDE6DA"}[mode]
+		var style:=Folio.box(fill,"B5D6C2" if selected else "DEC9AE",18,6,1)
+		style.set_border_width_all(2)
+		style.border_width_bottom=3
 		style.content_margin_left=d+inset*2.
 		b.add_theme_stylebox_override(mode,style)
+	b.add_theme_color_override("font_pressed_color",Color("3A2415"))
+	b.add_theme_color_override("font_color",Color(Folio.PINE if selected else "4A3525"))
 	var stamp:Control
 	if not plan.is_empty():
 		var dish:=Plate.new()
@@ -53,10 +58,11 @@ static func link(ui,parent:Control,caption:String,fn:Callable)->Button:
 	var b:Button=ui.button(parent,caption,fn,false)
 	Folio.dress(b,false,ui.phone,17)
 	b.mouse_filter=Control.MOUSE_FILTER_PASS
-	b.add_theme_stylebox_override("normal",Folio.box("00000000","00000000",7,7,4))
-	b.add_theme_stylebox_override("hover",Folio.box("ecd9b866","00000000",7,7,4))
-	b.add_theme_color_override("font_color",Color("356455"))
-	b.custom_minimum_size.y=66 if ui.phone else 40
+	b.add_theme_stylebox_override("normal",Folio.box("00000000","00000000",18,12,5))
+	b.add_theme_stylebox_override("hover",Folio.box("F3E7D4","DEC9AE",18,12,5))
+	b.add_theme_color_override("font_color",Color("3B6E52"))
+	b.add_theme_font_size_override("font_size",22 if ui.phone else 18)
+	b.custom_minimum_size.y=64 if ui.phone else 44
 	return b
 
 func tile(ui,parent:Control,kind:String,caption:String,fn:Callable)->void:
@@ -98,9 +104,9 @@ static func _magnet(ui,row:Control,caption:String,fn:Callable)->void:
 func note(ui,kind:String,tag:String,title:String,body:String,meal:Dictionary={},magnet:="",press:=Callable())->void:
 	motif=kind
 	var paper:=PanelContainer.new()
-	var bg:=Folio.box("fcf0d8","e4cca5",13,19 if ui.phone else 14,15 if ui.phone else 11)
-	bg.border_width_left=5
-	bg.border_color=Color("dbba85")
+	var bg:=Warm.make_box(Warm.GOLD_SOFT,Color("E9C87E"),20,2,19 if ui.phone else 16,15 if ui.phone else 12)
+	bg.border_width_left=6
+	bg.border_color=Color("E88846")
 	paper.add_theme_stylebox_override("panel",bg)
 	paper.mouse_filter=MOUSE_FILTER_PASS
 	ui.content.add_child(paper)

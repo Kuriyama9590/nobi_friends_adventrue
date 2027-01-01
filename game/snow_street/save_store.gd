@@ -58,6 +58,94 @@ static func restore_pending(path: String) -> bool:
 	var journal := _absolute(path) + RESTORE_SUFFIX
 	return _path_exists(journal) or fingerprint(journal) != ABSENT
 
+## 仅本机的自动格保护。一个常用名，一个同名占用时的备用名，另有同目录的提交暂存。
+## 文件名最多增加六字符。正文只含协议、完整指纹和绑定原格文件名的校验值。
+const HOLD_NAMES := [".hold", ".hold2"]
+const HOLD_TEMP := ".hold~"
+const HOLD_HEADER := "snow-hold-1\n"
+const HOLD_BYTES := 12 + 64 + 1 + 64 + 1
+
+static func _hold_body(path: String, digest: String) -> PackedByteArray:
+	var check := (path.get_file().to_lower() + "\n" + digest).sha256_text()
+	return (HOLD_HEADER + digest + "\n" + check + "\n").to_ascii_buffer()
+
+static func _hold_digest(path: String, suffix: String) -> String:
+	var record := _absolute(path) + suffix
+	if not FileAccess.file_exists(record):
+		return ""
+	var dir := DirAccess.open(record.get_base_dir())
+	if dir == null or dir.is_link(record.get_file()) or dir.dir_exists(record.get_file()):
+		return ""
+	var file := FileAccess.open(record, FileAccess.READ)
+	if file == null or file.get_length() != HOLD_BYTES:
+		return ""
+	var bytes := file.get_buffer(HOLD_BYTES)
+	file.close()
+	var digest := bytes.slice(HOLD_HEADER.length(), HOLD_HEADER.length() + 64).get_string_from_ascii()
+	if digest.length() != 64 or not digest.is_valid_hex_number(false):
+		return ""
+	return digest if bytes == _hold_body(path, digest) else ""
+
+static func auto_held(path: String, digest: String) -> bool:
+	if digest.length() != 64:
+		return false
+	# 中断在完整写入与改名之间时也先保留原件，半截记录不能认领任何档。
+	for suffix in HOLD_NAMES + [HOLD_TEMP]:
+		if _hold_digest(path, suffix) == digest:
+			return true
+	return false
+
+## 调用者持有家庭槽锁。只回收本槽能验明、且原内容已经离场的保护记录。
+static func retire_holds_locked(path: String, current: String) -> void:
+	if current == UNREADABLE:
+		return
+	for suffix in HOLD_NAMES + [HOLD_TEMP]:
+		var prior := _hold_digest(path, suffix)
+		if prior.is_empty() or prior == current:
+			continue
+		if fingerprint(path) == current and _hold_digest(path, suffix) == prior:
+			DirAccess.remove_absolute(_absolute(path) + suffix)
+
+static func _vacant_record(path: String) -> bool:
+	var dir := DirAccess.open(path.get_base_dir())
+	return dir != null and not dir.is_link(path.get_file()) and fingerprint(path) == ABSENT
+
+static func recover_hold_locked(path: String, current: String) -> void:
+	retire_holds_locked(path, current)
+	if current.length() == 64 and _hold_digest(path, HOLD_TEMP) == current:
+		hold_auto_locked(path, current)
+
+static func hold_auto_locked(path: String, digest: String) -> bool:
+	if digest.length() != 64 or fingerprint(path) != digest:
+		return false
+	var base := _absolute(path)
+	for suffix in HOLD_NAMES:
+		if _hold_digest(path, suffix) == digest:
+			return true
+	retire_holds_locked(path, digest)
+	var temp := base + HOLD_TEMP
+	if _hold_digest(path, HOLD_TEMP) != digest:
+		if not _vacant_record(temp):
+			return false
+		var file := FileAccess.open(temp, FileAccess.WRITE)
+		if file == null:
+			return false
+		file.store_buffer(_hold_body(path, digest))
+		file.flush()
+		var complete := file.get_error() == OK
+		file.close()
+		if not complete or _hold_digest(path, HOLD_TEMP) != digest:
+			return false
+	for suffix in HOLD_NAMES:
+		var target := base + str(suffix)
+		if not _vacant_record(target):
+			continue
+		if fingerprint(path) != digest or _hold_digest(path, HOLD_TEMP) != digest:
+			return false
+		if DirAccess.rename_absolute(temp, target) == OK:
+			return _hold_digest(path, suffix) == digest
+	return false
+
 func acquire(target_path: String, wait_ms: int = 0) -> bool:
 	if not _held_dir.is_empty():
 		# 同一实例重入时，不能释放正在进行的外层读写。

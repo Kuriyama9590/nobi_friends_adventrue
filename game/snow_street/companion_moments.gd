@@ -36,7 +36,15 @@ func setup(game)->void:
 	add_child(props)
 	bubble.setup(game)
 	game.sim.bag.purchased.connect(notice_item)
+	if game.autosave!=null and game.autosave.has_signal("writing") \
+			and not game.autosave.writing.is_connected(_prepare_autosave):
+		game.autosave.writing.connect(_prepare_autosave)
 	delay=rng.randf_range(9.,12.)
+
+## 自动档在取快照前触发 writing；先摘掉自主层内部走位任务，真实委托不受影响。
+func _prepare_autosave()->void:
+	if _game!=null and is_instance_valid(_game) and _game.sim!=null:
+		autonomous.prepare_save(_game.sim)
 
 func notice_item(who:int,item:String)->void:
 	if item in Choices.ITEMS:
@@ -88,10 +96,20 @@ func notice_photo(game)->void:
 	pending=shot
 	pending_wait=rng.randf_range(PHOTO_WAIT[0],PHOTO_WAIT[1])
 
-func blocked(game)->bool:
+func blocked(game,outdoor_walk:=false)->bool:
 	var sim=game.sim
 	if sim.days.river.fisher>=0 or sim.days.river.host>=0:return true
-	return game.arcade.active or game.snapping or game.stop_motion or game.navigating or game.north.active!="" or game.ui.page!="" or game.ui.expanded or game.ui.speaker.visible or game.art.table_zone>=0 or sim.pace<=0. or sim.manual or sim.actor().moving or sim.story>0. or sim.meeting or sim.days.night.playing() or (sim.days.using!="" and sim.days.until>sim.time)
+	if game.arcade.active or game.snapping or game.stop_motion or game.navigating or game.north.active!="" or game.ui.page!="" or game.ui.expanded or game.ui.speaker.visible or game.art.table_zone>=0 or sim.pace<=0. or sim.story>0. or sim.meeting or sim.days.night.playing() or (sim.days.using!="" and sim.days.until>sim.time):return true
+	return not outdoor_walk and (sim.manual or sim.actor().moving)
+
+## 只放行已经起演的独行 Bobo 在街面收尾时主控自己的同街步行，其他时刻仍按 blocked 收回。
+func _outdoor_walk_ok(game)->bool:
+	if not autonomous.active() or autonomous.route_kind!="bobo_outdoor":return false
+	if String(autonomous.route_phase) not in ["approach","live","return"]:return false
+	var sim=game.sim
+	if sim==null or sim.people.size()<5 or sim.selected!=autonomous.route_hero:return false
+	if sim.actor().zone!=0 or sim.actor().stair>=0. or sim.people[1].zone!=0:return false
+	return sim.people[1].auto and sim.team(1).size()==1
 
 func ready_for(game,who:int)->bool:
 	return who>=0 and who<5 and not blocked(game) and game.sim.people[who].zone==game.sim.actor().zone and Choices.free_to_play(game.sim.people[who])
@@ -128,12 +146,11 @@ func release()->void:
 	current.length=elapsed+.41
 
 func valid(game)->bool:
-	if game.sim.selected!=hero or game.sim.actor().zone!=zone or blocked(game):return false
+	var outdoor_walk:=_outdoor_walk_ok(game)
+	if game.sim.selected!=hero or game.sim.actor().zone!=zone or blocked(game,outdoor_walk):return false
 	var sim=game.sim
 	if current.get("daily",false):
-		if String(current.get("kind","")) in Autonomous.NAP_KINDS:
-			return autonomous.valid_pose(current,sim)
-		return autonomous.valid_live(current,sim)
+		return autonomous.valid_event(current,sim)
 	if current.item!="" and sim.bag.quantity(current.owner,current.item)<=0:return false
 	var on_touch:bool=current.kind in ["greet","pet"]
 	if not on_touch and (game.pointing or game.contact.multiple):return false
@@ -144,7 +161,8 @@ func valid(game)->bool:
 
 func step(game,dt:float)->void:
 	# 结账后，给刚拿到手的物件一次优先机会。翻菜单、暂停与读档不会偷偷消耗物品。
-	var frozen:bool=blocked(game) or game.sim.pace<=0.
+	var outdoor_walk:=_outdoor_walk_ok(game)
+	var frozen:bool=blocked(game,outdoor_walk) or game.sim.pace<=0.
 	autonomous.tick(0. if frozen else dt)
 	if not fresh.is_empty() and not blocked(game):
 		for item in fresh.keys():
@@ -166,13 +184,15 @@ func step(game,dt:float)->void:
 			halt()
 			return
 		if elapsed>=float(current.get("length",INF)):
-			if current.get("daily",false) and String(current.get("kind","")) in Autonomous.NAP_KINDS:
-				autonomous.finish(game.sim)
+			if current.get("daily",false):
+				autonomous.complete_event(game,current)
+				_halt_show()
+				return
 			halt()
 		return
 	# Banban/Bibi 走向座位时保持这一段独占，别人不能插入另一段待机演出。
 	if autonomous.active():
-		if blocked(game) or game.pointing or game.contact.multiple:
+		if blocked(game,_outdoor_walk_ok(game)) or game.pointing or game.contact.multiple:
 			autonomous.stand_down(game.sim)
 			quiet=0.
 			return
@@ -224,8 +244,18 @@ func step(game,dt:float)->void:
 			option.weight*=4.2
 	var event:=Choices.choose(pool,recent,previous,rng)
 	if event.is_empty():return
+	var kind:=String(event.get("kind",""))
+	if kind in Autonomous.STAGED_KINDS:
+		if autonomous.begin_staged(game,event):
+			var arrived_now:Dictionary=autonomous.approach(game,0.)
+			if not arrived_now.is_empty():start(game,arrived_now,true)
+			recent.push_front(kind)
+			if recent.size()>4:recent.pop_back()
+			previous=int(event.get("lead",-1))
+			delay=rng.randf_range(18.5,27.2)
+		return
 	start(game,event)
-	if String(event.get("kind","")) in Autonomous.LIVE_KINDS:
+	if kind in Autonomous.LIVE_KINDS:
 		autonomous.note(event)
 	fresh.erase(event.item)
 	recent.push_front(event.kind)

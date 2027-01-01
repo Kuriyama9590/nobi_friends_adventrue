@@ -116,20 +116,8 @@ func _ready() -> void:
 	editor.z_index = 200
 	editor.max_length = 12
 	editor.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	editor.add_theme_font_override("font",_room.font)
+	preload("res://snow_street/ui/warm_ui.gd").dress_line_edit(editor)
 	editor.add_theme_font_size_override("font_size",27)
-	editor.add_theme_color_override("font_color",Color("473137"))
-	editor.add_theme_color_override("font_placeholder_color",Color("856457"))
-	editor.add_theme_color_override("caret_color",Color("b75431"))
-	var field := StyleBoxFlat.new()
-	field.bg_color = Color("fffbe2")
-	field.set_corner_radius_all(15)
-	field.set_border_width_all(3)
-	field.border_color = Color("d7934a")
-	editor.add_theme_stylebox_override("normal",field)
-	var focus := field.duplicate() as StyleBoxFlat
-	focus.border_color = Color("ffc453")
-	editor.add_theme_stylebox_override("focus",focus)
 	editor.text_submitted.connect(func(_name: String): choose(0))
 	editor.gui_input.connect(func(event: InputEvent):
 		if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:

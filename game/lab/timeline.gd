@@ -4,9 +4,10 @@ extends Control
 signal scrubbed(frame: int)
 
 const PAD := 17.0
-const GREEN := Color("237c70")
-const CORAL := Color("ed7046")
-const LABEL := Color("627b75")
+const Warm = preload("res://snow_street/ui/warm_ui.gd")
+const GREEN := Warm.PINE
+const CORAL := Warm.APRICOT_PRESS
+const LABEL := Warm.EXIT_INK
 const TICK := Color("b5c9c3")
 
 var _current_index := 0
@@ -74,9 +75,9 @@ func _draw() -> void:
 		_round_line(point + Vector2.UP * height, point + Vector2.DOWN * height, shade, 2.0)
 		if major:
 			var text := str(i + 1)
-			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+			var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 			var pos := Vector2(roundf(point.x - width * 0.5), center - 20)
-			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, LABEL)
+			draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, LABEL)
 
 	_round_line(playhead + Vector2.UP * 12, playhead + Vector2.DOWN * 16, CORAL, 3.0)
 	var tip := playhead + Vector2.UP * 9

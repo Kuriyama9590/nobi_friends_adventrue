@@ -346,6 +346,10 @@ func latest_local_progress(slot: String, manual_path: String) -> Dictionary:
 		if not verified.get("ok",false):
 			problems.append(str(verified.get("error","校验失败")))
 			continue
+		# 只过滤主动选择的本机候选。三格原件仍按原指纹备份，明确选中的导入和撤回照旧验档。
+		if i>0 and SaveStore.auto_held(path,verified.sha256):
+			problems.append("外部变动的自动档已保留")
+			continue
 		var metadata:=verified.duplicate()
 		metadata.erase("cfg")
 		metadata["path"]=path
@@ -727,6 +731,9 @@ func _resolve(target:String,slot:String,archive:String="",published:PackedByteAr
 		archive=_root(target).path_join("%s_%d_%d_%d" % [slot,int(Time.get_unix_time_from_system()*1000.),_pid(),Time.get_ticks_usec()])
 	if _state(archive)!=SaveStore.ABSENT or DirAccess.rename_absolute(pending,archive)!=OK:
 		return {}
+	# 恢复和撤回都在确认三档已归档后才让旧标记失效。未决或回退必须保留保护。
+	if committed:
+		for auto in auto_paths(target):SaveStore.retire_holds_locked(auto,SaveStore.ABSENT)
 	return {"committed":committed,"backup_dir":archive,"metadata_path":archive+"/metadata.json","slot":slot,
 			"isolated":isolated}
 

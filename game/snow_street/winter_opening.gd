@@ -68,6 +68,8 @@ func _choose(to_daily:bool)->void:
 		game.autosave.bind(path,daily)
 	var has_save:bool=game.autosave.available(path)
 	panel.present(game,has_save,game.autosave.has_auto() and FileAccess.file_exists(path),daily)
+	if game.autosave.has_held_auto():
+		panel.alert("有自动档在游玩时被替换，已保留并跳过。")
 	var first:=panel.resume if has_save else panel.start
 	first.grab_focus()
 
@@ -130,7 +132,7 @@ func _enter(resume:bool,manual_only:=false)->void:
 			game.open_save_desk()
 		return
 	if not resume and not game.autosave.ready_for_start(game,daily):
-		panel.alert("存档暂时无法核对，请稍后重试。")
+		panel.alert(game.autosave.error if game.autosave.error!="" else "存档暂时无法核对，请稍后重试。")
 		panel.start.grab_focus()
 		return
 	if not resume and not confirming_restart and game.autosave.has_auto():
@@ -143,7 +145,7 @@ func _enter(resume:bool,manual_only:=false)->void:
 		panel.resume.grab_focus()
 		return
 	if resume and not game.autosave.read(game,manual_only):
-		panel.alert("这份存档暂时打不开，原文件还留着。")
+		panel.alert(game.autosave.error if game.autosave.error!="" else "这份存档暂时打不开，原文件还留着。")
 		panel.start.grab_focus()
 		return
 	cancel_touch()

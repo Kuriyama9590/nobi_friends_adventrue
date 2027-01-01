@@ -98,7 +98,7 @@ func _sheet() -> bool:
 	_advance()
 	await settle(3)
 	return check(ui.page == Tracks.TITLE and game.art.dots.all(func(d): return not d.visible)
-		and trail._marks.values().all(func(m): return not m.is_visible_in_tree()),
+		and _hidden(),
 		"出游进入纸签，菜单下收起脚印", ui.page)
 
 
@@ -182,39 +182,60 @@ func _start() -> bool:
 		"开局只派出刚离队的伙伴，清空上次线索", sim.message)
 
 
-func _impressions() -> bool:
+func _hidden() -> bool:
+	var snow := trail.snow
+	if snow.mode != "" or not snow.visible_landings().is_empty() or not snow._fallback.is_empty(): return false
+	for node in snow.receivers:
+		if node.material_override != game.surface: return false
+	return not RenderingServer.frame_pre_draw.is_connected(snow._sync)
+
+
+func _on_snow(expected: Array[Transform3D]) -> bool:
+	var snow := trail.snow
+	var visible := snow.visible_landings()
+	if snow.mode != "snow" or visible.is_empty() or visible != expected or not snow._fallback.is_empty(): return false
+	if snow.receivers.size() != 2 or snow.skins.size() != 2 or not snow.grid or not snow.cells: return false
+	for j in snow.receivers.size():
+		var node: MultiMeshInstance3D = snow.receivers[j]
+		var skin: ShaderMaterial = snow.skins[j]
+		if not is_instance_valid(node) or not node.is_visible_in_tree() or not (node.layers & game.camera.cull_mask) \
+				or not skin or node.material_override != skin or skin == game.surface: return false
+		var mask: Vector4i = skin.get_shader_parameter("snow_mask")
+		if mask == Vector4i.ZERO or mask != snow._mask(node, j == 0): return false
+	for j in visible.size():
+		var t := visible[j]
+		var axis := t.basis.x.normalized()
+		if not Vector4(t.origin.x, t.origin.z, axis.x, axis.z).is_equal_approx(snow.steps[j]): return false
+	return true
+
+
+func _impressions(allow_dots := false) -> bool:
+	if not allow_dots and game.art.dots.any(func(d): return d.visible): return false
 	var start := maxi(0, trail.followed - 3)
-	if game.art.dots.any(func(d): return d.visible): return false
-	var visible := 0
-	for i: int in trail._marks:
-		var mark: MeshInstance3D = trail._marks[i]
-		if not is_instance_valid(mark): return false
-		if i < start:
-			if mark.is_visible_in_tree(): return false
-			continue
-		if i >= trail.prints.size() or not mark.is_visible_in_tree() or mark.mesh == null \
-				or mark.mesh == game.art.dots[0].mesh or not (mark.layers & game.camera.cull_mask): return false
-		var ink := mark.material_override as StandardMaterial3D
-		if ink == null or ink.albedo_color != Tracks.IMPRESSION or ink.albedo_color.get_luminance() > .32 \
-				or ink.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED: return false
-		var size := mark.get_aabb().size * mark.global_basis.get_scale()
-		if size.x < .36 or size.x > .39 or size.z < .25 or size.z > .28: return false
+	var visible := trail.snow.visible_landings()
+	if visible.size() != trail.prints.size() - start or not _on_snow(trail._landings.slice(start)): return false
+	for local_index in visible.size():
+		var i := start + local_index
+		var t := visible[local_index]
+		if not t.is_finite(): return false
 		var p := trail.prints[i]
-		var at := mark.global_position
+		var at := t.origin
 		var foot := Vector2(at.x, at.z)
 		if not Tracks.on_snow(sim, foot) or not sim.nav.clear(0, p, foot) or p.distance_to(foot) > .106 \
-				or not is_equal_approx(at.y, sim.nav.ground(0, foot) + .018): return false
+				or not is_equal_approx(at.y, sim.nav.ground(0, foot)): return false
 		var step := (p - trail.prints[i - 1]).normalized() if i else p.direction_to(Tracks.FORK)
-		var axis := mark.global_basis.x.normalized()
+		var axis := t.basis.x.normalized()
 		if Vector2(axis.x, axis.z).dot(step) < .999: return false
 		if (foot - p).dot(Vector2(step.y, -step.x)) * (1. if i % 2 else -1.) < .10: return false
 		if i > start:
-			var previous: MeshInstance3D = trail._marks.get(i - 1)
-			if not is_instance_valid(previous): return false
-			var gap := previous.global_position.distance_to(at)
+			var gap := trail._landings[i - 1].origin.distance_to(at)
 			if gap < .18 or gap > .79: return false
-		visible += 1
-	return visible == trail.prints.size() - start and visible > 0
+	return true
+
+
+func _reunion_prints() -> bool:
+	return not trail._reply.is_empty() and not trail.active() and trail._landings.is_empty() \
+		and _on_snow(trail._reunion_view._landings)
 
 
 func _view() -> Vector3:
@@ -243,7 +264,7 @@ func _normal_path() -> bool:
 			p = point
 		if not check(used > 0 and dots == game.art.dots and dots.slice(used).all(func(d): return not d.visible)
 				and dots.all(func(d): return d.mesh == mesh and d.material_override == material and d.material_override.albedo_color == color and d.get_child_count() == 0)
-				and trail._marks.values().any(func(m): return m.is_visible_in_tree() and m.material_override != material),
+				and _impressions(true),
 				"两条路同时可见，原指针、颜色、显隐及子节点不受寻踪影响"): return false
 		for i in 24:
 			_advance()
@@ -259,11 +280,11 @@ func _abort() -> bool:
 	if not check(_impressions() and not trail.can_confirm(sim), "中途已留印，不能远程领奖"): return false
 	if not await _camera(.41, -45.) or not _normal_path(): return false
 	var view := _view()
-	var old := trail._marks.values()
+	var old := trail.snow.visible_landings()
 	if not await _sheet() or not await tap_exact("结束寻找"): return false
 	_advance(4)
-	if not check(not trail.active() and trail.prints.is_empty() and trail._marks.is_empty() and sim.teams == GROUPS and _lines().is_empty()
-			and old.all(func(m): return not is_instance_valid(m)) and _view() == view
+	if not check(not trail.active() and trail.prints.is_empty() and trail._landings.is_empty() and sim.teams == GROUPS and _lines().is_empty()
+			and not old.is_empty() and _hidden() and _view() == view
 			and game.art.dots.all(func(d): return not d.visible) and not sim.done.has(Tracks.STAMP)
 			and sim.days.photos.is_empty() and game.touch_walk.enabled, "退出释放实物印，不结算、不改队、不重置玩家镜头"): return false
 	return await _return_gate(false)
@@ -274,7 +295,7 @@ func _interruptions() -> bool:
 		if not await _start(): return false
 		_advance(25)
 		if not check(_impressions() and trail.active(), reason + "前有印"): return false
-		var old := trail._marks.values()
+		var old := trail.snow.visible_landings()
 		var p: Vector2 = sim.people[1].p
 		if reason == "换人":
 			var first := root.get_visible_rect().size * Vector2(.54, .4)
@@ -296,8 +317,8 @@ func _interruptions() -> bool:
 			game.resume_loaded()
 			_advance(3)
 		await settle(2)
-		if not check(not trail.active() and trail.prints.is_empty() and trail._marks.is_empty() and trail.guess == -1
-				and old.all(func(m): return not is_instance_valid(m))
+		if not check(not trail.active() and trail.prints.is_empty() and trail._landings.is_empty() and trail.guess == -1
+				and not old.is_empty() and _hidden()
 				and sim.people[1].p.distance_to(p) < .001 and sim.people[1].tasks.is_empty()
 				and game.art.dots.all(func(d): return not d.visible) and not sim.done.has(Tracks.STAMP)
 				and sim.teams == GROUPS and _lines().is_empty() and game.touch_walk.enabled,
@@ -371,8 +392,7 @@ func _obstacles_in_view() -> void:
 	_obstacles.clear()
 	_corridor = AABB(game.camera.get_camera_transform().origin, Vector3.ZERO)
 	for id in 2: _corridor = _corridor.expand(sim.at(id))
-	for mark in trail._marks.values():
-		if mark.is_visible_in_tree(): _corridor = _corridor.expand(mark.global_position)
+	for t in trail.snow.visible_landings(): _corridor = _corridor.expand(t.origin)
 	_corridor = _corridor.grow(1.35)
 	for node: GeometryInstance3D in game.find_children("*", "GeometryInstance3D", true, false):
 		if not node.is_visible_in_tree() or not (node.layers & game.camera.cull_mask) \
@@ -408,24 +428,52 @@ func _obstacles_in_view() -> void:
 				var local := Transform3D(Vector3(raw[j], raw[j+4], raw[j+8]),
 					Vector3(raw[j+1], raw[j+5], raw[j+9]), Vector3(raw[j+2], raw[j+6], raw[j+10]),
 					Vector3(raw[j+3], raw[j+7], raw[j+11]))
-				_add_surface(node, mm.mesh, node.global_transform * local)
+				_add_surface(node, mm.mesh, node.global_transform * local, i)
 
 
-func _add_surface(node: Node3D, mesh: Mesh, pose: Transform3D) -> void:
+func _add_surface(node: Node3D, mesh: Mesh, pose: Transform3D, instance := -1) -> void:
 	if pose.basis.determinant() == 0.: return
 	var box := mesh.get_aabb()
 	# town.gdshader 的圆角块把角点编码成 ±2。用着色后 ±0.5 的外包络保守排障。
 	var rounded := node is MultiMeshInstance3D and box.size.is_equal_approx(Vector3.ONE * 4.)
 	if rounded: box = AABB(-Vector3.ONE * .5, Vector3.ONE)
 	if (pose * box).intersects(_corridor):
-		_obstacles.append([node, mesh, pose.affine_inverse(), box, rounded])
+		_obstacles.append([node, mesh, pose.affine_inverse(), box, rounded, instance])
 
 
-func _clear_ray(target: Vector3, own: Node3D) -> bool:
+# 脚心沿铅垂线取所有已绑定且掩码开启的实例中的最高交点。裸石没有承接面。
+func _snow_top(at: Vector3) -> Vector3:
+	var top := -INF
+	for item in _obstacles:
+		if not item[0] is MultiMeshInstance3D: continue
+		var batch := trail.snow.receivers.find(item[0])
+		var index: int = item[5]
+		if batch < 0 or index < 0: continue
+		var mask: Vector4i = trail.snow.skins[batch].get_shader_parameter("snow_mask")
+		if not (mask[index >> 5] & (1 << (index & 31))): continue
+		var inv: Transform3D = item[2]
+		var a := inv * (at + Vector3.UP)
+		var b := inv * (at + Vector3.DOWN)
+		var hit: Variant = item[3].intersects_segment(a, b)
+		if hit == null: continue
+		if not item[4]:
+			var mesh: Mesh = item[1]
+			if not _surfaces.has(mesh): _surfaces[mesh] = mesh.generate_triangle_mesh()
+			var shape: TriangleMesh = _surfaces[mesh]
+			if not shape: continue
+			var face := shape.intersect_segment(a, b)
+			if face.is_empty(): continue
+			hit = face.position
+		var world: Vector3 = inv.affine_inverse() * (hit as Vector3)
+		top = maxf(top, world.y)
+	return Vector3(at.x, top, at.z)
+
+
+func _clear_ray(target: Vector3, own: Node3D = null) -> bool:
 	var eye: Vector3 = game.camera.get_camera_transform().origin
 	for item in _obstacles:
 		var node: Node3D = item[0]
-		if node == own or own.is_ancestor_of(node): continue
+		if own and (node == own or own.is_ancestor_of(node)): continue
 		var inv: Transform3D = item[2]
 		var a := inv * eye
 		var b := inv * target
@@ -435,7 +483,7 @@ func _clear_ray(target: Vector3, own: Node3D) -> bool:
 		if not _surfaces.has(mesh): _surfaces[mesh] = mesh.generate_triangle_mesh()
 		var shape: TriangleMesh = _surfaces[mesh]
 		if shape and not shape.intersect_segment(a, b).is_empty():
-			print("OCC ", node.get_path(), " -> ", own.name, " ", target,
+			print("OCC ", node.get_path(), " -> ", own.name if own else "雪印", " ", target,
 				" instance=", inv.affine_inverse().origin, " glint=", node == game.glints)
 			return false
 	return true
@@ -527,30 +575,37 @@ func _frame(tag: String, minimum: int, reverse := false) -> bool:
 	var impressions := 0
 	var sight := []
 	var widths := PackedFloat32Array()
+	var tops := []
 	for dot in game.art.dots:
 		if dot.is_visible_in_tree() and game.camera.is_position_in_frustum(dot.global_position): count += 1
-	for index: int in trail._marks:
-		var mark: MeshInstance3D = trail._marks[index]
-		if not mark.is_visible_in_tree() or not game.camera.is_position_in_frustum(mark.global_position): continue
-		var box: AABB = mark.get_aabb()
-		var arm: Vector3 = mark.global_basis.x * (box.size.x * .5)
-		var a: Vector2 = game.camera.unproject_position(mark.global_position - arm)
-		var b: Vector2 = game.camera.unproject_position(mark.global_position + arm)
+	var visible := trail.snow.visible_landings()
+	var start := maxi(0, trail.followed - 3) if trail._reply.is_empty() else 0
+	var blocked_last := false
+	for local_index in visible.size():
+		var i := start + local_index
+		var t := visible[local_index]
+		var surface := _snow_top(t.origin)
+		tops.append(snappedf(surface.y, .001) if surface.is_finite() else null)
+		if not surface.is_finite() or not game.camera.is_position_in_frustum(surface): continue
+		var arm := t.basis.x.normalized() * .161
+		var a: Vector2 = game.camera.unproject_position(surface - arm)
+		var b: Vector2 = game.camera.unproject_position(surface + arm)
 		widths.append(a.distance_to(b))
-		# 印模原点在石板下，按实际顶面检查。只有够大且没有被人、栏杆或台阶挡住的才计入。
-		var surface := mark.to_global(Vector3(box.get_center().x, box.end.y, box.get_center().z))
-		if widths[-1] >= root.get_visible_rect().size.y * .018 and _clear_ray(surface, mark):
-			sight.append(index)
+		# 仅抬高射线终点消除共面误差，不跳过承接批次或街区里的任何遮挡物。
+		var clear := _clear_ray(surface + Vector3.UP * .0005)
+		if marks == 3 and i == trail.prints.size() - 1: blocked_last = not clear
+		if widths[-1] >= root.get_visible_rect().size.y * .018 and clear: sight.append(i)
 		impressions += 1
 	var mask: int = game.photo_subjects()
 	var readable := _profiles(reverse)
+	print("SNOW start=", start, " mode=", trail.snow.mode, " tops=", tops)
 	print("VIS ", marks, " ", sight, " mesh=", _obstacles.size(), " shapes=", _surfaces.size())
 	if marks == 2:
 		var fork := trail.prints.find(Tracks.FORK)
 		readable = check(fork - 1 in sight and fork in sight and fork + 1 in sight and fork + 4 in sight,
 			"能沿着可见的印从门道读到灯间转折", sight) and readable
 	if marks == 3:
-		readable = check(impressions > sight.size() and trail.prints.size() - 1 not in sight,
+		readable = check(blocked_last and impressions > sight.size() and trail.prints.size() - 1 not in sight,
 			"反例：伙伴踩住的最后一印虽在视锥内，不能算作可见", sight) and readable
 	print("ANGLE " if reverse else "MARK %d " % marks, tag, " p=", sim.actor().p, " other=", sim.people[1].p,
 		" camera=", game.camera.position, " yaw=", game.yaw, " in_frustum=", count, " mask=", mask,
@@ -558,7 +613,7 @@ func _frame(tag: String, minimum: int, reverse := false) -> bool:
 	var ok := check(not ui.visible and not game.story_log.visible and AudioServer.is_bus_mute(0)
 		and not game.music.enabled and not game.chatter.enabled and not game.eve.audio
 		and _view() == view and locations_snapshot() == here and count == 0 and readable
-		and sight.size() >= minimum and (impressions >= minimum and _impressions() if minimum > 0 else trail._marks.is_empty())
+		and sight.size() >= minimum and (impressions >= minimum and _impressions() if minimum > 0 else _reunion_prints())
 		and (mask & 1) == 1 and (marks == 2 or (mask & 3) == 3), "关字静音，镜头内有目标 " + tag, [count, mask])
 	if rendered and ok:
 		await shot("tracks-angle" if reverse else "tracks-%02d" % marks)
@@ -811,6 +866,7 @@ func _clip_curves() -> bool:
 
 func _finish(photo: bool) -> bool:
 	var old_serial := trail.serial
+	var full := trail._landings.duplicate()
 	var view := _view()
 	if finishes == 0: _due_view = view
 	var here := locations_snapshot()
@@ -848,9 +904,11 @@ func _finish(photo: bool) -> bool:
 	finishes += 1
 	return check(game._page_clear() and sim.teams == GROUPS and not trail.active() and trail.prints.is_empty()
 		and trail.serial == old_serial + 1 and sim.done.get(Tracks.STAMP) == Diary.day(sim)
-		and trail._marks.is_empty() and _view() == view and locations_snapshot() == here
+		and trail._landings.is_empty() and _view() == view and locations_snapshot() == here
+		and ((_hidden() and trail._reply.is_empty()) if photo and rendered else
+			(_reunion_prints() and trail._reunion_view._landings == full))
 		and game.art.dots.all(func(d): return not d.visible) and lines.size() == 1 and lines[0].who == [0, 1],
-		"只结算一次，收回脚印，保留机位、站位、分队和一条相认记录", lines)
+		"只结算一次，追踪交给相认或拍照收印，保留机位、站位、分队和一条相认记录", lines)
 
 
 func _verify() -> bool:
@@ -871,7 +929,7 @@ func _verify() -> bool:
 	var view := Vector3(game.yaw, game.height_m, game.distance)
 	if not await _reply_steps(32, pair, view): return false
 	if clipping and not _clip_curves(): return false
-	if not check(game.art.moments.current.is_empty() and trail._reply.is_empty() and trail._greeting.is_empty()
+	if not check(game.art.moments.current.is_empty() and trail._reply.is_empty() and trail._greeting.is_empty() and _hidden()
 			and locations_snapshot() == pair and _facing_each_other()
 			and Vector3(game.yaw, game.height_m, game.distance) == view and game.touch_walk.enabled,
 			"回应结束不移位、不切镜，原队仍能操作"): return false

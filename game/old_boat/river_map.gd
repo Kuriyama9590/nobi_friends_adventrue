@@ -53,9 +53,7 @@ func _ready() -> void:
 	hide()
 	size = Vector2(1280,800)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	var ink := SystemFont.new()
-	ink.font_names = PackedStringArray(["STKaiti","KaiTi","Kaiti SC","Microsoft YaHei","Noto Sans CJK SC"])
-	ink.font_weight = 700
+	var ink:=Trim.UI.Warm.MARKER
 	var sheet := MapInk.new()
 	sheet.draw.connect(_paint.bind(sheet))
 	add_child(sheet)

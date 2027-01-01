@@ -27,6 +27,9 @@ HEADLESS = ["--headless", "--audio-driver", "Dummy"]
 
 # 仅运行已复核启动条件、输出和写入范围的脚本。新入口需要先审阅。
 CASES = """
+autonomous_daily jan_garden_pass window_photo_ui
+autonomous_daily_05 autonomous_daily_outdoors breakfast_stall fridge_last_three
+garden_window_visitors river_exchange stair_walk_substeps
 nye_snap
 nye_idle
 nye_opening nye_opening_camera nye_opening_supper nye_integrity nye_integrity_slots nye_wall
@@ -95,7 +98,7 @@ north_traffic north_walk notebook ogv open_shop open_views open_walk orbit ornam
 outing_note pace pack_outfits pack_title pantry patch_garden patch_garden_clearance patch_garden_library
 patch_garden_scene phone photo_reply planter_walk player_start
 plush_home pose_continuity print_cache print_pairs printbook rehearsal reindeer returns rig_adapter
-river_outings river_paths river_swim river_terrain room_music routes save_guard save_desk transfer_guard share_choice shop_errands
+river_outings river_paths river_swim river_terrain room_music routes save_guard save_desk save_same_mode transfer_guard share_choice shop_errands
 shop_glass shop_legacy shop_save_guard shop_shifts shop_walk shops sign_walk sleep sleigh song_review
 square story_return story_spacing street_check subtitle_flow subtitle_input supper tale_guide tale_routes
 tale_run tale_state tale_supper tea_neighbours tea_neighbours_scene terrace_lunch theme_music transit
@@ -130,6 +133,7 @@ SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项"
             cloud_roundtrip="两套独立用户目录和临时服务，交 tools/verify_winter_cloud.py",
             save_concurrency="会启动多个持锁工作进程，交存档并发专项",
             save_repair="需要隔离的锁与冲突样本，交 verify_snow_save_repair.ps1 专项",
+            save_reentry="四进程冷启共享隔离用户目录，交 tools/winter_worker/verify_save_reentry.py",
             upgrade_040="依赖旧包样本和多次启动，交升级专项",
             resume_process="依赖多次启动共享存档，交跨进程恢复专项",
             photo_resume="需要相册实拍与两次独立启动，交 verify_render.ps1 -Test snow_photo_resume",
@@ -138,6 +142,7 @@ SKIP.update(pack_art="只支持打包暂存工程或嵌入包，交出包专项"
 
 # 单进程存档断言用合成档，不启动配对进程。pack_title / pack_outfits 只跑开发工程分支。
 FREE = set("""
+window_photo_ui
 nye_snap
 nye_opening_camera nye_opening_supper nye_integrity nye_integrity_slots nye_wall
 nye_meal nye_supper nye_lost_direct nye_tracks_turn nye_concert_stage nye_film_pillow
@@ -187,6 +192,8 @@ room_music shop_errands subtitle_input tale_guide tale_supper terrace_lunch them
 yard_props
 kitchen_life weekend_market_life""".split())
 ISOLATED = set("""
+autonomous_daily_05 autonomous_daily_outdoors breakfast_stall fridge_last_three
+window_photo_ui autonomous_daily
 nye_snap
 nye_opening nye_opening_camera nye_opening_supper nye_integrity nye_integrity_slots nye_wall
 nye_meal nye_supper nye_lost_direct nye_tracks_turn nye_concert_stage nye_film_pillow
@@ -233,7 +240,7 @@ family_lost
 photo_presence
 kitchen_relay
 garden_kitchen
-save_desk transfer_guard arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
+save_desk save_same_mode transfer_guard arcade_floor bear_pages chatter checkpoint_guard daily_nav daily_start font_bounds journal_layout
 breakfast_goal kitchen_late_box route_guard daily_host leave_view
 daily_boundary fridge_stock eve_button_touch supper_controls craft_capacity
 chorus daily_access door eve_choice_stage eve_contacts kitchen_collections kitchen_touch lounge mobile_budget tale_feet mobile_controls mobile_routes photo_seat story_log
@@ -247,6 +254,10 @@ daily_access eve_choice_stage kitchen_clip lounge story_log subtitle_input
 friend_habits_ui globe journal_layout kitchen_life menu_heading patch_garden_scene
 home_review_new tea_neighbours_scene weekend_market_life""".split())
 ARGS = {
+    "river_exchange": ["--touch-preview"],
+    "fridge_last_three": ["--touch-preview"],
+    "stair_walk_substeps": ["--mode=normal"],
+    "window_photo_ui": ["--touch-preview"],
     "nye_opening": ["--touch-preview"],
     "nye_opening_camera": ["--touch-preview"],
     "nye_opening_supper": ["--touch-preview"],
@@ -314,12 +325,19 @@ TRACK_VARIANTS = {
     "compact-clip": ["--repeat-walk", "--tracks-clip", "--compact"],
 }
 # 到期伙伴另走五趟。完成原来的触屏路线和连拍后才核对释放，不改变原汇总格式。
+TRACK_SNOW_SOURCES = {
+    "snow_street/family_tracks.gd": "44c211c891f81f00cbed655acbc8edce4cdb459aee93829b9f038a0535a77842",
+    "snow_street/family_tracks_menu.gd": "b07b19e9f16e4699b81c4b306a9cf6bf6774382dbe8ea7b869c863c854edb479",
+    "snow_street/family_tracks_snow.gd": "31fd9f3ee3903e33da17e1978df08ffe847269431c8cb07c5d83d0b05e20e595",
+    "snow_street/family_tracks_snow.gdshaderinc": "aa051b4cfe2d7b27b48f2223e71835e00f7cd5d919e7270d7a0b693af59ae5ee",
+    "snow_street/family_tracks_view.gd": "6aefcbfc801d7ddd41910a5421139ac0ef2920e1255448a73660980ec0b50d36",
+    "snow_street/town.gdshader": "21dd97caaf04f0a3be91e0777f63c63bfd78fed2910fcc0b79438d27398f819a",
+}
 TRACK_SOURCES = {
-    "tests/snow_tracks_walk.gd": "0c3e29d80cf732572a06e87baf70fd0602782ac41d4d235cbc1ea74cccd8609e",
+    **TRACK_SNOW_SOURCES,
+    "tests/snow_tracks_walk.gd": "c20bfc87855558f99829bd89af6e1d77be8fad77def5efc1b6e0fffb82ffa668",
     "tests/family_touch_driver.gd": "e41a5d99b4516f8fe8b633ce44a432bb6a6d32ed7e114cc9a54e6d2bcc1e3a44",
-    "snow_street/family_tracks.gd": "8810200f78669bdbd7469f8d1b2815e9aff3f76f4076e01070c9ce1c27a86cfe",
-    "snow_street/family_tracks_menu.gd": "8d454a5e262bd18bb17578f2137929a158c797cf6dabe31418cb85283109e782",
-    "snow_street/life.gd": "0b0227afbc5793a8ae561c056f5b75ed1146e267a7e853d7ce5a17551ed2394e",
+    "snow_street/life.gd": "4363966a43caa4826d2856f52e7324cf67cab5263fd0ec742e7a860036717f86",
 }
 SNAP_SOURCES = {
     "tests/snow_nye_snap.gd": "ca1624e1ad31df702c56caa276d2dd165f55fee2ed4974fdeb7b5f1a377a9d64",
@@ -329,21 +347,21 @@ SNAP_SOURCES = {
     "snow_street/eve_stage.gd": "d657a356b979519d064302d1ed94be856e1212ca171c447e3e58c28503f694b1",
     "snow_street/life.gd": TRACK_SOURCES["snow_street/life.gd"],
 }
-TURN_SCRIPT_SHA256 = "b7fd50cd7124e7774c1676e838ed4bf565377e89c916a94387e23c7244b3675d"
-FAMILY_TRACKS_SHA256 = "81276aab7ec6f061e87c8c0a66a19b8448d746f0da7a56905cd29e1be0167551"
+TURN_SCRIPT_SHA256 = "93892630f3f712954c1b3fb06bb0e9d0d2f89593c07b836902c09bc85551a937"
+FAMILY_TRACKS_SHA256 = "d8760dc1021ef4e2db751d9a834ef624cc8bd17d5cb773730b5723d0686d4b70"
 # 当前版本的逐帧、中断、北窗断言只打印失败。取本次快照脚本的文本摘要，
 # 避免测试内容变化后沿用旧矩阵。换版时必须重新核对分组与计数。
 COMPANIONS_SCRIPT_SHA256 = "2b20517aee194d85a204e9788351cdb0f014763da8870d1ab3b56c9d3501e418"
 IDLE_SCRIPT_SHA256 = "f46109cb4990278b215776243d3be9b3fea42c919eb8f48eafd097fc9e9be8eb"
 IDLE_LOGIC_SHA256 = "3d0a491403de30b54baceee4a1866fabd0646164080c95a295d990aed66ecba5"
 IDLE_DEPENDENCIES = {
-    "snow_street/life_menu.gd": "36e7c367227a84961e13a2015368fd31f2e655ec65917b22b787bb8a6ac1bebe",
+    "snow_street/life_menu.gd": "e36fba6189c49220556416dee2344083375ae3cf7e6156fe36147193cc96476e",
     "snow_street/winter_visits.gd": "7f7c288bf33dcbfcc2f3c113f7075b93f5f6897231e23c7dd8050a7b2c3b52b2",
-    "snow_street/life_state.gd": "313a888791bc9cc3cb4030893b9ae11e5b87ad3bfb2a4b15b49665fb62df555c",
-    "snow_street/friend_habits.gd": "dbeb512c876609104c79da084d075e857fa8e72d39584264441e526bd10ff34b",
-    "snow_street/companion_moments.gd": "a2deb9fc1d9361d3b8d656632ef0e9afd773b6c3593d9f3af6bbb4db011856ad",
+    "snow_street/life_state.gd": "308f1fa8f86abc0f80e3cb8d2f6bf610490b0ef0b66ca2f0c4f08ec32fad94cf",
+    "snow_street/friend_habits.gd": "1a8e8a32dedd2249197e7b4d6b74fcfd481a76be022721df363d314ccdfee147",
+    "snow_street/companion_moments.gd": "671757afec5f9fa086da50351cb1e90a2e9d539cb06eb061fed3e707c4f39917",
 }
-WALL_VIEW_SHA256 = "03e73e85b53ea9d70aefda16badef163ccdc7843df90a81f01973eb7fd356e91"
+WALL_VIEW_SHA256 = "43e937777bc61845643945f55cc826088849c5c19f81a741cbad596046bb5f65"
 WALL_SCRIPT_SHA256 = "6c7efbd6dd3c600aa70539ce280a7bf9fc31b713f63e6915399fc0da038fcc73"
 IDLE_VARIANTS = {
     "narrow": ["--touch-preview", "--idle-narrow"],
@@ -355,6 +373,9 @@ TRAVEL_MODES = ("logic", "ui", "ui-touch")
 SCRIPT_MODES = {"drum_requests": DRUM_MODES, "travel_post": TRAVEL_MODES,
                 "mode_boundary": ("switch", "misfile")}
 FOLDERS = {
+    "stair_walk_substeps": "stairWalk",
+    "breakfast_stall": "13-breakfast/_run",
+    "jan_garden_pass": "jan-garden-pass",
     # 父类要求路径在 snow_story_touch_walk 下，独立子目录避免与旧用例共用空档。
     "nye_opening": "snow_story_touch_walk/nye_opening",
     "mode_boundary": "daily-start/mode",
@@ -615,6 +636,8 @@ def execute(engine, project, run, key, timeout, stop=None):
         folder += "/" + variant
     app = project / "builds/verify" / folder / "appdata"
     env = environment(app)
+    if name == "garden_window_visitors":
+        env["VISITOR_EVIDENCE"] = str(run)
     if name == "touch_walk":
         env["NOBI_TOUCH_WALK_USER"] = str(app) + os.sep
     log = run / (key + ".log")
@@ -658,7 +681,27 @@ def execute(engine, project, run, key, timeout, stop=None):
     return record
 
 
+# 两个专测同时检查工程、工作目录和用户目录。保留各自的原路径守卫，
+# 在本轮新目录下单独复制已经导入的快照，不复用任何旧测试的用户目录。
+GUARDED_PROJECTS = {
+    "garden_window_visitors": ".asset-local/tonight-0101/08-garden-window-visitors",
+    "river_exchange": "12-exchange/repair/_run",
+}
+
+
+def prepare_guarded(run, keys):
+    for name in sorted(set(keys) & GUARDED_PROJECTS.keys()):
+        target = project_for(run, name)
+        current = run
+        for part in target.parent.relative_to(run).parts:
+            current = current / part
+            current.mkdir()
+        shutil.copytree(run / "game", target)
+
+
 def project_for(run: Path, key: str) -> Path:
+    if key in GUARDED_PROJECTS:
+        return run / GUARDED_PROJECTS[key] / "game"
     name, _, variant = key.partition(".")
     if name in ("nye_meal", "nye_tracks_turn", "nye_supper") or (name == "nye_idle" and variant in IDLE_VARIANTS):
         return run / "game"
@@ -807,6 +850,7 @@ def main():
     selected = set(CASES) if not requested else requested
     keys, variants = plan(selected, found)
     copies = copy_variants(run, variants, options.compact_snapshots)
+    prepare_guarded(run, keys)
     media = {}
     if "ogv" in keys:
         try:
@@ -855,6 +899,16 @@ def main():
 # 每个用例有自己的进程和全新日志。计数型汇总必须非空，失败数必须为零。
 COUNT = r"(?:\b[1-9]\d* checks,? 0 (?:failures|errors|failed)\b|\bchecks=[1-9]\d* (?:errors|failures|fails|failed)=0\b)"
 SPECIAL = {
+    "autonomous_daily_05": r"^HY_AUTONOMOUS_DAILY_05 checks=[1-9]\d* failures=0 samples=[1-9]\d*$",
+    "autonomous_daily_outdoors": r"^HY_AUTONOMOUS_DAILY_OUTDOORS checks=[1-9]\d* failures=0 samples=[1-9]\d*$",
+    "garden_window_visitors": r"^VISITOR_TEST_RESULT checks=[1-9]\d* failures=0 metrics=\{.+\}$",
+    "river_exchange": r"^RIVER_EXCHANGE [1-9]\d* checks 0 failures$",
+    "breakfast_stall": r"^snow_breakfast_stall [1-9]\d* checks, 0 failures$",
+    "fridge_last_three": r"^snow_fridge_last_three checks=[1-9]\d* failures=0 rendered=false layout=.* shots=0 taps=\d+$",
+    "stair_walk_substeps": r"^SUMMARY mode=normal checks=[1-9]\d* errors=0 rendered_frames=[1-9]\d* subticks=[1-9]\d*$",
+    "jan_garden_pass": r"^SUMMARY baseline=false checks=97 failures=0$",
+    "autonomous_daily": r"^HY_AUTONOMOUS_DAILY checks=100 failures=0$",
+    "window_photo_ui": r"^WINDOW_PHOTO_UI 63 checks, 0 failures, 2 shutters, 0 PNG, 6 taps$",
     "companions": r"^Snow companions: (?:1612 checks, 0 failures, 1 skipped|1616 checks, 0 failures, 0 skipped)$",
     "leave_slots": r"^LEAVE_SLOTS [1-9]\d* checks, 0 failures, 9 walks, 6 reloads, 10 taps, 0 views$",
     "snack_walk": r"^SNOW_SNACK_WALK [1-9]\d* checks, 0 failures, 3 walks, [1-9]\d* taps, \d+ swipes, 4 moments, 0 PNG$",
@@ -905,7 +959,7 @@ SPECIAL = {
     "housework_flow": r"^SNOW_HOUSEWORK_FLOW checks=[1-9]\d* errors=0$",
     "furniture_moves": r"^snow_furniture_moves [1-9]\d* checks 0 failures$",
     "games_room": r"^SNOW_GAMES_ROOM [1-9]\d* checks 0 failures$",
-    "family_tracks": r"^SNOW_FAMILY_TRACKS checks=172 failures=0$",
+    "family_tracks": r"^SNOW_FAMILY_TRACKS checks=181 failures=0$",
     "menu_guard": r"^MENU_GUARD [1-9]\d* checks, 0 failures$",
     "soup_journey": r"^SOUP_JOURNEY [1-9]\d* checks, 0 failures, 5 walks, 8 reloads, 0 views$",
     "family_film": r"^SNOW_FAMILY_FILM [1-9]\d* checks 0 failures$",
@@ -985,6 +1039,7 @@ SPECIAL = {
     "river_paths": r"^RIVER_PATHS checks=[1-9]\d* failed=0 walkable_samples=[1-9]\d*$",
     "river_swim": r"^RIVER_SWIM [1-9]\d* checks 0 failures$",
     "river_terrain": r"^RIVER_TERRAIN checks=[1-9]\d* failed=0 triangles=[1-9]\d* ",
+    "save_same_mode": r"^SAME_MODE 55 checks, 0 failures$",
     "shop_legacy": r"^RESULT total=[1-9]\d* fail=0$",
     "shops": r"^Shop checks [1-9]\d* failures 0 pend \d+$",
     "sign_walk": r"^SIGN_WALK tag=suite050 people_hits=0/[1-9]\d* fatal=0 ",
@@ -1075,6 +1130,35 @@ ERROR = re.compile(r"^\s*(?:SCRIPT ERROR:|SHADER ERROR:|ERROR:|FATAL\b|FAIL(?:ED
 GAP = re.compile(r"^\s*(?:SKIP\b|PEND(?:ING)?\b|FIXTURE-SKIP\b)|"
                  r'\b(?:pends?|pending(?:_count|_buildings)?)"?[:= ]+[1-9]\d*\b|'
                  r"\b[1-9]\d* (?:fixture-skips|skipped|待复测)")
+SAME_MODE_PASSES = {"story": 27, "daily": 27}
+SAME_MODE_TOTAL = 55
+SAME_MODE_DONE = "PASS 两模式用例均执行完毕"
+
+
+def check_same_mode(lines, reasons):
+    modes = [line for line in lines if line.startswith("MODE ")]
+    passed = [line for line in lines if line.startswith("PASS ")]
+    failed = [line for line in lines if line.startswith("FAIL ")]
+    done = [line for line in lines if line == SAME_MODE_DONE]
+    if modes != ["MODE story", "MODE daily"]:
+        reasons.append("必须按顺序各执行一次 MODE story 与 MODE daily")
+    if failed:
+        reasons.append(f"存在 {len(failed)} 条 FAIL 断言")
+    if len(passed) != SAME_MODE_TOTAL:
+        reasons.append(f"PASS 计数 {len(passed)} 与 {SAME_MODE_TOTAL} 不符")
+    if len(done) != 1:
+        reasons.append("缺少唯一两模式完成断言")
+    if modes == ["MODE story", "MODE daily"] and len(done) == 1:
+        story = lines.index("MODE story")
+        daily = lines.index("MODE daily")
+        end = lines.index(SAME_MODE_DONE)
+        if not story < daily < end:
+            reasons.append("模式与完成标记顺序异常")
+        else:
+            for mode, start, stop in (("story", story, daily), ("daily", daily, end)):
+                count = sum(line.startswith("PASS ") for line in lines[start + 1:stop])
+                if count != SAME_MODE_PASSES[mode]:
+                    reasons.append(f"{mode} 模式 PASS 计数 {count} 与 {SAME_MODE_PASSES[mode]} 不符")
 
 
 # 对带机器可读报告的用例，复核原始记录和控制台汇总是否一致。
@@ -1149,20 +1233,27 @@ def check_actions(lines, reasons, actions):
         passed = passed[passed.index(action) + 1:]
 
 
-def check_wall(lines, reasons):
+def check_wall_arrivals(lines, reasons):
     arrivals = [line for line in lines if line.startswith("ARRIVE ")]
     for i, y in enumerate(("3.45", "5.65")):
         occupants = "[[0], []]" if i == 0 else "[[0], [1]]"
-        if (len(arrivals) != 2 or not arrivals[i].startswith(f"ARRIVE {i} p=(3.65, {y}) name=客厅照片墙 ")
-                or f'"occupants": {occupants}, "photos": []' not in arrivals[i]):
+        expected = (f'ARRIVE {i} p=(3.65, {y}) name=客厅照片墙 '
+                    '{ "visible": false, "busy": false, "zone": 1, "spots": [(3.65, 3.45), (3.65, 5.65)], '
+                    f'"occupants": {occupants}, "fixed_occupants": {occupants}, "photos": [] }}')
+        if len(arrivals) != 2 or arrivals[i] != expected:
             reasons.append("照片墙两处站位或入场顺序不符")
             break
+
+
+def check_wall(lines, reasons):
+    check_wall_arrivals(lines, reasons)
     full = [line for line in lines if line.startswith("FULL ")]
     photos = []
     for slot, (photo, who, known) in enumerate((
             ("704", [2, 3], "true"), ("701", [], "false"), ("702", [], "true"), ("703", [0, 1], "true"))):
         photos.append(f'{{ "who": {who}, "known": {known}, "day": 20261231, "id": "{photo}", "slot": {slot} }}')
     if (len(full) != 1 or '"visible": true, "busy": false' not in full[0]
+            or '"occupants": [[0], [1]], "fixed_occupants": [[0], [1]], "photos": ' not in full[0]
             or not full[0].endswith('"photos": [' + ", ".join(photos) + '] }')):
         reasons.append("四格照片、日期或入镜身份不符")
     check_actions(lines, reasons, [
@@ -1200,17 +1291,23 @@ def check_family_tracks(lines, reasons):
             actions.append(reason + "后立即释放占用")
         actions.append(reason + "无残印、无误结算")
     for actor in (1, 3, 4):
-        actions.extend([f"同门道步幅样本 {actor}", "同一路实落印含石灯转折和终点",
+        actions.extend([f"同门道步幅样本 {actor}", f"首印来自门内起步点 {actor}", "同一路实落印含石灯转折和终点",
                         "隔雪堆不能相认", "短步幅仍可完整寻找和相认"])
     actions.extend(["猜错仍可继续", "跳到终点不能跳过实走", "到身边叫错仍可改口", "亲手确认只成功一次",
                     "完成标记走生活档往返", "同日重玩不再记日记或照片", "最后一印已跟完，尚未停步不能相认",
-                    "换一侧走近后按新站位相认，不沿用第一次朝向", "无头快门不记照、不代确认",
+                    "换一侧走近后按新站位相认，不沿用第一次朝向",
+                    "备用印模与可见落点逐一对应", "实物蹄印贴地，普通光点不增不减",
+                    "快门解绑备用印模", "快门只收寻踪印，保留原导航", "备用印模与可见落点逐一对应",
+                    "快门返回，脚下圈走动不带走雪印", "快门同帧收圈时没有悬浮印", "菜单解绑备用印模",
+                    "退出回收印，普通导航的指针、色值、坐标和显隐全保留", "另一位伙伴走同一路",
+                    "备用印模与可见落点逐一对应", "猜前换伙伴仍按同一规则留印", "并队解绑备用印模",
+                    "中途并队即使未走下一帧也收印，普通光点仍在", "无头快门不记照、不代确认",
                     "旧按钮延迟松开不能重复相认", "玩家带三名跟随者，点地走完整条线并相认", "保留玩家原先的四加一编队"])
     check_actions(lines, reasons, actions)
     strides = [line for line in lines if line.startswith("STRIDE ")]
     if len(strides) != 3 or any(not re.fullmatch(
             rf"STRIDE id={actor} count={count} max_gap=0\.{gap}\d*", line)
-            for line, (actor, count, gap) in zip(strides, ((1, 33, "412"), (3, 43, "460"), (4, 43, "480")))):
+            for line, (actor, count, gap) in zip(strides, ((1, 31, "412"), (3, 40, "460"), (4, 40, "480")))):
         reasons.append("三位伙伴同门道实走印数或步距不符")
 
 
@@ -1245,28 +1342,43 @@ def check_tracks_walk(lines, reasons, key):
     runs = 3 if repeated else 2
     size = "1440, 648" if mode == "compact-clip" else "960, 720"
     check_series(lines, reasons, "START", [rf"START \({size}\) canvas=.+ kitchen=.+"])
-    check_series(lines, reasons, "PRINTS", [r"PRINTS steps=98 prints=33 max_gap=0\.412\d* followed=3"] * runs)
+    check_series(lines, reasons, "PRINTS", [r"PRINTS steps=98 prints=31 max_gap=0\.412\d* followed=1"] * runs)
     path = ["岔路", "两盏灯间", "雪堆东侧", "绕过雪堆", "追上伙伴"]
     first = ["岔路", "误入玄关", "折返岔路", "两盏灯间", "雪堆东侧", "雪堆遮挡", "重拾脚印", "绕过雪堆", "追上伙伴"]
-    progress = dict(zip(first, (12, 12, 12, 19, 24, 24, 24, 29, 33)))
+    # 从 START 实踩首印，门槛到启动点的两印不再计入进度。
+    progress = dict(zip(first, (10, 10, 10, 17, 22, 22, 22, 27, 31)))
     check_series(lines, reasons, "WALK", [
         rf"WALK {label} steps=[1-9]\d* from=\(.+\) to=\(.+\) followed={progress[label]}"
         for label in first + path * (runs - 1)])
+    compact = mode == "compact-clip"
+    frames = [("留印", 6), ("辨路", 29), ("追上", 4), ("相认", 14 if compact else 13)]
     check_series(lines, reasons, "MARK", [
-        rf"MARK {i} {label} p=.+ in_frustum=0 mask=[1-9]\d* impressions={count} projected_px=.+ team=.+"
-        for i, (label, count) in enumerate((("留印", 8), ("辨路", 28), ("追上", 4), ("相认", 0)), 1)])
-    visible = [r"VIS 1 \[0, 2, 3, 4, 5, 6\]", r"VIS 2 \[6, 7, 8, 9, 10, 11, 12, 14, .+, 31\]",
-               r"VIS 3 \[29, 30\]", r"VIS 4 \[\]"]
+        rf"MARK {i} {label} p=.+ in_frustum=0 mask=[1-9]\d* impressions={count} projected_px=\[.+\] team=.+"
+        for i, (label, count) in enumerate(frames, 1)])
+    # 先核对两个雪批次的实际承接面，再核对过视锥和遮挡的脚印。相认回放全部实走落点。
+    tops = [0.07] * 9 + [0.03] * 22
+    ranges = [(0, 6), (2, 31), (27, 31), (0, 31)]
+    visible = [[0, 1, 2, 3, 4],
+               [i for i in range(4, 30) if i != 11 and (repeated or i != 25)],
+               [27, 28], ([17] if compact else []) + [18, 20, 21, 22, 24, 25]]
     if repeated:
-        visible.append(visible[-1])
-    check_series(lines, reasons, "VIS", [row + r" mesh=[1-9]\d* shapes=[1-9]\d*" for row in visible])
+        ranges.append((0, 31))
+        visible.append([2, 3, 4, 5, 6, 22, 24, 25, 26, 27, 28, 29])
+    check_series(lines, reasons, "SNOW", [
+        re.escape(f"SNOW start={start} mode=snow tops={tops[start:end]}") for start, end in ranges])
+    check_series(lines, reasons, "VIS", [
+        re.escape(f"VIS {min(i, 4)} {ids}") + r" mesh=[1-9]\d* shapes=[1-9]\d*"
+        for i, ids in enumerate(visible, 1)])
+    if not any(line.startswith("OCC ") and "/Rig_Bobo/Bobo/left_foot/" in line
+               and " -> 雪印 (6.505, 0.0305, 16.2)" in line for line in lines):
+        reasons.append("缺少伙伴踩住末印的遮挡反例")
     check_series(lines, reasons, "WAVE", [r"WAVE call=\(-.+\) waiting=\([1-9].+\)"])
     if key.startswith("nye_tracks_turn"):
         check_series(lines, reasons, "TURN", [
             rf"TURN distance=1\.{distance}\d* moving=true face={face}\d* delta=0\.{delta}\d*"
             for distance, face, delta in (("45", r"2\.44", "69"), ("33", r"1\.74", "69"),
                                           ("21", r"1\.04", "69"), ("09", r"0\.56", "47"), ("04", r"0\.57", "01"))])
-    check_series(lines, reasons, "ANGLE", [r"ANGLE 反向相认 p=.+ in_frustum=0 mask=[1-9]\d* impressions=0 projected_px=\[\] team=.+"] if repeated else [])
+    check_series(lines, reasons, "ANGLE", [r"ANGLE 反向相认 p=.+ in_frustum=0 mask=[1-9]\d* impressions=31 projected_px=\[.+\] team=.+"] if repeated else [])
     check_series(lines, reasons, "PHOTO", [r"PHOTO before yaw=.+ mask=13", r"PHOTO shutter yaw=.+ mask=15"])
     for action, count in (("自由活动", 2), ("结束寻找", 2), ("问问路", 3), ("是 Bibi 吗？", 1),
                           ("是 Banban 吗？", runs - 1),
@@ -1279,7 +1391,7 @@ def check_tracks_walk(lines, reasons, key):
             reasons.append("普通相认混入连拍记录")
         return
     check_series(lines, reasons, "TRACKS_CLIP", [r"TRACKS_CLIP fps=20 samples=40 steps=40 frames=0"])
-    check_series(lines, reasons, "TRACKS_DISTANCE", [r"TRACKS_DISTANCE root_m=1\.0\d+ min_root_m=1\.0\d+ paw_m=0\.9\d+ min_paw_m=0\.6\d+ end_paw_m=0\.9\d+"])
+    check_series(lines, reasons, "TRACKS_DISTANCE", [r"TRACKS_DISTANCE root_m=1\.0\d+ min_root_m=1\.0\d+ paw_m=0\.9\d+ min_paw_m=0\.385\d+ end_paw_m=0\.9\d+"])
     samples = [line for line in lines if line.startswith("TRACKS_POSE ")]
     if len(samples) != 40 or any(not re.fullmatch(
             rf"TRACKS_POSE t={re.escape(str(i / 20))} Nobi=\(0\.\d+, 0\.\d+\) Bobo=\(0\.\d+, 0\.\d+\) paw_m=0\.\d+ root_m=1\.0\d+", line)
@@ -1458,6 +1570,63 @@ def check_idle(project, key, lines, reasons):
         reasons.append("方形画幅相纸出画或转入画内证据不符")
 
 
+# 原专测的最少断言数。新用例可增加覆盖，不能只剩成功尾行。
+INTEGRATION_MINIMUM = {
+    "autonomous_daily_05": 208, "autonomous_daily_outdoors": 219,
+    "breakfast_stall": 358, "fridge_last_three": 223,
+    "garden_window_visitors": 152, "river_exchange": 627, "stair_walk_substeps": 1457,
+}
+
+
+def check_integration(run, project, record, lines, matches, reasons):
+    name = record["key"]
+    app = project / "builds/verify" / FOLDERS.get(name, "snow_" + name) / "appdata"
+    if record.get("appdata") != str(app):
+        reasons.append("专项临时用户目录不符")
+    if len(matches) != 1:
+        reasons.append("专项成功汇总不唯一")
+        return
+    summary = matches[0]
+    total = int(re.search(r"(?<=checks=)\d+|(?<= )\d+(?= checks)", summary)[0])
+    if total < INTEGRATION_MINIMUM[name] or lines[-1] != summary:
+        reasons.append("专项断言不足或汇总后仍有输出")
+    if name == "fridge_last_three" and sum(x.startswith("PASS ") for x in lines) != total:
+        reasons.append("冰箱逐条检查与汇总不符")
+    if name.startswith("autonomous_daily_"):
+        samples = [x for x in lines if x.startswith("SAMPLE ")]
+        outdoor = name == "autonomous_daily_outdoors"
+        required = (["manual_outdoor", "autosave_outdoor", "walkaway approach", "walkaway window",
+                     "walkaway return", "interruptions", "cross"] if outdoor else
+                    ["bibi_read", "bobo_kitchen", "banban_pad", "hide_seek", "nobi_play",
+                     "autosave_away", "manual_save_audit"])
+        if (len(samples) != int(summary.split("samples=")[1]) or len(samples) < (13 if outdoor else 7)
+                or any(sum(x.startswith("SAMPLE " + tag + " ") for x in samples) != 1 for tag in required)):
+            reasons.append("自主活动样本缺失或重复")
+    if name == "stair_walk_substeps":
+        check_series(lines, reasons, "WALK", [
+            rf"WALK mode=normal {direction} frames=[1-9]\d* subticks=[1-9]\d* crossings=5 worst_landing=0\.0+ .*"
+            for direction in ("下楼 2→1", "上楼 1→2")])
+    if name == "garden_window_visitors":
+        try:
+            report = json.loads((run / "visitor_test_report.json").read_text("utf8"))
+            sections = report["sections"]
+            names = ("environment garden_boundaries garden_continuous_routes garden_low_frame_pause "
+                     "garden_yield_collision_photo garden_save_scene_switch window_contract_material_isolation "
+                     "window_schedule_day_night window_motion_30s window_pause_quiet_cleanup source_after_all").split()
+            if (report["checks"] != total or report["failures"] != 0 or report["display"] != "headless"
+                    or report["audio"] != "Dummy" or Path(report["project"]) != project
+                    or app not in Path(report["user_data_dir"]).parents
+                    or [s["name"] for s in sections] != names
+                    or sum(s["checks"] for s in sections) != total
+                    or any(s["failures"] != 0 or s["checks"] <= 0 for s in sections)
+                    or not report["metrics"] or report["metrics"] != json.loads(summary.split("metrics=", 1)[1])):
+                reasons.append("花园与观景窗分项、隔离路径或实测指标不符")
+            check_series(lines, reasons, "VISITOR_SECTION", [
+                rf"VISITOR_SECTION {s['name']} checks={s['checks']} failures=0(?: .*)?" for s in sections])
+        except (ValueError, OSError, TypeError, KeyError):
+            reasons.append("花园与观景窗独立报告缺失或不可读")
+
+
 def judge(run, record, *, project=None):
     key = record["key"]
     name = key.split(".")[0]
@@ -1517,6 +1686,8 @@ def judge(run, record, *, project=None):
     reasons.extend(errors[:3])
     pattern = re.compile(SPECIAL.get(key, SPECIAL.get(name, COUNT)))
     matches = [line for line in lines if pattern.search(line)]
+    if key in INTEGRATION_MINIMUM:
+        check_integration(run, project, record, lines, matches, reasons)
     if name == "nye_snap":
         check_sources(project, SNAP_SOURCES, reasons)
         rows = [line for line in lines if line.startswith("PASS ")]
@@ -1553,7 +1724,9 @@ def judge(run, record, *, project=None):
         check_wall(lines, reasons)
     if name == "family_tracks":
         check_sources(project, {"tests/snow_family_tracks.gd": FAMILY_TRACKS_SHA256,
-                                "snow_street/family_tracks.gd": TRACK_SOURCES["snow_street/family_tracks.gd"]}, reasons)
+                                **TRACK_SNOW_SOURCES}, reasons)
+        if sum(line.startswith("PASS ") for line in lines) != 181:
+            reasons.append("寻迹 181 条断言记录不完整")
         check_family_tracks(lines, reasons)
     if name in ("tracks_walk", "nye_tracks_turn"):
         check_sources(project, TRACK_SOURCES, reasons)
@@ -1592,6 +1765,20 @@ def judge(run, record, *, project=None):
     for proof in checks:
         if not re.search(proof, source, re.M):
             reasons.append("缺少证据 " + proof)
+    if name == "jan_garden_pass":
+        check_series(lines, reasons, "GARDEN_PASS_MODE", [r"GARDEN_PASS_MODE candidate godot=4\.8.+ user=.+"])
+        check_series(lines, reasons, "CLEARANCE", [
+            rf"CLEARANCE {kind}=-?[0-9.]+ \(.+\)" for kind in
+            ("min_party_crown", "min_target_crown", "min_target_trunk_plus_body", "min_leaving_body")])
+        if sum(line.startswith("PASS ") for line in lines) != 97:
+            reasons.append("静雪花园 97 条断言记录不完整")
+        if "EVIDENCE 隔离截图=未测 程序覆盖=已测 独立实走=仅无头模拟 真机=未测" not in lines:
+            reasons.append("缺少无头通行检查的未测说明")
+    if name == "window_photo_ui":
+        check_series(lines, reasons, "WINDOW_HUD", [
+            r"WINDOW_HUD desc=只拍窗外风景 buttons=2 ui_rects=2 occupy_all=[0-9.]+% buttons=[0-9.]+% shutter=[0-9.]+%"])
+    if name == "save_same_mode":
+        check_same_mode(lines, reasons)
     gaps = [line.strip() for line in lines if GAP.search(line)]
     if record.get("code") is None:
         gaps.append("进程退出状态未测")

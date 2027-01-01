@@ -1,7 +1,8 @@
 extends Control
 ## 同一套章面用于地图上的旅行册和店前盖章反馈。
 var town
-const INK := Color("a3432c")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
+const INK := Warm.BERRY_DEEP
 const PAPER := Color("fff0ca")
 const FAINT := Color("b7a587")
 
@@ -48,17 +49,13 @@ func _seal(id: String,at: Vector2,r: float,collected: bool) -> void:
 func _draw() -> void:
 	if not town:return
 	if town.map_open:
-		var box:=StyleBoxFlat.new()
-		box.bg_color=Color("fff0caf7")
-		box.set_corner_radius_all(16)
-		box.shadow_color=Color("251b1538")
-		box.shadow_size=4
-		draw_style_box(box,Rect2(413,610,454,93))
+		var box:=Warm.make_box(Warm.PAPER_SOLID,Warm.BORDER,26,2,0,0,.14)
+		draw_style_box(box,Rect2(398,606,484,100))
 		var i:=0
 		for id in town.STAMPS:
-			var loc:=Vector2(468+i*86,644)
+			var loc:=Vector2(456+i*92,644)
 			_seal(id,loc,26.,town.visited.has(id))
-			draw_string(ThemeDB.fallback_font,loc+Vector2(-38,46),town.stop_name(id),HORIZONTAL_ALIGNMENT_CENTER,76,16,INK if town.visited.has(id) else Color("76654c"))
+			draw_string(Warm.ROUND,loc+Vector2(-44,47),town.stop_name(id),HORIZONTAL_ALIGNMENT_CENTER,88,20,INK if town.visited.has(id) else Warm.EXIT_INK)
 			i+=1
 	elif town.focus in town.STAMPS and town.visited.has(town.focus) and town.fader==1.:
 		if town.homecoming and town.focus=="05":

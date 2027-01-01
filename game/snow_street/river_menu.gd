@@ -2,6 +2,7 @@ extends RefCounted
 const Records=preload("res://snow_street/river_days.gd")
 const Recipes=preload("res://snow_street/kitchen_recipes.gd")
 const Letters=preload("res://snow_street/journal_letters.gd")
+const ExchangeView=preload("res://snow_street/river_exchange_view.gd")
 const PAGE:="河畔时光"
 const INK:="2b565c"
 var tab:=0
@@ -14,11 +15,15 @@ var _log:Records
 var _exchange_open:=false
 var _exchange_partner:=-1
 var _exchange_own_slot:=-1
+var _exchange_view:Control
+var _exchange_reveal_id:=0
 
 func _reset_exchange(clear_receipt:=false)->void:
+	_exchange_reveal_id+=1
 	_exchange_open=false
 	_exchange_partner=-1
 	_exchange_own_slot=-1
+	_exchange_view=null
 	if _log==null:return
 	if clear_receipt:_log.exchange.reset_transient()
 	else:_log.exchange.cancel()
@@ -36,6 +41,7 @@ func open(ui,which:int)->void:
 	_exchange_open=false
 	_exchange_partner=-1
 	_exchange_own_slot=-1
+	_exchange_view=null
 	ui.game.sim.days.river.exchange.reset_transient()
 	if ui.page!=PAGE:ui.show_page(PAGE)
 	else:ui.rebuild()
@@ -56,8 +62,39 @@ func local(ui)->bool:
 		return true
 	return false
 
-func _text(words:String,heavy:=false)->void:
-	Letters.label(_ui.content,_ui,words,17 if heavy else 16,INK if heavy else "685745",heavy)
+func _text(words:String,heavy:=false)->Label:
+	return Letters.label(_ui.content,_ui,words,17 if heavy else 16,INK if heavy else "685745",heavy)
+
+func _canvas_rect(control:Control)->Rect2:
+	return control.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,control.size)
+
+func _queue_exchange_reveal(first:Control,last:Control)->void:
+	if _ui==null or not is_instance_valid(first) or not is_instance_valid(last):return
+	_exchange_reveal_id+=1
+	_reveal_exchange.call_deferred(_exchange_reveal_id,first,last)
+
+# 菜单每次操作都会重建 VBox；等布局落定后只滚到本次交换的上下文，不改变镜头或滚动其他页面。
+func _reveal_exchange(ticket:int,first:Control,last:Control)->void:
+	if _ui==null or not is_instance_valid(_ui):return
+	await _ui.get_tree().process_frame
+	if ticket!=_exchange_reveal_id or _ui.page!=PAGE or tab!=2 \
+			or not is_instance_valid(first) or not is_instance_valid(last):return
+	var sc:=_ui.content.get_parent() as ScrollContainer
+	if sc==null:return
+	var first_canvas:=_canvas_rect(first)
+	var visible_canvas:=_canvas_rect(sc).intersection(_canvas_rect(_ui.panel)).intersection(Rect2(Vector2.ZERO,_ui.get_viewport().get_visible_rect().size))
+	if visible_canvas.size.y<=1.:return
+	var content:Control=_ui.content
+	var visible_local:Rect2=content.get_global_transform_with_canvas().affine_inverse()*visible_canvas
+	var focus:=Rect2(first.position,first.size).merge(Rect2(last.position,last.size))
+	var margin:=6.
+	var desired_top:=visible_local.position.y+margin
+	var move:=focus.position.y-desired_top
+	var max_scroll:=maxf(0.,content.size.y-sc.size.y)
+	var next:=clampf(float(sc.scroll_vertical)+move,0.,max_scroll)
+	sc.scroll_vertical=roundi(next)
+	# first_canvas 只用于确认本轮布局已可测；不据此改控件尺寸。
+	if first_canvas.size.y<=0.:return
 
 func _finish(ok:bool,shut:=false)->void:
 	if not ok:_ui.notice(_log.error)
@@ -193,6 +230,24 @@ func _exchange_menu_live()->bool:
 	return _ui.page==PAGE and tab==2 and _exchange_open and _exchange_partner>=0 \
 		and _exchange_own_slot>=0 and is_same(_log,_sim.days.river)
 
+func _exchange_view_left()->void:
+	if _ui==null or _log==null or _ui.page==PAGE or not is_same(_log,_sim.days.river):return
+	_exchange_open=false
+	_exchange_partner=-1
+	_exchange_own_slot=-1
+	_exchange_view=null
+	_log.exchange.reset_transient()
+
+func _exchange_source(kitchen,id:int)->Dictionary:
+	var entry:Dictionary=kitchen.entries[id]
+	return {"id":id,"dish":Recipes.resolve(entry.plan).get("dish",""),"plan":entry.plan}
+
+func _mount_exchange_view(kitchen,player:int,partner:int,own_slot:int,staff_slot:int,phase:String)->void:
+	if is_instance_valid(_exchange_view) and not _exchange_view.is_queued_for_deletion():
+		_exchange_view.queue_free()
+	_exchange_view=ExchangeView.new()
+	_exchange_view.mount(_ui,kitchen,player,partner,own_slot,staff_slot,phase,_exchange_view_left)
+
 func _confirm_exchange(token:int)->void:
 	var guard:=Callable(self,"_exchange_menu_live")
 	if not guard.call():
@@ -207,18 +262,20 @@ func _confirm_exchange(token:int)->void:
 
 func _exchange_receipt(data:Dictionary)->void:
 	var partner:int=data.partner
-	_text("交换好了",true)
+	var heading:=_text("交换好了",true)
+	_mount_exchange_view(_sim.days.kitchen,data.player,partner,int(data.in.to_slot),int(data.out.to_slot),"done")
 	_text("你换给 %s：%s · %s　%s → %s 的 %s · %s"%[
 		_sim.HEROES[partner],data.out.from_box,_sim.days.kitchen.SLOT_NAMES[data.out.from_slot],data.out.dish,
 		_sim.HEROES[partner],data.out.to_box,_sim.days.kitchen.SLOT_NAMES[data.out.to_slot]])
 	_text("%s 换给你：%s · %s　%s → 你的 %s · %s"%[
 		_sim.HEROES[partner],data.in.from_box,_sim.days.kitchen.SLOT_NAMES[data.in.from_slot],data.in.dish,
 		data.in.to_box,_sim.days.kitchen.SLOT_NAMES[data.in.to_slot]])
-	_text("%s：「%s」"%[_sim.HEROES[partner],data.line],true)
-	_text("这道菜已经留在家庭厨房手记里，回家可点开它，按已有食谱复做。")
+	var reply:=_text("%s：「%s」"%[_sim.HEROES[partner],data.line],true)
+	_text("这道菜已经留在家庭厨房手记里，回家点开它，选「复做或改良」就能照着已有食谱再做。")
 	var row=_ui.bar(_ui.content)
 	_ui.button(row,"再换一格",_exchange_start)
 	_ui.button(row,"收好交换盒",_exchange_dismiss,true)
+	_queue_exchange_reveal(heading,reply)
 
 func _exchange_section()->void:
 	var exchange=_log.exchange
@@ -247,14 +304,17 @@ func _exchange_section()->void:
 	var theirs:Dictionary=exchange.partner_choice(packs,_exchange_partner)
 	if theirs.is_empty():return
 	var partner_name:String=_sim.HEROES[_exchange_partner]
+	_mount_exchange_view(kitchen,_sim.selected,_exchange_partner,
+		_exchange_own_slot if not exchange.session.is_empty() else -1,theirs.slot,
+		"preview" if not exchange.session.is_empty() else "pick")
 	_text("%s 挑了 %s · %s　%s"%[partner_name,theirs.box,kitchen.SLOT_NAMES[theirs.slot],
 		_dish_name(kitchen.entries[theirs.id])],true)
 	var last:Dictionary=exchange.last(_sim.selected,_exchange_partner)
 	if not last.is_empty():
 		_text("上次交换：你换给 %s %s，%s 换给你 %s。"%[
 			partner_name,last.given.dish,partner_name,last.received.dish])
-	var earlier:Array=exchange.recognized(_sim.selected,_exchange_partner,kitchen.entries[theirs.id].plan)
-	_text("你拿哪一格来换？",true)
+	var earlier:Array=exchange.recognized(_sim.selected,_exchange_partner,_exchange_source(kitchen,theirs.id))
+	var prompt:=_text("你拿哪一格来换？",true)
 	var own_row:=HFlowContainer.new()
 	_ui.content.add_child(own_row)
 	var own_slots:Array=exchange.slots(packs,_sim.selected)
@@ -272,8 +332,8 @@ func _exchange_section()->void:
 		_text("%s 换给你：%s · %s　%s → 你的 %s · %s"%[
 			partner_name,right.packet.box,kitchen.SLOT_NAMES[right.packet.slot],_dish_name(kitchen.entries[right.id]),
 			left.packet.box,kitchen.SLOT_NAMES[left.packet.slot]])
-		for plan in [left.plan,right.plan]:
-			for dish in exchange.recognized(_sim.selected,_exchange_partner,plan):
+		for item in [left,right]:
+			for dish in exchange.recognized(_sim.selected,_exchange_partner,_exchange_source(kitchen,item.id)):
 				if dish not in earlier:earlier.append(dish)
 		if not earlier.is_empty():
 			_text("认出上次换过的菜："+"、".join(earlier)+"。")
@@ -285,6 +345,7 @@ func _exchange_section()->void:
 		if not earlier.is_empty():
 			_text("认出上次换过的菜："+"、".join(earlier)+"。")
 		_ui.button(_ui.content,"取消交换",_exchange_cancel)
+	_queue_exchange_reveal(_exchange_view,prompt)
 
 func _angler()->void:
 	if not _log.caught.is_empty():

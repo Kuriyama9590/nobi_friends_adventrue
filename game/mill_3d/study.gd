@@ -50,14 +50,12 @@ func _ready() -> void:
 	var canvas:=CanvasLayer.new()
 	add_child(canvas)
 	canvas.add_child(_hint)
-	var font:=SystemFont.new()
-	font.font_names=["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"]
-	_hint.add_theme_font_override("font",font)
-	_hint.add_theme_font_size_override("font_size",18)
-	_hint.add_theme_color_override("font_color",Color("fff7e3"))
-	_hint.add_theme_color_override("font_outline_color",Color("331d21bd"))
-	_hint.add_theme_constant_override("outline_size",6)
-	_hint.position=Vector2(23,751)
+	var warm:=preload("res://snow_street/ui/warm_ui.gd")
+	_hint.add_theme_font_override("font",warm.ROUND)
+	_hint.add_theme_font_size_override("font_size",20)
+	_hint.add_theme_color_override("font_color",warm.PINE_DEEP)
+	_hint.add_theme_stylebox_override("normal",warm.make_box(warm.PAPER_CLEAR,warm.BORDER,24,2,22,9,.09))
+	_hint.position=Vector2(23,733)
 	show_house(true)
 
 

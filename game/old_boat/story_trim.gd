@@ -49,7 +49,7 @@ static func button(parent: Control,rect: Rect2,style: String,caption: String,cal
 		var inset := 43 if style == "action" else 0
 		var text_box := Rect2(inset,0,rect.size.x-inset,rect.size.y-2)
 		var ink := COCOA if style == "paper" or style == "action" else IVORY
-		UI.label(b,caption,text_box,19,ink,true,HORIZONTAL_ALIGNMENT_CENTER).name = "Text"
+		UI.label(b,caption,text_box,20,ink,true,HORIZONTAL_ALIGNMENT_CENTER).name = "Text"
 	return b
 
 
@@ -66,16 +66,12 @@ func sparkle(x: float,y: float,r: float,c := GOLD) -> void:
 
 
 func _badge(w: float,h: float,cream: bool,r: int) -> void:
-	var rect := Rect2(0,0,w,h)
-	box(Rect2(0,4,w,h),SHADOW,r+1,3,SHADOW)
-	box(rect,BRASS,r,2,COCOA)
-	box(rect.grow(-1.4),GILT,r-1,1.3,GOLD)
-	var fill := IVORY if cream else TEAL
-	if hot: fill = Color("ffebaf") if cream else SEA
-	box(rect.grow(-4),fill,r-4,1.3,Color("dba369") if cream else BRASS)
-	var stitch := Color("d7935d") if cream else Color("94d1ba")
-	for y in [8,h-8]:
-		draw_dashed_line(Vector2(r,y),Vector2(w-r,y),stitch,1.25,4.0)
+	var area:=Rect2(0,0,w,h)
+	var kind:="primary" if motif=="action" else "pine" if not cream else "hud"
+	var state:="pressed" if active and motif!="title" else "hover" if hot else "normal"
+	draw_style_box(UI.Warm.button_style(kind,state,r),area)
+	if motif=="talk":
+		draw_style_box(UI.Warm.make_box(UI.Warm.PAPER,UI.Warm.BORDER_SOFT,23,1,0,0),area.grow(-6))
 
 
 func _draw() -> void:
@@ -105,15 +101,15 @@ func _draw() -> void:
 				oval(26,-22,9,9,CORAL,2,IVORY)
 				sparkle(26,-22,6,IVORY)
 		"task","help":
-			box(Rect2(0,2,w,h),SHADOW,17)
-			box(Rect2(0,0,w,h),Color("263647ec"),17,1.6,Color("efd09f"))
+			var tint:=TEAL if motif=="task" else Color(NIGHT,.91)
+			draw_style_box(UI.Warm.make_box(tint,UI.Warm.BORDER,21,2,0,0,.12),Rect2(0,0,w,h))
 			if motif == "task":
 				shape(Art.star(Vector2(20,mid),10,5,0.52),GOLD,1,BRASS)
 				sparkle(20,mid,5,IVORY)
 			sparkle(w-15,mid,4,GILT)
 		"talk":
 			_badge(w,h,true,29)
-			box(Rect2(12,12,w-24,h-24),Color("fffae9"),20)
+			box(Rect2(12,12,w-24,h-24),UI.Warm.PAPER,20)
 			for side in [1,-1]:
 				draw_set_transform(Vector2(16 if side==1 else w-16,h-16),0,Vector2(side,1))
 				arc_line([0,-36,-4,-5,9,0,42,0],GOLD,2.5)

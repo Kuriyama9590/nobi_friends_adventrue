@@ -492,6 +492,15 @@ func _onsen()->void:
 	_stroke([13,31,17,31],WHITE,1.9)
 	_stroke([33,34,38,33],WHITE,1.9)
 
+func _fridge()->void:
+	_round(13,4,26,44,7,Color("D9EAF4"),LINE,2.2)
+	_round(15,7,22,16,5,Color("F5FBFF"),Color("9BBFD1"),1.4)
+	_round(15,25,22,21,5,Color("EEF7FC"),Color("9BBFD1"),1.4)
+	_stroke([34,11,34,19],Color("5A7D8C"),3.0)
+	_stroke([34,29,34,38],Color("5A7D8C"),3.0)
+	_dot(24,16,3.2,CORAL,true)
+	_stroke([22,33,26,30,30,35],PINE,2.0)
+
 func _back()->void:
 	_stroke([19,13,7,25,19,37],PINE,4.4)
 	_stroke([9,25,33,25,39,27,43,31,44,39],PINE,4.4)
@@ -545,5 +554,6 @@ func _draw()->void:
 		"扫地":_broom()
 		"洗碗":_wash()
 		"温泉":_onsen()
+		"冰箱":_fridge()
 		"返回":_back()
 		_:_bowl()

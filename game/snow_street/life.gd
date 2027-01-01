@@ -14,7 +14,9 @@ var craft_art:=preload("res://snow_street/family_craft_art.gd").new()
 var market_art:=preload("res://snow_street/weekend_market_art.gd").new()
 var tea_art:=preload("res://snow_street/tea_neighbours_art.gd").new()
 var furniture_art:=preload("res://snow_street/family_furniture_art.gd").new()
+var garden_corner_art:=preload("res://snow_street/garden_corner_art.gd").new()
 var games_art:=preload("res://snow_street/home_games_art.gd").new()
+var tent_view:=preload("res://snow_street/home_tent_view.gd").new()
 var lounge:=preload("res://snow_street/lounge_corner.gd").new()
 var skiing:=preload("res://snow_street/sofa_ski.gd").new()
 var mobile_budget:=preload("res://snow_street/mobile_budget.gd").new()
@@ -163,6 +165,7 @@ func _ready()->void:
 	lounge.install($Rooms/Lounge)
 	preload("res://snow_street/kitchen_steps.gd").install($Rooms,art.supper.booster)
 	winter_sun.install(self)
+	garden_corner_art.install(self)
 	if OS.has_feature("web"):browser.surface(interior,"HOME")
 	mobile_budget.note("street.built")
 	boom.index_scene(district)
@@ -571,10 +574,12 @@ func _update_view(dt:float=0.)->void:
 		var across:=smoothstep(.87,2.13,progress)
 		var rise:=smoothstep(.08,.96,progress)+smoothstep(2.04,2.92,progress)
 		var turn:=smoothstep(8.85,12.7,stair_point.z)
-		center=Vector3(lerpf(17.11,18.19,across),1.02+rise*1.74,lerpf(9.65,11.68,turn))
-		target=Vector3(17.28+1.72*across+.31*sin(yaw),7.67-.41*rise-.56*turn,14.02+.57*turn)
-		target.x=lerpf(target.x,center.x+.14*sin(yaw),turn)
-		camera.fov=38.+rise*4.-turn*5.
+		# 从梯井内顺着中隔板看。下行收尾从西侧看落点，给已经下梯的伙伴让出视线。
+		var upper_run:=smoothstep(1.95,2.96,progress)
+		var foot:float=1.-smoothstep(.08,.58,progress) if zone==2 else 0.
+		center=Vector3(lerpf(17.25,18.19,across),1.09+rise*1.72,lerpf(9.76+.72*foot,11.26,turn))
+		target=Vector3(17.76-1.32*foot+.97*upper_run+.12*sin(yaw),5.85+1.13*turn+.9*upper_run,13.5+.1*turn)
+		camera.fov=46.+turn*4.+foot*2.
 	if walking and not overhead and tale.moving and ui.page=="":
 		if a.stair<0. and zone==2 and tale.st.key=="hearth":
 			var group:=tale.stage.hall_group(center,target)
@@ -653,6 +658,7 @@ func _update_view(dt:float=0.)->void:
 		center = closeup[1]
 		special = true
 	# 只调整住宅普通跟拍。泡澡、家务和故事特写各自取景，不写回转镜或缩放。
+	var bath_aim:=0.
 	var home_walk:=walking and not (special or overhead or tale.moving) and zone in [1,2]
 	if home_walk and center.x>14.:
 		var entrance:=smoothstep(14.45,16.25,center.x)
@@ -664,6 +670,10 @@ func _update_view(dt:float=0.)->void:
 				var landing:=center+offset*minf(look,2.68)
 				var end_post:=1.-smoothstep(.12,.94,absf(center.x-16.))
 				landing.x=lerpf(minf(landing.x,maxf(17.56,center.x)),17.67,end_post)
+				# 正对下梯落点往西侧让少许，避开近处隔板和远侧端柱。
+				var entry:float=(1.-smoothstep(.15,.86,absf(center.x-17.)))*smoothstep(.75,1.,offset.z)
+				landing.x-=.44*entry
+				landing.z-=.49*entry
 				landing.z=lerpf(landing.z,center.z+.51,end_post)
 				# 扶手横木高 1.49 米，紧贴端柱时从同侧横木下方看，离开后恢复原高度。
 				landing.y=lerpf(center.y+maxf(2.64,height_m-.62),1.34,end_post)
@@ -677,6 +687,19 @@ func _update_view(dt:float=0.)->void:
 			center.z+=minf(.45,tail*.33)*near_side
 			target.y+=1.52*near_side
 			camera.fov+=5.*near_side
+			# 由浴池向梯井回看时，北墙和浴池限制了后退距离。抬高视线越过池沿，
+			# 把远端画幅收在楼板上，避免从楼梯窗侧和上下层交界看见屋外。
+			var bath_room:=door*smoothstep(16.,16.72,center.x)
+			var back:=bath_room*smoothstep(-.16,.51,-offset.z)
+			target.z=lerpf(target.z,maxf(target.z,1.54+.48*absf(offset.x)),bath_room)
+			target.y+=1.78*back
+			bath_aim=back
+			# 西侧墙上的花洒离人很近，沿墙转时让出人前的空间。
+			var side:=bath_room*smoothstep(.15,.86,-offset.x)
+			target.x=lerpf(target.x,maxf(target.x,16.32),side)
+			center.x+=.74*side
+			center.z-=.16*back
+			camera.fov+=5.*side*(1.-back)
 			target.x=lerpf(target.x,minf(target.x,19.32),entrance*smoothstep(3.,4.,center.z))
 	if zone==2 and a.busy.begins_with("泡澡") and not (bird or overhead):
 		target.x=minf(target.x,19.42)
@@ -685,6 +708,12 @@ func _update_view(dt:float=0.)->void:
 		camera.position=target
 	else:
 		camera.position=boom.follow(center,target,zone,dt,reset)
+	# 按避障后实际臂长俯看，长臂避开窗下接缝，花洒旁的短臂不再叠加俯角。
+	if bath_aim>0.:
+		var arm:=camera.position-center
+		var span:=Vector2(arm.x,arm.z).length()
+		var slope:=clampf(arm.y/maxf(span,.01),1.31,1.63)
+		center.y+=clampf(arm.y-span*slope,-1.16,1.)*bath_aim
 	var reach:=camera.position.distance_to(center)
 	var fixed_aim:=snack_view or ui.page in ["零食台","饮料冰箱"] or film_view or parcel.is_finite()
 	camera.look_at(center if fixed_aim else center+Vector3.UP*tilt*minf(1.,reach/3.))
@@ -695,6 +724,7 @@ func _update_view(dt:float=0.)->void:
 	if parcel.is_finite():shift=_sidebar_shift(center,shift)
 	var ease_shift:=changing>0. and not ui.motion_off and (not book_view or dt>0.)
 	camera.h_offset=lerpf(camera.h_offset,shift,1.-exp(-dt*24.)) if ease_shift else shift
+	tent_view.frame(self,dt)
 	display_home.sync(self)
 	photo_wall.sync(self)
 	photo_wall.close_up(self)
@@ -751,9 +781,11 @@ func _update_view(dt:float=0.)->void:
 	market_art.update(self)
 	tea_art.update(self)
 	furniture_art.update(self)
+	garden_corner_art.update(self,zone,dusk)
 	if lounge.snack.who >= 0:lounge.snack.paint(self)
 	if film_view:lounge.film_menu.hold(self)
 	games_art.update(self)
+	tent_view.paint(self)
 	art.windows.reflect_friends(self,zone==1)
 	chestnuts.update(self,dt,zone)
 	if north.active in north.STALLS or north.active in north.SHOPS or north.active in ["桥北看台","高架电车"]:
@@ -922,7 +954,7 @@ func _play_frame(delta:float)->void:
 			for person in sim.people:person.face=0.
 	if not tale.guiding():contact.step(self,dt)
 	if tale.guiding():tale.step(dt)
-	else:art.moments.step(self,dt)
+	elif not sim.days.games.tent.active():art.moments.step(self,dt)
 	_update_view(dt)
 	ui.render()
 	touch_walk.sync_view(self)

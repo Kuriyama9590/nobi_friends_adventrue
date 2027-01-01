@@ -77,12 +77,8 @@ var selected := 0
 
 func _ready() -> void:
 	theme = Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei", "Noto Sans CJK SC", "PingFang SC", "sans-serif"])
-	theme.default_font = font
-	var strong := font.duplicate() as SystemFont
-	strong.font_weight = 700
-	theme.set_font("bold", "Label", strong)
+	theme.default_font = UI.Warm.ROUND
+	theme.set_font("bold", "Label", UI.Warm.MARKER)
 	floor_grid.size = stage.size
 	floor_grid.mouse_filter = MOUSE_FILTER_IGNORE
 	stage.add_child(floor_grid)
@@ -186,7 +182,7 @@ func _build_header() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(0,0,1280,800), Color("f5f4ed"))
+	draw_rect(Rect2(0,0,1280,800), UI.Warm.SAND.lightened(.38))
 
 
 func _draw_stage() -> void:
@@ -213,8 +209,8 @@ func _build_stage() -> void:
 
 func _build_inspector() -> void:
 	var panel := UI.card(overlay, Rect2(900,86,350,508))
-	UI.label(panel,"当前动作",Rect2(21,13,140,40),20,UI.INK,true)
-	UI.button(panel,Rect2(183,13,148,40),"搜索  Ctrl + K","search",picker.open,"plain")
+	UI.label(panel,"当前动作",Rect2(21,13,140,40),23,UI.TEAL,true)
+	UI.button(panel,Rect2(164,12,166,42),"搜索  Ctrl + K","search",picker.open,"outlined")
 	action_button = picker.make_selector(panel,Rect2(19,63,312,54))
 	_build_showcase(panel)
 	toggles.sync = UI.button(panel,Rect2(19,145,312,53),"全员一起预览","sync",

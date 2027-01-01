@@ -6,6 +6,7 @@ const Diary = preload("res://snow_street/family_diary.gd")
 const Choices = preload("res://snow_street/companion_choices.gd")
 const Menu = preload("res://snow_street/family_tracks_menu.gd")
 const Library = preload("res://snow_street/winter_library.gd")
+const ReunionView = preload("res://snow_street/family_tracks_view.gd")
 const TITLE := "雪地寻脚印"
 const GATE := Vector2(14, 21.85)
 const START := Vector2(14, 20.45)
@@ -16,8 +17,6 @@ const STAMP := "family_tracks_day"
 const REACH := 1.48
 const STEP := 2.75
 const STRIDE := .39
-const IMPRESSION := Color("394660")
-const LIFT := .018
 
 var finder := -1
 var friend := -1
@@ -33,13 +32,15 @@ var _auto := false
 var _stride := STRIDE
 var _last := Vector2.ZERO
 var _clock := 0.
+var _started_at := 0.
 var _path := PackedVector2Array()
 var _armed := false
-var _marks := {}
+var snow := preload("res://snow_street/family_tracks_snow.gd").new()
 var _landings: Array[Transform3D] = []
 var _prompted := false
 var _reply := []
 var _greeting := {}
+var _reunion_view = ReunionView.new()
 
 func active() -> bool:
 	return finder >= 0
@@ -123,6 +124,7 @@ func start(sim) -> bool:
 	_teams = [sim.team(finder).duplicate(), sim.team(friend).duplicate()]
 	_last = sim.people[friend].p
 	_clock = sim.time
+	_started_at = sim.time
 	_path = route
 	_armed = not staged
 	serial += 1
@@ -146,15 +148,9 @@ func occupant(sim, game = null, direction := Vector2.ZERO) -> int:
 	if game == null or game.sim != sim or _reply.is_empty(): return -1
 	return _reply[0] if _reply_live(game, direction) else -1
 
-func _unlight() -> void:
-	for mark in _marks.values():
-		if is_instance_valid(mark):
-			mark.hide()
-			mark.queue_free()
-	_marks.clear()
-
 func stop() -> void:
-	_unlight()
+	snow.clear()
+	_reunion_view._landings.clear()
 	finder = -1
 	friend = -1
 	_auto = false
@@ -194,8 +190,8 @@ func step(sim) -> void:
 			if remaining > .0001 and _last.distance_to(_path[0]) >= remaining + .23:
 				distance = minf(distance, remaining)
 		var point := _last.move_toward(_path[0], distance)
-		var snow := on_snow(sim, point)
-		if not sim.nav.clear(0, _last, point) or (not snow and (not prints.is_empty() or point.distance_to(GATE) > 2.66)):
+		var on_surface := on_snow(sim, point)
+		if not sim.nav.clear(0, _last, point) or (not on_surface and (not prints.is_empty() or point.distance_to(GATE) > 2.66)):
 			_leave(sim)
 			return
 		sim.move(actor, point)
@@ -207,7 +203,7 @@ func step(sim) -> void:
 		# 快到拐角时把这一步留给转折点，避免两枚印在同一处叠成团。
 		var stride := prints.is_empty() or corner or (_last.distance_to(prints[-1]) >= _stride - .0001 \
 				and _last.distance_to(_path[0]) >= .23)
-		if _armed and snow and stride:
+		if _armed and on_surface and stride:
 			if not prints.is_empty() and not sim.nav.clear(0, prints[-1], _last):
 				_leave(sim)
 				return
@@ -285,36 +281,17 @@ func confirm(sim) -> bool:
 	sim.say(answer)
 	return true
 
-## 复用雪橇片的压痕，局部 X 轴顺着实际来向。雪面只留左右交替的印，不标脚心。
+## X 轴顺着来向，Y 记录导航面。雪纹和压痕都在承接面的实际高度渲染。
 func _landing(sim, face: float) -> Transform3D:
 	var side := Vector2(cos(face), -sin(face))
 	var foot := _last + side * (.105 if prints.size() % 2 else -.105)
 	if not on_snow(sim, foot) or not sim.nav.clear(0, _last, foot): foot = _last
 	var ground: float = sim.nav.ground(0, foot)
-	var basis := Basis(Vector3.UP, face - PI / 2.) * Basis.from_scale(Vector3(3.1, 1., 2.7))
-	return Transform3D(basis, Vector3(foot.x, ground + LIFT, foot.y))
-
-## 随街面的脚下圈一起在快门、换景时隐藏。每帧按世界坐标落地，完全不借普通导航。
-func _stamp(ring: MeshInstance3D, i: int) -> void:
-	if not _marks.has(i):
-		var piece: MeshInstance3D
-		if _marks.is_empty():
-			var library := load("res://snow_street/library/sleigh_props.res")
-			var ink := StandardMaterial3D.new()
-			ink.albedo_color = IMPRESSION
-			ink.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			piece = Library.single(library, "屋顶蹄印", {}, {"solid": ink})
-			piece.layers = ring.layers
-		else:
-			piece = _marks.values()[0].duplicate()
-		ring.add_child(piece)
-		_marks[i] = piece
-	var mark: MeshInstance3D = _marks[i]
-	mark.global_transform = _landings[i]
-	mark.show()
+	var basis := Basis(Vector3.UP, face - PI / 2.)
+	return Transform3D(basis, Vector3(foot.x, ground, foot.y))
 
 ## 仅由直接相认的按钮在关页后发起。快门和失败的招呼都不留下待匹配的角色。
-func greet_pair(game, partner: int, leader: int) -> void:
+func greet_pair(game, partner: int, leader: int, path_taken: Array[Transform3D]) -> void:
 	var sim = game.sim
 	var moments = game.art.moments
 	if sim.selected != leader or _days_id != sim.days.get_instance_id() or _today != Diary.day(sim): return
@@ -322,6 +299,7 @@ func greet_pair(game, partner: int, leader: int) -> void:
 	_greeting = moments.current
 	_greeting.friend = leader
 	_greeting.ids.append(leader)
+	_reunion_view._landings.assign(path_taken)
 	_reply = [partner, leader]
 	_teams = [sim.team(leader).duplicate(), sim.team(partner).duplicate()]
 	_auto = sim.people[partner].auto
@@ -379,15 +357,14 @@ func _face_reply(game) -> void:
 func paint(game) -> void:
 	if not active():
 		if not _reply.is_empty(): _face_reply(game)
+		_reunion_view.reunion(self, game)
 		return
-	for mark in _marks.values(): mark.hide()
 	var sim = game.sim
 	if not _valid(sim):
 		_leave(sim)
 		return
-	if game.snapping or game.ui.page != "" or game.yard.active: return
-	for i in range(maxi(0, followed - 3), prints.size()):
-		_stamp(game.art.ring, i)
+	_reunion_view.gate_view(self, game)
+	snow.paint(game, _landings.slice(maxi(0, followed - 3)))
 
 func page(ui) -> void:
 	Menu.page(ui, self)

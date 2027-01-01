@@ -25,6 +25,7 @@ var _on_tray := ""
 var tuck: Node3D
 var pillow: Node3D
 var _reaction_at := INF
+var _nap_at := INF
 var _tuck_line: Label
 const TUCK_SECONDS := 1.15
 
@@ -85,6 +86,15 @@ func seated_pose(game, who: int, pose: Dictionary) -> String:
 	if who == film.viewers[1]:
 		side = -side
 	if care:
+		if who == film.viewers[1] and (film.step == Film.Step.NAP or film.blanket):
+			# 外爪靠稳后不再随普通坐姿起伏。盖毯不重启落手，醒来再渐回当前呼吸相位。
+			var outer := "left_hand" if side > 0. else "right_hand"
+			var paw: Transform3D = pose[outer]
+			var rest := smoothstep(0., .35, game.sim.time - _nap_at)
+			if film.step == Film.Step.END:
+				rest *= 1. - smoothstep(0., .35, game.sim.time - _reaction_at - TUCK_SECONDS)
+			paw.origin.y = lerpf(paw.origin.y, 8., rest)
+			pose[outer] = paw
 		return _rest_pose(film, who, pose, side, a < 2 and b < 2, _tucked(game.sim, film))
 	# 只改坐姿已有的关节输入，仍经过角色自己的伸手限位。
 	var passing := film.step == Film.Step.PASS
@@ -276,6 +286,7 @@ func _put_away() -> void:
 func _clear_show() -> void:
 	_put_away()
 	_reaction_at = INF
+	_nap_at = INF
 	_tuck_line = null
 	if is_instance_valid(tuck):
 		tuck.hide()
@@ -484,7 +495,9 @@ func _press(ui, revision: int, action: String, value: Variant) -> void:
 			film.step = Film.Step.PICK
 		"catch": film.catch_food(sim)
 		"skip": film.step = Film.Step.CAUGHT
-		"next": film.step = Film.Step.NAP
+		"next":
+			_nap_at = sim.time
+			film.step = Film.Step.NAP
 		"blanket":
 			film.blanket = value
 			film.step = Film.Step.END

@@ -15,6 +15,7 @@ from asset_scan import scan
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / ".asset-local"
 TOOLS = ROOT / "tools"
+GB = 10 ** 9
 
 # 这些输入由本机工具生成，缺失时对应测试仍会失败。仅豁免登记的测试与文件组合。
 _TEST_INPUTS = {
@@ -148,8 +149,25 @@ def index(report, rows, manifest=None):
     report["summary"] = dict(files=len(files), bytes=sum(f["size"] for f in files.values()),
                              duplicate_groups=sum(n > 1 for n in counts.values()),
                              missing=len(report["missing"]), warnings=len(report["warnings"]))
+    build_bytes = build_files = verify_bytes = verify_files = 0
+    for path, f in files.items():
+        if not path.startswith("game/builds/"):
+            continue
+        build_bytes += f["size"]
+        build_files += 1
+        if path.startswith("game/builds/verify/"):
+            verify_bytes += f["size"]
+            verify_files += 1
+    report["builds"] = dict(files=build_files, bytes=build_bytes,
+                            verify_files=verify_files, verify_bytes=verify_bytes)
     report["generated"] = datetime.now().astimezone().isoformat(timespec="seconds")
     return report
+
+
+def builds_note(report):
+    builds = report["builds"]
+    return (f"本次扫描中，game/builds 共 {builds['files']:,} 个文件、{builds['bytes'] / GB:.2f} GB，"
+            f"其中 verify 占 {builds['verify_files']:,} 个文件、{builds['verify_bytes'] / GB:.2f} GB。")
 
 
 def snapshot(rows, check):
@@ -207,6 +225,7 @@ def main():
         print(report["summary"], ".asset-local/index.html", *report["notes"])
         for item in report["test_inputs_missing"]:
             print(f"{item['source']} → {item['target']}，{item['generate']}")
+        print(builds_note(report))
         return int(bool(report["missing"] or report["warnings"]))
     snapshot(rows, args.command == "verify")
     return 0

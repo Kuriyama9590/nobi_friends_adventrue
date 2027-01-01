@@ -125,7 +125,7 @@ func layout(ui)->void:
 	left=pad-ui.offset.x
 	right=size.x-pad-ui.offset.x
 	ui.compact.position=Vector2(left,maxf(17.,safe_top+8.-ui.offset.y))
-	ui.invite_button.position=ui.compact.position+Vector2(0,98)
+	ui.invite_button.position=ui.compact.position+Vector2(0,ui.compact.size.y+12.0)
 	place_hours(ui,size)
 	place_actions(ui)
 	if ui.page!="":ui.rebuild()

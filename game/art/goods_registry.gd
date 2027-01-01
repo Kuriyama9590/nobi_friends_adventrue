@@ -5,7 +5,7 @@ extends RefCounted
 ##   - game/snow_street/shop_catalog.gd　全量营业商品（夜市小车、贩卖机、旧采买点、22 间实体店）
 ##   - game/builds/art-work/menu_items/index.json　菜单图集 100 张单品切图索引（menu_item_000..099）
 ##   - game/snow_street/menu_art.gd　商品图索引与复用图映射（EXTRA）
-##   - docs/圣诞小屋/建模素材库.md、docs/圣诞小屋/0.5.0全量升级待办.md 3.2
+##   - docs/圣诞小屋/建模素材库.md、docs/圣诞小屋/0.5.0升级记录.md 3.2
 ## 映射口径：目录去重后 97 种商品，93 种正名各独占一块切图（menu_item_000..092 逐块对齐），
 ## 另 4 种沿用 menu_art.EXTRA 既定复用图，经 ALIASES 显式登记（见下）。
 ## 目标高度为图生 3D 批产与 normalize_glb.py 的米制缩放基准（模型底面落地、正面朝 +Z）。

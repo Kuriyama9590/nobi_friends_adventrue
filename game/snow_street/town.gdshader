@@ -40,7 +40,13 @@ varying flat vec4 color;
 varying flat float grainSeed;
 varying flat float window_pane;
 varying flat float shade_glass;
+#ifdef FAMILY_TRACKS_SNOW
+#include "res://snow_street/family_tracks_snow.gdshaderinc"
+#endif
 void vertex(){
+#ifdef FAMILY_TRACKS_SNOW
+    snow_receiver=float((snow_mask[INSTANCE_ID>>5]>>(INSTANCE_ID&31))&1);
+#endif
     color=INSTANCE_CUSTOM;
     local=VERTEX;
     vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
@@ -742,6 +748,9 @@ void fragment(){
         }
         base*=1.-contact;
     }
+#ifdef FAMILY_TRACKS_SNOW
+    snow_press(p,key_dir,length(fwidth(p)),n,base);
+#endif
     float far_fade=1.-.74*smoothstep(35.,102.,eye.y);
     float fog=smoothstep(24.,160.,range_m)*far_fade;
     vec3 mist=mix(vec3(.379,.447,.604),vec3(.126,.174,.303),night);

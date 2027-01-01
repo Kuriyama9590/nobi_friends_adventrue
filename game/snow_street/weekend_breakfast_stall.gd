@@ -157,14 +157,21 @@ func open(market,sim,index:int,mate:int,key:String) -> bool:
 		return market._fail("请先到摊车前再开早餐铺。")
 	if market.cart>=0:
 		return market._fail("先把原来的摊位收好。")
-	_roll_day(market,sim)
-	if turn>=MAX_ORDERS:
+	var today:int=int(market.date(sim))
+	var fresh_market:bool=market.day!=today
+	if (0 if day!=today else turn)>=MAX_ORDERS:
 		return market._fail("今天的早餐铺已经接待完两位客人啦。")
 	if mate not in partners(market,sim):
 		return market._fail("选一位在身边、有空的伙伴一起开早餐铺。")
 	var row:Dictionary=market.find_row(dishes(market,sim),key)
 	if row.is_empty():
 		return market._fail("先准备一道厨房里真实可卖的成品早餐。")
+	_roll_day(market,sim)
+	if fresh_market:
+		market.day=today
+		market.turn=0
+		market.sold=0
+		market.revenue=0
 	active=true
 	cart=index
 	owner=sim.selected
@@ -217,20 +224,19 @@ func plate(market,sim) -> bool:
 		return market._fail("先招呼客人，再一起摆盘。")
 	if dish_row(market,sim).is_empty():
 		return market._fail("这道早餐已经售罄或库存变了，先收摊核对吧。")
-	if line_turn<0:
-		line_turn=turn
+	line_turn=turn
 	stage=2
 	market.greeted=true
 	return market._change(sim,"%s 和 %s 一起把早餐装盘，等摊主确认找零。"%[
 		sim.HEROES[owner],sim.HEROES[helper]])
 
 func partner_line() -> String:
-	if not active or helper not in range(5) or line_turn!=turn:
+	if not active or stage!=2 or helper not in range(5) or line_turn!=turn:
 		return ""
 	return str(PARTNER_LINES[helper][1 if practice else 0])
 
 func regular_line(guest:String) -> String:
-	if guest=="" or dish_flavor=="" or pair_key()=="":
+	if not active or stage not in [1,2] or guest=="" or dish_flavor=="" or pair_key()=="":
 		return ""
 	var record:Dictionary=visits.get(guest,{})
 	if record.is_empty() or str(record.get("pair",""))!=pair_key() or str(record.get("dish",""))!=dish_flavor:
@@ -339,6 +345,8 @@ func close(market,sim,reason:="早餐铺收摊啦") -> bool:
 	market.shelf=[]
 	market.greeted=false
 	market.ticket=""
+	market.destination=-1
+	market.traveler=-1
 	return market._change(sim,words)
 
 func update(market,sim) -> void:
@@ -384,6 +392,8 @@ func restore(data:Dictionary) -> bool:
 	if d.day==0 and (d.turn>0 or d.sold>0 or d.revenue>0 or not d.pairs.is_empty() or not d.visits.is_empty()):
 		return false
 	if d.active:
+		if d.day<=0:
+			return false
 		if d.cart not in range(4) or d.owner not in range(5) or d.helper not in range(5) or d.owner==d.helper:
 			return false
 		if not _valid_dish_key(d.dish_key) or d.dish_label.is_empty() or d.dish_label.length()>96:
@@ -392,9 +402,13 @@ func restore(data:Dictionary) -> bool:
 			return false
 		if d.stage not in range(4) or d.line_turn<-1 or d.line_turn>=MAX_ORDERS or d.line_turn>d.turn:
 			return false
+		if (d.stage==2)!=(d.line_turn==d.turn):
+			return false
 		if d.turn>=MAX_ORDERS and d.stage!=3:
 			return false
 		if d.turn<MAX_ORDERS and d.stage==3:
+			return false
+		if d.credited and (d.sold<1 or d.turn<1 or not d.pairs.has("%d:%d"%[mini(d.owner,d.helper),maxi(d.owner,d.helper)])):
 			return false
 	else:
 		if d.cart!=-1 or d.owner!=-1 or d.helper!=-1 or d.dish_key!="" or d.dish_label!="" \

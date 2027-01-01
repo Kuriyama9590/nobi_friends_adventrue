@@ -1,7 +1,11 @@
 extends RefCounted
-## 一楼二楼共用的游戏页。F 只负责找人和在游戏室发车，回家走独立按钮。
+## 家庭游戏共用近身按钮。客厅保留原来的 F 读绘本，搭帐篷由玩家主动点击。
 const Games = preload("res://snow_street/home_games.gd")
 const Folio = preload("res://snow_street/journal_folio.gd")
+const Warm = preload("res://snow_street/ui/warm_ui.gd")
+const WarmIcon = preload("res://snow_street/ui/warm_icons.gd")
+const TentMenu = preload("res://snow_street/home_tent_menu.gd")
+var tent_menu := TentMenu.new()
 var shortcut: Button
 var _revision: int = -1
 var _owner: int = -1
@@ -12,15 +16,26 @@ var puzzles:=preload("res://snow_street/family_puzzle_menu.gd").new()
 
 
 func _line(text: String, heading: bool = false) -> Label:
-	var label: Label = _ui.label(_ui.content, text, 21 if heading else 17, "255c49" if heading else "6f4633")
+	var label: Label = _ui.label(_ui.content, text, 24 if heading else 19, "2A513B" if heading else "5A4334")
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.add_theme_font_override("font", Folio.Marker if heading else Folio.RoundFace)
+	if heading:
+		label.add_theme_stylebox_override("normal", Warm.make_box(Warm.PINE_SOFT, Color(0, 0, 0, 0), 18, 0, 52, 10))
+		label.custom_minimum_size.y = 52 if not _ui.phone else 60
+		WarmIcon.attach_overlay(label, "tent" if _ui.daily.game_tab == "帐篷" else "heart", 40.0 if not _ui.phone else 44.0, 8.0, Warm.APRICOT).position = Vector2(8, 8)
+		var wi := label.get_child(label.get_child_count() - 1) as Control
+		wi.anchor_top = 0.0
+		wi.anchor_bottom = 0.0
+		wi.offset_left = 8.0
+		wi.offset_right = 48.0 if not _ui.phone else 52.0
+		wi.offset_top = 6.0
+		wi.offset_bottom = 46.0 if not _ui.phone else 50.0
 	return label
 
 
 func _button(parent: Control, text: String, action: Callable, main: bool = false) -> void:
 	var button: Button = _ui.button(parent, text, action, main)
-	Folio.dress(button, main, _ui.phone, 17)
+	Warm.dress_button(button, "primary" if main else Warm.infer_kind(text, false), 25 if _ui.phone else 20, 68 if _ui.phone else 50, _ui.phone)
 
 
 func _begin() -> void:
@@ -88,7 +103,11 @@ func page(ui) -> void:
 	_revision = games.revision
 	if not games.active():
 		ui.daily._start(ui)
-		ui.daily._tabs("game_tab", ["躲猫猫", "家庭拼图", "小火车"])
+		if not games.tent.active() or ui.daily.game_tab!=Games.Tent.TAB:
+			ui.daily._tabs("game_tab", ["躲猫猫", "家庭拼图", "小火车", Games.Tent.TAB])
+		if ui.daily.game_tab==Games.Tent.TAB:
+			tent_menu.page(self)
+			return
 		if ui.daily.game_tab == "家庭拼图":
 			puzzles.page(ui)
 			return
@@ -132,6 +151,9 @@ func local(ui) -> bool:
 	if ui.page != "" or ui.game.eve.active or ui.game.tale.visible() or ui.game.snapping:
 		return false
 	if not games.active():
+		if games.tent.active():
+			TentMenu.open(ui)
+			return true
 		return games.ride_action(sim, true) == Games.Ride.START and _use_train(ui, Games.Ride.START)
 	if not games.discover(sim):
 		return false
@@ -146,6 +168,9 @@ func _open(ui) -> void:
 		if ui.game.sim.days.games.ride_action(ui.game.sim, true) == _ride:
 			_use_train(ui, _ride)
 		return
+	if TentMenu.local(ui.game):
+		TentMenu.open(ui)
+		return
 	if not local(ui):
 		ui.show_page(Games.PAGE)
 
@@ -154,6 +179,8 @@ func hud(ui) -> void:
 	var game = ui.game
 	var sim = game.sim
 	var games: Games = sim.days.games
+	if TentMenu.opened(game) and (tent_menu.owner!=games.tent.get_instance_id() or tent_menu.revision!=games.tent.revision):
+		ui.rebuild()
 	if ui.page == Games.PAGE and (_owner != games.get_instance_id() or _revision != games.revision \
 			or (not games.active() and ui.daily.game_tab == "小火车" and _page_ride != games.ride_action(sim, false))):
 		ui.rebuild()
@@ -161,6 +188,8 @@ func hud(ui) -> void:
 		shortcut = ui.button(ui, "", _open.bind(ui), true, 16)
 		shortcut.name = "HomeGames"
 		shortcut.hide()
+	if shortcut != null:
+		Warm.dress_button(shortcut, "hud", 23 if ui.phone else 19, 58 if ui.phone else 42, ui.phone)
 	# 轨道旁的发车键优先于周期邀请。发车后保留按钮位置，避免连按打开生活页。
 	var driving: bool = sim.actor().busy == Games.TRAIN and Games.train_driver(sim) == sim.selected
 	if ui.phone:
@@ -192,6 +221,9 @@ func hud(ui) -> void:
 		else:
 			text = "线索 · %d / 4" % games.session.found.size() if games.session.ready else "正在藏好"
 		tip = games.clue(sim)
+	elif TentMenu.local(game):
+		text = "帐篷" if games.tent.built() else "搭帐篷"
+		tip = "客厅 · 家庭游戏"
 	elif driving:
 		var phase := Games.train_progress(sim.actor())
 		text = "小火车 · 出发"

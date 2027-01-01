@@ -7,6 +7,7 @@ const Days=preload("res://snow_street/winter_days.gd")
 const Overnight=preload("res://snow_street/family_overnight.gd")
 const Swim=preload("res://snow_street/river_swim.gd")
 var swim:=Swim.new()
+const Autonomous=preload("res://snow_street/autonomous_daily.gd")
 const SaveStore=preload("res://snow_street/save_store.gd")
 var days:=Days.new()
 var month:=12
@@ -129,6 +130,7 @@ func cancel(all_members:=true)->void:
 	manual=false
 
 func select(i:int)->void:
+	if i!=selected:days.games.tent.stop()
 	if selected!=i:days.release_pose()
 	selected=i
 	manual=false
@@ -241,6 +243,8 @@ func has_route(group:Array)->bool:
 func queue(i:int,zone:int,goal:Vector2,what:String,kind:="",item:="",duration:=0.)->bool:
 	var a:Dictionary=people[i]
 	if not room_for_tasks([i]):return false
+	if zone==1 and days.games.tent.built() and Days.Games.Tent.covers(goal):return false
+	if days.games.tent.holds(i):days.games.tent.stop()
 	if story>0.:
 		story=0.
 		days.night.ending=false
@@ -608,7 +612,7 @@ func clock_text()->String:return "%02d:%02d"%[int(minutes/60.)%24,int(minutes)%6
 # 仅在本次街面 update 内有效，手动任务仍由 advance 优先处理。
 var tracks_occupant:=-1
 func schedule(i:int)->void:
-	if i==tracks_occupant:return
+	if i==tracks_occupant or days.games.tent.holds(i):return
 	var a:Dictionary=people[i]
 	if not a.auto or i==selected or team(i).size()>1 or time<a.next_idle:return
 	if i in days.river.party or i==days.river.fisher:return
@@ -835,7 +839,8 @@ func follow(dt:float,move_dir:Vector2,green:bool)->Array:
 ## 各自步行到空位，避免队尾永远留在过道另一端。保留非跟随任务。
 func settle_aisle()->void:
 	var a:=actor()
-	if a.zone!=0 and not Plan.Shops.walkable_room(a.zone):return
+	var tent_room:bool=a.zone==1 and days.games.tent.built()
+	if not tent_room and a.zone!=0 and not Plan.Shops.walkable_room(a.zone):return
 	var group:=team(selected)
 	var behind:=[]
 	for i in group:
@@ -843,7 +848,10 @@ func settle_aisle()->void:
 		if i==selected or f.zone!=a.zone or f.stair>=0. or f.busy!="":continue
 		if not f.tasks.is_empty() and (f.tasks.size()!=1 or f.tasks[0].label!="跟上队伍"):continue
 		var tail:Vector2=f.p if f.tasks.is_empty() else f.tasks[0].goal
-		if tail.distance_to(a.p)>4.68:behind.append(i)
+		# 帘两侧直线虽近，停步后仍需沿可走路径绕回。其余住宅跟随不变。
+		if tent_room:
+			if nav.tent_between(a.p,tail):behind.append(i)
+		elif tail.distance_to(a.p)>4.68:behind.append(i)
 	if behind.is_empty():return
 	var occupied:=[a.p]
 	for i in group:
@@ -900,7 +908,9 @@ func update(dt:float,direction:Vector2,green:bool)->void:
 	# follow() 会接管并取消整队任务，集合期间只接受明确的暂离。
 	var motion:bool=not meeting and story<=0. and direction.length()>.001 and actor().stair<0.
 	var followed:Array=[]
-	if motion:followed=follow(dt,direction,green)
+	if motion:
+		days.games.tent.stop()
+		followed=follow(dt,direction,green)
 	else:
 		if manual:
 			settle_aisle()
@@ -968,7 +978,7 @@ func snapshot()->ConfigFile:
 	cfg.set_value("life","days",days.save())
 	if not story_log.is_empty():cfg.set_value("life","story_log",story_log.duplicate(true))
 	for k in ["teams","saved_teams","selected","people","minutes","date","time","done","book","tree_on","dirt","dirty_dishes","story_seen","greetings","meeting","story"]:
-		cfg.set_value("life",k,get(k))
+		cfg.set_value("life",k,Autonomous.saved_people(people,time) if k=="people" else get(k))
 	cfg.set_value("life","bag",bag.dump(true))
 	cfg.set_value("life","arcade",arcade.duplicate(true))
 	return cfg
@@ -1114,15 +1124,16 @@ func read_config(cfg:ConfigFile)->bool:
 	if furniture==1 and not preload("res://snow_street/shop_restore.gd").white_whale(self,v.people):return false
 	migrate(v.people,coming)
 	# 旧档的泡澡任务没有位置编号。仅给已入水的伙伴补号，在途任务到达再分。
+	var tent_layout:=coming.games.tent.block()
 	var occupied:={2:[],3:[]}
 	var person_index:=-1
 	for a in v.people:
 		person_index+=1
-		if not nav.allows(a.zone,a.p) or not coming.has_look(a.look,person_index) or a.stair>3:return false
+		if not nav.allows(a.zone,a.p,tent_layout) or not coming.has_look(a.look,person_index) or a.stair>3:return false
 		if a.tasks.is_empty() and (a.stair>=0 or a.remaining>0):return false
 		for task in a.tasks:
 			if not task is Dictionary or not task.has_all(["z","goal","kind","item","label","duration"]):return false
-			if not task.z is int or not task.goal is Vector2 or not nav.allows(task.z,task.goal):return false
+			if not task.z is int or not task.goal is Vector2 or not nav.allows(task.z,task.goal,tent_layout):return false
 			if not task.item is String or not task.label is String or not task.kind is String or not task.duration is float or not is_finite(task.duration):return false
 			if task.kind=="送礼" and (task.item not in ["0","1","2","3","4"] or int(task.item)==person_index):return false
 			if task.has("gift") and (task.kind!="送礼" or not task.gift is String or task.gift.is_empty()):return false
@@ -1150,7 +1161,9 @@ func read_config(cfg:ConfigFile)->bool:
 			if v.people[i].tasks[0].kind!=Days.Visits.JOB or invites[0].item!=str(coming.night.active):return false
 			if coming.night.playing() and v.people[i].busy!=Days.Visits.WAIT:return false
 		if v.people[i].busy==Days.Visits.WAIT and not attending:return false
+	if coming.games.tent.built_on>y*10000+m*100+v.date or not coming.games.tent.intact(v.people,v.selected):return false
 	if not _restore_bag(v.bag,coming):return false
+	nav.set_tent(tent_layout)
 	days=coming
 	_restore_log(cfg.get_value("life","story_log",[]))
 	swim=Swim.new()

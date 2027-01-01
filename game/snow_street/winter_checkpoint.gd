@@ -15,6 +15,9 @@ const SAVED_FUTURE_SKEW_MS:=86400000
 const REV_BASE:=10000000000000
 const MAX_SAVE_REV:=1000000000000
 const AWAIT_RESUME_MESSAGE:="手动档已保存；自动档有未确认的外来进度，已保留原档。请重新继续上次后再自动保存。"
+const HELD_ONLY:="自动档有外部变动，原件已保留。没有可直接继续的进度。"
+const HOLD_FAILED:="自动档有外部变动，保护记录未能写入。请检查存储空间，先别退出，重试保存。"
+const HELD_BOTH:="两份自动档都需保留，自动保存已暂停。请用菜单里的「保存」手动存档。"
 var slot:=""
 var _daily_slot:=false
 var _enforce_family:=false
@@ -32,6 +35,7 @@ var _bad:={}
 var _revision_floor:=0
 var _conflict_autos:Dictionary={}
 var _conflict_changed:Array[String]=[]
+var _hold_failed:=false
 var _awaiting_resume:=false
 var _stamp:=0
 var _next:=""
@@ -53,6 +57,7 @@ func last_activity(path:String,daily:bool)->int:
 	var latest:=0
 	for p:String in [path]+Array(paths_for(path)):
 		if not FileAccess.file_exists(p):continue
+		if p!=path and SaveStore.auto_held(p,_digest(p)):continue
 		var cfg:=ConfigFile.new()
 		if cfg.load(p)!=OK or not _looks_like_save(cfg) or not _matches_slot(cfg,daily):continue
 		latest=maxi(latest,_config_date(cfg,FileAccess.get_modified_time(p)*1000))
@@ -66,6 +71,8 @@ func bind(path:String,daily_slot:=false)->void:
 	_revision_floor=0
 	_stamp=0
 	_known.clear()
+	_hold_failed=false
+	error=""
 	_next=""
 	_read_manual=""
 	_receipt.clear()
@@ -201,6 +208,30 @@ func _state(path:String)->Dictionary:
 	var autos:=paths_for(path)
 	return {"manual":_digest(path),"auto_a":_digest(autos[0]),"auto_b":_digest(autos[1])}
 
+func _auto_state(state:Dictionary={})->Dictionary:
+	if not state.is_empty():return {auto_paths[0]:state.auto_a,auto_paths[1]:state.auto_b}
+	return {auto_paths[0]:_digest(auto_paths[0]),auto_paths[1]:_digest(auto_paths[1])}
+
+## 持有槽锁。只记相对已核实基准发生改变且可读的实档，不把第一次绑定或正常导入当成冲突。
+func _hold_changed_locked(current:Dictionary)->bool:
+	if _known.size()!=3:return true
+	_hold_failed=false
+	for p in auto_paths:
+		var digest:String=current[p]
+		if digest==_known[p] or digest in [SaveStore.ABSENT,SaveStore.UNREADABLE]:continue
+		if not SaveStore.hold_auto_locked(p,digest):_hold_failed=true
+	return not _hold_failed
+
+func _exclude_held_locked()->void:
+	for p in auto_paths:
+		if SaveStore.auto_held(p,_known[p]):_bad[p]=true
+	if _bad.has(_next):_next=_other(_next)
+
+func has_held_auto()->bool:
+	for p in auto_paths:
+		if SaveStore.auto_held(p,_known.get(p,"")):return true
+	return false
+
 func _watch()->void:
 	if slot.is_empty() or not _store.acquire(slot,0 if OS.has_feature("web") else 350):return
 	if not SaveStore.restore_pending(slot):
@@ -215,8 +246,13 @@ func ready_for_start(game,daily:bool)->bool:
 	if _known.size()!=3 or _next.is_empty() or _awaiting_resume:return false
 	# 重新开始没有成功续档这一步。确认重开前也要在槽锁内核对两格，不能轮写到异户原件。
 	if not _store.acquire(slot):return false
-	var ok:=not SaveStore.restore_pending(slot) and _same_files()
-	if ok and _title_slot(game) and has_auto():_protect_other_autos(game,"")
+	var ok:=not SaveStore.restore_pending(slot)
+	if ok and not _same_files():
+		if _title_slot(game) and not _hold_changed_locked(_auto_state()):error=HOLD_FAILED
+		ok=false
+	if ok and _title_slot(game) and has_auto():
+		_exclude_held_locked()
+		_protect_other_autos(game,"")
 	_store.release()
 	return ok
 
@@ -226,10 +262,14 @@ func _watch_locked(state:Dictionary)->void:
 	_conflict_autos.clear()
 	_conflict_changed.clear()
 	_awaiting_resume=false
+	_hold_failed=false
+	for p in auto_paths:
+		SaveStore.recover_hold_locked(p,_known[p])
 	for p in [slot,auto_paths[0],auto_paths[1]]:
 		_stamp=maxi(_stamp,_wall_candidate(p))
 		_revision_floor=maxi(_revision_floor,_file_revision(p))
 	_next=auto_paths[1] if _newer(auto_paths[0],auto_paths[1]) else auto_paths[0]
+	_exclude_held_locked()
 
 func stamp()->int:
 	_stamp=maxi(_stamp+1,int(Time.get_unix_time_from_system()*1000.))
@@ -281,28 +321,31 @@ func manual_saved(path:String)->bool:
 		return false
 	return receipt.ready
 
-func _capture_conflict(refresh:=false)->void:
-	if not refresh and not _conflict_autos.is_empty():return
-	_conflict_autos.clear()
+func _capture_conflict()->void:
+	var current:=_auto_state()
+	if _enforce_family:_hold_changed_locked(current)
+	if not _conflict_autos.is_empty():return
+	_conflict_autos=current
 	_conflict_changed.clear()
 	for p in auto_paths:
-		var now:=_digest(p)
-		_conflict_autos[p]=now
-		if now!=str(_known.get(p,"")):_conflict_changed.append(p)
+		if current[p]!=str(_known.get(p,"")):_conflict_changed.append(p)
 
 ## 手动保存成功后只确认首次冲突时看到的那份外部自动档；确认期间的新改动继续保留并暂停自动写。
 func _confirm_autos()->bool:
+	var current:=_auto_state()
+	if _enforce_family and not _hold_changed_locked(current):
+		error="手动档已保存。"+HOLD_FAILED
+		_until=EVERY
+		return false
 	if _awaiting_resume:
-		if error.is_empty():error=AWAIT_RESUME_MESSAGE
+		error="手动档已保存。"+HELD_BOTH if _enforce_family else AWAIT_RESUME_MESSAGE
 		_until=EVERY
 		return false
 	if _conflict_autos.is_empty():
 		error=""
 		return true
-	var current:Dictionary={}
 	var matches:=true
 	for p in auto_paths:
-		current[p]=_digest(p)
 		var digest:=str(current[p])
 		if digest.is_empty() or digest==SaveStore.UNREADABLE:
 			error="手动档已保存；自动档暂时读不出，自动保存仍暂停并保留原档。请稍后重试或继续上次。"
@@ -323,13 +366,8 @@ func _confirm_autos()->bool:
 		_stamp=maxi(_stamp,_wall_candidate(p))
 		_revision_floor=maxi(_revision_floor,_file_revision(p))
 	var changed:Array=_conflict_changed.duplicate()
-	# 确认的是手动档。另一户的自动档即使在游玩期间才被换进来，也不能在第二轮写入时覆盖。
-	if _enforce_family:
-		for p:String in changed:
-			if not FileAccess.file_exists(p):continue
-			var cfg:=ConfigFile.new()
-			if cfg.load(p)!=OK or not _looks_like_save(cfg) or not _matches_slot(cfg,_daily_slot):
-				_bad[p]=true
+	# 手动确认不能授权覆盖外部换入的自动档。重新继续后同一指纹仍退出轮换。
+	if _enforce_family:_exclude_held_locked()
 	_conflict_autos.clear()
 	_conflict_changed.clear()
 	var candidates:Array[String]=[]
@@ -338,7 +376,7 @@ func _confirm_autos()->bool:
 	if candidates.is_empty():
 		_next=""
 		_awaiting_resume=true
-		error=AWAIT_RESUME_MESSAGE
+		error="手动档已保存。"+HELD_BOTH if _enforce_family else AWAIT_RESUME_MESSAGE
 		_until=EVERY
 		return false
 	if _next not in candidates:_next=candidates[0]
@@ -347,6 +385,7 @@ func _confirm_autos()->bool:
 
 func read(game,manual_only:=false,expected:Dictionary={})->bool:
 	var path:String=game.user_save
+	error=""
 	recovered=false
 	loaded=""
 	_read_manual=""
@@ -360,6 +399,10 @@ func _read_locked(game,path:String,manual_only:bool,expected:Dictionary)->bool:
 	var bound:=path==slot and auto_paths.size()==2
 	var before:=_state(path) if bound or not expected.is_empty() else {"manual":_digest(path)}
 	if before.values().has(SaveStore.UNREADABLE) or (not expected.is_empty() and before!=expected):return false
+	var autos:=_auto_state(before) if bound else {}
+	if bound and _enforce_family and active and expected.is_empty() and not _hold_changed_locked(autos):
+		error=HOLD_FAILED
+		return false
 	var paths:=[path]
 	if bound and not manual_only:paths.append_array(auto_paths)
 	var times:={}
@@ -375,8 +418,13 @@ func _read_locked(game,path:String,manual_only:bool,expected:Dictionary)->bool:
 		if times[a]!=times[b]:return times[a]>times[b]
 		return order[a]<order[b])
 	var failed:=[]
+	var skipped_held:=false
 	for p in paths:
 		if not FileAccess.file_exists(p):continue
+		if autos.has(p) and SaveStore.auto_held(p,autos[p]):
+			skipped_held=true
+			failed.append(p)
+			continue
 		if not _read_candidate(game,p):
 			failed.append(p)
 			continue
@@ -395,6 +443,7 @@ func _read_locked(game,path:String,manual_only:bool,expected:Dictionary)->bool:
 		# 自动档有一份损坏时不再写它。正常那份仍通过临时文件原子替换。
 		_protect_other_autos(game,p)
 		return true
+	if skipped_held:error=HELD_ONLY
 	return false
 
 func begin(game,fresh:bool)->void:
@@ -450,11 +499,13 @@ func _same_files()->bool:
 	return true
 
 func _check_files()->bool:
-	if _same_files():return true
+	# 另一个仍在运行的窗口可能刚刚为相同字节发布了保护记录。
+	if _same_files() and not SaveStore.auto_held(_next,_known.get(_next,"")):return true
 	_capture_conflict()
 	return false
 
 func _alert(game,message:String)->bool:
+	if _hold_failed:message=HOLD_FAILED
 	if message!=error and is_instance_valid(game.ui) and game.ui.is_inside_tree():
 		game.ui.notice(message)
 	error=message
@@ -485,11 +536,27 @@ func _snapshot(game)->ConfigFile:
 		cfg.set_value("life","done",done)
 	return cfg
 
+## 刷新后最新候选可能来自别的槽。撤回用的是候选字节，不能借用另一格的现场收据。
+func matches_auto_preview(preview:Dictionary)->bool:
+	if _last_file.is_empty():return false
+	if preview.sha256==_last_file:return true
+	# 容许同一现场另存时没有时间戳或代次。只读已通过 Transfer 校验的候选，不改预览原件。
+	var cfg:ConfigFile=preview.cfg
+	if cfg.get_sections()!=PackedStringArray(["life"]):return false
+	var body:=ConfigFile.new()
+	for key in cfg.get_section_keys("life"):
+		if key not in ["saved_ms","save_rev"]:body.set_value("life",key,cfg.get_value("life",key))
+	return body.encode_to_text().sha256_text()==_last
+
 ## 面板在预览和确认时复核现场。双坏槽只允许已验档的手动原件保护现场，不改变轮换或上报写入。
 func protects_scene(game,expected:Dictionary,manual_digest:String="")->bool:
 	if not _can_save(game) or auto_paths.size()!=2 or _awaiting_resume or not _conflict_autos.is_empty():return false
 	if expected.is_empty() or not _store.acquire(slot):return false
-	var ok:=not SaveStore.restore_pending(slot) and _state(slot)==expected
+	var ok:=not SaveStore.restore_pending(slot)
+	if ok and _enforce_family and not _same_files():
+		_capture_conflict()
+		ok=false
+	ok=ok and _state(slot)==expected
 	if ok and manual_digest.is_empty():
 		var source:="auto_a" if _last_path==auto_paths[0] else "auto_b"
 		ok=_last_path in auto_paths and expected[source]==_last_file and _snapshot(game).encode_to_text().sha256_text()==_last
@@ -540,6 +607,12 @@ func save_scene(game,expected:Dictionary,verified:String)->bool:
 # 正常退出、挂起、章节与日常里程碑都走这里。回放和未确认的临时选择不进存档。
 func flush(game)->bool:
 	if not _can_save(game):return false
+	# 暂停期间另一个槽也可能被替换，或上次无法发布。重试不更新待确认的原始快照。
+	if _enforce_family and (_awaiting_resume or not _conflict_autos.is_empty() or _bad.has(_next)) and _store.acquire(slot):
+		if not SaveStore.restore_pending(slot):_hold_changed_locked(_auto_state())
+		_store.release()
+		if _hold_failed:return _alert(game,HOLD_FAILED)
+		if error==HOLD_FAILED:error=""
 	if _awaiting_resume:
 		if error.is_empty():error=AWAIT_RESUME_MESSAGE
 		_until=EVERY
@@ -553,7 +626,7 @@ func flush(game)->bool:
 		if not error.is_empty():
 			_until=EVERY
 			return false
-		return _alert(game,"自动档打不开，请用菜单里的「保存」另存进度。")
+		return _alert(game,HELD_BOTH if has_held_auto() else "自动档打不开，请用菜单里的「保存」另存进度。")
 	writing.emit()
 	var started:=Time.get_ticks_usec()
 	var cfg:=_snapshot(game)

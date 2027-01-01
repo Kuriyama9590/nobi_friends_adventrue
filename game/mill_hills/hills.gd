@@ -51,6 +51,7 @@ var rotating:=false
 var look:=Vector3.ZERO
 var focus:=""
 var fader:=0.
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
 var info:=Label.new()
 var prompt:=Label.new()
 var guide:=Label.new()
@@ -167,13 +168,9 @@ func _ready() -> void:
 	get_viewport().msaa_3d=Viewport.MSAA_2X
 	get_viewport().msaa_2d=Viewport.MSAA_DISABLED
 	add_child(hud)
-	_label(info,Vector2(24,22),Vector2(256,76),18)
-	_label(guide,Vector2(24,732),Vector2(176,42),16)
-	_label(prompt,Vector2(238,655),Vector2(804,44),19)
-	prompt.add_theme_color_override("font_color",Color("4a3525"))
-	var paper:StyleBoxFlat=prompt.get_theme_stylebox("normal")
-	paper.bg_color=Color("fff1cfff")
-	paper.border_color=Color("b67940")
+	_label(info,Vector2(24,22),Vector2(278,82),20)
+	_label(guide,Vector2(24,729),Vector2(176,48),18)
+	_label(prompt,Vector2(238,655),Vector2(804,52),22)
 	hud.add_child(minimap)
 	minimap.town=self
 	minimap.clip_contents=true
@@ -184,19 +181,14 @@ func _ready() -> void:
 
 func _label(lbl:Label,p:Vector2,s:Vector2,font_size:int) -> void:
 	hud.add_child(lbl)
-	var style:=StyleBoxFlat.new()
-	style.bg_color=Color("163d39ec")
-	style.border_color=Color("ffe2a990")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(16)
-	style.shadow_color=Color("30281c40")
-	style.shadow_size=4
-	style.shadow_offset=Vector2(0,3)
-	style.content_margin_left=13
-	style.content_margin_right=13
-	lbl.add_theme_stylebox_override("normal",style)
-	lbl.add_theme_color_override("font_color",Color("fff3d4"))
+	var action:=lbl==prompt
+	var tint:=Warm.GOLD_SOFT if action else Warm.PAPER_CLEAR if lbl==info else Color(Warm.PINE_DEEP,.94)
+	var edge:=Warm.GOLD if action else Warm.BORDER if lbl==info else Warm.MINT_EDGE
+	lbl.add_theme_stylebox_override("normal",Warm.make_box(tint,edge,24,2,18,7,.11))
+	lbl.add_theme_font_override("font",Warm.ROUND if lbl==guide else Warm.MARKER)
+	lbl.add_theme_color_override("font_color",Warm.INK if action else Warm.PINE_DEEP if lbl==info else Warm.PAPER)
 	lbl.add_theme_font_size_override("font_size",font_size)
+	lbl.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	lbl.position=p
 	lbl.size=s
 	lbl.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -730,13 +722,22 @@ func _refresh_ui(still:bool) -> void:
 	prompt.position=Vector2(roundf((1280.-prompt.size.x)*.5),665)
 	if scenic_offset!=Vector3.ZERO and focus=="":prompt.position=Vector2(24,111)
 	guide.visible=focus==""
-	if map_open:guide.text=(HOMECOMING_TEXT if homecoming else "金环标出下一站  ·  "+sites[dest].name)+"      Tab / Esc 收起地图"
+	if map_open:
+		var route_hint:=HOMECOMING_TEXT
+		if not homecoming:
+			var returning:=dest=="05" and visited.size()==STAMPS.size()
+			route_hint=("回家  ·  " if returning else "金环标出下一站  ·  ")+stop_name(dest)
+		guide.text=route_hint+"      Tab / Esc 收起地图"
 	elif overview:guide.text="V    返回街头"
 	elif _life_view and scenic_offset!=Vector3.ZERO and not show_keys:
 		guide.text="%02d / %02d   %s      J 下一站     Shift + J 上一站     T 昼夜     走动回跟随"%[_life_index+1,LIFE_STOPS.size(),LIFE_STOPS[_life_index][5]]
 	elif show_keys:guide.text="WASD 走  Shift 跑  右拖转镜  滚轮缩放  C 视角  E 互动  Tab 地图  V 鸟瞰  T 昼夜  F3 外景  F4 田园  B 树  N 花草  J 巡游  0–9 定位  PgUp/Dn 逐栋  Home 复位  F2 隐藏  H 收起"
 	else:guide.text="J   动植物巡游     F4   麦田与羊     B   树木     N   花草     F3   外景     PgDn   逐栋     C   视角     Tab   地图     H   操作"
-	guide.size=Vector2(guide.get_minimum_size().x+12,42)
+	# 展开全部按键时拆成两行，留出地图和集章印记。
+	if show_keys and not map_open and not overview:
+		guide.text=guide.text.replace("  F3 外景","\nF3 外景")
+	guide.size=Vector2(guide.get_minimum_size().x+12,48)
+	guide.position.y=780.-guide.size.y
 	guide.position.x=roundf((1280.-guide.size.x)*.5) if map_open or show_keys or overview else 24.
 	minimap.visible=not overview and (map_open or fader<.1)
 	var state:=[map_open,focus,fader==1.,visited.size(),homecoming]

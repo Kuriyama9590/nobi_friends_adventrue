@@ -72,14 +72,15 @@ func refresh(on:bool,t:="",s:="",c:=""):
 func plate(rect:Rect2,tint:String,radius:int,edge:String,width:=2,shade:=true):
 	var s:=StyleBoxFlat.new()
 	s.bg_color=Color(tint)
-	s.set_corner_radius_all(mini(radius,4))
-	s.set_border_width_all(0 if width<=2 else 1)
+	s.set_corner_radius_all(clampi(radius,4,22))
+	s.set_border_width_all(0 if width<=0 else (1 if width==1 else 2))
 	s.border_color=Color(edge)
 	s.anti_aliasing=true
+	s.corner_detail=14
 	if shade:
-		s.shadow_size=2
-		s.shadow_offset=Vector2(0,1)
-		s.shadow_color=Color("441e254a")
+		s.shadow_size=4
+		s.shadow_offset=Vector2(0,2)
+		s.shadow_color=Color("3d241a2b")
 	draw_style_box(s,rect)
 	draw_texture_rect(fleece,rect.grow(-3.),true)
 
@@ -167,12 +168,10 @@ func _draw():
 				draw_line(Vector2(rx-wid*.5+2.6,top+2.5),Vector2(rx-wid*.5+2.6,top+ln-cut-.4),Color(spec[3],.52),1.1,true)
 				draw_line(Vector2(rx+wid*.5-2.6,top+2.5),Vector2(rx+wid*.5-2.6,top+ln-cut-.4),Color(spec[3],.52),1.1,true)
 		"letter":
-			draw_texture_rect(fleece,rect,true)
-			# 两条细线只画在页头和滚动正文之间。键鼠与触屏的页头高度不同。
+			# 底板统一由 panel 的 Warm 26px 圆角纸卡绘制，避免 PanelContainer 子节点内边距偏移产生双层细框。
 			if is_instance_valid(title_row):
-				var y:=roundf(title_row.get_global_rect().end.y-global_position.y)+5.
-				draw_line(Vector2(0,y),Vector2(size.x,y),Color("85533478"),1.)
-				draw_line(Vector2(0,y+3.),Vector2(size.x,y+3.),Color("85533452"),1.)
+				var y:=roundf(title_row.get_global_rect().end.y-global_position.y)+4.
+				draw_line(Vector2(6,y),Vector2(size.x-6,y),Color("DCC7A855"),2.,true)
 		"book":
 			rect=rect.grow_individual(24.,15.,19.,25.)
 			plate(rect,"f0c78a",23,"94513b",2)

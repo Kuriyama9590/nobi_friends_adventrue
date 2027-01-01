@@ -1,6 +1,7 @@
 extends RefCounted
 ## 随身包、公用收纳与家里的小目标。只有点击物品行的动作才会动库存。
 const Icon = preload("res://snow_street/daily_icons.gd")
+const Warm = preload("res://snow_street/ui/warm_ui.gd")
 const Catalog = preload("res://snow_street/shop_catalog.gd")
 const Savings = preload("res://snow_street/family_savings.gd")
 const GROUPS := ["软装", "冬装", "纪念品", "奖券"]
@@ -37,15 +38,9 @@ func _note(words: String) -> void:
 
 func _tag(parent: Control, text: String, action: Callable, strong := false) -> Button:
 	var b: Button = menu.button(parent, text, action, strong, 16)
-	for state: String in ["normal", "hover", "pressed"]:
-		var tint: String = {"normal": "34735d" if strong else "e7f1df", "hover": "cde9d8", "pressed": "295946"}[state]
-		var card: StyleBoxFlat = menu.style(tint, 6)
-		card.set_corner_radius_all(13)
-		card.set_border_width_all(0)
-		b.add_theme_stylebox_override(state, card)
-	b.add_theme_color_override("font_color", Color("fff9ee" if strong else "305e4f"))
-	b.add_theme_color_override("font_hover_color", Color("274936"))
-	b.custom_minimum_size.y = 74 if menu.phone else 42
+	Warm.dress_button(b, "tab_on" if strong else "tab_off", 22 if menu.phone else 18, 64 if menu.phone else 44, menu.phone)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.size_flags_stretch_ratio = 1.0
 	return b
 
 
@@ -103,7 +98,26 @@ func _contents() -> void:
 		return item.who == menu.origin and item.box != "留饭")
 	if box.is_empty() and not lunch:
 		var owner_name: String = menu.BOXES[menu.origin]
-		_note((owner_name + " 的随身包" if menu.origin < 5 else owner_name) + "里还空着。")
+		var card := Warm.section_box(menu.content, "mint_card", 18)
+		var inner := VBoxContainer.new()
+		inner.add_theme_constant_override("separation", 8)
+		card.add_child(inner)
+		var art_row := HBoxContainer.new()
+		art_row.add_theme_constant_override("separation", 14)
+		inner.add_child(art_row)
+		var bag_host := Control.new()
+		bag_host.custom_minimum_size = Vector2(68, 68)
+		art_row.add_child(bag_host)
+		Icon.new().attach(bag_host, "背包", 64, 0)
+		var copy := VBoxContainer.new()
+		copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		copy.alignment = BoxContainer.ALIGNMENT_CENTER
+		copy.add_theme_constant_override("separation", 4)
+		art_row.add_child(copy)
+		var title: Label = menu.label(copy, (owner_name + " 的随身包" if menu.origin < 5 else owner_name) + "里还空着", 23 if menu.phone else 21, "2A513B")
+		title.add_theme_font_override("font", Warm.title_font())
+		var sub: Label = menu.label(copy, "从冰箱或餐桌装点吃的，路上随手分享。", 19 if menu.phone else 17, "5A6E62")
+		sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	elif not box.is_empty():
 		menu.header("转交到")
 		var destination: HBoxContainer = menu.bar(menu.content)
@@ -112,13 +126,15 @@ func _contents() -> void:
 		if picker == "dest": _other(true)
 		for item: String in box:
 			var row: HBoxContainer = menu.bar(menu.content)
-			var d := 50 if menu.phone else 39
+			row.add_theme_constant_override("separation", 12)
+			var d := 54 if menu.phone else 44
 			var mark := Control.new()
 			mark.custom_minimum_size = Vector2(d, d)
 			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			row.add_child(mark)
 			Icon.new().attach(mark, _sign(item), d, 0)
-			var label: Label = menu.label(row, item + " × " + str(box[item]), 17, "493c35")
+			var label: Label = menu.label(row, item + " × " + str(box[item]), 20 if not menu.phone else 24, "4A3525")
+			label.add_theme_font_override("font", Warm.title_font())
 			var harvested:int=sim.bag.harvested(menu.origin,item)
 			if harvested>0:label.text+="\n"+("岸钓" if item=="鲜鱼" else "后院")+" × "+str(harvested)
 			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -131,8 +147,11 @@ func _contents() -> void:
 	if person and not sim.days.kitchen.packs.is_empty():
 		menu.kitchen_menu.packed_page(menu, menu.origin)
 	var go: HBoxContainer = menu.bar(menu.content)
-	_line("去冰箱", "背包", menu.travel.bind("冰箱"), "", false, go)
-	_line("去餐桌", "餐点", menu.travel.bind("餐桌"), "", false, go)
+	go.add_theme_constant_override("separation", 12)
+	var fr: Button = _line("去冰箱", "冰箱", menu.travel.bind("冰箱"), "", false, go)
+	var tb: Button = _line("去餐桌", "餐点", menu.travel.bind("餐桌"), "", false, go)
+	fr.custom_minimum_size.y = 62 if menu.phone else 56
+	tb.custom_minimum_size.y = fr.custom_minimum_size.y
 
 
 func _choose(key: String) -> void:

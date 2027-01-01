@@ -61,7 +61,7 @@ func _current()->bool:
 		and _k._sim.selected==_chef and recipe==_k.draft and _k.baked<0
 
 func _check()->bool:
-	if not _current() or _input_lock:return false
+	if not _current() or _input_lock or _k._sim.pace<=0.:return false
 	if not available(_k._sim,_chef,_mate) or not _k._book.at_counter(_k._sim):
 		_k._go("合做","先到厨房等伙伴空下来。食材还在，可以重新选搭档。")
 		return false
@@ -97,7 +97,7 @@ func _refresh()->void:
 			_tip.text="接稳啦！"+mate+" 和你一起把汤盛好了。"
 			_go.text="这一勺接稳了"
 			_go.disabled=true
-	set_process(step==Step.PASSING or wipe>0.)
+	set_process(step in [Step.PASSING,Step.HELD] or wipe>0.)
 	queue_redraw()
 
 func _pass(helped:bool)->void:
@@ -117,7 +117,11 @@ func _help()->void:
 	if step==Step.PASSING:
 		assisted=true
 		_refresh()
-	else:_pass(true)
+	else:
+		var clean:=step==Step.SPILLED or wipe>0.
+		var left:=wipe if wipe>0. else .55
+		_pass(true)
+		if clean:wipe=left
 
 func _action()->void:
 	if not _check():return
@@ -139,13 +143,15 @@ func _serve()->void:
 	_k._make({"ladle":_chef if scoop else _mate,"helped":assisted})
 
 func _process(delta:float)->void:
-	if not _current():
+	if not _current() or not available(_k._sim,_chef,_mate) or not _k._book.at_counter(_k._sim):
 		_stop()
 		return
+	if _k._sim.pace<=0.:return
 	if wipe>0.:
 		wipe=maxf(0.,wipe-delta)
-		if wipe==0.:set_process(false)
+		if wipe==0. and step!=Step.PASSING:set_process(false)
 		queue_redraw()
+		return
 	if step!=Step.PASSING:return
 	var previous:=elapsed
 	elapsed+=minf(delta,.1)

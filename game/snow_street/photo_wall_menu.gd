@@ -76,7 +76,7 @@ func _act(ui, epoch: int, action: String, value: Variant) -> void:
 			return
 		"walk":
 			if s.is_bedtime() or s.story > 0. or s.meeting or s.days.night.active >= 0: return
-			var spots: Array = ui.game.photo_wall.observe(ui.game).occupants
+			var spots: Array = ui.game.photo_wall.observe(ui.game).fixed_occupants
 			var target := 0 if spots[0].is_empty() else 1
 			if not spots[target].is_empty():
 				message = "墙前有人，稍后再去。"

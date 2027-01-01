@@ -8,7 +8,9 @@ const SEATS := [
 	Vector3(3.118, 0.687, 11.31),
 ]
 const SEAT_YAW := [0.14, -0.14, 0.53, -0.51, -0.42]
-const KINDS := ["nap_form", "nap_guard", "nudge", "echo_yesbi", "echo_nobi"]
+const KINDS := ["nap_form", "nap_guard", "nudge", "echo_yesbi", "echo_nobi", "bibi_read", "bobo_kitchen",
+	"banban_pad", "hide_seek", "nobi_play", "bobo_outdoor"]
+const SEATED_KINDS := ["nap_form", "nap_guard", "banban_pad"]
 
 
 static func band(t: float, a: float, b: float, c: float, d: float) -> float:
@@ -420,6 +422,402 @@ static func _pair_echo_nobi(event: Dictionary, t: float, length: float, who: int
 		"echo_nobi", t, nuzzle * 0.35, breath * 0.5 + nuzzle * 0.2, tilt * b)
 
 
+static func _pair_nobi_play(event: Dictionary, t: float, length: float, who: int, sim, camera: Camera3D, amp: float,
+		soft: bool, variant: int) -> Dictionary:
+	var roles := _roles(event, "nobi_play", variant)
+	var lead: int = roles.lead
+	var mate: int = roles.mate
+	if lead != 0 or mate < 0 or mate == lead or who not in [lead, mate]:
+		return {}
+	var is_lead := who == lead
+	var side := -1.0 if variant % 2 == 0 else 1.0
+	var facing := _pair_facing(who, mate, sim, camera, t, length, 0.46)
+	var delta: Vector3 = facing.delta
+	var yaw: float = facing.yaw
+	var gap: float = facing.gap
+	var clearance := clampf((gap - 0.52) / 0.28, 0.3, 1.0)
+	var b := amp * (0.68 if soft else 1.0)
+	var motion := amp * (0.18 if soft else 1.0)
+	# Nobi 先轻拍两下邀玩；朋友收到后蹦一下，再回拍两下，最后双方笑开并退回原位。
+	var invite := _pulse(t, length * 0.105, length * 0.043) + _pulse(t, length * 0.155, length * 0.040) * 0.86
+	var reply := _pulse(t, length * 0.340, length * 0.045) + _pulse(t, length * 0.408, length * 0.040) * 0.88
+	var own_tap := invite if is_lead else reply
+	var incoming := reply if is_lead else invite
+	var own_bounce := (_pulse(t, length * 0.445, length * 0.035) + _pulse(t, length * 0.545, length * 0.040)) \
+			if is_lead else (_pulse(t, length * 0.205, length * 0.034) + _pulse(t, length * 0.275, length * 0.038))
+	var shared_hop := _pulse(t, length * 0.635, length * 0.038)
+	var giggle := _w(t, length, 0.43, 0.50, 0.72, 0.81) * sin(t * 8.7 + (0.0 if is_lead else 0.72)) * motion
+	var together := _w(t, length, 0.37, 0.46, 0.72, 0.81)
+	var back_off := _w(t, length, 0.73, 0.83, 0.91, 0.99)
+	var toward_local := Basis(Vector3.UP, -yaw) * delta
+	var dir_x := signf(toward_local.x) if absf(toward_local.x) > 0.01 else 1.0
+	var tap_lean := (0.10 * own_tap - 0.035 * incoming) * clearance
+	var hop := clampf(own_bounce + shared_hop * 0.76, 0.0, 1.2)
+	var body_shift := Vector3(dir_x * (5.8 * own_tap - 2.2 * incoming) * clearance,
+			-3.8 * own_tap - 2.0 * incoming + 1.5 * together + 11.0 * hop, 2.2 * own_tap + 1.5 * together) * b
+	var pose := _pose_base()
+	pose.body = Transform3D(_basis(0.0, 0.045 * own_tap * b, dir_x * (0.085 * own_tap - 0.035 * incoming) * b),
+		body_shift)
+	var pan := clampf(angle_difference(facing.toward, yaw), -0.48, 0.48) * (0.40 + 0.25 * own_tap)
+	pose.head = Transform3D(_basis(pan * b, (0.055 * own_tap - 0.04 * incoming + 0.05 * hop + 0.03 * giggle) * b,
+			dir_x * (0.095 * own_tap - 0.045 * incoming) * b + side * 0.035 * giggle * b),
+		body_shift + Vector3(dir_x * 2.2 * own_tap, -1.5 * own_tap + 1.3 * hop, 1.6 * own_tap) * b)
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var inner := maxf(0.0, q * dir_x)
+		var pat := own_tap * (0.58 + 0.42 * inner)
+		var swing := sin(t * 8.2 + (0.35 if is_lead else 0.95)) * pat * motion
+		var hand_off := Vector3(q * (-4.0 - 7.5 * inner * pat), 13.0 * pat + 4.2 * hop + 1.8 * giggle,
+				19.0 * pat + 10.0 * inner * pat + 2.0 * swing) * b
+		pose[key] = Transform3D(_basis(0.0, (-0.13 * pat + 0.8 * swing) * b, -q * 0.20 * pat * b), hand_off)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		var kick := b * (0.26 * hop + 0.14 * own_tap * maxf(0.0, q * side))
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.26 * kick), Vector3(0.0, 5.5 * kick, 7.0 * kick))
+	pose.tail = Transform3D(_basis(0.0, 0.04 * giggle * b, dir_x * 0.13 * own_tap * b + side * 0.08 * giggle * b),
+		Vector3(dir_x * 3.0 * own_tap, 1.8 * hop + 1.0 * together, 0.0) * b)
+	var flat := Vector3(delta.x, 0.0, delta.z)
+	var drift := Vector3.ZERO
+	if flat.length_squared() > 0.001:
+		drift = -flat.normalized() * minf(0.095, maxf(0.0, gap - 0.60) * 0.18) * back_off * amp
+	if not soft:
+		drift.y = 0.020 * hop * sqrt(RATIO[who]) * amp
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "laugh" if hop > 0.54 or (giggle > 0.34 and together > 0.45) else "wink" if is_lead and invite > 0.42 \
+				else "beam" if own_tap > 0.30 or incoming > 0.34 or hop > 0.25 else "smile"
+	var flick := (sin(t * 9.1 + (0.0 if is_lead else 0.8)) * (0.22 * together + 0.18 * own_tap) + 0.20 * hop) * b
+	return _result(pose, cel, drift, Vector3(0.025 * own_tap * b, yaw, dir_x * tap_lean * 0.55 * b),
+		"nobi_play", t, flick, (giggle * 0.42 + hop * 0.34) * b, dir_x * (0.09 * own_tap - 0.04 * incoming) * b)
+
+
+static func _solo_yaw(who: int, sim, camera: Camera3D, t: float, length: float, weight: float) -> float:
+	var pos := _at(sim, who)
+	var base_face := _face_of(sim, who)
+	var front := _camera_yaw(camera, pos, base_face)
+	var blend := smoothstep(0.0, length * 0.18, t) * (1.0 - smoothstep(length * 0.82, length, t))
+	return lerp_angle(base_face, front, weight * blend)
+
+
+static func _solo_bibi_read(event: Dictionary, t: float, length: float, who: int, sim, camera: Camera3D, amp: float,
+		soft: bool, variant: int) -> Dictionary:
+	var b := amp * (0.72 if soft else 1.0)
+	var motion := amp * (0.10 if soft else 1.0)
+	var pos := _at(sim, who)
+	var yaw := _solo_yaw(who, sim, camera, t, length, 0.62)
+	var side := -1.0 if variant % 2 == 0 else 1.0
+	var settle := band(t, 0.0, 0.95, length - 1.35, length - 0.25)
+	var raise := band(t, 0.28, 0.98, length - 1.75, length - 0.72)
+	var page1 := band(t, 2.8, 3.35, 3.72, 4.22)
+	var page2 := band(t, 6.75, 7.28, 7.66, 8.15)
+	var turn_page := page1 + page2 * 0.92
+	var page_wave := sin(t * 8.4 + (0.0 if variant < 2 else 0.8)) * turn_page
+	var ponder := _pulse(t, length * 0.46, length * 0.055)
+	var delight := _pulse(t, 5.38, 0.42) * (0.0 if soft else 1.0)
+	var hug := band(t, length - 1.72, length - 1.2, length - 0.2, length)
+	var breath := sin(t * TAU / 3.6 + 0.4) * motion
+	var scan := sin(t * 2.15) * 0.15 * raise + sin(t * 4.2) * 0.035 * turn_page
+	var nod := (0.115 * raise - 0.075 * page1 + 0.06 * page2 + 0.1 * hug + 0.025 * breath) * b
+	var tilt := side * (0.075 * raise + 0.045 * sin(t * 1.32) + 0.095 * hug) * b
+	var pose := _pose_base()
+	var body_off := Vector3(side * 1.8 * settle, (-3.2 + 1.1 * breath + 1.8 * delight) * settle, 1.2 * settle) * b
+	pose.body = Transform3D(_basis(0.0, 0.035 * settle * b, side * 0.022 * settle * b)
+			* Basis.from_scale(Vector3.ONE.lerp(Vector3(1.025, 0.965, 1.02), b)), body_off)
+	pose.head = Transform3D(_basis((scan - side * 0.12 * hug + 0.06 * ponder) * b, nod, tilt),
+		body_off + Vector3(side * (2.0 * raise + 3.4 * hug), (-1.2 + 1.0 * raise + 0.8 * delight) * b, 1.8 * raise * b))
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var turning := turn_page * (1.0 if q > 0.0 else 0.24)
+		var inner := -q * (33.0 + 7.0 * raise - 9.0 * hug)
+		var lift := 3.0 + 11.0 * raise + 8.0 * turning - 4.0 * hug
+		var reach := 22.0 + 9.0 * raise - 6.0 * hug
+		var hand_off := Vector3(inner + q * 3.0 * turning, lift + 2.0 * page_wave * _signed_weight(turn_page, q > 0.0),
+				reach + 5.0 * turning) * b
+		pose[key] = Transform3D(_basis(0.0, -0.1 * turning * b, -q * (0.18 * raise + 0.12 * hug) * b), hand_off)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.42 * settle * b), Vector3(q * 2.0 * settle, 5.0 * settle, 9.0 * settle) * b)
+	pose.tail = Transform3D(_basis(0.0, 0.0, side * (0.10 * raise + 0.08 * hug) * b),
+		Vector3(side * (2.0 * raise + 3.0 * delight), 1.2 * settle, 0.5) * b)
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "love" if hug > 0.52 else "laugh" if delight > 0.42 else "wink" if page2 > 0.52 \
+				else "beam" if raise > 0.42 or page1 > 0.28 else "smile"
+	var result := _result(pose, cel, Vector3(side * 0.88 * settle, 0.010 * breath + 0.012 * delight, 0.62 * settle) * b,
+		Vector3(0.018 * raise * b, yaw, -side * 0.02 * settle * b), "bibi_read", t,
+		(page_wave * 0.22 + 0.10 * sin(t * 1.7)) * b, breath * 0.34 + delight * 0.42, tilt)
+	result["prop"] = "Storybook"
+	result["reveal"] = clampf(band(t, 0.24, 0.95, length - 1.35, length - 0.45), 0.0, 1.0)
+	result["press"] = side * 0.18 * settle * b
+	return result
+
+
+static func _signed_weight(weight: float, positive: bool) -> float:
+	return weight if positive else -weight
+
+
+static func _solo_bobo_kitchen(event: Dictionary, t: float, length: float, who: int, sim, camera: Camera3D, amp: float,
+		soft: bool, variant: int) -> Dictionary:
+	var b := amp * (0.72 if soft else 1.0)
+	var motion := amp * (0.10 if soft else 1.0)
+	var base_face := _face_of(sim, who)
+	var side := -1.0 if variant % 2 == 0 else 1.0
+	var settle := band(t, 0.0, 0.85, length - 1.1, length - 0.25)
+	var book_up := band(t, 0.26, 0.92, length - 1.45, length - 0.52)
+	var page1 := band(t, 2.74, 3.28, 3.66, 4.12)
+	var page2 := band(t, 6.28, 6.84, 7.22, 7.68)
+	var turn_page := page1 + page2 * 0.9
+	var page_wave := sin(t * 8.1 + 0.35) * turn_page
+	var scan := sin(t * 2.25 + 0.3) * 0.115 * book_up
+	var glance_back := band(t, length - 2.12, length - 1.52, length - 0.62, length - 0.12)
+	var breath := sin(t * TAU / 3.9 + 0.8) * motion
+	var nod := (0.14 * book_up + 0.045 * sin(t * 2.6) * book_up + 0.035 * breath) * b
+	var tilt := side * (0.045 * book_up + 0.06 * glance_back) * b
+	var pan := (scan - side * 0.46 * glance_back) * b
+	var pose := _pose_base()
+	var body_off := Vector3(side * 1.3 * settle, (-2.4 + 0.9 * breath) * settle, 2.4 * book_up * settle) * b
+	pose.body = Transform3D(_basis(0.0, 0.03 * book_up * b, side * 0.016 * settle * b), body_off)
+	pose.head = Transform3D(_basis(pan, nod, tilt),
+		body_off + Vector3(side * 1.6 * book_up + side * 2.6 * glance_back, -0.7 + 1.2 * book_up, 2.2 * book_up) * b)
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var turning := turn_page * (1.0 if q > 0.0 else 0.18)
+		var hold_x := -q * (29.0 + 5.0 * book_up) + q * 3.2 * turning
+		var hold_y := (-2.0 + 13.0 * book_up + 9.0 * turning - 2.0 * glance_back)
+		var hold_z := 12.0 + 13.0 * book_up + 5.0 * turning
+		pose[key] = Transform3D(_basis(0.0, -0.08 * turning * b, -q * 0.19 * book_up * b),
+			Vector3(hold_x, hold_y + 1.8 * page_wave * _signed_weight(1.0, q > 0.0), hold_z) * b)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.12 * settle * b),
+			Vector3(q * 1.6 * settle, 2.0 * settle, 3.0 * settle) * b)
+	pose.tail = Transform3D(_basis(0.0, 0.0, side * (0.09 * book_up + 0.10 * glance_back) * b),
+		Vector3(side * 2.0 * book_up, 1.0 * settle, 0.6) * b)
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "beam" if glance_back > 0.45 else "wink" if page2 > 0.55 else "beam" if page1 > 0.3 or book_up > 0.46 else "smile"
+	var result := _result(pose, cel, Vector3(side * 0.55 * settle, 0.008 * breath, 0.8 * book_up) * b,
+		Vector3(0.012 * book_up * b, base_face, -side * 0.016 * settle * b), "bobo_kitchen", t,
+		(page_wave * 0.20 + sin(t * 1.3) * 0.08) * b, breath * 0.32, tilt)
+	result["prop"] = "Storybook"
+	result["reveal"] = clampf(band(t, 0.22, 0.92, length - 1.28, length - 0.42), 0.0, 1.0)
+	result["press"] = side * 0.14 * settle * b
+	return result
+
+
+static func _solo_bobo_outdoor(event: Dictionary, t: float, length: float, who: int, sim, _camera: Camera3D, amp: float,
+		soft: bool, variant: int) -> Dictionary:
+	var b := amp * (0.72 if soft else 1.0)
+	var motion := amp * (0.10 if soft else 1.0)
+	var pos := _at(sim, who)
+	var base_face := _face_of(sim, who)
+	var aim := base_face
+	var focus: Variant = event.get("focus", Vector2.INF)
+	if focus is Vector2:
+		var point: Vector2 = focus
+		if point.is_finite():
+			var delta := point - Vector2(pos.x, pos.z)
+			if delta.length_squared() > 0.0001:
+				aim = atan2(delta.x, delta.y)
+	var side := -1.0 if variant % 2 == 0 else 1.0
+	var settle := band(t, 0.0, 0.78, length - 1.2, length - 0.28)
+	var window := band(t, 0.22, 0.88, length - 1.35, length - 0.45)
+	var gaze := sin(t * 1.72 + side * 0.6) * window
+	var tiptoe := maxf(band(t, 1.18, 1.78, 3.05, 3.72), band(t, 6.18, 6.78, 7.82, 8.5))
+	var wonder := maxf(_pulse(t, 2.34, 0.52), _pulse(t, 7.28, 0.48))
+	var tap := maxf(band(t, 3.86, 4.08, 4.25, 4.62), band(t, 8.55, 8.76, 8.92, 9.18))
+	var breath := sin(t * TAU / 3.8 + 0.5) * motion
+	var yaw := lerp_angle(base_face, aim, 0.86 * settle) + (side * 0.035 + 0.075 * gaze) * settle
+	var pan := (0.24 * gaze - side * 0.05 * window) * b
+	var nod := (0.105 * window - 0.07 * tiptoe + 0.035 * breath + 0.06 * wonder) * b
+	var tilt := side * (0.065 * window + 0.045 * wonder + 0.03 * sin(t * 1.2)) * b
+	var pose := _pose_base()
+	var body_off := Vector3(side * 1.4 * settle, (-2.5 * window + 2.8 * tiptoe + 0.75 * breath) * settle,
+		2.6 * window) * b
+	var stretch := Vector3.ONE.lerp(Vector3(1.02, 1.035 + 0.015 * tiptoe, 1.02), b)
+	pose.body = Transform3D(_basis(0.0, (0.03 * window + 0.025 * tiptoe) * b, side * 0.02 * settle * b)
+			* Basis.from_scale(stretch), body_off)
+	pose.head = Transform3D(_basis(pan, nod, tilt),
+		body_off + Vector3(side * (1.7 * window + 2.8 * tiptoe), (-0.9 + 1.2 * window + 1.5 * tiptoe + 0.8 * wonder) * b,
+		(2.2 * window + 1.0 * tiptoe) * b))
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var close := 29.0 + 10.0 * window - 4.0 * tiptoe
+		var tap_weight := tap * (1.0 if q * side > 0.0 else 0.18)
+		var hand_off := Vector3(q * close + q * 2.4 * tap_weight,
+			3.0 + 11.0 * window + 4.0 * tiptoe + 3.2 * tap_weight,
+			18.0 + 12.0 * window + 4.0 * tiptoe) * b
+		pose[key] = Transform3D(_basis(0.0, -0.08 * tap_weight * b, -q * (0.18 * window + 0.11 * tap_weight) * b), hand_off)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		var rise := tiptoe * (1.0 if q > 0.0 or variant % 2 == 0 else 0.55)
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.3 * rise * b),
+			Vector3(q * 1.3 * settle, 3.8 * rise + 1.0 * settle, 6.5 * rise + 1.8 * settle) * b)
+	pose.tail = Transform3D(_basis(0.0, 0.0, side * (0.09 * window + 0.10 * wonder) * b),
+		Vector3(side * (2.1 * window + 1.8 * sin(t * 2.4) * window), 1.1 * settle + 0.6 * wonder, 0.5) * b)
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "wink" if tap > 0.42 and variant < 2 else "beam" if wonder > 0.35 or tiptoe > 0.45 else "smile"
+	var result := _result(pose, cel,
+		Vector3(side * 0.42 * settle, 0.010 * tiptoe + 0.006 * breath, 0.24 * window) * b,
+		Vector3((0.022 * window - 0.012 * tiptoe) * b, yaw, -side * 0.014 * settle * b), "bobo_outdoor", t,
+		(0.16 * gaze + 0.26 * wonder + 0.18 * tap) * b, breath * 0.32 + wonder * 0.34 + tap * 0.16, tilt)
+	return result
+
+
+static func _solo_banban_pad(event: Dictionary, t: float, length: float, who: int, sim, amp: float, soft: bool,
+		variant: int) -> Dictionary:
+	if who != 3:
+		return {}
+	# 沿用旧趴睡的蜷身、呼吸、轻踩与醒来；只在落座前加一段挑垫、按垫的动作。
+	var result := _nap_nap_form(event, t, length, who, sim, amp, soft, variant)
+	if result.is_empty():
+		return {}
+	result["kind"] = "banban_pad"
+	var b := amp * (0.72 if soft else 1.0)
+	var side := -1.0 if variant % 2 == 0 else 1.0
+	var scout := band(t, 0.34, 0.86, 2.25, 3.08)
+	var pat1 := band(t, 0.64, 0.94, 1.22, 1.68)
+	var pat2 := band(t, 1.60, 1.92, 2.28, 2.76)
+	var pat := pat1 + pat2 * 0.88
+	var breath := sin(t * 3.7 + 0.4) * (0.10 if soft else 1.0) * amp
+	var pose: Dictionary = result.pose
+	var body: Transform3D = pose["body"]
+	body.origin += Vector3(side * 2.4 * sin(t * 2.2) * scout, -1.8 * scout + 1.5 * pat, 0.8 * scout) * b
+	body.basis = body.basis * Basis(Vector3.BACK, side * (0.065 * sin(t * 2.35) * scout - 0.045 * pat) * b)
+	pose["body"] = body
+	var head: Transform3D = pose["head"]
+	head.origin += Vector3(side * (2.5 * scout - 1.0 * pat), -0.8 * scout + 0.8 * pat, 1.0 * scout) * b
+	head.basis = head.basis * Basis(Vector3.UP, side * 0.29 * sin(t * 2.75) * scout * b) \
+			* Basis(Vector3.RIGHT, (0.07 * scout + 0.12 * pat) * b) \
+			* Basis(Vector3.BACK, side * (0.09 * scout - 0.05 * pat) * b)
+	pose["head"] = head
+	var hand_key := "right_hand" if side > 0.0 else "left_hand"
+	var pad_hand: Transform3D = pose[hand_key]
+	pad_hand.origin += Vector3(-side * 3.0 * scout, 8.0 * pat - 1.5 * scout, 8.5 * pat) * b
+	pad_hand.basis = pad_hand.basis * Basis(Vector3.UP, -side * 0.18 * pat * b) \
+			* Basis(Vector3.RIGHT, 0.12 * pat * b)
+	pose[hand_key] = pad_hand
+	var tail: Transform3D = pose["tail"]
+	tail.origin += Vector3(side * (2.4 * scout + 1.8 * sin(t * 3.1) * scout), 1.0 * pat + 0.5 * breath, 0.0) * b
+	tail.basis = tail.basis * Basis(Vector3.BACK, side * 0.13 * scout * b)
+	pose["tail"] = tail
+	result["cel"] = "smile" if amp < 0.28 else ("wink" if pat > 0.52 and variant < 2 else
+			"beam" if pat > 0.42 or scout > 0.38 else result.cel)
+	result["flick"] = float(result.get("flick", 0.0)) + (0.25 * sin(t * 7.8) * scout + 0.18 * pat) * b
+	result["pulse"] = float(result.get("pulse", 0.0)) + (0.18 * breath + 0.20 * pat * sin(t * 6.4)) * b
+	result["tilt"] = float(result.get("tilt", 0.0)) + side * (0.09 * scout - 0.045 * pat) * b
+	return result
+
+
+static func _hide_basis(who: int, target: Vector2, sim) -> Dictionary:
+	var pos := _at(sim, who)
+	var toward := Vector3(target.x - pos.x, 0.0, target.y - pos.z)
+	if toward.length_squared() < 0.0001:
+		toward = Vector3(1.0, 0.0, 0.0)
+	toward = toward.normalized()
+	var side := Vector3(-toward.z, 0.0, toward.x)
+	return {"toward": toward, "side": side, "yaw": atan2(toward.x, toward.z)}
+
+
+static func _hide_hider(event: Dictionary, t: float, length: float, who: int, sim, amp: float, soft: bool,
+		variant: int) -> Dictionary:
+	var b := amp * (0.74 if soft else 1.0)
+	var motion := amp * (0.14 if soft else 1.0)
+	var watch: Vector2 = event.get("watch_spot", Vector2(_at(sim, who).x, _at(sim, who).z))
+	var aim := _hide_basis(who, watch, sim)
+	var side_vec: Vector3 = aim.side
+	var side_sign := -1.0 if variant % 2 == 0 else 1.0
+	var hide := band(t, 0.12, 0.58, length - 1.12, length - 0.28)
+	var peek1 := band(t, 2.55, 3.12, 3.72, 4.38)
+	var peek2 := band(t, 5.92, 6.46, 7.08, 7.78)
+	var peek3 := band(t, 9.42, 9.98, 10.64, 11.22)
+	var peek := maxf(peek1, maxf(peek2, peek3))
+	var hush := band(t, 4.42, 5.10, 5.84, 6.42)
+	var breath := sin(t * 3.25 + 0.4) * motion
+	var base_face := _face_of(sim, who)
+	var turned_away := float(aim.yaw) + side_sign * 1.02
+	var yaw := lerp_angle(base_face, turned_away, hide * (1.0 - peek * 0.82))
+	yaw = lerp_angle(yaw, float(aim.yaw), peek * 0.80 * hide)
+	var pose := _pose_base()
+	var crouch_scale := Vector3(1.0 + 0.025 * hide, 1.0 - 0.15 * hide, 1.0 + 0.035 * hide)
+	var body_off := Vector3(side_sign * 2.2 * hide, (-7.5 * hide + 1.25 * breath + 1.4 * peek) * 1.0,
+			1.8 * hide + 1.2 * peek) * b
+	pose["body"] = Transform3D(_basis(0.0, 0.035 * hide * b, side_sign * 0.075 * hide * b)
+			* Basis.from_scale(Vector3.ONE.lerp(crouch_scale, b)), body_off)
+	var pan := side_sign * (0.15 * hide - 0.35 * peek) * b
+	var nod_h := (0.065 * peek - 0.08 * hide + 0.035 * breath + 0.035 * hush) * b
+	var tilt_h := side_sign * (0.12 * hide + 0.18 * peek) * b
+	pose["head"] = Transform3D(_basis(pan, nod_h, tilt_h),
+		body_off + Vector3(side_sign * (2.6 * hide + 3.6 * peek), -2.8 * hide + 2.7 * peek + 1.0 * hush, 2.0 * peek) * b)
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var close_paw := (0.58 + 0.22 * (1.0 if q * side_sign > 0.0 else 0.0))
+		var hand_off := Vector3(q * (-7.0 * hide - 4.5 * peek - 3.0 * hush * close_paw),
+				5.0 * hide + 7.0 * peek + 10.5 * hush + 1.2 * sin(t * 5.1 + q),
+				12.0 * hide + 9.0 * peek + 15.0 * hush * close_paw) * b
+		pose[key] = Transform3D(_basis(0.0, -0.10 * peek * b, -q * (0.12 * hide + 0.16 * peek) * b), hand_off)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.23 * hide * b),
+			Vector3(q * 1.2 * hide, 2.8 * hide + 0.6 * peek, 5.0 * hide) * b)
+	pose["tail"] = Transform3D(_basis(0.0, 0.06 * hide * b, side_sign * (0.10 * hide + 0.16 * peek) * b),
+		Vector3(-side_sign * (3.0 * hide + 2.0 * peek), -1.0 * hide + 1.2 * peek, 0.0) * b)
+	var offset := side_vec * side_sign * 0.115 * hide * b + Vector3.DOWN * 0.012 * hide * b
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "sleep" if hush > 0.45 else "wink" if peek > 0.42 else "shy" if hide > 0.42 else "smile"
+	var flick := (peek * sin(t * 11.6 + 0.4) * 0.62 + hide * sin(t * 3.4) * 0.12) * b
+	return _result(pose, cel, offset, Vector3((0.035 * peek - 0.07 * hide) * b, yaw, side_sign * 0.03 * hide * b),
+		"hide_seek", t, flick, breath * 0.45 + peek * sin(t * 6.3) * 0.22, tilt_h)
+
+
+static func _hide_seeker(event: Dictionary, t: float, length: float, who: int, sim, amp: float, soft: bool,
+		variant: int) -> Dictionary:
+	var b := amp * (0.74 if soft else 1.0)
+	var motion := amp * (0.15 if soft else 1.0)
+	var hide: Vector2 = event.get("hide_spot", Vector2(_at(sim, who).x, _at(sim, who).z))
+	var aim := _hide_basis(who, hide, sim)
+	var side_vec: Vector3 = aim.side
+	var side_sign := -1.0 if variant % 2 == 0 else 1.0
+	var search := band(t, 0.36, 0.78, length - 1.62, length - 0.58)
+	var scan := sin(t * 2.55 + 0.25) * search
+	var shade := band(t, 1.30, 1.72, 2.34, 2.86) + band(t, 6.12, 6.56, 7.18, 7.68) * 0.86
+	var peeking := _pulse(t, 3.35, 0.34) + _pulse(t, 8.22, 0.30) * 0.72
+	var shrug := band(t, length - 2.32, length - 1.88, length - 1.02, length - 0.46)
+	var breath := sin(t * 3.6 + 0.7) * motion
+	var base_face := _face_of(sim, who)
+	var yaw := lerp_angle(base_face, float(aim.yaw), 0.52 * search)
+	yaw += scan * 0.16 * (1.0 - shrug * 0.65)
+	var pose := _pose_base()
+	var sway := sin(t * 1.9 + 0.35) * search * (1.0 - shrug * 0.55)
+	var body_off := Vector3(side_sign * 1.6 * scan, (-1.8 * search + 1.2 * shrug + 0.9 * breath) * 1.0, 1.4 * search) * b
+	pose["body"] = Transform3D(_basis(0.0, 0.025 * search * b, -side_sign * 0.045 * sway * b), body_off)
+	var pan := (0.30 * scan + 0.10 * shade - 0.08 * sigh(shrug)) * b
+	var nod := (-0.055 * search + 0.13 * shade - 0.11 * shrug + 0.025 * breath) * b
+	var tilt := side_sign * (0.10 * search + 0.15 * shrug - 0.05 * peeking) * b
+	pose["head"] = Transform3D(_basis(pan, nod, tilt),
+		body_off + Vector3(side_sign * (1.5 * search + 2.6 * shrug - 1.5 * peeking), -1.0 * search + 2.0 * shrug, 1.4 * shade) * b)
+	for q: float in [-1.0, 1.0]:
+		var key := "left_hand" if q < 0.0 else "right_hand"
+		var brow := shade * (1.0 if q > 0.0 or variant >= 2 else 0.25)
+		var hand_off := Vector3(q * (-8.0 * brow - 21.0 * shrug),
+				7.0 * brow + 15.0 * shrug + 1.3 * sin(t * 5.4 + q),
+				13.0 * brow + 4.8 * shrug) * b
+		pose[key] = Transform3D(_basis(0.0, 0.05 * brow * b, q * (0.18 * brow - 0.32 * shrug) * b), hand_off)
+		var foot_key := "left_foot" if q < 0.0 else "right_foot"
+		var step := maxf(0.0, q * sin(t * 2.45 + 0.25)) * search * (1.0 - shrug)
+		pose[foot_key] = Transform3D(Basis(Vector3.RIGHT, -0.27 * step * b), Vector3(q * 2.0 * step, 5.0 * step, 7.0 * step) * b)
+	pose["tail"] = Transform3D(_basis(0.0, 0.04 * search * b, side_sign * (0.09 * search - 0.07 * shrug) * b),
+		Vector3(side_sign * (2.0 * search - 1.5 * shrug), 1.1 * search + 0.6 * shrug, 0.0) * b)
+	var offset := side_vec * 0.115 * sway * amp + side_vec * side_sign * 0.035 * shrug * amp
+	var cel := "smile"
+	if amp >= 0.28:
+		cel = "pout" if shrug > 0.42 else "wink" if shade > 0.42 and variant < 2 else "beam" if shade > 0.38 or absf(scan) > 0.54 else "smile"
+	var flick := (0.34 * absf(scan) + 0.24 * peeking + 0.12 * shade) * sin(t * 8.8 + 0.6) * b
+	return _result(pose, cel, offset, Vector3((0.035 * shade - 0.055 * shrug) * b, yaw, -side_sign * (0.03 * search + 0.06 * shrug) * b),
+		"hide_seek", t, flick, breath * 0.45 + scan * 0.16, tilt)
+
+
+static func sigh(weight: float) -> float:
+	return weight * weight * (3.0 - 2.0 * weight)
+
+
 static func frame(event: Dictionary, t: float, who: int, sim, camera: Camera3D, soft: bool) -> Dictionary:
 	var kind := str(event.get("kind", ""))
 	if kind not in KINDS or who < 0 or who >= 5 or not is_finite(t):
@@ -427,12 +825,13 @@ static func frame(event: Dictionary, t: float, who: int, sim, camera: Camera3D, 
 	var ids: Array = event.get("ids", [])
 	if not ids.is_empty() and who not in ids:
 		return {}
-	var default_length := 16.0 if kind in ["nap_form", "nap_guard"] else 6.1
+	var default_length := 16.0 if kind in SEATED_KINDS else 13.6 if kind == "banban_pad" else 15.4 if kind == "hide_seek" \
+			else 7.4 if kind == "nobi_play" else 10.8 if kind == "bobo_outdoor" else 6.1
 	var length := maxf(float(event.get("length", default_length)), 0.5)
 	if t < 0.0 or t >= length:
 		return {}
-	var fade_in := minf(0.85 if kind in ["nap_form", "nap_guard"] else 0.42, length * 0.14)
-	var fade_out := minf(1.25 if kind in ["nap_form", "nap_guard"] else 0.78, length * 0.17)
+	var fade_in := minf(0.85 if kind in SEATED_KINDS else 0.42, length * 0.14)
+	var fade_out := minf(1.25 if kind in SEATED_KINDS else 0.78, length * 0.17)
 	var amp := band(t, 0.0, fade_in, length - fade_out, length)
 	if amp <= 0.0001:
 		return {}
@@ -461,4 +860,29 @@ static func frame(event: Dictionary, t: float, who: int, sim, camera: Camera3D, 
 			if who not in [roles.lead, roles.mate] or who not in [0, 1]:
 				return {}
 			return _pair_echo_nobi(event, t, length, who, sim, camera, amp, soft, variant)
+		"bibi_read":
+			if who != 2:
+				return {}
+			return _solo_bibi_read(event, t, length, who, sim, camera, amp, soft, variant)
+		"bobo_kitchen":
+			if who != 1:
+				return {}
+			return _solo_bobo_kitchen(event, t, length, who, sim, camera, amp, soft, variant)
+		"bobo_outdoor":
+			if who != 1:
+				return {}
+			return _solo_bobo_outdoor(event, t, length, who, sim, camera, amp, soft, variant)
+		"banban_pad":
+			return _solo_banban_pad(event, t, length, who, sim, amp, soft, variant)
+		"hide_seek":
+			if who == int(event.get("hider", -1)):
+				return _hide_hider(event, t, length, who, sim, amp, soft, variant)
+			if who == int(event.get("seeker", -1)):
+				return _hide_seeker(event, t, length, who, sim, amp, soft, variant)
+			return {}
+		"nobi_play":
+			var play_roles := _roles(event, kind, variant)
+			if who not in [play_roles.lead, play_roles.mate]:
+				return {}
+			return _pair_nobi_play(event, t, length, who, sim, camera, amp, soft, variant)
 	return {}

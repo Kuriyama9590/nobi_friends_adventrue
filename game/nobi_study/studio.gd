@@ -2,6 +2,8 @@ extends Node3D
 
 const Cast=preload("res://nobi_study/friend_models.gd")
 const Rabbit=Cast.Rabbit
+const UI=preload("res://lab/ui.gd")
+const Warm=UI.Warm
 const Room=preload("res://nobi_study/studio_room/room.gd")
 const Original=preload("res://actor/actor.tscn")
 const GROUP=preload("res://mill_3d/friends.gd")
@@ -148,8 +150,11 @@ func _text(words:String,x:float,y:float,width:float,size:int) -> Label:
 	label.position=Vector2(x,y)
 	label.size=Vector2(width,40)
 	label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	label.add_theme_font_size_override("font_size",size)
-	label.add_theme_color_override("font_color",Color("fff5d8"))
+	label.add_theme_font_override("font",Warm.MARKER if size>=20 else Warm.ROUND)
+	label.add_theme_font_size_override("font_size",maxi(18,size))
+	label.add_theme_color_override("font_color",Warm.PAPER)
+	label.add_theme_color_override("font_outline_color",Warm.PINE_DEEP)
+	label.add_theme_constant_override("outline_size",4)
 	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	return label
 
@@ -196,21 +201,8 @@ func _styles() -> void:
 	controls[9].text="正面  V" if is_equal_approx(yaw,PI) else "背面  V"
 	for i in controls.size():
 		var on:bool=[motion=="idle",motion=="walk",motion=="wave",false,auto_spin,compare,indoors,paused,false,is_equal_approx(yaw,PI)][i]
-		var style:=StyleBoxFlat.new()
-		style.set_corner_radius_all(18)
-		style.bg_color=Color("ffe0a2") if on else Color("153736ed")
-		style.set_border_width_all(1)
-		style.border_color=Color("ffedc641")
-		style.shadow_size=4
-		style.shadow_color=Color("15262d29")
-		var hover:=style.duplicate() as StyleBoxFlat
-		hover.bg_color=Color("ffeac1")
-		var b:=controls[i]
-		b.add_theme_stylebox_override("normal",style)
-		b.add_theme_stylebox_override("hover",hover)
-		b.add_theme_stylebox_override("pressed",hover)
-		b.add_theme_color_override("font_color",Color("563734") if on else Color("fff6df"))
-		for prop in ["font_hover_color","font_pressed_color"]: b.add_theme_color_override(prop,Color("563734"))
+		var kind:="primary" if on else "exit" if i==7 else "sky" if i in [5,6] else "hud"
+		UI.face(controls[i],kind,21)
 
 func _act(i:int) -> void:
 	match i:

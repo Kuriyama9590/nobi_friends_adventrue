@@ -67,12 +67,9 @@ func setup(plan: RefCounted,flags: Dictionary,seen: Dictionary) -> void:
 	size = Vector2(1280,800)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = Theme.new()
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei","PingFang SC","Noto Sans CJK SC"])
+	var font:=UI.Warm.ROUND
 	theme.default_font=font
-	var title := SystemFont.new()
-	title.font_names = PackedStringArray(["Microsoft YaHei","PingFang SC","Noto Sans CJK SC"])
-	title.font_weight=600
+	var title:=UI.Warm.MARKER
 	theme.set_font("bold","Label",title)
 	_flags=flags
 	add_child(field)
@@ -253,9 +250,13 @@ func say(caption: String,line: String,choices: Array,free_roam := false) -> void
 		b.text=key if quiet else key+"  "+str(choices[i])
 		b.tooltip_text=str(choices[i]) if quiet else ""
 		b.accessibility_name=caption+"  "+line+"  "+str(choices[i])
-		b.add_theme_font_size_override("font_size",17)
-		var width:=theme.default_font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x
-		b.size.x=clampf(ceilf(width)+44,56,298)
+		b.add_theme_font_override("font",UI.Warm.MARKER if i==0 else UI.Warm.ROUND)
+		var font:=b.get_theme_font("font")
+		var px:=20
+		while px>17 and font.get_string_size(b.text,0,-1,px).x>254.:px-=1
+		b.add_theme_font_size_override("font_size",px)
+		var width:=font.get_string_size(b.text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+		b.size=Vector2(clampf(ceilf(width)+44,56,298),50)
 		b.position.x=x
 		x+=b.size.x+13
 	for b in _options:

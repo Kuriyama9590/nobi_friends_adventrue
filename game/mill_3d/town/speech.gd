@@ -4,10 +4,11 @@ extends Control
 const Actor=preload("res://actor/actor.gd")
 const Resident=preload("res://mill_3d/town/landscape_neighbor.gd")
 const Etch=preload("res://mill_3d/town/etching.gd")
-const IVORY:=Color("fff5db")
-const EDGE:=Color("795536")
-const TEXT:=Color("1b343c")
-const SIZE:=21
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
+const IVORY:=Warm.PAPER_SOLID
+const EDGE:=Warm.BORDER
+const TEXT:=Warm.INK
+const SIZE:=23
 const SAFE:=Rect2(16,13,1248,689)
 var speaker: Node2D
 var font: Font
@@ -26,13 +27,7 @@ var _last:=Vector2.INF
 func _ready() -> void:
 	mouse_filter=MOUSE_FILTER_IGNORE
 	z_index=3000
-	_shape.bg_color=IVORY
-	_shape.border_color=EDGE
-	_shape.set_border_width_all(2)
-	_shape.set_corner_radius_all(16)
-	_shape.shadow_color=Color("21182b55")
-	_shape.shadow_size=7
-	_shape.shadow_offset=Vector2(0,4)
+	_shape=Warm.make_box(IVORY,EDGE,24,2,0,0,.16)
 	_fillet.draw_center=false
 	_fillet.set_corner_radius_all(12)
 	_fillet.set_border_width_all(1)

@@ -218,6 +218,7 @@ func _play(plan: Dictionary, stage: int, hidden: bool, via_drag := "", mouse := 
 	var key: String = cls.resource_path.get_file().get_basename().trim_prefix("kitchen_").capitalize()
 	plays[key] += 1
 	board.queue_free()
+	note.free()
 	await process_frame
 
 

@@ -8,7 +8,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-from catalog import module
+from catalog import DAILY_TASKS, module
 from memory import tasks
 
 BUILDER = Path(__file__).with_name("workbook.mjs")
@@ -32,6 +32,13 @@ def check_book(path, lengths):
                 raise ValueError(f"工作表 {i} 行数、筛选或单元格检查失败")
 
 
+def checklist(db):
+    rows = [[r["area"], r["state"], r["note"], r["path"], r["line"]] for r in tasks(db)]
+    rows.sort(key=lambda r: (r[1] in ("已勾选", "已验收"), r[3] != DAILY_TASKS and
+                             Path(r[3]).name != "项目总览.md", r[3], r[4]))
+    return rows
+
+
 def spreadsheet(folder, db, records, verify=False):
     target = folder / OUT
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -42,10 +49,7 @@ def spreadsheet(folder, db, records, verify=False):
     entries = [[r["id"], r["area"], "待复核" if r["issue"] else r["state"],
                 r["note"], r["path"], r["line"] or None, r["issue"] or r["quote"]]
                for r in records]
-    checks = [[r["area"], r["state"], r["note"], r["path"], r["line"]] for r in tasks(db)]
-    checks.sort(key=lambda r: (r[1] == "已勾选", Path(r[3]).name not in
-                              ("项目总览.md", "日常养成待办.md"), r[3], r[4]))
-    data = [entries, checks, files]
+    data = [entries, checklist(db), files]
     payload = json.dumps(data, ensure_ascii=False).encode()
     stamp = hashlib.sha256(BUILDER.read_bytes() + payload).hexdigest()
     cache = folder / "excel.json"

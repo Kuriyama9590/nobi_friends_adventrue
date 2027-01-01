@@ -46,6 +46,7 @@ static func _act(ui, tracks, serial: int, days_id: int, action: String, id: int)
 	var game = ui.game
 	var partner: int = tracks.friend
 	var leader: int = tracks.finder
+	var path_taken: Array[Transform3D] = []
 	if ui.page != tracks.TITLE or serial != tracks.serial or sim.days.get_instance_id() != days_id: return
 	if game.snapping or game.confirming_save() or game.managing_saves(): return
 	match action:
@@ -81,12 +82,13 @@ static func _act(ui, tracks, serial: int, days_id: int, action: String, id: int)
 					ui.show_page("")
 					ui.notice("让两张脸都露出来，再回来合影吧。")
 					return
+			if action == "found": path_taken.assign(tracks._landings)
 			if not tracks.confirm(sim): return
 		_: return
 	ui.show_page("")
 	if action == "found" and game.art is Node:
 		# 用已有的举爪招呼。两人共享一次回应，任一人走动或打开菜单就自然收手。
-		tracks.greet_pair(game, partner, leader)
+		tracks.greet_pair(game, partner, leader, path_taken)
 	if action == "photo":
 		# 快门失败仍可重试。只给同一个家庭实际收进相册的新照片记当天标记。
 		var before: String = "" if sim.days.photos.is_empty() else sim.days.photos[0].id

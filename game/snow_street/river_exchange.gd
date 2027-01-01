@@ -4,6 +4,7 @@ const Diary=preload("res://snow_street/family_diary.gd")
 const Recipes=preload("res://snow_street/kitchen_recipes.gd")
 const PORTABLE:=["竹编盒","兔耳盒"]
 const SLOTS:=["主格","左格","右格"]
+const MAX_SWAPS:=2147483647
 const REACTIONS:=[
 	{"picnic":"早盯上你这格了，看着最管饱。","again":"才不是贪吃，就想再跟你换嘛。"},
 	{"picnic":"这格最合我眼缘，先归我保管。","again":"又来找我，你这算回头客了吧？"},
@@ -106,6 +107,7 @@ func preview(sim,river,kitchen,partner:int,own_slot:int)->bool:
 	_serial+=1
 	session={"token":_serial,"player":player,"partner":partner,"kitchen":kitchen.get_instance_id(),
 		"river":river.get_instance_id(),"menu":_menu_snapshot(river),"pack_count":packs.size(),
+		"packs":packs.duplicate(true),"entries":kitchen.entries.duplicate(true),
 		"_left":own,"_right":theirs,"left":left,"right":right}
 	return true
 
@@ -125,6 +127,10 @@ func _unchanged(sim,river,kitchen,token:int)->bool:
 	var packs:Array=kitchen.packs
 	if packs.size()!=session.pack_count:
 		return _fail("随身便当变了，请重新选一格。")
+	if packs!=session.packs:
+		return _fail("便当格位或来源变了，请重新选一格。")
+	if kitchen.entries!=session.entries:
+		return _fail("料理台成品或份数变了，请重新选一格。")
 	var old_left:Dictionary=session.left
 	var old_right:Dictionary=session.right
 	var left:=_parcel_at(packs,player,old_left.packet.box,old_left.packet.slot)
@@ -172,6 +178,9 @@ func confirm(sim,river,kitchen,token:int,guard:Callable=Callable())->bool:
 	var left:Dictionary=session.left
 	var right:Dictionary=session.right
 	var before_count:int=int(history.get(_pair_key(player,partner),{}).get("swaps",0))
+	if before_count>=MAX_SWAPS:
+		session={}
+		return _fail("这对伙伴的交换次数已到上限，这次没有动便当。")
 	var packet_left:Dictionary=session._left
 	var packet_right:Dictionary=session._right
 	# 两项校验全部完成后才写入；数组位置也不动，同菜切片的 _in_box 序号随之保留。
@@ -215,13 +224,16 @@ func last(first:int,second:int)->Dictionary:
 	var second_gave:Dictionary=record.low_gave if second==low else record.high_gave
 	return {"day":record.day,"swaps":record.swaps,"given":first_gave,"received":second_gave}
 
-func recognized(first:int,second:int,plan:Dictionary)->Array:
+func recognized(first:int,second:int,source:Dictionary)->Array:
 	var out:Array=[]
 	var last_row:=last(first,second)
 	if last_row.is_empty():return out
+	var source_id:Variant=source.get("id",-1)
+	var source_plan:Variant=source.get("plan",{})
+	if not source_id is int or source_id<0 or not source_plan is Dictionary:return out
 	for key in ["given","received"]:
 		var spec:Dictionary=last_row[key]
-		if spec.plan==plan and not spec.dish in out:out.append(spec.dish)
+		if spec.id==source_id and spec.plan==source_plan and not spec.dish in out:out.append(spec.dish)
 	return out
 
 func _valid_spec(value:Variant)->bool:
@@ -236,6 +248,10 @@ func save()->Dictionary:
 
 func restore(data:Variant)->bool:
 	var next={}
+	if data is Dictionary and data.is_empty():
+		history=next
+		reset_transient()
+		return true
 	if not data is Dictionary or data.size()!=FIELDS.size() or not data.has_all(FIELDS) \
 			or not data.version is int or data.version!=1 or not data.history is Dictionary \
 			or data.history.size()>10:
@@ -249,7 +265,7 @@ func restore(data:Variant)->bool:
 			return _fail("河畔交换盒日期或人物有误。")
 		if row.low<0 or row.high>=5 or row.low>=row.high or key!=_pair_key(row.low,row.high):
 			return _fail("河畔交换盒人物有误。")
-		if not row.swaps is int or row.swaps<1 or row.swaps>2147483647:
+		if not row.swaps is int or row.swaps<1 or row.swaps>MAX_SWAPS:
 			return _fail("河畔交换盒次数有误。")
 		if not _valid_spec(row.low_gave) or not _valid_spec(row.high_gave):
 			return _fail("河畔交换盒菜品有误。")

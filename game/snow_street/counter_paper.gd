@@ -660,10 +660,31 @@ func _draw_tape(r: Rect2, col: Color, rot: float) -> void:
 	draw_colored_polygon(pts, col)
 
 
+func _rounded_card(r: Rect2, bg: Color, edge: Color, rad := 20) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.border_color = edge
+	sb.set_border_width_all(1 if edge.a > 0.01 else 0)
+	sb.border_width_bottom = 2
+	sb.set_corner_radius_all(rad)
+	sb.corner_detail = 12
+	sb.anti_aliasing = true
+	sb.shadow_color = Color(0.25, 0.14, 0.06, 0.07)
+	sb.shadow_size = 5
+	sb.shadow_offset = Vector2(0, 2)
+	draw_style_box(sb, r)
+
 func _draw_row() -> void:
 	var full := Rect2(-pad_min, size + pad_min + pad_max)
 	var base_ink := row_ink
 	var accent := row_accent
+	var cr := Rect2(Vector2(0, -pad_min.y + 2.0), Vector2(size.x, size.y + pad_min.y + pad_max.y - 4.0))
+	var card_bg := Color("FFFBF4") if row_kind != "receipt" else Color("FFFDF8")
+	if row_selected:
+		card_bg = card_bg.lerp(accent, 0.12)
+	elif row_index % 2 == 1:
+		card_bg = card_bg.darkened(0.02)
+	_rounded_card(cr, card_bg, Color(accent, 0.34 if row_selected else 0.2), 20)
 	if wash > 0.001:
 		draw_rect(full, Color(accent, 0.16 * wash), true)
 	match row_kind:

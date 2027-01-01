@@ -31,6 +31,8 @@
   符号链接与 Windows 重解析点。引用检查不跟进目录重解析点，不采纳解码越界的路径。
 - `game/builds` 内的文件照常盘点（媒体、安装包、截图、日志），跳过重复的临时工程及浏览器数据，不做引用校验：
   这些是快照副本，`res://` 的工程根与当前工程不同。
+- `artwork/winter/exchange/original/` 内由 `tools/winter_sources.py` 定义的旧采集脚本只盘点，
+  不按当前工程解析 `res://`；其他缺少 `project.godot` 的脚本仍告警。
 - `missing` 只收静态的 Godot `res://` 字面量、`.ps1` 静态赋值和 Markdown 本地相对链接；
   外链、锚点、动态占位符（%s、{name}、字符串拼接等）不算缺失。
 - `tracked` 来自 `git ls-files`；不在 Git 仓库或 Git 不可用时为 False。
@@ -457,6 +459,14 @@ _STAGE_OUTPUTS = {
     "tools/pack_snow_surfaces.gd": {"res://builds/verify/winter-surfaces/"},
     "tools/winter_workshop/capture.gd": {"res://builds/verify/workbench/"},
 }
+_ARCHIVED_WINTER_CAPTURES = frozenset(
+    f"artwork/winter/exchange/original/{stem}.gd"
+    for stem in (
+        "winter_joinery winter_sun home_handmade shop_handmade snow_architecture "
+        "toy_shopfront winter_shopfronts winter_stalls river_handmade bridge_handmade "
+        "backyard_handmade yard_stage arcade_gallery listening_booth"
+    ).split()
+)
 
 
 def _is_test_output_ref(source: str, clean: str, start: int, end: int, ref: str) -> bool:
@@ -957,6 +967,8 @@ def scan(root: Path) -> dict:
         path = root / rel
         text = _read_text(path, rel, warnings)
         if text is None:
+            continue
+        if rel in _ARCHIVED_WINTER_CAPTURES:
             continue
         suffix = _suffix(rel)
         if suffix in _MD_EXTS:

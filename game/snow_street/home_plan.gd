@@ -50,6 +50,13 @@ const GRIDS={4:Rect2i(-324,-369,160,126),5:Rect2i(-324,-369,160,126)}
 var street
 var outside
 var grids:Dictionary={}
+var tent_block:Array=[]
+
+func set_tent(block:Array)->void:
+	if block==tent_block:return
+	tent_block=block
+	grids.erase(1)
+
 func _init(rects:Array)->void:
 	street=Walk.new(rects+[[13.14,15.41,14.86,21.35]])
 	outside=preload("res://snow_street/routes.gd").new(street)
@@ -102,9 +109,13 @@ static func before_bench(p:Vector2)->Vector2:
 		p.y=BENCH[3]+.11
 	return p
 
-func allows(zone:int,p:Vector2)->bool:
+func allows(zone:int,p:Vector2,layout:Variant=null)->bool:
 	if not p.is_finite() or zone<0 or (zone>=Shops.FIRST and not Shops.walkable_room(zone)):return false
 	if not zone:return street.allows(p)
+	if zone==1:
+		# 读档校验使用候选存档的布置，不提前改变现场或已有的寻路网格。
+		var tent:Array=tent_block if layout==null else layout
+		if not tent.is_empty() and p.x>=tent[0] and p.x<=tent[2] and p.y>=tent[1] and p.y<=tent[3]:return false
 	var b:Array=Shops.TAILOR_FLOOR if zone==Shops.TAILOR else Shops.FLOOR if zone>=Shops.FIRST else BOUNDS[zone]
 	if p.x<b[0] or p.y<b[1] or p.x>b[2] or p.y>b[3]:return false
 	for r in (Shops.obstacles(zone) if zone>=Shops.FIRST else BLOCKS[zone]):
@@ -122,10 +133,14 @@ func ground(zone:int,p:Vector2)->float:
 	if p.x>53. and p.y<21. and Walk.River.allows(p):return Walk.River.support_y(p)
 	return .05+street.floor_at(p)
 
+func tent_between(a:Vector2,b:Vector2)->bool:
+	return not tent_block.is_empty() and _crosses(a,b,tent_block)
+
 func clear(zone:int,a:Vector2,b:Vector2)->bool:
 	# 室内用线段与矩形精确求交，街面沿用步行和寻路共用的墙角细分检查。
 	if zone:
 		if not allows(zone,a) or not allows(zone,b):return false
+		if zone==1 and tent_between(a,b):return false
 		for r in (Shops.obstacles(zone) if zone>=Shops.FIRST else BLOCKS[zone]):
 			if _crosses(a,b,r):return false
 		return true

@@ -29,67 +29,68 @@ func launch(b:Button):
 		if get_tree().has_meta("arcade_fast"):get_tree().remove_meta("arcade_fast")
 		notice.text="暂时无法打开「"+b.text+"」  ·  "+error_string(result)
 
-func paper(c:Color)->StyleBoxFlat:
-	var bg:=StyleBoxFlat.new()
-	bg.bg_color=c
-	bg.set_corner_radius_all(13)
-	bg.content_margin_left=18.
-	bg.content_margin_top=3.
-	bg.content_margin_bottom=34.
-	bg.shadow_offset=Vector2(0,3)
-	bg.shadow_color=Color("704f391e")
-	bg.shadow_size=2
-	return bg
+const Warm = preload("res://snow_street/ui/warm_ui.gd")
+const Icons = preload("res://snow_street/ui/warm_icons.gd")
+const TINT := [Warm.BERRY_SOFT, Warm.MINT, Warm.SKY, Warm.GOLD_SOFT]
+const MOTIF := ["mug","view","book","people"]
 
 func _ready():
 	for j in GROUPS.size():
 		var g:Array=GROUPS[j]
 		var ink:=Color(g[1])
+		var x:=42.+303.*j
+		var motif:=Icons.mount(self,MOTIF[j],46.,ink)
+		motif.position=Vector2(x+11,181)
 		for i in g[2].size():
 			var entry:Array=g[2][i]
 			var b:=Button.new()
 			b.text=entry[0]
 			b.set_meta("scene","res://"+entry[1]+".tscn")
-			b.position=Vector2(56+296*j,254+109*i)
-			b.size=Vector2(278,95)
+			b.position=Vector2(x,257+133*i)
 			b.alignment=HORIZONTAL_ALIGNMENT_LEFT
-			b.add_theme_font_size_override("font_size",23)
-			for state in ["","hover_","pressed_","focus_"]:b.add_theme_color_override("font_"+state+"color",ink)
-			b.add_theme_stylebox_override("normal",paper(Color("fffdf7")))
-			b.add_theme_stylebox_override("hover",paper(Color("fff1d2")))
-			b.add_theme_stylebox_override("pressed",paper(Color("ebdcbf")))
-			var focus:=paper(Color.TRANSPARENT)
-			focus.set_border_width_all(2)
-			focus.border_color=ink
-			b.add_theme_stylebox_override("focus",focus)
+			b.mouse_default_cursor_shape=CURSOR_POINTING_HAND
+			Warm.dress_button(b,"secondary",25,115)
+			b.add_theme_font_override("font",Warm.MARKER)
+			b.add_theme_color_override("font_color",ink)
+			for state in ["normal","hover","pressed"]:
+				var sb:=b.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+				sb.set_corner_radius_all(Warm.R_CARD)
+				sb.content_margin_top=0.
+				sb.content_margin_bottom=38.
+				if state=="normal":sb.border_color=TINT[j].darkened(.09)
+				b.add_theme_stylebox_override(state,sb)
+			b.size=Vector2(285,115)
 			var sub:=Label.new()
 			sub.text=entry[2]
-			sub.add_theme_color_override("font_color",Color("6c635a"))
-			sub.add_theme_font_size_override("font_size",16)
-			sub.position=Vector2(19,53)
+			sub.add_theme_font_override("font",Warm.ROUND)
+			sub.add_theme_color_override("font_color",Warm.EXIT_INK)
+			sub.add_theme_font_size_override("font_size",18)
+			sub.position=Vector2(22,65)
 			sub.mouse_filter=MOUSE_FILTER_IGNORE
 			b.add_child(sub)
 			b.pressed.connect(launch.bind(b))
 			add_child(b)
 			buttons.append(b)
-	notice.position=Vector2(56,722)
-	notice.add_theme_color_override("font_color",Color("786352"))
+	notice.position=Vector2(42,699)
+	notice.add_theme_font_override("font",Warm.ROUND)
+	notice.add_theme_font_size_override("font_size",20)
+	notice.add_theme_stylebox_override("normal",Warm.make_box(Warm.SAND,Color.TRANSPARENT,24,0,24,10))
+	notice.add_theme_color_override("font_color",Warm.INK)
 	notice.text="选一个地方出发     ·     方向键选择，回车进入"
 	add_child(notice)
 	buttons[0].grab_focus()
 
 func _draw():
-	draw_rect(Rect2(0,0,1280,800),Color("f6eedf"))
-	for i in 41:
-		draw_line(Vector2(i*32,0),Vector2(i*32,800),Color("c4905a12"))
-		draw_line(Vector2(0,i*32),Vector2(1280,i*32),Color("c4905a12"))
-	var f:=ThemeDB.fallback_font
-	draw_string(f,Vector2(56,108),"诺比小兔和朋友们的冒险",0,-1,43,Color("3d392f"))
+	draw_rect(Rect2(Vector2.ZERO,size),Warm.PAPER)
+	draw_texture_rect(Warm.paper_texture(),Rect2(Vector2.ZERO,size),true)
+	draw_string(Warm.MARKER,Vector2(48,111),"诺比小兔和朋友们的冒险",0,-1,48,Warm.PINE_DEEP)
 	for i in 5:
-		draw_texture_rect_region(FACE,Rect2(793+i*88,48+(i%2)*7,82,82),Rect2(i*192,0,192,192))
-	for j in 4:
-		var c:=Color(GROUPS[j][1])
-		var x:=56+j*296
-		draw_line(Vector2(x,167),Vector2(x+275,167),c,3.)
-		draw_string(f,Vector2(x+4,222),GROUPS[j][0],0,-1,28,c)
-		draw_string(f,Vector2(x+238,219),"0"+str(j+1),0,-1,19,c)
+		var at:=Vector2(775+i*94,42+(i%2)*9)
+		draw_circle(at+Vector2(41,41),45,TINT[(i+1)%4])
+		draw_texture_rect_region(FACE,Rect2(at,Vector2(82,82)),Rect2(i*192,0,192,192))
+	for j in GROUPS.size():
+		var ink:=Color(GROUPS[j][1])
+		var x:=42+j*303
+		draw_style_box(Warm.make_box(TINT[j],Color.TRANSPARENT,30,0,0,0),Rect2(x,171,285,66))
+		draw_string(Warm.MARKER,Vector2(x+66,214),GROUPS[j][0],0,-1,29,ink)
+		draw_string(Warm.ROUND,Vector2(x+234,212),"0"+str(j+1),0,-1,21,ink)

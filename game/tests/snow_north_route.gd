@@ -1,6 +1,6 @@
 extends SceneTree
 ## 从初始存档沿出发菜单的导航走，测试全队、红灯、停留和再出发。与键盘逐点实走分开。
-## 19 号「暖汤食堂」已改「灯下大排档」：只保留街面与露天席，无室内与二楼（见 docs/圣诞小屋/生活玩法待办.md）。
+## 19 号「暖汤食堂」已改「灯下大排档」：只保留街面与露天席，无室内与二楼（见 docs/圣诞小屋/生活试玩记录.md）。
 ## 运行约束：后台无头静音；user:// 必须在工程根 game/builds/verify/ 之下（标准化绝对路径），
 ## 允许原工具 tools/build_snow_street.ps1 -NorthCheck 的 north-window/checks-<guid>/userdata 等本项目隔离目录，
 ## 真实玩家存档目录一律拒绝运行。

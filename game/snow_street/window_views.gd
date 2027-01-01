@@ -109,10 +109,18 @@ func setup(rooms:Node3D,district:Node3D)->void:
 			for j in [-1,0,1]:
 				var z:float=(1. if top else .0)+length*(.5+j*.31)
 				var w:float=2.
+				var py:float=y+1.921
+				var ph:float=1.562
 				if kitchen_moved and floor_id==1 and side=="E" and j==-1:
 					z=KitchenSash.NEW_Z
 					w=KitchenSash.NEW_W
-				pane(rooms.get_node("Wall%d%s"%[floor_id,side]),k+(2 if side=="W" else 3),Vector3(x,y+1.921,z),w,1.562)
+				# 一楼东墙第三扇整窗移到平台上方实墙段，与 Blender 工作副本 8 件差分同轴。
+				if floor_id==1 and side=="E" and j==1:
+					z=12.92
+					py=2.92
+					w=0.96
+					ph=0.75
+				pane(rooms.get_node("Wall%d%s"%[floor_id,side]),k+(2 if side=="W" else 3),Vector3(x,py,z),w,ph)
 		pane(district.get_node("UpperFront" if top else "LowerFront"),9 if top else 8,Vector3(-49,7.49 if top else 2.49,-50.99),30.,5.)
 
 func lighting(night:float)->void:

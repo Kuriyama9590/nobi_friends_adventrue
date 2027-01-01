@@ -317,11 +317,17 @@ class AssetScanTests(unittest.TestCase):
 
     def test_stage_outputs_and_zero_padded_paths(self) -> None:
         self.write("game/project.godot", text="[application]\n")
-        self.write("game/main.gd", text='const MODEL="res://plush_%02d.glb"\nconst ICON="res://winter_icon.png"\nconst S="res://with%20space.png"')
+        self.write("game/main.gd", text=(
+            'const MODEL="res://plush_%02d.glb"\nconst ICON="res://winter_icon.png"\n'
+            'const S="res://with%20space.png"\nconst PROBE="res://builds/verify/overnight_base.cfg"'))
         self.write("tools/render_winter_icon.gd", text='icon.save_png("res://winter_icon.png")\nvar path="res://missing.png"')
         self.write("tools/build_winter_android.ps1", text='launcher_icons/main_192x192="res://winter_icon.png"\n')
         self.write("tools/winter_worker/android.cfg", text='icon="res://winter_adaptive.png"\n')
         self.write("game/tests/snow_face_align.gd", text='const CACHE:="res://snow_street/winter_cast.res"\n')
+        self.write("game/tests/snow_overnight.gd", text=(
+            'const BASE:="res://builds/verify/overnight_base.cfg"\n'
+            'const SAVE:="res://builds/verify/overnight_step.cfg"\n'
+            'const OTHER:="res://builds/verify/overnight_other.cfg"\n'))
         self.write("game/tests/save_probe.gd", text=(
             'var base:=ProjectSettings.globalize_path("res://builds/verify/shift-")\n'
             'var out:=ProjectSettings.globalize_path("res://builds/verify/run/log.txt")\n'
@@ -329,9 +335,32 @@ class AssetScanTests(unittest.TestCase):
         self.assertEqual(set(self.missing_pairs(self.scan())), {
             ("game/main.gd", "game/winter_icon.png"),
             ("game/main.gd", "game/with space.png"),
+            ("game/main.gd", "game/builds/verify/overnight_base.cfg"),
             ("tools/render_winter_icon.gd", "game/missing.png"),
+            ("game/tests/snow_overnight.gd", "game/builds/verify/overnight_other.cfg"),
             ("game/tests/save_probe.gd", "game/builds/verify/missing.json"),
         })
+
+    def test_archived_winter_capture_skips_only_res_validation(self) -> None:
+        self.write("game/project.godot", text="[application]\n")
+        capture = "artwork/winter/exchange/original/winter_sun.gd"
+        self.write(capture, text=(
+            'const TOWN=preload("res://snow_street/town.gdshader")\n'
+            'const OLD=preload("res://old-machine/missing.gd")\n'))
+        unknown = "artwork/winter/exchange/original/copied_extra.gd"
+        self.write(unknown, text='const OLD=preload("res://old-machine/missing.gd")\n')
+        real = "game/tests/real_missing.gd"
+        self.write(real, text='const REAL=preload("res://snow_street/missing.gd")\n')
+
+        result = self.scan()
+        paths = self.paths(result)
+        self.assertIn(capture, paths)
+        self.assertIn(unknown, paths)
+        self.assertFalse(any(source == capture for source, _ in self.missing_pairs(result)))
+        self.assertFalse(any(capture in warning for warning in result["warnings"]))
+        self.assertTrue(any("未找到 project.godot" in warning and unknown in warning
+                            for warning in result["warnings"]))
+        self.assertIn((real, "game/snow_street/missing.gd"), self.missing_pairs(result))
 
     def test_isolated_project_copies(self) -> None:
         self.write("game/builds/verify/run/game/project.godot", text="[application]")

@@ -40,6 +40,8 @@ const Meal=preload("res://snow_street/shared_meal.gd")
 const Journal=preload("res://snow_street/journal_page.gd")
 const Entries=preload("res://snow_street/journal_entries.gd")
 const Folio=preload("res://snow_street/journal_folio.gd")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
+const WarmIcon=preload("res://snow_street/ui/warm_icons.gd")
 var journal_shade:=ColorRect.new()
 const AlbumView=preload("res://snow_street/album_view.gd")
 var index_page:=VBoxContainer.new()
@@ -130,20 +132,29 @@ func sync_tray()->void:
 func style(color:String,pad:=10)->StyleBoxFlat:
 	var box:=StyleBoxFlat.new()
 	box.bg_color=Color(color)
-	box.set_corner_radius_all(3)
+	box.set_corner_radius_all(18)
 	box.content_margin_left=pad
 	box.content_margin_right=pad
-	box.content_margin_top=7
-	box.content_margin_bottom=7
-	box.border_color=Color("946d4929")
-	box.border_width_bottom=1
+	box.content_margin_top=8
+	box.content_margin_bottom=8
+	box.corner_detail=14
+	box.anti_aliasing=true
+	var bg:=Color(color)
+	if bg.a>0.5:
+		box.border_color=Color("946d4926")
+		box.border_width_bottom=2
 	return box
 
 func label(parent:Node,text:String,size:=16,color:="532f2b")->Label:
 	var l:=Label.new()
 	l.text=text
 	l.add_theme_font_override("font",regular)
-	l.add_theme_font_size_override("font_size",maxi(size,23) if phone and (page=="手帐" or page in WIDE_PAGES) else size)
+	var pt:=size
+	if phone and (page=="手帐" or page in WIDE_PAGES):
+		pt=maxi(size,23)
+	elif size>=16:
+		pt=maxi(size,18) if size<=16 else size+1
+	l.add_theme_font_size_override("font_size",pt)
 	l.add_theme_color_override("font_color",Color(color))
 	parent.add_child(l)
 	return l
@@ -162,19 +173,19 @@ func button(parent:Node,text:String,fn:Callable,active:=false,size:=16)->Button:
 	var b:=Button.new()
 	b.text=text
 	# 让从纸签和整行按钮上开始的滑动也能交给上层滚动框，轻点仍由按钮处理。
-	if phone and (parent==content or content.is_ancestor_of(parent)):
+	if phone and parent!=self and (content==parent or (content!=null and content.is_ancestor_of(parent))):
 		b.mouse_filter=Control.MOUSE_FILTER_PASS
 	b.focus_mode=Control.FOCUS_NONE
 	b.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
 	b.add_theme_font_override("font",bold if active else regular)
-	b.add_theme_font_size_override("font_size",maxi(24,size) if phone and (page=="手帐" or page in WIDE_PAGES) else size)
-	if phone and (page=="手帐" or page in WIDE_PAGES):b.custom_minimum_size.y=74
+	b.add_theme_font_size_override("font_size",maxi(25,size+2) if phone and (page=="手帐" or page in WIDE_PAGES) else (maxi(21,size+3) if size<=18 else size+2))
+	b.custom_minimum_size.y=58 if phone else 46
+	if phone and (page=="手帐" or page in WIDE_PAGES):b.custom_minimum_size.y=76
 	b.add_theme_color_override("font_color",Color(Paper.PAPER if active else Paper.INK))
 	b.add_theme_color_override("font_hover_color",Color("79292e"))
 	b.add_theme_color_override("font_pressed_color",Color(Paper.PAPER))
-	b.add_theme_stylebox_override("normal",style("244941ed" if active else "ebdcc385"))
-	b.add_theme_stylebox_override("hover",style("e7cda8"))
-	b.add_theme_stylebox_override("pressed",style(Paper.PLUM))
+	var kind:="primary" if active else Warm.infer_kind(text,false)
+	Warm.dress_button(b,kind,b.get_theme_font_size("font_size"),b.custom_minimum_size.y,phone)
 	b.mouse_entered.connect(func():spring(b,1.008))
 	b.mouse_exited.connect(func():spring(b,1.))
 	b.button_down.connect(func():spring(b,.99,0.,.077))
@@ -197,7 +208,7 @@ func stamp(parent:Node,role:String,index:int,fn:Callable,dimensions:Vector2)->Bu
 
 func bar(parent:Node)->HBoxContainer:
 	var l:=HBoxContainer.new()
-	l.add_theme_constant_override("separation",6)
+	l.add_theme_constant_override("separation",10)
 	parent.add_child(l)
 	return l
 
@@ -210,21 +221,23 @@ func setup(app:Node)->void:
 	compact=button(self,"≡   菜单   M",toggle_menu,true,15)
 	compact.position=Vector2(20,17)
 	compact.tooltip_text="队伍、出发、镜头与存档"+("" if phone else "    ·    M")
+	Warm.dress_button(compact,"hud",22 if phone else 19,64 if phone else 44,phone)
 	invite_button=button(self,"",_open_invitation,false,15)
-	invite_button.position=Vector2(20,63)
-	invite_button.add_theme_stylebox_override("normal",style("fff5e5ea"))
-	compact.add_theme_stylebox_override("normal",style("18312edb",15))
+	invite_button.position=Vector2(20,75)
+	Warm.dress_button(invite_button,"gold",22 if phone else 18,58 if phone else 42,phone)
 	invite_button.hide()
 	fold_goal=button(self,"收起",_fold_goal,false,22 if phone else 15)
 	fold_goal.name="FoldBreakfast"
 	fold_goal.custom_minimum_size=Vector2(92,82) if phone else Vector2(62,36)
+	Warm.dress_button(fold_goal,"exit",22 if phone else 17,82 if phone else 40,phone)
 	fold_goal.hide()
 	prompt=button(self,"",answer_moment,true,17)
 	prompt.position=Vector2(495,657)
 	prompt.custom_minimum_size=Vector2(290,42)
+	Warm.dress_button(prompt,"primary",25 if phone else 21,62 if phone else 48,phone)
 	prompt.hide()
 	speaker=PanelContainer.new()
-	speaker.add_theme_stylebox_override("panel",style("fff4db",14))
+	speaker.add_theme_stylebox_override("panel",Warm.box("speaker"))
 	speaker.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(speaker)
 	words=label(speaker,"",17)
@@ -244,9 +257,8 @@ func setup(app:Node)->void:
 	spacer.content_margin_right=30
 	spacer.content_margin_top=7
 	spacer.content_margin_bottom=7
-	current.add_theme_stylebox_override("normal",spacer)
-	var hint:Paper=Paper.new().mount(current,"hint",regular,bold)
-	hint.show_behind_parent=true
+	current.add_theme_stylebox_override("normal",Warm.box("hint"))
+	current.add_theme_font_size_override("font_size",21 if phone else 17)
 	panel.position=Vector2(884,80)
 	panel.size=Vector2(372,566)
 	edge=StyleBoxEmpty.new()
@@ -260,6 +272,7 @@ func setup(app:Node)->void:
 	journal_shade.hide()
 	add_child(journal_shade)
 	add_child(panel)
+	panel.resized.connect(_place_panel)
 	book=Paper.new().mount(panel,"book",regular,bold)
 	book.show_behind_parent=true
 	var spread:=bar(panel)
@@ -306,9 +319,10 @@ func setup(app:Node)->void:
 	sc.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	sc.get_v_scroll_bar().add_theme_stylebox_override("grabber",style("ce8653",3))
 	sc.get_v_scroll_bar().add_theme_stylebox_override("scroll",style("ffedca",3))
+	Warm.dress_scroll(sc)
 	box.add_child(sc)
 	content.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation",7)
+	content.add_theme_constant_override("separation",12)
 	sc.add_child(content)
 	orders.attach(box,sc)
 	if phone:touch.install(self)
@@ -317,7 +331,7 @@ func setup(app:Node)->void:
 	notice_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	notice_label.add_theme_font_override("font",bold)
 	notice_label.add_theme_font_size_override("font_size",22 if phone else 18)
-	notice_label.add_theme_stylebox_override("normal",style("203d38f2",16))
+	notice_label.add_theme_stylebox_override("normal",Warm.box("notice"))
 	notice_label.hide()
 	sync_tray()
 	rebuild()
@@ -506,6 +520,9 @@ func render()->void:
 		if shut_shop!="":hours_hint=closed_shop_text(shut_shop,true)
 		elif game.north.active=="" and info==street_hint:hours_hint=street_hint
 	bottom.visible=info!="" and page=="" and not expanded
+	# 近身动作已有明确的 F 主按钮（如「F 家庭厨房」）时，底部不再重复一遍「厨房 · F 互动」。
+	if prompt.visible and info!="" and game.near_name!="" and game.near_name in info and not flash_on and not sim.days.tracking:
+		bottom.visible=false
 	if displayed!=info:
 		displayed=info
 		current.text=info
@@ -744,6 +761,7 @@ func _finish_close(previous:String)->void:
 
 func rebuild()->void:
 	album_layout+=1
+	_apply_panel_visuals.call_deferred()
 	if sim.days.daily_home() and section_name in ["平安夜","接着过圣诞"]:
 		section_name=game.after.first()
 	if page!="手帐" or section_name!="平安夜":showing_eve_notes=false
@@ -760,11 +778,8 @@ func rebuild()->void:
 	var id:=sim.selected
 	var a:=sim.actor()
 	var illustrated:=(page=="手帐" or page in WIDE_PAGES)
-	var left:=739. if page in WIDE_PAGES else (140. if illustrated else 884.)
-	if phone and page!="":
-		panel.scale=Vector2.ONE if illustrated else Vector2(1.22,1.22)
-		left=42. if page=="手帐" else touch.right-(728. if illustrated else 464.)
-		if page==visible_page:panel.position.x=left
+	panel.scale=Vector2.ONE
+	if page=="手帐":panel.position.x=42. if phone else 140.
 	journal_shade.visible=page=="手帐"
 	if journal_shade.visible:
 		journal_shade.position=-offset
@@ -788,9 +803,8 @@ func rebuild()->void:
 				page_motion.chain().tween_callback(_finish_close.bind(visible_page))
 			else:
 				panel.show()
-				panel.position.x=left+(48. if visible_page=="" else 17.)
+				# 页签和滚动栏都会改变最终宽度，淡入期间也只由实际尺寸决定横坐标。
 				panel.modulate.a=.12 if visible_page=="" else .7
-				page_motion.tween_property(panel,"position:x",left,.0 if motion_off else .23)
 				page_motion.tween_property(panel,"modulate:a",1.,.0 if motion_off else .17)
 		visible_page=page
 	if page=="":return
@@ -903,6 +917,370 @@ func rebuild()->void:
 		"时光":journal()
 	# 内页可能在读档或换柜台时复位，使用实际构建好的页面计算返回目标。
 	if page in ["家庭厨房","家庭游戏","采买"]:daily.heading(page)
+	_apply_panel_visuals()
+
+func _place_panel()->void:
+	if page=="" or page=="手帐" or not panel.is_inside_tree():return
+	# CanvasLayer 在宽屏上居中，panel.position 是层内坐标，不能直接赋视口坐标。
+	var vs:=get_viewport().get_visible_rect().size
+	var safe:=maxf(26.,touch.pad) if phone and touch!=null else 24.
+	var top:=maxf(16.,touch.safe_top) if phone and touch!=null else 16.
+	var bottom:=maxf(16.,touch.safe_bottom) if phone and touch!=null else 16.
+	var pos:=Vector2(maxf(safe,vs.x-safe-panel.size.x),top+maxf(0.,vs.y-top-bottom-panel.size.y)*.5)
+	panel.position=get_final_transform().affine_inverse()*pos
+
+func _is_short_page() -> bool:
+	if page == "" or page == "手帐" or page == "采买":
+		return false
+	if page not in WIDE_PAGES:
+		return true
+	if page in ["背包", "出发", "生活", "待办", "时光"]:
+		return true
+	return false
+
+func _apply_panel_visuals() -> void:
+	if not is_inside_tree() or panel == null:
+		return
+	Warm.dress_scroll(content.get_parent() as ScrollContainer)
+	var tent_view := page == "家庭游戏" and daily.game_tab == "帐篷"
+	var short_view := _is_short_page()
+	var face_tex: Texture2D = load("res://snow_street/badges.res")
+	var hero_names: Array = Sim.HEROES
+	for node in content.find_children("*", "Button", true, false):
+		var b := node as Button
+		if b == null:
+			continue
+		if b.name in ["FridgeMagnet"]:
+			continue
+		var txt := b.text.strip_edges()
+		if b.name in ["PageBack", "TentIconBtn"] or txt == "" or b.name.begins_with("Puzzle"):
+			continue
+		var sb := b.get_theme_stylebox("normal") as StyleBoxFlat
+		var cur_bg := sb.bg_color if sb != null else Color.TRANSPARENT
+		if page == "采买":
+			var cur_r: int = sb.get_corner_radius(0) if sb != null else 0
+			if b.get_parent() == orders.filters:
+				var k := "tab_on" if (cur_bg.v < 0.65 and cur_bg.a > 0.6) else "tab_off"
+				Warm.dress_button(b, k, 21 if phone else 18, 54 if phone else 40, phone)
+			elif b == orders.checkout:
+				Warm.dress_button(b, "primary" if not b.disabled else "exit", 24 if phone else 20, 64 if phone else 50, phone)
+			elif b == orders.total:
+				Warm.dress_button(b, "secondary" if not b.disabled else "tab_off", 22 if phone else 18, 64 if phone else 50, phone)
+			elif b.has_meta("product") or txt in ["−", "＋", "+", "-"]:
+				var is_add := txt in ["＋", "+"] or b.has_meta("product")
+				Warm.dress_button(b, "primary" if is_add else "secondary", 25 if phone else 20, 52 if phone else 44, phone)
+				b.custom_minimum_size.x = 62.0 if phone else 46.0
+			elif cur_r < 16:
+				Warm.dress_button(b, "secondary", maxi(b.get_theme_font_size("font_size"), 21 if phone else 18), 58 if phone else 46, phone)
+			continue
+		var is_green := cur_bg.g > cur_bg.r * 1.22 and cur_bg.a > 0.5 and cur_bg.v < 0.9
+		var is_primary_fill := cur_bg.a > 0.85 and (cur_bg == Warm.APRICOT or cur_bg == Warm.PINE)
+		var kind := "primary" if (is_green or is_primary_fill) else Warm.infer_kind(txt, false)
+		if b.name.begins_with("Tent_"):
+			var key_name := b.name.substr(5)
+			if key_name.begins_with("turn") or key_name.begins_with("read") or key_name.begins_with("book") or key_name.begins_with("build") or key_name.begins_with("preview"):
+				kind = "primary"
+			elif key_name.begins_with("sleep") or key_name.begins_with("nap"):
+				kind = "sky"
+			elif key_name.begins_with("view"):
+				kind = "gold"
+			elif key_name.begins_with("leave"):
+				kind = "exit"
+			elif key_name.begins_with("send"):
+				kind = "berry"
+			elif key_name.begins_with("group") or key_name.begins_with("outside") or key_name.begins_with("watch"):
+				kind = "secondary"
+			elif key_name.begins_with("partner"):
+				kind = "primary" if key_name == "partner" + str(t_partner_safe()) and t_partner_safe() != sim.selected else "mint"
+			if txt in hero_names:
+				var hi := hero_names.find(txt)
+				if hi >= 0 and face_tex != null and b.icon == null:
+					var at := AtlasTexture.new()
+					at.atlas = face_tex
+					at.region = Rect2(hi * 192, 0, 192, 192)
+					b.icon = at
+					b.expand_icon = false
+					b.add_theme_constant_override("icon_max_width", 30 if not phone else 36)
+					b.add_theme_constant_override("h_separation", 8)
+					b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				Warm.dress_button(b, kind, 20 if not phone else 23, 48 if not phone else 66, phone)
+				if b.icon != null:
+					for st in ["normal", "hover", "pressed", "disabled"]:
+						var cs := b.get_theme_stylebox(st)
+						if cs is StyleBoxFlat:
+							var cp := (cs as StyleBoxFlat).duplicate() as StyleBoxFlat
+							cp.content_margin_left = 12
+							cp.content_margin_right = 10
+							b.add_theme_stylebox_override(st, cp)
+				continue
+			Warm.dress_button(b, kind, 21 if not phone else 24, 50 if not phone else 68, phone)
+		elif short_view or kind != "secondary":
+			if sb != null and (short_view or sb.get_corner_radius(0) < 18):
+				# 横排在布局前就使用最终字号，避免复刷时短暂把相邻按钮撑进彼此热区。
+				var point:=maxi(b.get_theme_font_size("font_size"),25 if phone else 20)
+				var row:=b.get_parent() as HBoxContainer
+				if short_view and row!=null and row.get_parent()==content and b.icon==null and b.get_child_count()==0:
+					point=(20 if phone else 18) if row.get_child_count()<=3 else (18 if phone else 16)
+				Warm.dress_button(b,kind,point,70 if phone else 50,phone)
+		elif sb != null and sb.get_corner_radius(0) < 5:
+			Warm.dress_button(b, kind, maxi(b.get_theme_font_size("font_size"), 24 if phone else 19), 72 if phone else 52, phone)
+		elif sb != null and sb.get_corner_radius(0) < 18:
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var dup := b.get_theme_stylebox(st)
+				if dup is StyleBoxFlat:
+					var copy := (dup as StyleBoxFlat).duplicate() as StyleBoxFlat
+					copy.set_corner_radius_all(20)
+					b.add_theme_stylebox_override(st, copy)
+	if tent_view or short_view:
+		_style_status_labels()
+	for node in content.find_children("*", "Label", true, false):
+		var l := node as Label
+		if l == null or l.has_meta("warm_label_tuned") or l.name == "Summary" or l.get_parent() != content:
+			continue
+		l.set_meta("warm_label_tuned", true)
+		var pt := l.get_theme_font_size("font_size")
+		if pt < 18 and l.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			l.add_theme_font_size_override("font_size", 20 if phone else 18)
+	var head: HBoxContainer = book.title_row
+	if head != null:
+		head.add_theme_constant_override("separation", 10)
+		if page != "手帐":
+			book.title_row.custom_minimum_size.y = maxf(book.title_row.custom_minimum_size.y, 56.0 if phone else 46.0)
+	var close_btn := panel.find_child("Close", true, false) as Button
+	if close_btn != null:
+		Warm.dress_button(close_btn, "exit", 24 if phone else 19, 62 if phone else 44, phone)
+		close_btn.custom_minimum_size.x = maxf(close_btn.custom_minimum_size.x, 92.0 if phone else 86.0)
+	var remind_btn := panel.find_child("Remind", true, false) as Button
+	if remind_btn != null and remind_btn.visible:
+		Warm.dress_button(remind_btn, "tab_on" if sim.days.wishes else "tab_off", 21 if phone else 17, 54 if phone else 38, phone)
+	var back_btn := panel.find_child("PageBack", true, false) as Button
+	if back_btn != null and back_btn.visible:
+		for st in ["normal", "hover", "pressed"]:
+			var sb := back_btn.get_theme_stylebox(st)
+			if sb is StyleBoxFlat:
+				(sb as StyleBoxFlat).set_corner_radius_all(999)
+	_sync_row_button_margins()
+	if page == "采买":
+		pass
+	elif page != "手帐":
+		var paper_box := Warm.box("card").duplicate() as StyleBoxFlat
+		paper_box.content_margin_left = 22
+		paper_box.content_margin_right = 22
+		paper_box.content_margin_top = 18
+		paper_box.content_margin_bottom = 20
+		panel.add_theme_stylebox_override("panel", paper_box)
+		panel.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if page == "":
+		return
+	# 宽页与短页统一以真实逻辑视口右安全边定位，避免 left=739 加上撑宽后的面板越界。
+	var vs_rect: Vector2 = get_viewport().get_visible_rect().size
+	if _is_short_page():
+		var base_w := (492.0 if page == "背包" else 480.0) if phone else 500.0
+		_fit_short_rows(base_w - 48.0)
+		panel.scale = Vector2.ONE
+		panel.custom_minimum_size = Vector2.ZERO
+		var sc := content.get_parent() as ScrollContainer
+		sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.custom_minimum_size.x = 0.0
+		panel.reset_size()
+		panel.size.x = minf(base_w, vs_rect.x - 48.0)
+		var max_h: float = minf(vs_rect.y - 32.0, (vs_rect.y * 0.85) if phone else (vs_rect.y - 68.0))
+		panel.size.y = clampf(content.get_combined_minimum_size().y + 124.0, 210.0, max_h)
+		panel.custom_minimum_size = Vector2.ZERO
+		_place_panel()
+		_sync_row_button_margins()
+	elif page in WIDE_PAGES and not tent_view:
+		panel.custom_minimum_size=Vector2.ZERO
+		var wide:=minf(560. if phone else 517.,vs_rect.x-76.)
+		_fit_tab_rows(wide-48.)
+		# 宽页正文滚动，标题、收起与采买结账区留在可视区。
+		panel.size=Vector2(wide,vs_rect.y-48.)
+		_sync_row_button_margins()
+		_place_panel()
+	elif page == "家庭游戏" and daily.game_tab == "帐篷":
+		panel.scale = Vector2.ONE
+		panel.custom_minimum_size = Vector2.ZERO
+		var vs: Vector2 = get_viewport().get_visible_rect().size
+		var tw:=minf(490. if phone else 468.,vs.x-76.)
+		_fit_short_rows(tw - 48.0)
+		if phone:
+			# 触屏紧凑行高：触控热区仍 >= 56 逻辑像素（854×480 下约 34 物理像素宽，间距清楚）。
+			for node in content.find_children("*", "Button", true, false):
+				var tb := node as Button
+				if tb != null and not tb.name.begins_with("Tent_send"):
+					if tb.custom_minimum_size.y > 60.0:
+						tb.custom_minimum_size.y = 58.0
+					elif tb.custom_minimum_size.y > 58.0:
+						tb.custom_minimum_size.y = 56.0
+			content.add_theme_constant_override("separation", 9)
+		var sc_t := content.get_parent() as ScrollContainer
+		sc_t.custom_minimum_size.x = 0.0
+		panel.reset_size()
+		var min_h := content.get_combined_minimum_size().y + (148. if phone else 128.)
+		var max_th := minf(vs.y - 32.0, vs.y * 0.91)
+		panel.size = Vector2(tw, clampf(min_h, 250.0, max_th))
+		panel.custom_minimum_size = Vector2.ZERO
+		_sync_row_button_margins()
+		_place_panel()
+
+func _sync_row_button_margins() -> void:
+	for node in content.find_children("*", "Button", true, false):
+		var b := node as Button
+		if b == null or not b.is_visible_in_tree():
+			continue
+		# 有图标或右侧 Summary 的行按钮，重算左右内边距，防止文字压图标或被 Summary 盖住。
+		var margins := Warm.icon_margins(b)
+		# 仅对自定义绘制的行按钮（非 b.icon 垂直头像卡）按像素重算 left。
+		var custom_left := -1.0
+		var summary_right := 0.0
+		for ch in b.get_children():
+			if not (ch is Control) or not (ch as Control).visible:
+				continue
+			var c := ch as Control
+			if c.name in ["DailyIcon", "DishIcon"]:
+				custom_left = maxf(custom_left, c.position.x + c.size.x + (16.0 if phone else 18.0))
+			elif c.name == "Summary" and c is Label:
+				var sum_l := c as Label
+				var right_margin := -c.offset_right if c.anchor_right > 0.99 else (b.size.x - (c.position.x + c.size.x))
+				summary_right = maxf(summary_right, sum_l.get_combined_minimum_size().x + maxf(18.0, right_margin) + 12.0)
+		if custom_left >= 0.0 or summary_right > 0.0 or b.icon != null:
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var sb := b.get_theme_stylebox(st)
+				if sb is StyleBoxFlat:
+					var cp := (sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+					if custom_left >= 0.0:
+						cp.content_margin_left = custom_left
+						if b.get_theme_font_size("font_size") <= 20 and b.get_theme_stylebox("normal") != null:
+							cp.content_margin_right = summary_right if summary_right > 0.0 else 20.0
+						else:
+							cp.content_margin_right = maxf(cp.content_margin_right, summary_right)
+					elif summary_right > 0.0 and custom_left < 0.0:
+						# 短页纯文字按钮如果有 Summary 需要居中，左内距给足右侧对称空间
+						if summary_right > 45.0:
+							cp.content_margin_right = summary_right
+					b.add_theme_stylebox_override(st, cp)
+
+func _fit_short_rows(avail_w: float) -> void:
+	_fit_tab_rows(avail_w)
+	for row in content.get_children():
+		if not (row is HBoxContainer):
+			continue
+		var hb := row as HBoxContainer
+		hb.add_theme_constant_override("separation", 8)
+		var kids := hb.get_children().filter(func(n): return n is Button and (n as Button).is_visible_in_tree())
+		if kids.is_empty():
+			continue
+		var is_tabs := true
+		for k in kids:
+			if not is_tab_button(k as Button):
+				is_tabs = false
+				break
+		var pt := (20 if phone else 18) if kids.size() <= 3 else (18 if phone else 16)
+		for b in kids:
+			var btn := b as Button
+			btn.clip_text = false
+			btn.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+			# 带手绘图标的按钮必须保留「图标宽 + 内距」左边距，否则文字压在图标上。
+			var icon_right := -1.0
+			for ch in btn.get_children():
+				if ch is Control and (ch as Control).visible and ch.name in ["DailyIcon", "DishIcon"]:
+					icon_right = maxf(icon_right, (ch as Control).position.x + (ch as Control).size.x)
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var s := btn.get_theme_stylebox(st)
+				if s is StyleBoxFlat:
+					var dup := (s as StyleBoxFlat).duplicate() as StyleBoxFlat
+					if icon_right >= 0.0:
+						dup.content_margin_left = icon_right + 16.0
+					if icon_right < 0.0 and not is_tabs:
+						dup.content_margin_left = 18.0
+					btn.add_theme_stylebox_override(st, dup)
+			if is_tabs or icon_right < 0.0:
+				btn.add_theme_font_size_override("font_size", pt)
+			btn.custom_minimum_size.x = 0.0
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func is_tab_button(b: Button) -> bool:
+	var s := b.get_theme_stylebox("normal") as StyleBoxFlat
+	if s == null:
+		return false
+	var r := s.get_corner_radius(0)
+	return r >= 999 or (b.get_parent() is HBoxContainer and b.get_theme_font_size("font_size") <= 24 and b.custom_minimum_size.y <= 68 and b.icon == null and b.get_child_count() == 0)
+
+func _fit_tab_rows(avail_w: float) -> void:
+	for row in content.get_children():
+		if not (row is HBoxContainer):
+			continue
+		var hb := row as HBoxContainer
+		var kids := hb.get_children().filter(func(n): return n is Button and (n as Button).is_visible_in_tree())
+		if kids.size() < 4:
+			continue
+		# 4 个以上的页签行：用紧凑圆角 20 胶囊，收紧左右内边距，消除最小宽度撑破面板。
+		var pt := 19 if phone else 16
+		var ml := 8 if kids.size() >= 6 else 12
+		for b in kids:
+			var btn := b as Button
+			var sb := btn.get_theme_stylebox("normal") as StyleBoxFlat
+			var is_on := sb != null and sb.bg_color.v < 0.65 and sb.bg_color.a > 0.6
+			Warm.dress_button(btn, "tab_on" if is_on else "tab_off", pt, 54 if phone else 40, phone)
+			for st in ["normal", "hover", "pressed", "disabled"]:
+				var s := btn.get_theme_stylebox(st)
+				if s is StyleBoxFlat:
+					var dup := (s as StyleBoxFlat).duplicate() as StyleBoxFlat
+					dup.set_corner_radius_all(20)
+					dup.content_margin_left = ml
+					dup.content_margin_right = ml
+					btn.add_theme_stylebox_override(st, dup)
+			hb.add_theme_constant_override("separation", 6 if kids.size() >= 6 else 8)
+			btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			btn.size_flags_stretch_ratio = 1.0
+
+func t_partner_safe() -> int:
+	return sim.days.games.tent.partner if sim != null else -1
+
+func _style_status_labels() -> void:
+	# 短页内边距放大到 26/28，留白更均衡；标题与选人分区用不同色块与图标。
+	for st in ["normal"]:
+		var psb := panel.get_theme_stylebox(st)
+		if psb is StyleBoxFlat:
+			var cp := (psb as StyleBoxFlat).duplicate() as StyleBoxFlat
+			cp.content_margin_left = 24
+			cp.content_margin_right = 24
+			cp.content_margin_top = 20
+			cp.content_margin_bottom = 22
+			panel.add_theme_stylebox_override(st, cp)
+	content.add_theme_constant_override("separation", 14)
+	for child in content.get_children():
+		if child is Label:
+			var l := child as Label
+			var t := l.text.strip_edges()
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if l.get_child_count() == 0 and (l.get_node_or_null("WarmIconOverlay") == null):
+				if t.begins_with("客厅里的小帐篷") or t == "选一位搭档":
+					var is_pick := t == "选一位搭档"
+					l.add_theme_font_override("font", Warm.title_font())
+					l.add_theme_font_size_override("font_size", (25 if not is_pick else 23) if not phone else (30 if not is_pick else 27))
+					l.add_theme_color_override("font_color", Warm.INK_WARM if is_pick else Warm.PINE_DEEP)
+					l.add_theme_stylebox_override("normal", Warm.make_box(Warm.APRICOT_SOFT if is_pick else Warm.PINE_SOFT, Color(0, 0, 0, 0), 18, 0, 58, 12))
+					var wi := WarmIcon.attach_overlay(l, "people" if is_pick else "tent", 42.0 if not phone else 46.0, 10.0, Warm.APRICOT)
+					wi.anchor_top = 0.0
+					wi.anchor_bottom = 0.0
+					wi.offset_left = 10.0
+					wi.offset_right = 52.0 if not phone else 56.0
+					wi.offset_top = 8.0
+					wi.offset_bottom = 50.0 if not phone else 54.0
+					l.custom_minimum_size.y = maxf(l.custom_minimum_size.y, 58.0 if not phone else 66.0)
+				elif t.begins_with("被窝里") or t.begins_with("帘内") or t.begins_with("隔布") or t.begins_with("正在小睡"):
+					l.add_theme_font_override("font", Warm.title_font())
+					l.add_theme_font_size_override("font_size", 21 if not phone else 25)
+					l.add_theme_color_override("font_color", Warm.INK_WARM if t.begins_with("被窝里") else Warm.PINE_DEEP)
+					l.add_theme_stylebox_override("normal", Warm.make_box(Warm.GOLD_SOFT if t.begins_with("被窝里") else Warm.MINT, Color(0, 0, 0, 0), 16, 0, 16, 8))
+					l.custom_minimum_size.y = maxf(l.custom_minimum_size.y, 44.0 if not phone else 52.0)
+				elif t == "单独离开":
+					l.add_theme_font_override("font", Warm.round_font())
+					l.add_theme_font_size_override("font_size", 17 if not phone else 21)
+					l.add_theme_color_override("font_color", Warm.MUTED)
+					l.custom_minimum_size.y = 32.0 if not phone else 40.0
 
 func system_back()->bool:
 	if album_view_open():
@@ -1007,22 +1385,27 @@ const Catalog=Sim.Pantry.Catalog
 func dress_page(tint:String)->void:
 	var ink:=Color(tint)
 	if page=="采买":letterhead.texture=MenuArt.scene(shop)
-	var paper:=style("fff9ec",20)
-	paper.set_corner_radius_all(2)
-	paper.border_color=ink
-	paper.set_border_width_all(0)
-	paper.border_width_top=4
-	paper.content_margin_top=12
-	paper.content_margin_bottom=19
+	var paper:=Warm.box("card").duplicate() as StyleBoxFlat
+	paper.content_margin_left=22 if phone else 20
+	paper.content_margin_right=22 if phone else 20
+	paper.content_margin_top=16
+	paper.content_margin_bottom=20
 	if page=="手帐":
 		paper.content_margin_left=34
 		paper.content_margin_right=38
 		paper.content_margin_top=27
-		paper.border_width_top=0
-	paper.shadow_size=8
-	paper.shadow_color=Color("30172640")
 	panel.add_theme_stylebox_override("panel",paper)
-	badge.add_theme_color_override("font_color",ink)
+	var chip_col:=Warm.PINE_SOFT
+	match Warm.card_kind_for_color(tint):
+		"sky":chip_col=Warm.SKY
+		"berry":chip_col=Warm.BERRY_SOFT
+		"pine":chip_col=Warm.MINT
+		"warm":chip_col=Warm.APRICOT_SOFT
+	if page!="手帐" and page!="采买":
+		badge.add_theme_stylebox_override("normal",Warm.make_box(chip_col,Color(0,0,0,0),16,0,16,7))
+		badge.add_theme_color_override("font_color",ink.darkened(0.14) if ink.v>0.3 else ink)
+	else:
+		badge.add_theme_color_override("font_color",ink)
 	book.visible=true
 	book.kind="diary" if page=="手帐" else "letter"
 	book.queue_redraw()

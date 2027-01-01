@@ -3,8 +3,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from catalog import git, connect, update, parse
-from export import OUT, spreadsheet
+from catalog import DAILY_TASKS, git, connect, update, parse
+from export import OUT, checklist, spreadsheet
 from main import related, search
 from memory import TABLE, memories, signature, tasks
 
@@ -66,6 +66,32 @@ class IndexTest(unittest.TestCase):
         (self.root / "资料.md").unlink()
         update(self.root, self.db)
         self.assertTrue(memories(self.root, self.db)[0]["issue"])
+
+    def test_daily_tasks(self):
+        header = "| 批次 | 编号 | 事项 | 状态 | 当前进度与依据 | 下一步与验收 |\n" + "| --- " * 6 + "|\n"
+        row = "| 第一批 | 01 | 发黑 | 待真机 | [对照](记录.md)[养成记录](记录.md) | 原机复拍[细则](记录.md) |"
+        paused = "| 专项 | R-03 | 行程 | 暂停 | 已实走 | 不续做 |"
+        self.write(DAILY_TASKS, header + row + "\n" + paused + "\n~~~\n" + row + "\n~~~")
+        self.write("其他/待办总表.md", header + row + "\n* [X] 旧项")
+        update(self.root, self.db)
+        results = list(tasks(self.db))
+        self.assertEqual(len(results), 4)
+        one, two = [r for r in results if r["id"]]
+        self.assertEqual((one["line"], one["id"], one["evidence"]), (3, "01", row))
+        self.assertEqual(one["note"], "01 · 发黑（第一批） → 原机复拍　进度 对照")
+        self.assertEqual((two["state"], two["id"]), ("暂停", "R-03"))
+        view = checklist(self.db)
+        self.assertEqual([r[1] for r in view[:2]], ["待真机", "暂停"])
+        self.assertTrue(view[0][2].startswith("01 · 发黑"))
+        self.assertEqual(view[0][3:], [DAILY_TASKS, 3])
+        self.assertEqual([r[1] for r in view[2:]], ["未勾选", "已勾选"])
+        self.assertIn("docs/圣诞小屋/记录.md", parse(DAILY_TASKS, row)[1])
+        self.write(DAILY_TASKS, header + row.replace("待真机", "已验收"))
+        update(self.root, self.db)
+        self.assertEqual([r["state"] for r in tasks(self.db) if r["id"]], ["已验收"])
+        for bad in (row + "\n" + row, "| 第一批 | 01 |"):
+            with self.assertRaises(ValueError):
+                parse(DAILY_TASKS, header + bad)
 
     def test_duplicate_id(self):
         self.write(TABLE, self.row + "\n" + self.row)

@@ -138,14 +138,16 @@ func _place_customer(sim,m:Market)->void:
 	var local:=_waiting-front
 	customer.position=Vector3(local.x,.019,local.y+2.66)
 	# 转头朝招呼他的摊主，等待时看向货架。
-	var aim:Vector2=sim.people[m.owner].p if m.greeted and Market._near(sim.people[m.owner])==m.cart else front-Vector2(0,1.)
+	var greeter:int=m.breakfast.greeter() if m.breakfast.active else m.owner
+	var aim:Vector2=sim.people[greeter].p if m.greeted and Market._near(sim.people[greeter])==m.cart else front-Vector2(0,1.)
 	customer.rotation.y=atan2(aim.x-_waiting.x,aim.y-_waiting.y)+.045*sin(sim.time*1.7)
 
 func update(game)->void:
 	if not is_instance_valid(root):install(game)
 	var sim=game.sim
 	var m:Market=sim.days.market
-	if m.cart<0 or sim.actor().zone!=0 or game.north.active!="" or m.day!=Market.date(sim) or not Market.daytime(sim):
+	if m.cart<0 or sim.actor().zone!=0 or game.north.active!="" or not Market.daytime(sim) \
+			or (not m.breakfast.active and m.day!=Market.date(sim)):
 		root.hide()
 		return
 	root.position=Vector3(Market.X[m.cart],0,-47.66)
@@ -156,7 +158,8 @@ func update(game)->void:
 		_at=sim.time
 		var stock:=m.goods(sim)
 		var shown:=[]
-		var sig:=str([_book_id,m.day,m.cart,m.cloth,m.sign_id,m.owner,m.turn])
+		var sig:=str([_book_id,m.day,m.cart,m.cloth,m.sign_id,m.owner,m.turn,
+			m.breakfast.active,m.breakfast.turn,m.breakfast.helper])
 		for offer in m.shelf:
 			var item:=Market.find_row(stock,offer.key)
 			if not item.is_empty() and item.label==offer.label:

@@ -1,6 +1,7 @@
 extends RefCounted
 ## 日常和目的地用同一套纸页。页签只在当前页切换，不启动行动或更改队伍。
 const Icon=preload("res://snow_street/daily_icons.gd")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
 const River=preload("res://snow_street/river_park.gd")
 const Focus=preload("res://snow_street/daily_focus.gd")
 const Breakfast=Focus.Breakfast
@@ -163,23 +164,27 @@ func _select(key:String,choice:String)->void:
 
 func _tabs(key:String,words:Array)->void:
 	var row:HBoxContainer=ui.bar(ui.content)
-	row.add_theme_constant_override("separation",4)
+	row.add_theme_constant_override("separation",8)
+	var dense:bool=words.size()>=5
+	var ml:int=12 if dense else 16
 	for word:String in words:
 		var current:bool=get(key)==word
 		var b:Button=ui.button(row,word,_select.bind(key,word),current,17)
-		var style:StyleBoxFlat=ui.style("e0efde" if current else "00000000",4)
-		style.set_border_width_all(0)
-		style.set_corner_radius_all(13)
-		b.add_theme_stylebox_override("normal",style)
-		if current:b.add_theme_font_override("font",ui.bold)
-		b.add_theme_stylebox_override("hover",ui.style("f7ecd6",4))
-		b.add_theme_color_override("font_color",Color("245546" if current else "826454"))
-		b.custom_minimum_size.y=74 if ui.phone else 44
+		b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		b.size_flags_stretch_ratio=1.0
+		Warm.dress_button(b,"tab_on" if current else "tab_off",(21 if dense else 22) if ui.phone else (17 if dense else 18),64 if ui.phone else 44,ui.phone)
+		for st:String in ["normal","hover","pressed","disabled"]:
+			var sb:=b.get_theme_stylebox(st)
+			if sb is StyleBoxFlat:
+				var cp:=(sb as StyleBoxFlat).duplicate() as StyleBoxFlat
+				cp.content_margin_left=ml
+				cp.content_margin_right=ml
+				b.add_theme_stylebox_override(st,cp)
 
 func _note(text:String)->Label:
-	var l:Label=ui.label(ui.content,text,16,"856149")
+	var l:Label=ui.label(ui.content,text,19 if not ui.phone else 23,"7A6250")
 	l.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size.y=48 if ui.phone else 36
+	l.custom_minimum_size.y=48 if ui.phone else 30
 	l.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 	return l
 
@@ -210,17 +215,17 @@ func _line(word:String,symbol:String,to:Callable,detail:="",first:=false,parent:
 	var inset:=18 if phone else 13
 	var tail:=35 if wide else 10
 	if detail!="":
-		var l:Label=ui.label(b,detail,15,"ffe7bf" if first else "89705b")
+		var l:Label=ui.label(b,detail,15,"3A2410" if first else "826C5B")
 		l.name="Summary"
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		l.add_theme_font_size_override("font_size",21 if phone else 15)
+		l.add_theme_font_size_override("font_size",21 if phone else 16)
 		l.size=l.get_combined_minimum_size()
 		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT,Control.PRESET_MODE_KEEP_SIZE)
 		l.position.x-=tail
 		tail+=ceili(l.size.x)+12
 		if not first:
-			b.button_down.connect(func():l.add_theme_color_override("font_color",Color("fff0cf")))
-			b.button_up.connect(func():l.add_theme_color_override("font_color",Color("89705b")))
+			b.button_down.connect(func():l.add_theme_color_override("font_color",Color("5A2E12")))
+			b.button_up.connect(func():l.add_theme_color_override("font_color",Color("826C5B")))
 	var start:=roundi(radius)+inset+(19 if phone else 15) if symbol!="" or stamp!=null else inset
 	if stamp!=null:
 		stamp.name="DishIcon"
@@ -233,22 +238,24 @@ func _line(word:String,symbol:String,to:Callable,detail:="",first:=false,parent:
 	elif symbol!="":Icon.new().attach(b,symbol,radius,inset)
 	b.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text=true
-	b.custom_minimum_size.y=(100 if phone else 84) if first else (87 if phone else 71)
+	b.custom_minimum_size.y=(104 if phone else 84) if first else (90 if phone else 70)
 	b.add_theme_font_override("font",ui.bold if first or wide else ui.regular)
-	b.add_theme_font_size_override("font_size",(28 if first else 25) if phone else (21 if first else 18))
-	b.add_theme_color_override("font_color",Color("fffaeb" if first else "473c35"))
-	b.add_theme_color_override("font_hover_color",Color("fffbee" if first else "245546"))
+	b.add_theme_font_size_override("font_size",(27 if first else 24) if phone else (21 if first else 19))
+	b.add_theme_color_override("font_color",Color("3A2415" if first else "4A3525"))
+	b.add_theme_color_override("font_hover_color",Color("3A2415" if first else "2A513B"))
+	b.add_theme_color_override("font_pressed_color",Color("3A2415" if first else "2A513B"))
 	for state:String in ["normal","hover","pressed","disabled"]:
-		var color:String={"normal":"306658" if first else "00000000","hover":"397765" if first else "f4ecd9","pressed":"245346","disabled":"eee6d7"}[state]
+		var color:String={"normal":"E88846" if first else "FFF9F1","hover":"F39B57" if first else "FFF0D9","pressed":"D57633" if first else "F1DFC5","disabled":"EDE6DA"}[state]
 		var box:StyleBoxFlat=ui.style(color,0)
-		box.set_corner_radius_all((19 if first else 14) if phone else (16 if first else 12))
-		box.set_border_width_all(0)
+		box.set_corner_radius_all(22 if first else 20)
+		box.set_border_width_all(2)
+		box.border_color=Color("C96F2E" if first else "E4D1B7")
+		box.border_width_bottom=4 if first else 2
 		box.content_margin_left=start
 		box.content_margin_right=tail
-		if state=="normal" and first:
-			box.shadow_color=Color("143b3326")
-			box.shadow_size=3
-			box.shadow_offset=Vector2(0,2)
+		box.shadow_color=Color("4A28161F") if state=="normal" else Color(0,0,0,0)
+		box.shadow_size=6 if state=="normal" else 0
+		box.shadow_offset=Vector2(0,3)
 		b.add_theme_stylebox_override(state,box)
 	if wide:
 		var arrow:=Chevron.new()

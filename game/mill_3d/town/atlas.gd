@@ -3,7 +3,8 @@ extends Control
 ## 同一张北向街图。小图裁切脚下街区，大图可以逐点翻看、标记，不发移动指令。
 const Plan = preload("res://mill_3d/town/plan.gd")
 const Etch = preload("res://mill_3d/town/etching.gd")
-const PAPER := Etch.IVORY
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
+const PAPER := Warm.PAPER_SOLID
 const DARK := Etch.DEEP
 const INK := Color("253e40")
 const HONEY := Etch.GLEAM
@@ -269,26 +270,25 @@ func _draw() -> void:
 		Etch.compass(self,Vector2(192,26),16.)
 		return
 	_key()
-	Etch.plate(self,LEGEND,Etch.ENAMEL,13.)
+	draw_style_box(Warm.make_box(DARK,Warm.BORDER,26,2,0,0,.12),LEGEND)
 	for i in 10:
 		var idx := i+page*10
 		if idx >= ids.size(): break
 		var id: String=ids[idx]
 		var y := 122+i*46
 		if id == selected:
-			_box(Rect2(941,y,289,41),Color("306161"),4)
-			Etch.outline(self,Rect2(941,y,289,41),5.,Etch.BRASS)
+			draw_style_box(Warm.make_box(Warm.PINE,Warm.GOLD,19,2,0,0),Rect2(941,y,289,41))
 		elif i>0:
 			draw_line(Vector2(951,y-3),Vector2(1218,y-3),Color("c9b57e33"))
 		var caption := (id+"   " if plan.places.has(id) else "·   ")+plan.title(id)
 		_label(caption,Vector2(953,y+28),19,HONEY if id == selected else PAPER,226,HORIZONTAL_ALIGNMENT_LEFT)
 		_label("%d 米"%roundi(plan.stop(id).distance_to(foot)/Plan.M),Vector2(1136,y+27),16,PAPER,81,HORIZONTAL_ALIGNMENT_RIGHT)
 	for button in [_previous,_next]:
-		Etch.outline(self,button,6.,Color("d6ab6990"))
+		draw_style_box(Warm.button_style("pine","normal",21),button)
 	_label("上页",_previous.position+Vector2(0,31),18,PAPER,75)
 	_label("%d  /  %d"%[page+1,ceili(ids.size()/10.0)],Vector2(1035,621),20,HONEY,106)
 	_label("下页",_next.position+Vector2(0,31),18,PAPER,75)
-	Etch.plate(self,_button,Etch.AMBER)
+	draw_style_box(Warm.button_style("primary","normal",26),_button)
 	_label("标记  "+plan.title(selected),Vector2(947,693),21,DARK,279)
 
 

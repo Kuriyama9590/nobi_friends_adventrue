@@ -26,10 +26,9 @@ func _ready() -> void:
 	var controls := Control.new()
 	controls.size = Vector2(1280,800)
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
+	var font:=UI.Warm.MARKER
 	controls.theme = Theme.new()
-	controls.theme.default_font = font
+	controls.theme.default_font = UI.Warm.ROUND
 	controls.theme.set_font("bold","Label",font)
 	_bar.add_child(controls)
 	var bar := UI.card(controls,Rect2(26,713,1228,69),Color("fffdf5f9"),17)

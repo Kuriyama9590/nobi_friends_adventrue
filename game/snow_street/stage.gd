@@ -433,6 +433,34 @@ func flush_tiles(dt:float)->void:
 	surface.set_shader_parameter("tile_glow",lit_tiles)
 
 var headlamps:=PackedVector4Array([Vector4.ZERO,Vector4.ZERO,Vector4.ZERO,Vector4.ZERO])
+# 家门口斑马线北端与队伍共用等候区。只让过街街坊在绘制时多走到人行道内侧，
+# 路口的信号、行人时序、玩家碰撞及镜头都保持原值。漫步模式没有生活队伍。
+var _curb_shift := Vector2.ZERO
+var _curb_clock := -INF
+
+func _give_way(body: Node3D, walker: Dictionary) -> float:
+	var life = get("sim")
+	if life == null: return walker.pace
+	var elapsed := clampf(clock - _curb_clock, 0., .2)
+	if clock < _curb_clock or clock - _curb_clock > .5: _curb_shift = Vector2.ZERO
+	_curb_clock = clock
+	var leader: Dictionary = life.actor()
+	var dst := Vector2.ZERO
+	if leader.zone == 0 and walker.z < 26.8:
+		var lead: Vector2 = leader.p
+		var near := 1. - smoothstep(1.8, 3.1, lead.distance_to(Vector2(walker.x, 23.5)))
+		var side := -1. if lead.x > walker.x else 1.
+		if _curb_shift.x != 0.: side = signf(_curb_shift.x)
+		dst = Vector2(side * 1.15 * (1. - smoothstep(24.6, 26.8, walker.z)),
+			-1.68 * (1. - smoothstep(23.5, 25.1, walker.z))) * near
+	var old := _curb_shift
+	_curb_shift = old.move_toward(dst, elapsed * 1.65)
+	if _curb_shift == Vector2.ZERO: return walker.pace
+	body.position += Vector3(_curb_shift.x, 0., _curb_shift.y)
+	# 站定时若还在让路或归位，沿用街坊自己的迈步姿态，不让脚底平移。
+	var step := old.distance_to(_curb_shift) / maxf(elapsed, .001)
+	return maxf(walker.pace, minf(1., step / 1.65))
+
 func tick(dt:float)->void:
 	bell_time+=dt
 	if not paused: clock+=dt
@@ -491,11 +519,12 @@ func tick(dt:float)->void:
 	for a in state.walkers:
 		var body:Node3D=folk[a.n]
 		body.position=Vector3(a.x,0,a.z)
+		var pace:float=_give_way(body,a) if a.n==2 else a.pace
 		body.rotation.y=a.a
 		if body.has_meta(&"winter_kind"):
-			NeighborWalk.apply(body,a.step,a.pace,clock,a.get("look",0.),quiet_neighbors)
+			NeighborWalk.apply(body,a.step,pace,clock,a.get("look",0.),quiet_neighbors)
 			continue
-		var stride:float=sin(a.step)*a.pace
+		var stride:float=sin(a.step)*pace
 		var bob:float=.024*absf(stride)+.005*sin(2.7*clock+a.n)
 		body.get_node("Head").rotation.y=a.get("look",0.)+.085*sin(1.39*clock+1.7*a.n)+.055*stride
 		var tail:Node3D=body.get_node_or_null("Tail")
@@ -504,6 +533,6 @@ func tick(dt:float)->void:
 			if body.has_node(bone):body.get_node(bone).position.y=bob
 		for sign_i in [-1,1]:
 			var foot:Node3D=body.get_node("Left" if sign_i<0 else "Right")
-			foot.position=Vector3(0,maxf(0.,sign_i*cos(a.step))*.05*a.pace,.107*stride*sign_i)
+			foot.position=Vector3(0,maxf(0.,sign_i*cos(a.step))*.05*pace,.107*stride*sign_i)
 			var paw:Node3D=body.get_node_or_null("PawL" if sign_i<0 else "PawR")
 			if paw:paw.position.z=-.084*stride*sign_i

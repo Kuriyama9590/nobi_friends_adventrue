@@ -72,6 +72,7 @@ func _ui() -> void:
 	_control("重播",32,708,104,_replay)
 	_control("上一帧",148,708,110,step.bind(-1))
 	playback = _control("暂停",270,708,108,_pause)
+	UI.face(playback,"primary",21)
 	_control("下一帧",390,708,110,step.bind(1))
 	timeline.value_changed.disconnect(_seek_pair)
 	timeline.position = Vector2(530,714)
@@ -86,6 +87,7 @@ func _control(caption:String,x:int,y:int,w:int,callback:Callable) -> Button:
 	var b := _chip(caption,x,y,w,50)
 	b.pressed.connect(callback)
 	_paint_chip(b,false,true)
+	if y==88:UI.face(b,"sky",19)
 	return b
 
 func choose(index:int) -> void:

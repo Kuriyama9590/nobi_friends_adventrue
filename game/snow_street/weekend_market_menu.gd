@@ -21,6 +21,9 @@ var palette:=0
 var board:=0
 var mate:=-1
 var role:=0
+var breakfast_dish:=""
+var breakfast_mate:=-1
+var _clock:Timer
 
 func _text(words:String,large:=false,ink:="364d43")->void:
 	var l:Label=_ui.label(_ui.content,words,(26 if large else 23) if _ui.phone else (21 if large else 17),ink)
@@ -57,7 +60,7 @@ func _redraw(top:=true)->void:
 	if top and scroll:scroll.scroll_vertical=0
 	_ui.rebuild()
 
-func _pick(field:String,value:int)->void:
+func _pick(field:String,value:Variant)->void:
 	set(field,value)
 	_feedback=""
 	_redraw(false)
@@ -116,7 +119,8 @@ func _travel(i:int)->void:
 		_redraw()
 		return
 	_ui.show_page("")
-	_sim.say(("已排在本队待办末尾。" if queued else "")+"到了摊前，点「周末集市」就能布摊。")
+	_sim.say(("已排在本队待办末尾。" if queued else "")+
+		("到了摊前，点「周末集市」就能继续早餐铺。" if _m.breakfast.active else "到了摊前，点「周末集市」就能布摊。"))
 
 func _look()->void:
 	var here:=Market.spot(_sim)
@@ -127,13 +131,35 @@ func _look()->void:
 	_ui.game._update_view()
 
 func _state()->Array:
-	return [Market.date(_sim),Market.daytime(_sim),Market.spot(_sim),_sim.selected,_m.revision,_m.assisting(_sim)]
+	return [Market.date(_sim),Market.daytime(_sim),Market.spot(_sim),_sim.selected,_m.revision,_m.assisting(_sim),
+		Market.Breakfast.window(_m,_sim),_m.breakfast.active,_m.breakfast.stage,_m.breakfast.turn]
 
-func _refresh(previous:Array)->void:
-	if _ui.page!="周末集市":return
-	if _ui.game.sim.days.market!=_m or previous!=_state():
+func _refresh()->void:
+	if not is_instance_valid(_ui) or _ui.page!="周末集市":return
+	if _ui.game.sim.days.market!=_m or _shown!=_state():
 		_feedback=""
 		_redraw()
+
+func _release_clock()->void:
+	if not is_instance_valid(_clock):
+		_clock=null
+		return
+	if not _clock.is_queued_for_deletion():
+		_clock.stop()
+		if _clock.timeout.is_connected(_refresh):_clock.timeout.disconnect(_refresh)
+		_clock.queue_free()
+	_clock=null
+
+func _mount_clock(ui)->void:
+	# 退出场景时触屏布局也会重建页面；内容已离树就不挂时钟，避免启动未入树的 Timer。
+	if not is_instance_valid(ui.content) or not ui.content.is_inside_tree():return
+	var clock:=Timer.new()
+	clock.name="MarketRefreshClock"
+	clock.wait_time=.4
+	clock.timeout.connect(_refresh)
+	ui.content.add_child(clock)
+	_clock=clock
+	if clock.is_inside_tree():clock.start()
 
 func _do(action:String,arg:Variant=null)->void:
 	# 读档换了生活对象后，旧按钮不再改账。
@@ -156,17 +182,33 @@ func _do(action:String,arg:Variant=null)->void:
 		"放回":ok=_m.unpack(_sim)
 		"结账":ok=_m.checkout(_sim,arg)
 		"道别":ok=_m.pass_guest(_sim)
+		"早餐开张":
+			ok=_m.breakfast.open(_m,_sim,int(arg),breakfast_mate,breakfast_dish)
+			if ok:_editor=false
+		"早餐招呼":ok=_m.breakfast.greet(_m,_sim)
+		"早餐摆盘":ok=_m.breakfast.plate(_m,_sim)
+		"早餐结账":ok=_m.breakfast.checkout(_m,_sim,int(arg))
+		"早餐拒单":ok=_m.breakfast.reject(_m,_sim)
+		"早餐收摊":
+			ok=_m.breakfast.close(_m,_sim)
+			if ok:
+				breakfast_dish=""
+				breakfast_mate=-1
 		"收摊":
-			ok=_m.close(_sim)
+			ok=_m.breakfast.close(_m,_sim) if _m.breakfast.active else _m.close(_sim)
+			if ok:
+				breakfast_dish=""
+				breakfast_mate=-1
 			_editor=false
 			_key=""
 	_panel=""
 	_sheet=0
-	_feedback=(_m.message if action in ["收摊","结账","道别"] else "") if ok else _m.error
+	_feedback=(_m.message if action in ["收摊","结账","道别","早餐开张","早餐招呼","早餐摆盘","早餐结账","早餐拒单","早餐收摊"] else "") if ok else _m.error
 	_redraw()
 
 func page(ui)->void:
 	_revision+=1
+	_release_clock()
 	_ui=ui
 	_sim=ui.game.sim
 	_m=_sim.days.market
@@ -177,23 +219,28 @@ func page(ui)->void:
 		_key=""
 		_editor=false
 		mate=-1
+		breakfast_dish=""
+		breakfast_mate=-1
 		_feedback=""
 	_m.update(_sim,0.)
 	_shown=_state()
 	var here:=Market.spot(_sim)
 	# 仅在本页挂时钟。到点收摊、队友离开、行程抵达都要刷新当前按钮。
-	var clock:=Timer.new()
-	clock.wait_time=.4
-	clock.timeout.connect(_refresh.bind(_shown))
-	ui.content.add_child(clock)
-	clock.start()
+	_mount_clock(ui)
 	var day:="%d 月 %d 日   周%s"%[_sim.month,_sim.date,WEEK[Market.weekday(_sim)]]
+	if _m.breakfast.active:
+		if _feedback!="":_text(_feedback,false,Folio.PINE if _feedback==_m.message else Folio.RED)
+		_breakfast_counter()
+		Paper.gap(ui,13)
+		_link("回到生活",ui.show_page.bind("生活"))
+		return
 	var live:=_m.cart>=0
 	if not live:
 		_editor=false
 		_key=""
 		if _m.day!=Market.date(_sim) and _panel=="管理":_panel=""
-		if _panel not in ["布置","搭档","摊位","管理","熟客"]:_panel=""
+		if _panel not in ["布置","搭档","摊位","管理","熟客","早餐"] \
+				or (_panel=="早餐" and (here<0 or not Market.Breakfast.window(_m,_sim))):_panel=""
 	elif _m.ticket!="" or _m.turn>=Market.CAP:
 		_editor=false
 		_key=""
@@ -257,6 +304,15 @@ func _stock_tip()->void:
 	_button(_ui.content,caption,_ui.craft_menu.prepare_for_market.bind(_ui),true)
 
 func _prepare(here:int,day:String)->void:
+	if (not _m.available(_sim) or not Market.daytime(_sim)) and here>=0 and Market.Breakfast.window(_m,_sim):
+		if _panel=="早餐":
+			_breakfast_setup(here,day)
+			return
+		Paper.new().note(_ui,"摊车",day+"   /   %d 号摊"%(here+1),"北口西段","普通集市今天的六组客人逛完了，上午档仍可一起开早餐铺。")
+		_text("两只一起开早餐铺      周末 09:00 – 12:00，只卖一道现成早餐，最多两单。")
+		_button(_ui.content,"两只一起开早餐铺",_fold.bind("早餐"),true)
+		_regulars()
+		return
 	if not _m.available(_sim) or not Market.daytime(_sim):
 		_panel=""
 		Paper.new().note(_ui,"摊车",day,"北口西段","周六、周日   09:00 – 17:00")
@@ -287,6 +343,9 @@ func _prepare(here:int,day:String)->void:
 		else:_regulars()
 		return
 	if mate>=0 and (mate==_sim.selected or not _sim.nearby(_sim.selected,mate) or _sim.people[mate].busy!=""):mate=-1
+	if _panel=="早餐":
+		_breakfast_setup(here,day)
+		return
 	if _panel=="布置":
 		_text("挑一块摊布",true,Folio.PINE)
 		_options("palette",Market.CLOTH)
@@ -308,6 +367,10 @@ func _prepare(here:int,day:String)->void:
 			_options("role",Market.JOBS)
 			_text("搭档包得漂亮，客人愿多付 1 枚萝卜币，最高不超过限价。" if role==0 else "搭档帮忙数萝卜币，核对后就能收款。")
 		else:_text("在身边、有空的伙伴可以一起摆摊。")
+		if Market.Breakfast.window(_m,_sim):
+			Paper.gap(_ui)
+			_button(_ui.content,"两只一起开早餐铺",_fold.bind("早餐"),true)
+			_text("周末 09:00 – 12:00，用厨房里的一道现成早餐接两单，摊主亲自找零。")
 		_button(_ui.content,"分工好了，回摊前",_fold.bind("搭档"),true)
 		return
 	_panel=""
@@ -322,8 +385,102 @@ func _prepare(here:int,day:String)->void:
 		_button(_ui.content,"开摊    ·    有 %d 样货可挑"%count,_do.bind("开摊",here),true)
 	var settings:=_row()
 	_link("更换摊布与招牌",_fold.bind("布置"),settings)
-	_link("选择搭档与分工",_fold.bind("搭档"),settings)
+	_link("选择搭档、分工或早餐铺" if Market.Breakfast.window(_m,_sim) else "选择搭档与分工",_fold.bind("搭档"),settings)
 	_regulars()
+
+func _breakfast_setup(here:int,day:String)->void:
+	var book=_m.breakfast
+	var mates:Array=book.partners(_m,_sim)
+	if breakfast_mate not in mates:
+		breakfast_mate=-1
+	var dishes:Array=book.dishes(_m,_sim)
+	var picked:Dictionary=Market.find_row(dishes,breakfast_dish)
+	if picked.is_empty():
+		breakfast_dish=""
+	Paper.new().note(_ui,"摊车",day+"   /   %d 号摊"%(here+1),"两只一起开早餐铺","周末 09:00 – 12:00 · 最多两单 · 余货留在原处")
+	_text("两人轮流招呼和摆盘。摊主亲自找零，错数、离开或收摊都不扣货。")
+	if book.finished_today(_m,_sim):
+		_text("今天的早餐铺已经接待完两位客人啦，明天上午再来吧。",false,Folio.PINE)
+		_link("返回摊位准备",_fold.bind("搭档"))
+		return
+	Paper.gap(_ui)
+	_text("今天只卖哪道早餐？",true,Folio.PINE)
+	if dishes.is_empty():
+		_text("厨房还没有可卖的现成菜。先做好一份再来。")
+		_link("去家庭厨房备货",_ui.show_page.bind("家庭厨房"))
+	else:
+		var stock_row:=_row()
+		for item in dishes:
+			var title:String="#%d   %s   ×%d   %d枚"%[item.id+1,item.label,item.remaining,item.suggested]
+			_button(stock_row,title,_pick.bind("breakfast_dish",item.key),breakfast_dish==item.key)
+		if not picked.is_empty():
+			_text("已选：%s，售价 %d 枚。"%[picked.label,picked.suggested],false,Folio.PINE)
+	Paper.gap(_ui)
+	_text("今天和谁一起守摊？",true,Folio.PINE)
+	if mates.is_empty():
+		_text("身边没有空闲伙伴。换一位或等伙伴回来。",false,Folio.RED)
+	else:
+		var mate_row:=_row()
+		for who in mates:
+			_button(mate_row,_sim.HEROES[who],_pick.bind("breakfast_mate",who),breakfast_mate==who)
+	Paper.gap(_ui)
+	var ready_now:=not picked.is_empty() and breakfast_mate in mates
+	_button(_ui.content,"开张 · 两人一起卖这道",_do.bind("早餐开张",here),true).disabled=not ready_now
+	_link("返回摊位准备",_fold.bind("搭档"))
+
+func _breakfast_counter()->void:
+	var book=_m.breakfast
+	var dish:Dictionary=book.dish_row(_m,_sim)
+	var remaining:=int(dish.get("remaining",0))
+	var tag:="%d 号摊 · 第 %d/%d 单"%[book.cart+1,mini(book.turn+1,Market.Breakfast.MAX_ORDERS),Market.Breakfast.MAX_ORDERS]
+	Paper.new().note(_ui,"早餐铺",tag,book.dish_label,"售价 %d 枚 · 料理台余 %d 份"%[book.dish_price,remaining])
+	if book.turn>=Market.Breakfast.MAX_ORDERS:
+		_text("今天的两位客人都接待完啦。",true,Folio.PINE)
+		_text("卖出 %d 份，收入 %d 枚萝卜币。未卖出的早餐留在原处。"%[book.sold,book.revenue])
+		_button(_ui.content,"收摊 · 余货原地保留",_do.bind("早餐收摊"),true)
+		return
+	var guest:Dictionary=book.customer(_m)
+	var owner_name:String=_sim.HEROES[book.owner]
+	var helper_name:String=_sim.HEROES[book.helper]
+	if _sim.selected!=book.owner:
+		_text("早餐铺由 %s 和 %s 一起照看。换回 %s 再继续。"%[owner_name,helper_name,owner_name],false,Folio.RED)
+		_button(_ui.content,"提前收摊 · 余货原地保留",_do.bind("早餐收摊"),true)
+		return
+	if Market.spot(_sim)!=book.cart:
+		_text("离开时早餐铺暂停。没人会在你不在时扣钱或取货。")
+		_button(_ui.content,"回到 %d 号摊"%(book.cart+1),_travel.bind(book.cart),true)
+		Paper.gap(_ui)
+		_link("提前收摊 · 余货原地保留",_do.bind("早餐收摊"))
+		return
+	if not book.ready(_m,_sim):
+		_text("搭档暂时不在摊前，先等对方回来。",false,Folio.RED)
+		_button(_ui.content,"提前收摊 · 余货原地保留",_do.bind("早餐收摊"),true)
+		return
+	var greeter_name:String=_sim.HEROES[book.greeter()]
+	var plater_name:String=_sim.HEROES[book.plater()]
+	if book.stage==0:
+		_text("%s 来到早餐铺前。%s 先招呼，%s 接着摆盘；下一单两人轮换。"%[guest.guest,greeter_name,plater_name],false,Folio.PINE)
+		if dish.is_empty():
+			_text("这道早餐已经售罄或库存变了，先收摊核对吧。",false,Folio.RED)
+		_button(_ui.content,"招呼 "+guest.guest,_do.bind("早餐招呼"),true).disabled=dish.is_empty()
+	elif book.stage==1:
+		_text("%s 已经招呼 %s，轮到 %s 摆盘。"%[greeter_name,guest.guest,plater_name],false,Folio.PINE)
+		if dish.is_empty():
+			_text("这道早餐已经售罄或库存变了，先收摊核对吧。",false,Folio.RED)
+		_button(_ui.content,"%s摆盘 · 装好这一份"%plater_name,_do.bind("早餐摆盘"),true).disabled=dish.is_empty()
+	else:
+		var due:=book.change_due()
+		Paper.new().note(_ui,"找零",guest.guest+" 的早餐",book.dish_label,
+			"售价 %d 枚    收到 %d 枚"%[book.dish_price,book.dish_price+due])
+		_text("%s 和 %s 一起装好了盘，%s 亲自数清找零再成交。"%[owner_name,helper_name,owner_name],true,Folio.PINE)
+		var amounts:Array=[due,(due+3)%10,(due+7)%10]
+		amounts.sort()
+		var pay_row:=_row()
+		for value in amounts:
+			_button(pay_row,"找 %d 枚"%value,_do.bind("早餐结账",value))
+	Paper.gap(_ui)
+	_link("这次不卖，送客",_do.bind("早餐拒单"))
+	_link("提前收摊 · 余货原地保留",_do.bind("早餐收摊"))
 
 func _price_list()->void:
 	var stock:=_m.goods(_sim)

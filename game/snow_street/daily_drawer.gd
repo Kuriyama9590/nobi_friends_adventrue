@@ -3,6 +3,7 @@ extends RefCounted
 const Paper=preload("res://snow_street/winter_paper.gd")
 const Icon=preload("res://snow_street/daily_icons.gd")
 const Folio=preload("res://snow_street/journal_folio.gd")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
 const PINE:="28594c"
 const Focus=preload("res://snow_street/daily_focus.gd")
 const INK:="443b34"
@@ -23,7 +24,7 @@ var today_line:Label
 var _stamp:Array=[]
 var _clock_text:=""
 var active:StyleBoxFlat
-var resting:StyleBoxEmpty
+var resting:StyleBoxFlat
 var selected:=-1
 var shop_button:Button
 var photo_button:Button
@@ -41,6 +42,8 @@ func _style(color:String,r:int,pad:=0)->StyleBoxFlat:
 	panel.bg_color=Color(color)
 	panel.set_corner_radius_all(r)
 	panel.set_content_margin_all(pad)
+	panel.corner_detail=14
+	panel.anti_aliasing=true
 	return panel
 
 func _label(parent:Control,text:String,x:float,y:float,w:float,h:float,points:int,color:String,em:=false)->Label:
@@ -62,8 +65,10 @@ func _link(parent:Control,text:String,x:float,y:float,w:float,h:float,fn:Callabl
 	b.add_theme_color_override("font_hover_color",Color(LIGHT if first else PINE))
 	b.add_theme_color_override("font_pressed_color",Color(LIGHT))
 	b.add_theme_stylebox_override("normal",_style(PINE,13,5) if first else resting)
-	b.add_theme_stylebox_override("hover",_style("3b7463" if first else "f8edd7",13,5))
-	b.add_theme_stylebox_override("pressed",_style("275449",13,5))
+	b.add_theme_stylebox_override("hover",_style("F39B57" if first else "FFF2DF",20,5))
+	b.add_theme_stylebox_override("pressed",_style("D57633" if first else "F1DFC5",20,5))
+	b.add_theme_stylebox_override("focus",Warm.button_style("primary" if first else "secondary","focus",20))
+	b.add_theme_color_override("font_focus_color",Color("3A2415") if first else INK)
 	b.add_theme_constant_override("h_separation",roundi(14.*unit))
 	_at(b,x,y,w,h)
 	return b
@@ -126,16 +131,22 @@ func install(ui)->void:
 	menu=ui
 	unit=1.155 if ui.phone else 1.
 	active=_style("e7d5ad",32)
-	resting=StyleBoxEmpty.new()
+	resting=_style("F3E7D4",20,6)
+	resting.border_color=Color("E5D2B8")
+	resting.border_width_bottom=2
 	shade.color=Color("18272391")
 	shade.gui_input.connect(_outside)
 	ui.tray.add_child(shade)
 	ui.tray.add_child(drawer)
 	drawer.name="EverydayMenu"
 	var frame:=_style(LIGHT,22)
-	frame.shadow_color=Color("0c231f56")
-	frame.shadow_size=18
-	frame.shadow_offset=Vector2(0,7)
+	frame.bg_color=Color("FFF8EEF5")
+	frame.set_corner_radius_all(28)
+	frame.border_color=Color("E2CEB2")
+	frame.set_border_width_all(2)
+	frame.shadow_color=Color("3A241A40")
+	frame.shadow_size=22
+	frame.shadow_offset=Vector2(0,9)
 	drawer.add_theme_stylebox_override("panel",frame)
 	_at(drawer,0,0,984,588)
 	drawer.position=(Vector2(1280,800)-drawer.size)*.5
@@ -151,15 +162,19 @@ func install(ui)->void:
 	change=_link(body,"存档与设置",654,12,160,70,_settings,false,19)
 	_link(body,"收起",839,16,110,59,ui.toggle_menu,true)
 	_rule(body,90,36,912)
-	var card:=_link(body,"生活",36,117,367,301,ui.show_page.bind("生活"),true,32)
+	var card:=_link(body,"生活",36,117,367,301,ui.show_page.bind("生活"),true,34)
 	life_card=card
 	for state in ["normal","hover","pressed"]:
-		var tile:=_style({"normal":PINE,"hover":"397663","pressed":"214940"}[state],20,5)
+		var tile:=_style({"normal":"E88846","hover":"F39B57","pressed":"D57633"}[state],26,5)
 		tile.content_margin_top=193.*unit
 		tile.content_margin_bottom=22.*unit
+		tile.border_color=Color("C96F2E")
+		tile.border_width_bottom=5
 		card.add_theme_stylebox_override(state,tile)
+	card.add_theme_color_override("font_color",Color("3A2415"))
+	card.add_theme_color_override("font_hover_color",Color("3A2415"))
 	Icon.new().attach(card,"生活",165.*unit,101.*unit,.368,true)
-	today_line=_label(card,"",10,240,347,44,18,"ffe4ac")
+	today_line=_label(card,"",10,240,347,44,18,"5A2E12")
 	today_line.name="TodayHint"
 	today_line.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	today_line.visible=false

@@ -5,6 +5,7 @@ const RoundFace=preload("res://snow_street/diary/ChillRoundF.res")
 const Album=preload("res://snow_street/diary/winter_album.res")
 const Guide=preload("res://snow_street/tale_guide.gd")
 const Faces=preload("res://snow_street/badges.res")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
 const INK="364d43"
 const PINE="276054"
 const RED="a54039"
@@ -31,27 +32,18 @@ static func box(fill:String,rim:String,r:int,h:int,v:int)->StyleBoxFlat:
 	s.set_corner_radius_all(r)
 	s.border_color=Color(rim)
 	s.set_border_width_all(1)
-	s.border_width_bottom=2
+	s.border_width_bottom=2 if r>=6 else 1
 	s.content_margin_left=h
 	s.content_margin_right=h
 	s.content_margin_top=v
 	s.content_margin_bottom=v
+	s.corner_detail=14
+	s.anti_aliasing=true
 	return s
 
 static func dress(b:Button,primary:bool,phone:bool,pt:int)->void:
-	var bg:="246050" if primary else "fbf0d8"
-	var normal:=box(bg,"19463e" if primary else "debf91",11,12,5)
-	b.add_theme_stylebox_override("normal",normal)
-	b.add_theme_stylebox_override("hover",box("31725c" if primary else "ffe4b9","224c3f" if primary else "d5a36e",11,12,5))
-	b.add_theme_stylebox_override("pressed",box("91433d","682e2e",11,12,5))
-	b.add_theme_stylebox_override("disabled",box("f0eada","ded3bd",11,12,5))
-	b.add_theme_color_override("font_color",Color(PAPER if primary else "68472f"))
-	b.add_theme_color_override("font_hover_color",Color("fff4cd" if primary else "8e3129"))
-	b.add_theme_color_override("font_pressed_color",Color(PAPER))
-	b.add_theme_color_override("font_disabled_color",Color("948675"))
-	b.add_theme_font_size_override("font_size",maxi(pt,25 if phone else 17))
-	b.add_theme_font_override("font",Marker if primary else RoundFace)
-	b.custom_minimum_size.y=62 if phone else 38
+	var kind:="primary" if primary else Warm.infer_kind(b.text,false)
+	Warm.dress_button(b,kind,maxi(pt+2,24) if phone else maxi(pt+2,19),70 if phone else 50,phone)
 
 static func typeset(ui,branch:Node)->void:
 	# 个别页签、邮票和回信会在公共控件创建后指定加粗。沿用其强调关系。

@@ -146,7 +146,7 @@ func _add(node: Node2D,x: float,y: float,factor := 1.0) -> void:
 
 
 func _tab(x: float,caption: String,callback: Callable,primary := false) -> void:
-	Trim.button(_sheet,Rect2(x-91,719,182,54),"primary" if primary else "paper",caption,callback)
+	Trim.button(_sheet,Rect2(x-91,715,182,58),"primary" if primary else "paper",caption,callback)
 
 
 func _hotspot(rect: Rect2,tip: String,action: Callable) -> void:

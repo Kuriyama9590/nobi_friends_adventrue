@@ -161,6 +161,7 @@ func _refresh()->void:
 	_usable=_protected()
 	view.caution=""
 	if not _usable:view.caution="现场未能保存。这里只能查看和导出已保存的进度，请返回菜单保存后再上传或恢复。"
+	elif game.autosave.has_held_auto():view.caution="有自动档在游玩期间被替换，已保留原件并跳过。确认恢复时仍会备份原件。"
 	elif not _auto_saved:view.caution="两份自动档无法读取，已保留原件。已核对手动存档与当前进度一致。"
 	elif current.get("skipped",false):view.caution="有存档无法读取，已跳过。请核对所选存档的来源、时间和余额。"
 
@@ -168,7 +169,8 @@ func _protected()->bool:
 	if manual!=game.user_save or expected.is_empty() or transfer.has_pending(manual):return false
 	if local.is_empty() or expected.get(local.source,"")!=local.sha256:return false
 	if not _auto_saved and local.source!="manual":return false
-	return game.autosave.protects_scene(game,expected,"" if _auto_saved else local.sha256)
+	if not game.autosave.protects_scene(game,expected,"" if _auto_saved else local.sha256):return false
+	return not _auto_saved or game.autosave.matches_auto_preview(local)
 
 func _scene_text()->String:
 	if _usable or _auto_saved or game.closing or manual!=game.user_save or transfer.has_pending(manual):return ""

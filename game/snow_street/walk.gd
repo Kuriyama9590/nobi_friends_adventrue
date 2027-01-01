@@ -38,6 +38,47 @@ static func plaza_display(p:Vector2)->bool:
 # 角色中心到后巷陈设外表面的余量，与街杆碰撞余量一致。旧安全线 -63.65 / -34.35 均在这条线之外。
 const DISPLAY_R:=.33
 
+# 第二批 07–09 街角热饮炉、木凳与两筐补货水果篮。坐标和轮廓取自
+# garden_corner_art.gd 的真实模型：炉为圆角 .10 的 .56 米方体，凳为六点凸包，
+# 两筐为半径 .2312 米的圆。0.70 沿用听雪亭实测最宽 Bibi 0.658 后再留摆耳余量，
+# 只按原轮廓向外扩角色圆，不把整段巷道围成方盒。
+const CORNER_MARGIN:=.70
+const CORNER_STOVE_CENTER:=Vector2(-29.10,-35.18)
+const CORNER_STOVE_HALF:=.28
+const CORNER_STOVE_CORNER:=.10
+const CORNER_STOOL:=[Vector2(-28.88,-35.57),Vector2(-28.36,-35.57),Vector2(-28.36,-35.11),
+	Vector2(-28.4432,-35.105),Vector2(-28.7968,-35.105),Vector2(-28.88,-35.11)]
+const CORNER_BASKETS:=[Vector2(-34.69,-32.45),Vector2(-34.69,-31.90)]
+const CORNER_BASKET_R:=.2312
+const CORNER_MIN:=Vector2(-35.65,-36.30)
+const CORNER_MAX:=Vector2(-27.65,-30.95)
+
+static func _corner_round_box_distance(p:Vector2)->float:
+	var q:=(p-CORNER_STOVE_CENTER).abs()-Vector2.ONE*(CORNER_STOVE_HALF-CORNER_STOVE_CORNER)
+	return Vector2(maxf(q.x,0.),maxf(q.y,0.)).length()+minf(maxf(q.x,q.y),0.)-CORNER_STOVE_CORNER
+
+static func _corner_polygon_near(p:Vector2)->bool:
+	var inside:=true
+	var nearest:=INF
+	var margin_sq:=CORNER_MARGIN*CORNER_MARGIN
+	for i in CORNER_STOOL.size():
+		var a:Vector2=CORNER_STOOL[i]
+		var b:Vector2=CORNER_STOOL[(i+1)%CORNER_STOOL.size()]
+		var edge:=b-a
+		var delta:=p-a
+		if edge.cross(delta)<0.:inside=false
+		var t:=clampf(delta.dot(edge)/edge.length_squared(),0.,1.)
+		nearest=minf(nearest,delta.distance_squared_to(edge*t))
+	return inside or nearest<=margin_sq
+
+static func at_garden_corner(p:Vector2)->bool:
+	if p.x<CORNER_MIN.x or p.x>CORNER_MAX.x or p.y<CORNER_MIN.y or p.y>CORNER_MAX.y:return false
+	var basket_r:=CORNER_BASKET_R+CORNER_MARGIN
+	for center in CORNER_BASKETS:
+		if p.distance_squared_to(center)<=basket_r*basket_r:return true
+	if _corner_round_box_distance(p)<=CORNER_MARGIN:return true
+	return _corner_polygon_near(p)
+
 # 按 tools/snow_craft.js backLane10 的真实朝向逐段计算进深：
 # 西巷墙 x=-62、东巷墙 x=-36；售货机与窗在两侧对置，单车贴窗而海报在另一侧，花坛在东巷同侧。
 static func at_display(p:Vector2)->bool:
@@ -135,7 +176,7 @@ static func at_garden(p:Vector2)->bool:
 
 # 路面矩形画到地块边线。沿墙给身体、帽沿留出半米，另计门柱和墙帽厚度。
 # 街坊.js 的 A/B、E/主宅/F、南移后的 C/D 三排。主宅只在双柱中间开口。
-static func at_edge(p:Vector2)->bool:
+static func at_edge(p:Vector2, corner:=true)->bool:
 	var x:=p.x
 	var z:=p.y
 	# 咔嗒玩具屋通往裁缝铺。店角的木柱与南侧长椅头相接，给垂耳和毛球留足转身距离。
@@ -143,6 +184,7 @@ static func at_edge(p:Vector2)->bool:
 	# 四张长椅中间原有一条净宽 1.80 米的过道。
 	if x>=-61. and x<=-57. and z>=44.6 and z<=46.60 and absf(x+57.25)>.18:return true
 	if at_garden(p):return true
+	if corner and at_garden_corner(p):return true
 	# 北巷侧墙含雪帽的外沿在 -15.92 和 35.92，保留对面店铺的后退空间。
 	if z>=-39.65 and z<=-9. and x>=-16.42 and x<=36.42:return true
 	if z>=-9.6 and z<=21.67 and x>=-29.5 and x<=49.5:
@@ -184,6 +226,8 @@ func restore_point(p:Vector2)->Vector2:
 	# 旧版长椅内部本就不允许站人。只救回原先能到达、现在离椅背和店角太近的点。
 	if p.y>45. and p.y<46.32 and p.x> -61. and p.x< -44.9:return p
 	if at_edge(p) and not allows(p):
+		# 新街角只迁回旧规则原本可站的坐标；旧版在路外或旧陈设里的坏点原样留给验档拒绝。
+		if at_garden_corner(p) and not allows(p,false):return p
 		for n in range(1,25):
 			for k in 24:
 				var q:=p+Vector2.RIGHT.rotated(k*TAU/24.)*(n/16.)
@@ -209,7 +253,7 @@ static func on_threshold(p:Vector2)->bool:
 		if absf(p.x-door.x)<.41 and p.y>=door.y-1.18 and p.y<=door.y-.51:return true
 	return false
 
-func allows(p:Vector2)->bool:
+func allows(p:Vector2, corner:=true)->bool:
 	var x:=p.x
 	var z:=p.y
 	if x< -77.7 or x>96.8 or not p.is_finite():return false
@@ -226,7 +270,7 @@ func allows(p:Vector2)->bool:
 			break
 	if not inside and not on_threshold(p):return false
 	# 门厅两边的灯树长椅。北侧贴着橱窗，碰撞留出队员转身余量。
-	if at_edge(p) or at_seat(p) or at_display(p):return false
+	if at_edge(p,corner) or at_seat(p) or at_display(p):return false
 	if absf(x-12.84)<.39 and absf(z+46.263)<.4:return false
 	if z< -45.84 and z> -48.41 and (absf(x-5.94)<1.52 or absf(x-10.45)<1.52):return false
 	if x>=-62 and x<=-36 and z> -35.96 and z<17.96 and absf(x+49)>3.96 and absf(z+9)>3.02 and not on_threshold(p):return false

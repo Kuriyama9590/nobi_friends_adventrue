@@ -48,10 +48,9 @@ func _ready() -> void:
 	add_child(controls)
 	controls.size = Vector2(1280,800)
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Microsoft YaHei","Noto Sans CJK SC","PingFang SC"])
+	var font:=UI.Warm.MARKER
 	controls.theme = Theme.new()
-	controls.theme.default_font = font
+	controls.theme.default_font = UI.Warm.ROUND
 	controls.theme.set_font("bold","Label",font)
 	controls.add_child(bearing)
 	controls.add_child(minimap)
@@ -137,7 +136,7 @@ func _surface(rect: Rect2,motif: String) -> Control:
 
 func _hints() -> void:
 	_guide = _surface(Rect2(28,98,0,40),"task")
-	objective = UI.label(_guide,"",Rect2(37,0,0,40),17,Trim.IVORY)
+	objective = UI.label(_guide,"",Rect2(37,0,0,40),19,Trim.IVORY)
 	_guide.hide()
 	help = _surface(Rect2(28,740,0,38),"help")
 	var keys := UI.label(help,"WASD 移动    Shift 跑    滚轮 缩放    E 互动    Tab 地图    B 书    C 收藏    M 声音    F2 净屏",Rect2(18,0,0,38),16,Trim.IVORY)
@@ -154,8 +153,8 @@ func _dialogue() -> void:
 	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(_portrait)
 	speaker = UI.label(panel,"",Rect2(24,76,116,33),19,Trim.IVORY,true,HORIZONTAL_ALIGNMENT_CENTER)
-	message = UI.label(panel,"",Rect2(178,20,914,42),22,Trim.COCOA,true)
-	hint = UI.label(panel,"",Rect2(178,65,914,34),18,Trim.SEA)
+	message = UI.label(panel,"",Rect2(178,20,914,42),24,UI.Warm.INK)
+	hint = UI.label(panel,"",Rect2(178,65,914,34),19,UI.Warm.PINE)
 	# 找到材料后，剧情可直接补写 hint.text。
 	hint.minimum_size_changed.connect(_align_line)
 	for i in 3:
@@ -196,8 +195,12 @@ func say(who: String,line: String,task := "",options: Array = []) -> void:
 	action.hide()
 	help.hide()
 	var count := mini(options.size(),buttons.size())
-	message.size.x = 914-138*count
-	hint.size.x = message.size.x
+	var span:=914-138*count
+	for label in [message,hint]:
+		var px:=24 if label==message else 19
+		while px>17 and UI.Warm.ROUND.get_string_size(label.text,0,-1,px).x>span:px-=1
+		label.add_theme_font_size_override("font_size",px)
+		label.size.x=span
 	for i in buttons.size():
 		var b := buttons[i]
 		b.visible = i < count

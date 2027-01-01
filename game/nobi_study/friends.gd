@@ -96,12 +96,7 @@ func _styles() -> void:
 	for i in tabs.size():
 		var button:=tabs[i]
 		var on:bool=selected==i-1
-		var bgstyle:=controls[0].get_theme_stylebox("normal").duplicate() as StyleBoxFlat
-		bgstyle.bg_color=Color("ffe0a2") if on else Color("16383bea")
-		button.add_theme_stylebox_override("normal",bgstyle)
-		for state in ["pressed","hover"]:button.add_theme_stylebox_override(state,controls[0].get_theme_stylebox("hover"))
-		button.add_theme_color_override("font_color",Color("55362c") if on else Color("fff5d8"))
-		for state in ["font_pressed_color","font_hover_color"]:button.add_theme_color_override(state,Color("55362c"))
+		UI.face(button,"tab_on" if on else "hud",20)
 	controls[8].text="左视  L"
 	controls[5].text="返回" if compare else "画稿对照"
 	tags[0].text="分层画稿"
@@ -257,7 +252,7 @@ func _setup_pairs() -> void:
 	timeline.tooltip_text="拖动查看动作，逗号和句号逐帧，空格继续"
 	for style in ["slider","grabber_area","grabber_area_highlight"]:
 		var bar:=StyleBoxFlat.new()
-		bar.bg_color=Color("183a3aeb" if style=="slider" else "ffdc94")
+		bar.bg_color=Warm.PINE_DEEP if style=="slider" else Warm.GOLD
 		bar.content_margin_top=4.
 		bar.content_margin_bottom=4.
 		bar.set_corner_radius_all(4)
@@ -465,16 +460,9 @@ func _chip(caption:String,x:float,y:float,w:float,h:float) -> Button:
 	return b
 
 func _paint_chip(b:Button,on:bool,header:bool) -> void:
-	var style:=StyleBoxFlat.new()
-	style.set_corner_radius_all(13)
-	style.bg_color=Color("ffe1a1") if on else Color("173d3eeb" if header else "254e51f7")
-	style.set_border_width_all(1)
-	style.border_color=Color("ffedc64d")
-	b.add_theme_stylebox_override("normal",style)
-	b.add_theme_color_override("font_color",Color("542e29") if on else Color("fff4d9"))
-	for state in ["hover","pressed"]:
-		b.add_theme_stylebox_override(state,controls[0].get_theme_stylebox("hover"))
-		b.add_theme_color_override("font_"+state+"_color",Color("512e28"))
+	var kind:="tab_on" if header and on else "primary" if on else "hud" if header else "mint"
+	var px:=17 if b.size.y<40 or b.size.x<90 else 20
+	UI.face(b,kind,px)
 
 func open_page(index:int) -> void:
 	page=index
@@ -512,7 +500,7 @@ func _refresh_panel() -> void:
 		b.visible=i<buttons.size() and not (page==0 and selected>=0 and i==6)
 		if not b.visible:continue
 		b.text=buttons[i]
-		b.add_theme_font_size_override("font_size",15 if page==7 else 19)
+		b.tooltip_text=buttons[i]
 		var row:=floori(float(i)/columns)
 		var in_row:=mini(count-row*columns,columns)
 		b.position=Vector2(640.+(i%columns-in_row*.5)*(width+7.)+3.5,723+row*37)

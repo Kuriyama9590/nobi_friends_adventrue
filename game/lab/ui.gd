@@ -2,31 +2,33 @@ extends RefCounted
 
 const Art = preload("res://actor/art.gd")
 const Glyph = preload("res://lab/glyph.gd")
-const INK := Color("273f42")
-const MUTED := Color("587073")
-const LINE := Color("dce4df")
-const TEAL := Color("207a70")
-const PALE := Color("e3f4ee")
-const ORANGE := Color("ed7046")
-const PAPER := Color("fffefa")
+const Warm = preload("res://snow_street/ui/warm_ui.gd")
+const INK := Warm.INK
+const MUTED := Warm.EXIT_INK
+const LINE := Warm.BORDER
+const TEAL := Warm.PINE
+const PALE := Warm.MINT
+const ORANGE := Warm.APRICOT
+const PAPER := Warm.PAPER_SOLID
 
+# 固定画布的按钮自带字层、头像或符号。只裁去主题内距，保留原触区和各状态。
+static func face(b:Button, kind:String, pixels:int) -> void:
+	Warm.dress_button(b,kind,pixels,1)
+	for state in ["normal","hover","pressed","hover_pressed","disabled","focus"]:
+		var sb:=b.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		sb.set_content_margin_all(0.)
+		sb.set_corner_radius_all(mini(int(b.size.y*.5),sb.corner_radius_top_left))
+		if b.size.y<54:sb.shadow_size=mini(4,sb.shadow_size)
+		b.add_theme_stylebox_override(state,sb)
 
 static func style(fill: Color, radius: int, border := Color.TRANSPARENT) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = fill
-	box.set_corner_radius_all(radius)
-	if border.a > 0:
-		box.border_color = border
-		box.set_border_width_all(1)
-	return box
-
+	return Warm.make_box(fill,border,radius,1 if border.a>0. else 0,0,0)
 
 static func card(parent: Control, rect: Rect2, fill := PAPER, radius := 18) -> Panel:
 	var panel := Panel.new()
-	var box := style(fill, radius, Color("daddd5"))
-	box.shadow_color = Color("37372809")
-	box.shadow_offset = Vector2(0, 3)
-	box.shadow_size = 1
+	var chip:=rect.size.y<=56.
+	var box:=Warm.make_box(fill,Warm.BORDER_SOFT,roundi(rect.size.y*.5) if chip else maxi(radius,Warm.R_OUTER),2,0,0,.09)
+	if chip:box.shadow_size=4
 	panel.add_theme_stylebox_override("panel", box)
 	panel.position = rect.position
 	panel.size = rect.size
@@ -46,8 +48,7 @@ static func label(parent: Control, text: String, rect: Rect2, pixels := 18, colo
 	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	note.add_theme_color_override("font_color", color)
 	note.add_theme_font_size_override("font_size", pixels)
-	if bold:
-		note.add_theme_font_override("font", parent.get_theme_font("bold", "Label"))
+	note.add_theme_font_override("font", Warm.MARKER if bold else Warm.ROUND)
 	parent.add_child(note)
 	return note
 
@@ -86,24 +87,26 @@ static func button(parent: Control, rect: Rect2, title: String, symbol: String, 
 	var icon_pos := b.size * 0.5
 	var text_rect := Rect2(Vector2.ZERO, b.size)
 	var side := 21
-	var pixels := 17
+	var pixels := 19
 	match variant:
 		"switch":
 			icon_pos.x = 23
 			text_rect = Rect2(44, 0, b.size.x - 90, b.size.y)
-			pixels = 16
+			pixels = 20
 			b.draw.connect(_draw_switch.bind(b))
 		"transport":
 			side = 26
 		"speed":
-			pixels = 16
+			pixels = 18
 		"friend":
 			text_rect = Rect2(44, 0, b.size.x - 49, b.size.y)
-			pixels = 16
+			pixels = 17
 		_:
 			if symbol and title:
 				icon_pos.x = 23
-				text_rect.position.x += 16
+				text_rect.position.x = 37
+				text_rect.size.x -= 42
+				if Warm.ROUND.get_string_size(title,0,-1,pixels).x>text_rect.size.x:pixels=16
 	if symbol:
 		icon(b, symbol, icon_pos, side).name = "Icon"
 	if title:
@@ -115,29 +118,19 @@ static func button(parent: Control, rect: Rect2, title: String, symbol: String, 
 
 static func select(b: Button, active: bool) -> void:
 	var variant: String = b.get_meta("variant")
-	var fg := TEAL if active else INK
-	var bg := PALE if active else Color.TRANSPARENT
-	var outline := Color.TRANSPARENT
-	var rounding := 10
+	var kind:="ghost"
 	match variant:
-		"transport":
-			rounding = 30
-			bg = TEAL
-			fg = Color.WHITE
-		"switch":
-			bg = Color("f6f7f2")
-			fg = INK
-		"friend", "outlined":
-			bg = PALE if active else PAPER
-			outline = Color("a6d5c6") if active else LINE
-		"speed":
-			bg = TEAL if active else Color("f3f5f1")
-			fg = Color.WHITE if active else MUTED
+		"transport":kind="primary"
+		"speed":kind="tab_on" if active else "tab_off"
+		"switch":kind="mint" if active else "secondary"
+		"outlined":kind="sky" if active else "secondary"
+		"friend":kind="primary" if active else "hud"
+		_:kind="mint" if active else "ghost"
 	b.set_meta("selected", active)
-	var hover := bg.lightened(0.12) if bg == TEAL else Color("deefe8")
-	b.add_theme_stylebox_override("normal", style(bg, rounding, outline))
-	b.add_theme_stylebox_override("hover", style(hover, rounding, outline))
-	b.add_theme_stylebox_override("pressed", style(hover.darkened(0.07), rounding, outline))
+	if b.get_meta("warm_kind","")!=kind:
+		b.set_meta("warm_kind",kind)
+		face(b,kind,19)
+	var fg:=b.get_theme_color("font_disabled_color" if b.disabled else "font_color")
 	if b.has_node("Text"):
 		b.get_node("Text").add_theme_color_override("font_color", fg)
 	if b.has_node("Icon"):

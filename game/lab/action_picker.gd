@@ -9,8 +9,8 @@ const ALL := "全部动作"
 const FAVORITES := "我的收藏"
 const RECENT := "最近使用"
 const LIMIT := 10
-const ROW := 42
-const PANEL_SIZE := Vector2(534,464)
+const ROW := 53
+const PANEL_SIZE := Vector2(604,558)
 
 var catalog := Catalog.new()
 var current := {}
@@ -42,19 +42,15 @@ func _ready() -> void:
 	_load_settings()
 	_panel = UI.card(self,Rect2(Vector2.ZERO,PANEL_SIZE),UI.PAPER,16)
 	_panel.mouse_filter = MOUSE_FILTER_STOP
-	var box := UI.style(UI.PAPER,16,Color("b9d4c9"))
-	box.shadow_color = Color("153a4030")
-	box.shadow_size = 12
-	box.shadow_offset = Vector2(0,4)
-	_panel.add_theme_stylebox_override("panel",box)
+	_panel.add_theme_stylebox_override("panel",UI.Warm.make_box(UI.PAPER,UI.LINE,26,2,0,0,.16))
 	_build_search()
 	_build_filters()
-	_scroll = _make_scroll(150,370)
+	_scroll = _make_scroll(161,426)
 	_list.add_theme_constant_override("separation",0)
 	_scroll.add_child(_list)
-	_empty = UI.label(_panel,"",Rect2(152,186,364,90),16,UI.MUTED,false,HORIZONTAL_ALIGNMENT_CENTER)
-	_count = UI.label(_panel,"",Rect2(22,417,212,34),15,UI.TEAL,true)
-	UI.label(_panel,"↑ ↓  选择     Enter  播放     Esc  关闭",Rect2(230,417,282,34),14,
+	_empty = UI.label(_panel,"",Rect2(166,186,404,90),16,UI.MUTED,false,HORIZONTAL_ALIGNMENT_CENTER)
+	_count = UI.label(_panel,"",Rect2(22,511,212,34),17,UI.TEAL,true)
+	UI.label(_panel,"↑ ↓  选择     Enter  播放     Esc  关闭",Rect2(230,511,350,34),16,
 		UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT)
 
 
@@ -64,35 +60,32 @@ func _make_scroll(x: int, width: int) -> ScrollContainer:
 	scroll.size = Vector2(width,ROW*8)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_panel.add_child(scroll)
-	var bar := scroll.get_v_scroll_bar()
-	bar.add_theme_stylebox_override("scroll",UI.style(Color("edf1eb"),5))
-	for state in ["grabber","grabber_highlight","grabber_pressed"]:
-		bar.add_theme_stylebox_override(state,UI.style(Color("9abeb3"),5))
-	bar.custom_minimum_size.x = 9
+	UI.Warm.dress_scroll(scroll)
 	return scroll
 
 
 func _build_search() -> void:
 	search_box.position = Vector2(16,14)
-	search_box.size = Vector2(440,46)
+	search_box.size = Vector2(500,46)
 	search_box.placeholder_text = "搜索动作、关键词或拼音首字母"
 	search_box.accessibility_name = "搜索动作"
 	search_box.clear_button_enabled = true
-	search_box.add_theme_font_size_override("font_size",17)
+	UI.Warm.dress_line_edit(search_box)
+	search_box.add_theme_font_size_override("font_size",19)
 	search_box.add_theme_color_override("font_color",UI.INK)
 	search_box.add_theme_color_override("font_placeholder_color",UI.MUTED)
 	search_box.add_theme_color_override("caret_color",UI.TEAL)
 	search_box.add_theme_color_override("selection_color",UI.TEAL)
 	search_box.add_theme_color_override("clear_button_color",UI.MUTED)
-	var style := UI.style(Color("f5faf7"),11,UI.TEAL)
+	var style := UI.style(UI.PALE,18,UI.TEAL)
 	style.content_margin_left = 43
 	style.content_margin_right = 12
 	search_box.add_theme_stylebox_override("normal",style)
-	search_box.add_theme_stylebox_override("focus",StyleBoxEmpty.new())
+	search_box.add_theme_stylebox_override("focus",style)
 	_panel.add_child(search_box)
 	UI.icon(search_box,"search",Vector2(23,23),21,UI.TEAL)
 	search_box.text_changed.connect(func(_text): _sync_query())
-	UI.button(_panel,Rect2(465,14,53,46),"关闭","",close,"plain","关闭  Esc")
+	UI.button(_panel,Rect2(524,14,64,46),"关闭","",close,"plain","关闭  Esc")
 
 
 func _build_filters() -> void:
@@ -105,11 +98,11 @@ func _build_filters() -> void:
 	_make_scroll(14,133).add_child(column)
 	for i in filters.size():
 		var title: String = filters[i]
-		var b := UI.button(column,Rect2(0,ROW*i,122,39),title,"",_select_filter.bind(title),"plain")
+		var b := UI.button(column,Rect2(0,ROW*i,122,46),title,"",_select_filter.bind(title),"plain")
 		var text := b.get_node("Text")
-		text.add_theme_font_size_override("font_size",16)
+		text.add_theme_font_size_override("font_size",17)
 		if i < 3:
-			UI.icon(b,["list","star","recent"][i],Vector2(20,19),19,UI.TEAL)
+			UI.icon(b,["list","star","recent"][i],Vector2(16,23),19,UI.TEAL)
 			text.position.x = 10
 		filter_buttons[title] = b
 
@@ -268,8 +261,8 @@ func _refresh() -> void:
 
 func _build_row(entry: Dictionary) -> Control:
 	var line := Control.new()
-	line.custom_minimum_size = Vector2(354,ROW)
-	var button := UI.button(line,Rect2(0,0,312,40),entry.title,"",_pick.bind(entry.id))
+	line.custom_minimum_size = Vector2(404,ROW)
+	var button := UI.button(line,Rect2(0,0,352,46),entry.title,"",_pick.bind(entry.id))
 	button.name = "Action"
 	button.add_theme_stylebox_override("disabled",UI.style(Color("f2f3ef"),9))
 	var symbol: String = entry.key
@@ -279,17 +272,17 @@ func _build_row(entry: Dictionary) -> Control:
 		symbol = "sync"
 	elif entry.key in Catalog.Showcase.CLIPS:
 		symbol = "bag"
-	UI.icon(button,symbol,Vector2(18,20),19,UI.MUTED)
+	UI.icon(button,symbol,Vector2(18,23),19,UI.MUTED)
 	var text := button.get_node("Text")
 	text.position.x = 35
-	text.size.x = 78
+	text.size.x = 98
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	text.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	if entry.title.length() > 4:
 		button.tooltip_text = entry.title
-	UI.label(button,entry.category,Rect2(114,0,60,40),14,UI.MUTED).name = "Category"
-	UI.label(button,"",Rect2(174,0,128,40),14,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT).name = "Info"
-	UI.button(line,Rect2(313,0,40,40),"","star",_favorite.bind(entry.id)).name = "Star"
+	UI.label(button,entry.category,Rect2(136,0,77,46),16,UI.MUTED).name = "Category"
+	UI.label(button,"",Rect2(211,0,132,46),16,UI.MUTED,false,HORIZONTAL_ALIGNMENT_RIGHT).name = "Info"
+	UI.button(line,Rect2(358,0,46,46),"","star",_favorite.bind(entry.id)).name = "Star"
 	return line
 
 

@@ -2,6 +2,8 @@ extends RefCounted
 ## 上架只保存报价，不转移物品。打包后仍可反悔，找零正确才从原账本扣实物。
 const Catalog = preload("res://snow_street/shop_catalog.gd")
 const Recipes = preload("res://snow_street/kitchen_recipes.gd")
+const Pantry = preload("res://snow_street/pantry.gd")
+const Breakfast = preload("res://snow_street/weekend_breakfast_stall.gd")
 const X := [-19.35,-16.65,-9.2,-6.55]
 const HOURS := [9,17]
 const CLOTH := ["莓红格","松叶绿","蜂蜜黄"]
@@ -50,6 +52,7 @@ var message := ""
 var revision := 0
 var destination := -1
 var traveler := -1
+var breakfast := Breakfast.new()
 
 static func date(sim) -> int:
 	return sim.year*10000+sim.month*100+sim.date
@@ -87,14 +90,19 @@ static func shortcut(sim) -> bool:
 	return here>=0 and (here==m.cart or (here==m.destination and m.traveler==sim.selected))
 
 func travel(sim,index:int) -> bool:
-	if index not in range(4) or not daytime(sim) or not available(sim):return false
+	if index not in range(4) or not daytime(sim):return false
+	var returning_breakfast:bool=breakfast.active
+	if breakfast.active:
+		if index!=breakfast.cart:return _fail("早餐铺正在营业，先收摊或回到原摊。")
+	elif not available(sim):return false
 	if sim.meeting or sim.story>0.:
 		sim.say("等大家忙完，再去摆摊吧。")
 		return false
 	# 先让整队追加成功，再登记快捷入口。满载不能覆盖原行程或留下假目的地。
 	if not sim.order(0,landing(index),"周末集市 · %d 号摊"%(index+1),true):return false
-	destination=index
-	traveler=sim.selected
+	if not returning_breakfast:
+		destination=index
+		traveler=sim.selected
 	return true
 
 func _fail(words:String) -> bool:
@@ -137,11 +145,18 @@ func update(sim,_dt:float) -> void:
 	if destination>=0 and (traveler!=sim.selected or not daytime(sim) or (sim.actor().tasks.is_empty() and _near(sim.actor())!=destination)):
 		destination=-1
 		traveler=-1
-	if cart<0:return
+	if breakfast.active:
+		breakfast.update(self,sim)
+		return
+	if cart<0:
+		breakfast.update(self,sim)
+		return
 	if day!=date(sim) or sim.minutes>=HOURS[1]*60 or sim.minutes<HOURS[0]*60 or sim.days.tale.active():
 		_close(sim,"集市收摊啦。")
+	breakfast.update(self,sim)
 
 func available(sim) -> bool:
+	if breakfast.active:return false
 	return day<=date(sim) and (day!=date(sim) or turn<CAP)
 
 ## 今天未开市或仍有客人就指向今天。周六收摊后仍可赶周日那一场。
@@ -161,6 +176,7 @@ func next_session(sim) -> int:
 
 func _check(sim) -> bool:
 	update(sim,0.)
+	if breakfast.active:return _fail("早餐铺正在营业，先在早餐页完成或收摊。")
 	if cart<0:return _fail("今天还没开摊。")
 	if owner!=sim.selected or spot(sim)!=cart:return _fail("请摊主回到自己的摊前。")
 	if not available(sim):return _fail("今天的客人都逛完啦。")
@@ -168,6 +184,7 @@ func _check(sim) -> bool:
 
 func open_stall(sim,index:int,palette:=0,board:=0,mate:=-1,role:=0) -> bool:
 	update(sim,0.)
+	if breakfast.active:return _fail("早餐铺正在营业，先收摊再摆普通摊。")
 	if index not in range(4) or spot(sim)!=index:return _fail("周六、周日 9 点到 17 点，在西段摊车前开张。")
 	if cart>=0:return _fail("先把原来的摊位收好。")
 	if not available(sim):return _fail("今天的客人都逛完啦，下一场再来吧。")
@@ -193,6 +210,7 @@ func open_stall(sim,index:int,palette:=0,board:=0,mate:=-1,role:=0) -> bool:
 	return _change(sim,"开张啦！先选几样摆上来，不收摊位费。")
 
 func close(sim) -> bool:
+	if breakfast.active:return breakfast.close(self,sim,"早餐铺收摊啦")
 	if cart<0:return _fail("摊位已经收好了。")
 	return _close(sim,"收好摊布，回家啦。")
 
@@ -277,6 +295,7 @@ func unlist(sim,key:String) -> bool:
 	return _change(sim,"撤下了价签，东西还在原处。")
 
 func customer(offset:=0) -> Dictionary:
+	if breakfast.active:return breakfast.customer(self,offset)
 	if cart<0 or turn+offset>=CAP or offset<0:return {}
 	var index:=posmod(day+turn+offset,GUESTS.size())
 	var guest:String=GUESTS[index]
@@ -409,7 +428,8 @@ func save() -> Dictionary:
 	return {"version":1,"day":day,"cart":cart,"owner":owner,"helper":helper,"job":job,"cloth":cloth,
 		"destination":destination,"traveler":traveler,
 		"sign_id":sign_id,"turn":turn,"sold":sold,"revenue":revenue,"shelf":shelf.duplicate(true),
-		"regulars":regulars.duplicate(),"recipe_cards":recipe_cards.duplicate(),"greeted":greeted,"ticket":ticket}
+		"regulars":regulars.duplicate(),"recipe_cards":recipe_cards.duplicate(),"greeted":greeted,
+		"ticket":ticket,"breakfast":breakfast.save()}
 
 static func _valid_day(value:int) -> bool:
 	if value<20260101 or value>99991231:return false
@@ -438,10 +458,15 @@ func restore(data:Dictionary) -> bool:
 		d=d.duplicate()
 		d.destination=-1
 		d.traveler=-1
+	if not d.has("breakfast"):
+		d=d.duplicate()
+		d.breakfast={}
 	var example:=save()
 	if d.size()!=example.size():return false
 	for key in example:
 		if not d.has(key) or typeof(d[key])!=typeof(example[key]):return false
+	var next_breakfast:=Breakfast.new()
+	if not next_breakfast.restore(d.breakfast):return false
 	if d.version!=1 or (d.day!=0 and not _valid_day(d.day)):return false
 	if d.destination not in range(-1,X.size()) or d.traveler not in range(-1,5):return false
 	if (d.destination==-1)!=(d.traveler==-1):return false
@@ -452,7 +477,18 @@ func restore(data:Dictionary) -> bool:
 	if d.cart<0:
 		if d.owner!=-1 or d.helper!=-1 or not d.shelf.is_empty() or d.greeted:return false
 	elif d.owner<0 or d.owner==d.helper:return false
-	if d.shelf.size()>LIMIT or (d.greeted and d.turn>=CAP):return false
+	if next_breakfast.active:
+		if d.day!=next_breakfast.day or d.destination!=-1 or d.traveler!=-1:return false
+		if d.cart!=next_breakfast.cart or d.owner!=next_breakfast.owner or d.helper!=next_breakfast.helper or d.ticket!="":return false
+		if d.greeted!=(next_breakfast.stage in [1,2]):return false
+		if d.shelf.size()>1:return false
+		if next_breakfast.stage in [1,2] and d.shelf.size()!=1:return false
+		if d.turn==0 and d.shelf.size()!=1:return false
+		if not d.shelf.is_empty():
+			var current:Dictionary=d.shelf[0]
+			if current.key!=next_breakfast.dish_key or current.label!=next_breakfast.dish_label or current.price!=next_breakfast.dish_price:return false
+		if next_breakfast.practice and not next_breakfast.pairs.has(next_breakfast.pair_key()):return false
+	if d.shelf.size()>LIMIT or (not next_breakfast.active and d.greeted and d.turn>=CAP):return false
 	var listed:={}
 	for row in d.shelf:
 		if not row is Dictionary or row.size()!=3 or not row.get("key") is String or not _valid_key(row.key) or listed.has(row.key):return false
@@ -466,7 +502,8 @@ func restore(data:Dictionary) -> bool:
 		var when:Variant=d.recipe_cards[guest]
 		if not when is int or not _valid_day(when) or when>d.day:return false
 	for key in example:
-		if key!="version":set(key,d[key].duplicate(true) if d[key] is Array or d[key] is Dictionary else d[key])
+		if key!="version" and key!="breakfast":set(key,d[key].duplicate(true) if d[key] is Array or d[key] is Dictionary else d[key])
+	breakfast=next_breakfast
 	message=""
 	error=""
 	revision+=1

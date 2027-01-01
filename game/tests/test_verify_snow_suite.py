@@ -33,7 +33,22 @@ class SnapshotTests(unittest.TestCase):
         self.assertEqual(found - set(suite.SKIP), set(suite.CASES))
         normal, variants = suite.plan(set(suite.CASES), found)
         keys = normal + variants
-        self.assertEqual((len(normal), len(variants)), (278, 67))
+        additions16 = {"autonomous_daily_05", "autonomous_daily_outdoors", "breakfast_stall",
+                       "fridge_last_three", "garden_window_visitors", "river_exchange", "stair_walk_substeps"}
+        self.assertTrue(additions16 <= set(normal))
+        prior, prior_variants = suite.plan(set(suite.CASES) - additions16, found)
+        self.assertEqual((len(prior), len(prior_variants)), (282, 67))
+        self.assertEqual(([key for key in normal if key not in additions16], variants), (prior, prior_variants))
+        self.assertEqual((len(normal), len(variants)), (289, 67))
+        additions = {"save_same_mode", "jan_garden_pass", "autonomous_daily", "window_photo_ui"}
+        self.assertTrue(additions <= set(normal))
+        previous = suite.plan(set(suite.CASES) - additions, found)
+        self.assertEqual(([key for key in normal if key not in additions], variants), previous)
+        self.assertEqual(suite.user_args(self.root, "save_same_mode"), ["--isolated"])
+        self.assertEqual(suite.user_args(self.root, "autonomous_daily"), ["--isolated"])
+        self.assertEqual(suite.user_args(self.root, "window_photo_ui"),
+                         ["--free-life", "--isolated", "--touch-preview"])
+        self.assertEqual(suite.FOLDERS["jan_garden_pass"], "jan-garden-pass")
         self.assertEqual(keys[-3:], ["nye_supper.place-interrupts", "nye_idle.nc031", "nye_snap"])
         old_normal, old_variants = suite.plan(set(suite.CASES) - {"nye_snap"}, found)
         self.assertEqual(keys[:-1], old_normal + old_variants)
@@ -55,6 +70,46 @@ class SnapshotTests(unittest.TestCase):
         for key in keys:
             args = suite.user_args(self.root, key)
             self.assertEqual(len(args), len(set(args)), key)
+
+    def test_guarded_projects(self):
+        self.assertEqual(suite.GUARDED_PROJECTS, {
+            "river_exchange": "12-exchange/repair/_run",
+            "garden_window_visitors": ".asset-local/tonight-0101/08-garden-window-visitors",
+        })
+        suite.prepare_guarded(self.root, suite.GUARDED_PROJECTS)
+        for name, folder in suite.GUARDED_PROJECTS.items():
+            project = suite.project_for(self.root, name)
+            self.assertEqual(project, self.root / folder / "game")
+            self.assertFalse((project / "art/large.glb").samefile(self.asset))
+        with self.assertRaises(FileExistsError):
+            suite.prepare_guarded(self.root, suite.GUARDED_PROJECTS)
+        self.assertEqual(suite.user_args(self.root, "river_exchange"), ["--touch-preview"])
+        self.assertEqual(suite.FOLDERS["breakfast_stall"], "13-breakfast/_run")
+
+    def test_integration_proof(self):
+        def verdict(name, summary, app=None, tail=""):
+            project = suite.project_for(self.root, name)
+            folder = suite.FOLDERS.get(name, "snow_" + name)
+            user = project / "builds/verify" / folder / "appdata"
+            log = self.root / (name + ".log")
+            log.write_text("Godot Engine v4.8.stable\n" + summary + "\n" + tail, "utf8")
+            return suite.judge(self.root, dict(key=name, log=log.name, code=0, appdata=str(app or user)))["status"]
+
+        river = "RIVER_EXCHANGE 627 checks 0 failures"
+        self.assertEqual(verdict("river_exchange", river), "PASS")
+        self.assertEqual(verdict("river_exchange", river, self.root), "FAIL")
+        self.assertEqual(verdict("river_exchange", river.replace("627", "626")), "FAIL")
+        self.assertEqual(verdict("river_exchange", river, tail="ERROR: Timer\n"), "FAIL")
+        self.assertEqual(verdict("river_exchange", river, tail=river), "FAIL")
+        for name, line in [
+            ("garden_window_visitors", 'VISITOR_TEST_RESULT checks=152 failures=0 metrics={"frames":1}'),
+            ("autonomous_daily_05", "HY_AUTONOMOUS_DAILY_05 checks=208 failures=0 samples=7"),
+            ("autonomous_daily_outdoors", "HY_AUTONOMOUS_DAILY_OUTDOORS checks=219 failures=0 samples=13"),
+            ("fridge_last_three", "snow_fridge_last_three checks=223 failures=0 rendered=false layout= shots=0 taps=0"),
+            ("stair_walk_substeps", "SUMMARY mode=normal checks=1457 errors=0 rendered_frames=1367 subticks=1377"),
+            ("breakfast_stall", "snow_breakfast_stall 357 checks, 0 failures"),
+        ]:
+            self.assertEqual(verdict(name, line), "FAIL", name)
 
     def test_launch_equivalence(self):
         selected = {"daily_access", "yard_props", "mode_boundary", "nye_meal",
@@ -176,6 +231,25 @@ class SnapshotTests(unittest.TestCase):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_wall_arrivals(self):
+        rows = [
+            f'ARRIVE {i} p=(3.65, {y}) name=客厅照片墙 '
+            '{ "visible": false, "busy": false, "zone": 1, "spots": [(3.65, 3.45), (3.65, 5.65)], '
+            f'"occupants": {who}, "fixed_occupants": {who}, "photos": [] }}'
+            for i, (y, who) in enumerate([("3.45", "[[0], []]"), ("5.65", "[[0], [1]]")])
+        ]
+        reasons = []
+        suite.check_wall_arrivals(rows, reasons)
+        self.assertEqual(reasons, [])
+        for bad in (rows[::-1], rows[:1], rows + rows[:1],
+                    [rows[0], rows[1].replace("5.65", "5.64", 1)],
+                    [rows[0], rows[1].replace("[1]", "[2]", 1)],
+                    [rows[0], rows[1].replace('"fixed_occupants": [[0], [1]], ', '')],
+                    [rows[0], rows[1].replace('fixed_occupants": [[0]', 'fixed_occupants": [[3]')]):
+            reasons = []
+            suite.check_wall_arrivals(bad, reasons)
+            self.assertTrue(reasons, bad)
+
     def test_release_order_and_photo(self):
         releases = [
             "TRACKS_RELEASE case=auto natural_steps=39 diary=1 photos=0",
@@ -397,6 +471,23 @@ class EvidenceTests(unittest.TestCase):
                           lines + ["FAIL 旧触点穿透"], lines + ["ERROR: Shader compilation failed."]):
                 log.write_text("\n".join(wrong), encoding="utf8")
                 self.assertEqual(suite.judge(run, record)["status"], "FAIL")
+
+    def test_merged_tracks_sources_and_partial_evidence(self):
+        reasons = []
+        suite.check_sources(suite.GAME, {**suite.TRACK_SOURCES,
+                            "tests/snow_nye_tracks_turn.gd": suite.TURN_SCRIPT_SHA256,
+                            "tests/snow_family_tracks.gd": suite.FAMILY_TRACKS_SHA256}, reasons)
+        self.assertEqual(reasons, [])
+        for key, summary in [
+            ("family_tracks", "SNOW_FAMILY_TRACKS checks=181 failures=0"),
+            ("window_photo_ui", "WINDOW_PHOTO_UI 63 checks, 0 failures, 2 shutters, 0 PNG, 6 taps"),
+            ("jan_garden_pass", "SUMMARY baseline=false checks=97 failures=0"),
+        ]:
+            with self.subTest(key=key), tempfile.TemporaryDirectory() as tmp:
+                run = Path(tmp)
+                (run / "case.log").write_text("Godot Engine v4.8.stable\n" + summary, encoding="utf8")
+                record = dict(key=key, log="case.log", code=0)
+                self.assertEqual(suite.judge(run, record, project=suite.GAME)["status"], "FAIL")
 
     def test_wall_and_tracks_coverage(self):
         for key, summary in (

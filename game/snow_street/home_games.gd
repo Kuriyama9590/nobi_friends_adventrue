@@ -3,6 +3,8 @@ extends RefCounted
 const Choices = preload("res://snow_street/companion_choices.gd")
 const Concert = preload("res://snow_street/family_concert.gd")
 var concert := Concert.new()
+const Tent = preload("res://snow_street/home_tent.gd")
+var tent := Tent.new()
 const PAGE := "家庭游戏"
 const READY_MESSAGE := "藏好了！走近可疑的地方，再按 F 找人。"
 const TOY := "木质小火车"
@@ -122,6 +124,9 @@ func save() -> Dictionary:
 	if not concert.program.is_empty():
 		data.version = 2
 		data.concert = concert.program.duplicate(true)
+	if tent.built():
+		data.version = 3
+		data.tent = tent.save()
 	return data
 
 
@@ -174,24 +179,30 @@ static func _valid_session(data: Dictionary) -> bool:
 func restore(data: Variant) -> bool:
 	if not data is Dictionary or not data.has_all(["version", "rounds", "wins", "last", "session"]):
 		return false
-	if not data.version is int or data.version not in [1, 2] or not data.rounds is int or not data.wins is int:
+	if not data.version is int or data.version not in [1, 2, 3] or not data.rounds is int or not data.wins is int:
 		return false
 	if data.version == 1 and data.size() != 5:
 		return false
 	if data.version == 2 and (data.size() != 6 or not Concert.valid_program(data.get("concert"))):
 		return false
+	var next_tent := Tent.new()
+	if data.version == 3:
+		if data.size() != 6 + int(data.has("concert")) or not next_tent.restore(data.get("tent")): return false
+		if data.has("concert") and not Concert.valid_program(data.concert): return false
 	if data.rounds < 0 or data.rounds > 1000000000 or data.wins < 0 or data.wins > data.rounds:
 		return false
 	if not data.last is String or data.last.length() > 120 or not data.session is Dictionary or not _valid_session(data.session):
 		return false
 	if not data.session.is_empty() and data.rounds <= data.wins:
 		return false
+	if next_tent.active() and not data.session.is_empty(): return false
+	tent = next_tent
 	rounds = data.rounds
 	wins = data.wins
 	last = data.last
 	session = data.session.duplicate(true)
 	concert = Concert.new()
-	if data.version == 2:
+	if data.has("concert"):
 		concert.program = data.concert.duplicate(true)
 	message = ""
 	revision += 1
@@ -223,6 +234,7 @@ func _reachable(sim, from: Array, to: Array) -> bool:
 
 
 func start(sim) -> bool:
+	if tent.active(): return false
 	if active():
 		return _fail("这轮还在玩呢。")
 	if not _quiet(sim) or sim.pace <= 0. or sim.manual or concert.running or sim.days.furniture.reading.active():
@@ -348,6 +360,7 @@ func _intact(sim) -> bool:
 
 
 func update(sim, dt: float) -> void:
+	tent.update(sim, dt)
 	if not active() or dt <= 0.:
 		return
 	if not _intact(sim):

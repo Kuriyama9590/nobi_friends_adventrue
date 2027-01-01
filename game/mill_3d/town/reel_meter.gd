@@ -4,7 +4,8 @@ extends "res://old_boat/ink.gd"
 const Water=preload("res://mill_3d/town/moments_water.gd")
 const Etch=preload("res://mill_3d/town/etching.gd")
 const PAPER:=Color("fff3d2")
-const GOLD:=Color("ffd581")
+const Warm=preload("res://snow_street/ui/warm_ui.gd")
+const GOLD:=Warm.GOLD_SOFT
 const FOAM:=Color("8ee5bd")
 const WELL:=Color("102f36")
 var font: Font
@@ -23,21 +24,21 @@ func sync(state: Water,phase: float) -> void:
 
 
 func _text(s: String,x: float,y: float,w: float,px: int,tint: Color,align:=HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	draw_string(font,Vector2(x,y),s,align,w,px,tint)
+	draw_string(Warm.ROUND,Vector2(x,y),s,align,w,px+1,tint)
 
 
 func _draw() -> void:
 	# 等鱼时只看浮子与角色气泡。咬钩的短窗口才亮出按键和倒计时。
 	if not action or action.mode=="cast": return
 	if action.mode=="bite":
-		Etch.plate(self,Rect2(526,718,228,53),Etch.ENAMEL,10.,true)
+		draw_style_box(Warm.button_style("pine","hover",26),Rect2(526,718,228,53))
 		_text("按住 E 或鼠标左键",526,748,228,19,GOLD,HORIZONTAL_ALIGNMENT_CENTER)
 		var span:=clampf(1.-action.age/2.7,0,1)
 		box(Rect2(546,756,maxf(5.,188.*span),4),GOLD,2)
 		return
 	var inside:=action.in_zone()
 	var accent:=FOAM if inside else GOLD
-	Etch.plate(self,Rect2(254,677,772,100),Etch.ENAMEL,14.)
+	draw_style_box(Warm.make_box(Warm.PINE_DEEP,Warm.MINT_EDGE,26,2,0,0,.1),Rect2(254,677,772,100))
 	const X:=278.
 	const W:=722.
 	box(Rect2(X-2,697,W+4,29),WELL,14,1,Color("426563"))
